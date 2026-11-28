@@ -44,6 +44,7 @@ export default class extends Controller {
 
         this.markDirty = this.markDirty.bind(this);
         this.clearDirty = this.clearDirty.bind(this);
+        this.handleSubmit = this.handleSubmit.bind(this);
         this.handleBeforeUnload = this.handleBeforeUnload.bind(this);
         this.handleTurboBeforeVisit = this.handleTurboBeforeVisit.bind(this);
         this.rememberClick = this.rememberClick.bind(this);
@@ -51,7 +52,8 @@ export default class extends Controller {
 
         this.element.addEventListener("input", this.markDirty);
         this.element.addEventListener("change", this.markDirty);
-        this.element.addEventListener("submit", this.clearDirty);
+        this.element.addEventListener("submit", this.handleSubmit);
+        this.element.addEventListener("turbo:submit-start", this.clearDirty);
         window.addEventListener("beforeunload", this.handleBeforeUnload);
         document.addEventListener("turbo:before-visit", this.handleTurboBeforeVisit);
         document.addEventListener("turbo:click", this.rememberClick);
@@ -61,7 +63,8 @@ export default class extends Controller {
     disconnect() {
         this.element.removeEventListener("input", this.markDirty);
         this.element.removeEventListener("change", this.markDirty);
-        this.element.removeEventListener("submit", this.clearDirty);
+        this.element.removeEventListener("submit", this.handleSubmit);
+        this.element.removeEventListener("turbo:submit-start", this.clearDirty);
         window.removeEventListener("beforeunload", this.handleBeforeUnload);
         document.removeEventListener("turbo:before-visit", this.handleTurboBeforeVisit);
         document.removeEventListener("turbo:click", this.rememberClick);
@@ -81,6 +84,16 @@ export default class extends Controller {
     clearDirty() {
         this.dirty = false;
         this.dirtyValue = false;
+    }
+
+    // A submit disarms the guard -- unless it asks first. Turbo puts a
+    // data-turbo-confirm question after this event, and it may be declined:
+    // the edits are then still unsaved, so the guard stands until Turbo says
+    // the submission went ahead (turbo:submit-start, wired in connect).
+    handleSubmit(event) {
+        if (asksFirst(event.submitter, this.element)) return;
+
+        this.clearDirty();
     }
 
     // The question to ask before leaving, or null when leaving is fine.
@@ -179,6 +192,14 @@ export default class extends Controller {
 
         return { action: (this.lastClick?.url === url && this.lastClick.action) || "advance" };
     }
+}
+
+// Whether Turbo will ask a question before sending this submission: the
+// submitter or the form carries data-turbo-confirm, and Turbo drives the form.
+function asksFirst(submitter, form) {
+    if (form.closest("[data-turbo='false']") || submitter?.getAttribute("data-turbo") === "false") return false;
+
+    return Boolean(submitter?.hasAttribute("data-turbo-confirm") || form.hasAttribute("data-turbo-confirm"));
 }
 
 // The data-turbo-action of the first element that has one, if Turbo takes it.

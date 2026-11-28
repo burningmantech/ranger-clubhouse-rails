@@ -48,7 +48,7 @@ class MentoringMenuTest < ActiveSupport::TestCase
     expected = []
     MegaMenu.each_item(Menus::MENTORING[:sections]) { |item| expected << item[:title] }
 
-    assert_equal 12, expected.size
+    assert_equal 13, expected.size
     assert_equal expected, titles_for(@holder)
   end
 

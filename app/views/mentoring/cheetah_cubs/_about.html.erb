@@ -1,0 +1,34 @@
+<%# locals: () %>
+<%# The page's one explanation card, on the index and on a shift alike. %>
+<%= ui_disclosure "How This Page Works", variant: :card, class: "my-4" do %>
+  <dl class="instruction-list">
+    <dt>Who is a Cheetah Cub?</dt>
+    <dd>A retired Ranger walking a Cheetah Cub shift with a Cheetah, to come back to active status.</dd>
+    <dt>Who can I pick as a Cheetah?</dt>
+    <dd>
+      The Cheetahs signed up for the same time come first, then everyone else holding the Mentor - Cheetah position.
+      Each Cheetah Cub has one Cheetah; a Cheetah may take more than one Cub.
+    </dd>
+    <dt>Can I pair a Cheetah now and record the result later?</dt>
+    <dd>
+      Yes. Save with the result left at <%= mentor_result_label(PersonMentor::STATUS_PENDING) %>, and come back once
+      the shift is over.
+    </dd>
+    <dt>What does Graduate do?</dt>
+    <dd>
+      It restores a retired Cheetah Cub who passed to active status, with the positions every Ranger holds, and
+      takes away the Mentor - Cheetah Cub position. Team memberships are not restored. It is offered once the
+      shift has started and a result of <%= mentor_result_label(PersonMentor::STATUS_PASS) %> is saved.
+    </dd>
+    <dt>When is the congratulations email sent?</dt>
+    <dd>
+      <%= CheetahCubs::CONGRATULATE_AFTER.in_minutes.to_i %> minutes after graduating. If the status is changed back
+      before then, no email is sent.
+    </dd>
+    <dt>How do I undo a pairing?</dt>
+    <dd>
+      Set the Cheetah to <%= MentorHelper::NO_MENTOR %> and the result to
+      <%= mentor_result_label(PersonMentor::STATUS_PENDING) %>, clear the notes, and save.
+    </dd>
+  </dl>
+<% end %>

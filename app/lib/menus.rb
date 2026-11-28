@@ -504,6 +504,13 @@ module Menus
         ]
       },
       {
+        title: "Returning Rangers",
+        items: [
+          { title: "Cheetah Cubs", path: :mentoring_cheetah_cubs_path, active_prefix: true, year_scoped: true,
+            description: "Pair retired Rangers with Cheetahs, record the shift, and restore those who passed" }
+        ]
+      },
+      {
         title: "Post Event",
         items: [
           { title: "Post Season Summary", path: :mentoring_post_season_summary_path, active_prefix: true,

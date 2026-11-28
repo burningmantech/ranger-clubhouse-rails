@@ -1,0 +1,31 @@
+description: "Congratulates a Cheetah Cub on being restored to active status"
+
+subject: "Welcome back, {{ person.callsign }}: you are an active Ranger again"
+
+body: |
+  <p>
+    Hello {{ person.callsign }},
+  </p>
+
+  <p>
+    Congratulations! You completed your Cheetah Cub shift, and the Mentors have restored your Ranger status
+    to active.
+  </p>
+
+  <p>
+    Thank you for your service to Black Rock City. We are glad to have you back.
+  </p>
+
+  <p>
+    Visit the <a href="{{ clubhouse_url }}">Ranger Secret Clubhouse</a> to sign up for shifts.
+  </p>
+
+  <p>
+    <b>Questions?</b> Contact the Mentor Cadre at
+    <a href="mailto:{{ mentor_email }}">{{ mentor_email }}</a>
+  </p>
+
+  <p>
+    Yours sincerely,<br>
+    The Ranger Mentor Cadre
+  </p>

@@ -1,0 +1,67 @@
+<%# locals: (shift:, cub:, pool:, typed: nil, error: nil) %>
+<%#
+  One Cheetah Cub on a shift, in the roster card the ART mentees use
+  (common/mentoring/_walk_card): the band says who and how the shift ended,
+  the body holds their one Cheetah and the notes, and the foot is where a
+  saved pass turns into active status, or says why it cannot yet. `typed` is
+  the row a refused save sent and the page draws again (CheetahCubs::Row).
+  The hidden `was` carries back what the row held when the page was drawn, so
+  a save writes only the rows the reader changed. The fields share one name
+  scheme, so each carries an explicit id.
+%>
+<% person = cub.person %>
+<% callsign = person.callsign %>
+<% meta = capture do %>Account status: <%= person_status_badge(person.status) %><% end %>
+<% band = capture do %>
+  <%= fields "cubs[#{person.id}]", builder: AppFormBuilder do |fields| %>
+    <%= render "common/mentoring/result_field", fields:, statuses: PersonMentor::ALPHA_STATUSES, callsign:,
+               selected: typed ? typed.status : cub.status, html: { id: "cub-#{person.id}-status" } %>
+  <% end %>
+<% end %>
+<% foot = capture do %>
+  <% if cub.graduated? %>
+    <div class="text-success">
+      <%= fa_icon "graduation-cap", :solid, end: 2 %>Graduated. <%= callsign %> is an active Ranger again.
+    </div>
+  <% elsif (note = cheetah_cub_graduate_note(shift, cub)) %>
+    <%= fa_icon "circle-check", :solid, end: 2, class: "icon-success" %><%= note %>
+  <% elsif shift.graduable?(cub) %>
+    <div class="mb-2">
+      <%= fa_icon "circle-check", :solid, end: 2, class: "icon-success" %>Passed. Graduating restores active status
+      and sends a congratulations email <%= CheetahCubs::CONGRATULATE_AFTER.in_minutes.to_i %> minutes later.
+    </div>
+    <%= button_action "Graduate #{callsign}", :success, type: "submit", name: "graduate", value: person.id,
+                      icon: "graduation-cap", icon_type: :solid,
+                      data: { turbo_confirm: confirm_modal_dialog(
+                        title: "Graduate #{callsign}",
+                        message: "Restore #{callsign} to active status? A congratulations email goes out " \
+                                 "#{CheetahCubs::CONGRATULATE_AFTER.in_minutes.to_i} minutes later. To undo it, change " \
+                                 "the status back on their Edit Status page before then.",
+                        confirm_label: "Graduate #{callsign}"
+                      ) } %>
+  <% end %>
+<% end %>
+<div class="mb-4">
+  <%= render layout: "common/mentoring/walk_card",
+             locals: { id: "cub-#{person.id}", heading: person_display_link(person, person.id), meta:, band:,
+                       foot: foot.presence, foot_id: "cub-#{person.id}-graduate" } do %>
+    <%= hidden_field_tag "cubs[#{person.id}][was]", typed ? typed.was : cub.fingerprint, id: "cub-#{person.id}-was" %>
+    <%= fields "cubs[#{person.id}]", builder: AppFormBuilder do |fields| %>
+      <%= form_row do %>
+        <%= fields.select :mentor_id,
+                          cheetah_cub_mentor_choices(shift, cub, pool, typed ? typed.mentor_id : cub.mentor_id),
+                          { label: "Cheetah", width: "w-full", wrapper_class: "lg:w-1/3" },
+                          { id: "cub-#{person.id}-mentor", aria: { label: "Cheetah for #{callsign}" } } %>
+        <%= fields.text_area :notes, value: typed ? typed.notes : cub.notes, rows: 3,
+                                     maxlength: CheetahCubs::NOTES_MAX, id: "cub-#{person.id}-notes",
+                                     label: "Notes", wrapper_class: "flex-1",
+                                     aria: { label: "Notes for #{callsign}" } %>
+      <% end %>
+    <% end %>
+    <% if error %>
+      <%= tag.div id: "cub-#{person.id}-error", class: "text-error", role: "alert" do %>
+        <%= fa_icon "triangle-exclamation", :solid, end: 2 %><%= error %>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>
