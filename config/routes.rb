@@ -1264,6 +1264,14 @@ Rails.application.routes.draw do
     get "surveys", to: "surveys#index", as: :surveys
     get "surveys/:survey_id/reports/:report_id", to: "surveys#report", as: :survey_report
     get "surveys/:survey_id/mentors/:person_id", to: "surveys#trainer", as: :survey_mentor
+
+    # Cheetah Cubs: retired Rangers walking a Cheetah Cub shift beside a
+    # Cheetah to come back to active status. Year-scoped; the index picks a
+    # shift and each shift owns a page, found in any year. The POST saves the
+    # shift's roster, and its Graduate buttons ride the same form.
+    get "cheetah-cubs", to: "cheetah_cubs#index", as: :cheetah_cubs
+    get "cheetah-cubs/:slot_id", to: "cheetah_cubs#show", as: :cheetah_cubs_shift
+    post "cheetah-cubs/:slot_id", to: "cheetah_cubs#save"
   end
 
   namespace :vc do

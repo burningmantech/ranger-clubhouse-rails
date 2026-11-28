@@ -143,6 +143,13 @@ Who is on it, needs a mentor or awaits a verdict is counted by entry, not by shi
 has ended. An entry with no walk needs a mentor, on shift or after, unless its mentee has already been promoted.
 _Avoid_: "shift" alone, which elsewhere means a slot or one timesheet entry.
 
+**Cheetah Cub** and **Cheetah**:
+A Cheetah Cub is a retired Ranger walking one Cheetah Cub shift (`Position::CHEETAH_CUB`) to come back to active
+status; the Cheetah (`Position::CHEETAH`) is the one mentor paired with them. The pairing, its result and notes
+are one `person_mentor` row per Cub per year under the Cub position, with no `timesheet_id`. A Cub who passed is
+graduated on Mentoring › Cheetah Cubs: `retired` becomes `active`.
+_Avoid_: "mentee" and "mentor" on that page; "convert" for graduating, which is the Alpha pages' word.
+
 **Walk** (`PersonMentor` with a `timesheet_id`):
 One mentee's entry on a mentoring shift, paired with the mentors who walked with them: one row per mentor, up to
 three, keyed by the mentee's `timesheet_id` and the `mentor_id`, the rows sharing one verdict, each mentor keeping

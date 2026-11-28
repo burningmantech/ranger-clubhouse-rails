@@ -16,4 +16,10 @@ module AlphaPositionTestHelper
     @cheetah_cub_position = Position.create!(id: Position::CHEETAH_CUB, title: "Cheetah Cub",
                                              type: Position::TYPE_MENTORING, active: true)
   end
+
+  # The mentor position a Cheetah Cub's Cheetah holds.
+  def setup_cheetah_position
+    @cheetah_position = Position.create!(id: Position::CHEETAH, title: "Mentor - Cheetah",
+                                         type: Position::TYPE_MENTORING, active: true)
+  end
 end

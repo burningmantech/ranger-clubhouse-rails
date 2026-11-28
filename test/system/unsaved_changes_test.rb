@@ -39,6 +39,41 @@ class UnsavedChangesTest < ApplicationSystemTestCase
     assert_current_path me_schedule_path
   end
 
+  # A submit that asks first (data-turbo-confirm) may be declined: the submit
+  # event comes before Turbo's question, and the edits are still unsaved.
+  test "declining a submit's own question leaves the guard standing" do
+    page.execute_script(<<~JS)
+      document.querySelector("#draft-form").insertAdjacentHTML("beforeend",
+        '<button id="ask-first" type="submit" data-turbo-confirm="Send it?">Send</button>')
+    JS
+
+    click_button "Send"
+    within("#turbo-confirm-modal dialog[open]") { find("#turbo-cancel-button").click }
+    assert_no_selector "#turbo-confirm-modal dialog[open]"
+
+    find("a[href='#{me_schedule_path}']", match: :first).click
+    within "#turbo-confirm-modal dialog[open]" do
+      assert_selector "h3", text: "Unsaved Changes"
+      click_button "Stay on Page"
+    end
+    assert_current_path me_root_path
+    assert_field "draft", with: "Half a message"
+  end
+
+  # Accepted, the submission goes ahead and the guard stands down with it.
+  test "accepting a submit's own question sends the form without asking about leaving" do
+    page.execute_script(<<~JS)
+      document.querySelector("#draft-form").insertAdjacentHTML("beforeend",
+        '<button id="ask-first" type="submit" data-turbo-confirm="Send it?">Send</button>')
+    JS
+
+    click_button "Send"
+    within("#turbo-confirm-modal dialog[open]") { find("#turbo-confirm-button").click }
+
+    assert_no_selector "#turbo-confirm-modal dialog[open]"
+    assert_no_selector "#draft-form"
+  end
+
   # A dialog a render took away answered nothing: the next link asks again
   # instead of every visit being refused.
   test "a question that vanished unanswered does not lock the page" do

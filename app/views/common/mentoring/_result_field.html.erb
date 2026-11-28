@@ -1,0 +1,10 @@
+<%# locals: (fields:, statuses:, selected:, callsign:, html: {}) %>
+<%#
+  The Result select in a roster card's band (common/mentoring/_walk_card): its
+  label above it, and beside it from lg with the label's bottom margin dropped
+  so the two centre together. `html` goes to the select: an id, disabled.
+%>
+<%= fields.select :status, options_for_select(mentor_result_options(statuses), selected),
+                  { label: "Result", width: "w-full sm:w-44",
+                    wrapper_class: "flex flex-col lg:flex-row lg:items-center lg:gap-3 lg:*:mb-0" },
+                  { aria: { label: "Result for #{callsign}" }, **html } %>

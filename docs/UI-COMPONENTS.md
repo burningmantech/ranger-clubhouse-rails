@@ -1865,6 +1865,23 @@ turbo_response(streams)
 |-----------|------|---------|-------------|
 | `streams` | Array | required | Array of Turbo Stream actions |
 
+### Mentoring roster card (`common/mentoring/_walk_card`, `common/mentoring/_result_field`)
+
+One mentee on a mentoring roster: a tinted band with who they are and the controls for how the shift ended, the
+block as the body, and an optional foot under a dashed rule. Strict locals `(id:, heading:, meta:, band:, foot: nil,
+foot_id: nil)`; `band` and `foot` are captured markup. `_result_field` is the band's Result select
+`(fields:, statuses:, selected:, callsign:, html: {})`, its label beside it from `lg`.
+
+```erb
+<%= render layout: "common/mentoring/walk_card",
+           locals: { id: "cub-#{person.id}", heading: person_display_link(person, person.id), meta:, band: } do %>
+  <%# the card's body: the mentor select, the notes %>
+<% end %>
+```
+
+**In use:** Training › Mentoring › Mentor Assignment (`training/mentoring/assignments/_roster`) and Mentoring ›
+Cheetah Cubs (`mentoring/cheetah_cubs/_cub_card`). Render a roster's cards through it; do not copy its classes.
+
 ### scroll-to-top (Stimulus)
 
 **File:** `app/javascript/controllers/scroll_to_top_controller.js`

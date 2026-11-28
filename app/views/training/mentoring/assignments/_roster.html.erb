@@ -153,7 +153,6 @@
                  badge: group.mentee_entries.size.to_s do %>
     <%# One card per mentee entry (owner, 2026-11-13: each mentee has several
         parts, which a table's rows and hover misread as separate records). %>
-    <% result_options = mentor_result_options(PersonMentor::STATUSES) %>
     <% first_entries = group.first_entries %>
     <div class="space-y-4 pb-2">
       <% group.mentee_entries.each do |entry| %>
@@ -166,113 +165,98 @@
         <% first = first_entries.include?(entry) %>
         <%# The fields share one name scheme, so each carries an explicit
             id: Turbo's morph drops fields whose ids collide. %>
-        <%= ui_card id: "walk-#{entry.id}", shadow: :none do %>
-          <%# The verdict band: who the mentee is and how the shift ended, over
-              the mentors who walked with them; from lg the result follows the
-              name, left-aligned past a divider (chosen in live review,
-              2026-11-13). %>
-          <div class="flex flex-col lg:flex-row lg:items-end gap-3 lg:gap-x-5 p-4 rounded-t-box
-                      bg-primary/10 border-b border-primary/30">
-            <div class="flex flex-col gap-0.5 min-w-0">
-              <h3 class="heading-title text-heading text-xl"><%= person_display_link entry.person, entry.person_id %></h3>
-              <span class="text-stone-muted">
-                Signed in <%= datetime_format(entry.on_duty) %> &middot; <%= art_mentoring_duration(entry) %>
-              </span>
-            </div>
-            <%# From lg: the result's label beside its select, a rule, then the
-                check box, centred on one line (chosen in live review, 2026-11-13). %>
-            <%= form_row class: "lg:items-center lg:gap-x-4 lg:mb-0 lg:ps-4 lg:border-s lg:border-primary/35" do %>
-              <%= fields "walks[#{entry.id}]", builder: AppFormBuilder do |wf| %>
-                <%= wf.select :status,
-                              options_for_select(result_options,
-                                                 typed ? typed.status : walk&.status || PersonMentor::STATUS_PENDING),
-                              { label: "Result", width: "w-full sm:w-44",
-                                # The stacked label, set beside its select from lg; its
-                                # mb-1 is dropped there so the two centre together.
-                                wrapper_class: "flex flex-col lg:flex-row lg:items-center lg:gap-3 lg:*:mb-0" },
-                              { disabled: !editable, aria: { label: "Result for #{callsign}" } } %>
-                <%# The mentee's one box for the shift, on their first entry
-                    (PersonMentoringShift; owner, 2026-11-13). %>
-                <% if first %>
-                  <span class="hidden lg:block self-stretch w-px bg-primary/35" aria-hidden="true"></span>
-                  <%= wf.check_box :no_mentors, label: ArtMentoring::Assignment::NO_MENTORS_AVAILABLE,
-                                                checked: typed ? typed.no_mentors : group.no_mentors?(entry),
-                                                disabled: !editable, wrapper_class: "",
-                                                aria: { label: "#{ArtMentoring::Assignment::NO_MENTORS_AVAILABLE} for #{callsign}" } %>
-                <% end %>
-              <% end %>
-              <%# A recorded pass that has not yet joined them to the team or
-                  revoked the mentee position: a graduate can finish it here. %>
-              <% if editable && pass_left.key?(entry.id) %>
-                <% if can_graduate? %>
-                  <%= button_action Training::MentoringHelper::GRANT_TEAM_POSITIONS, :secondary,
-                                    type: "submit", name: "grant_for", value: entry.id,
-                                    icon: "user-plus", icon_type: :solid,
-                                    aria: { label: "#{Training::MentoringHelper::GRANT_TEAM_POSITIONS} for #{callsign}" } %>
-                <% end %>
-              <% end %>
-            <% end %>
-          </div>
-          <%= ui_card_body class: "py-4 space-y-3" do %>
-            <%# Promoted without a verdict: out of Need a Mentor (Shifts::Group#promoted?),
-                though a walk may still be recorded. %>
-            <% if group.promoted?(entry) %>
-              <div class="text-success">
-                <%= fa_icon "circle-check", :solid, end: 2 %>Promoted. No mentor assignment is needed.
-              </div>
-            <%# Promoted by a pass on another of their entries (Shifts#promoted_by_pass);
-                this one still counts in Need a Mentor. %>
-            <% elsif (pass_group = @shifts.promoted_by_pass(entry)) %>
-              <div class="text-success">
-                <%= fa_icon "circle-check", :solid, end: 2 %>Already promoted: passed on the shift
-                <%= link_to tag.span(art_mentoring_shift_label(pass_group)),
-                            training_mentoring_assignment_shift_path(training_slug, pass_group.key, year: @year) %>.
-              </div>
-            <% end %>
-            <% if editable && pass_left.key?(entry.id) && !can_graduate? %>
-              <div class="text-stone-muted">A <%= @training.title %> graduate can add them to the team.</div>
-            <% end %>
-            <%# Each mentor slot: its select above its notes (owner, 2026-10-28),
-                numbered (ruled 2026-10-27), stacked, in three columns from lg,
-                the first ruled in the band's colour. The hidden fields carry
-                back what the row and each slot held when the page was drawn
-                (ArtMentoring::Assignment). %>
-            <%= tag.div id: "walk-#{entry.id}-notes-row" do %>
-              <%= hidden_field_tag "walks[#{entry.id}][was]",
-                                   typed&.was || ArtMentoring::Assignment.stored_fingerprint(walk, group.no_mentors?(entry)) %>
-              <div class="grid gap-4 lg:grid-cols-3">
-                <% ArtMentoring::Assignment::MENTOR_SLOTS.times do |i| %>
-                  <div class="pt-2 border-t-3 border-line/45 first:border-primary/70">
-                    <%= hidden_field_tag "walks[#{entry.id}][mentors][#{i}][loaded_id]", slots[i]&.id %>
-                    <%= fields "walks[#{entry.id}][mentors][#{i}]", builder: AppFormBuilder do |mf| %>
-                      <%= mf.select :id, art_mentor_choices(group, @shifts.mentor_holders, entry, slots[i]&.id),
-                                    { label: "Mentor #{i + 1}", width: "w-full", wrapper_class: "mb-2" },
-                                    { disabled: !editable, aria: { label: "Mentor #{i + 1} for #{callsign}" } } %>
-                      <%= mf.text_area :notes, value: slots[i]&.notes, rows: 3, disabled: !editable,
-                                               maxlength: ArtMentoring::Assignment::NOTES_MAX,
-                                               label: "Mentor #{i + 1} Notes", wrapper_class: "",
-                                               aria: { label: "Mentor #{i + 1} notes for #{callsign}" } %>
-                    <% end %>
-                  </div>
-                <% end %>
-              </div>
-            <% end %>
-            <%# Right under the fields it is about, before the general notes. %>
-            <% if error %>
-              <%= tag.div id: "walk-#{entry.id}-error", class: "text-error", role: "alert" do %>
-                <%= fa_icon "triangle-exclamation", :solid, end: 2 %><%= error %>
-              <% end %>
+        <%# The card is common/mentoring/_walk_card, shared with the Cheetah Cub
+            roster. Its band: who the mentee is and how the shift ended, over
+            the mentors who walked with them; from lg the result follows the
+            name, left-aligned past a divider, then a rule and the check box,
+            centred on one line (chosen in live review, 2026-11-13). %>
+        <% meta = capture do %>
+          Signed in <%= datetime_format(entry.on_duty) %> &middot; <%= art_mentoring_duration(entry) %>
+        <% end %>
+        <% band = capture do %>
+          <%= fields "walks[#{entry.id}]", builder: AppFormBuilder do |wf| %>
+            <%= render "common/mentoring/result_field", fields: wf, statuses: PersonMentor::STATUSES, callsign:,
+                       selected: typed ? typed.status : walk&.status || PersonMentor::STATUS_PENDING,
+                       html: { disabled: !editable } %>
+            <%# The mentee's one box for the shift, on their first entry
+                (PersonMentoringShift; owner, 2026-11-13). %>
+            <% if first %>
+              <span class="hidden lg:block self-stretch w-px bg-primary/35" aria-hidden="true"></span>
+              <%= wf.check_box :no_mentors, label: ArtMentoring::Assignment::NO_MENTORS_AVAILABLE,
+                                            checked: typed ? typed.no_mentors : group.no_mentors?(entry),
+                                            disabled: !editable, wrapper_class: "",
+                                            aria: { label: "#{ArtMentoring::Assignment::NO_MENTORS_AVAILABLE} for #{callsign}" } %>
             <% end %>
           <% end %>
-          <%# The general notes about the mentee and the box for one more, on
-              the mentee's first entry only (Shifts::Group#first_entries), set
-              apart as the card's foot: they outlast the shift. %>
-          <% notes = general_notes.fetch(entry.person_id, []) %>
-          <% if first && (notes.any? || editable) %>
-            <%= tag.div id: "walk-#{entry.id}-general-notes-row",
-                        class: "px-4 pt-3 pb-4 rounded-b-box border-t border-dashed border-line/40 bg-base-content/3" do %>
-              <%= render "general_notes", notes:, person_id: entry.person_id, callsign:,
-                                          typed: typed_notes[entry.person_id], editable: %>
+          <%# A recorded pass that has not yet joined them to the team or
+              revoked the mentee position: a graduate can finish it here. %>
+          <% if editable && pass_left.key?(entry.id) %>
+            <% if can_graduate? %>
+              <%= button_action Training::MentoringHelper::GRANT_TEAM_POSITIONS, :secondary,
+                                type: "submit", name: "grant_for", value: entry.id,
+                                icon: "user-plus", icon_type: :solid,
+                                aria: { label: "#{Training::MentoringHelper::GRANT_TEAM_POSITIONS} for #{callsign}" } %>
+            <% end %>
+          <% end %>
+        <% end %>
+        <%# The general notes about the mentee and the box for one more, on
+            the mentee's first entry only (Shifts::Group#first_entries), set
+            apart as the card's foot: they outlast the shift. %>
+        <% notes = general_notes.fetch(entry.person_id, []) %>
+        <% foot = if first && (notes.any? || editable)
+                    render("general_notes", notes:, person_id: entry.person_id, callsign:,
+                                            typed: typed_notes[entry.person_id], editable:)
+                  end %>
+        <%= render layout: "common/mentoring/walk_card",
+                   locals: { id: "walk-#{entry.id}", heading: person_display_link(entry.person, entry.person_id),
+                             meta:, band:, foot:, foot_id: "walk-#{entry.id}-general-notes-row" } do %>
+          <%# Promoted without a verdict: out of Need a Mentor (Shifts::Group#promoted?),
+              though a walk may still be recorded. %>
+          <% if group.promoted?(entry) %>
+            <div class="text-success">
+              <%= fa_icon "circle-check", :solid, end: 2 %>Promoted. No mentor assignment is needed.
+            </div>
+          <%# Promoted by a pass on another of their entries (Shifts#promoted_by_pass);
+              this one still counts in Need a Mentor. %>
+          <% elsif (pass_group = @shifts.promoted_by_pass(entry)) %>
+            <div class="text-success">
+              <%= fa_icon "circle-check", :solid, end: 2 %>Already promoted: passed on the shift
+              <%= link_to tag.span(art_mentoring_shift_label(pass_group)),
+                          training_mentoring_assignment_shift_path(training_slug, pass_group.key, year: @year) %>.
+            </div>
+          <% end %>
+          <% if editable && pass_left.key?(entry.id) && !can_graduate? %>
+            <div class="text-stone-muted">A <%= @training.title %> graduate can add them to the team.</div>
+          <% end %>
+          <%# Each mentor slot: its select above its notes (owner, 2026-10-28),
+              numbered (ruled 2026-10-27), stacked, in three columns from lg,
+              the first ruled in the band's colour. The hidden fields carry
+              back what the row and each slot held when the page was drawn
+              (ArtMentoring::Assignment). %>
+          <%= tag.div id: "walk-#{entry.id}-notes-row" do %>
+            <%= hidden_field_tag "walks[#{entry.id}][was]",
+                                 typed&.was || ArtMentoring::Assignment.stored_fingerprint(walk, group.no_mentors?(entry)) %>
+            <div class="grid gap-4 lg:grid-cols-3">
+              <% ArtMentoring::Assignment::MENTOR_SLOTS.times do |i| %>
+                <div class="pt-2 border-t-3 border-line/45 first:border-primary/70">
+                  <%= hidden_field_tag "walks[#{entry.id}][mentors][#{i}][loaded_id]", slots[i]&.id %>
+                  <%= fields "walks[#{entry.id}][mentors][#{i}]", builder: AppFormBuilder do |mf| %>
+                    <%= mf.select :id, art_mentor_choices(group, @shifts.mentor_holders, entry, slots[i]&.id),
+                                  { label: "Mentor #{i + 1}", width: "w-full", wrapper_class: "mb-2" },
+                                  { disabled: !editable, aria: { label: "Mentor #{i + 1} for #{callsign}" } } %>
+                    <%= mf.text_area :notes, value: slots[i]&.notes, rows: 3, disabled: !editable,
+                                             maxlength: ArtMentoring::Assignment::NOTES_MAX,
+                                             label: "Mentor #{i + 1} Notes", wrapper_class: "",
+                                             aria: { label: "Mentor #{i + 1} notes for #{callsign}" } %>
+                  <% end %>
+                </div>
+              <% end %>
+            </div>
+          <% end %>
+          <%# Right under the fields it is about, before the general notes. %>
+          <% if error %>
+            <%= tag.div id: "walk-#{entry.id}-error", class: "text-error", role: "alert" do %>
+              <%= fa_icon "triangle-exclamation", :solid, end: 2 %><%= error %>
             <% end %>
           <% end %>
         <% end %>

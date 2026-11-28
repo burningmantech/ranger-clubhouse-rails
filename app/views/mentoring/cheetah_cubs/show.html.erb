@@ -1,0 +1,98 @@
+<%#
+  One Cheetah Cub shift: the Cheetahs signed up beside it, and a card per Cub
+  with their one Cheetah, the result and the notes, saved together. A card's
+  Graduate button restores a Cub who passed to active status. `@typed` holds
+  the rows a refused save shows again as typed; every other row shows what is
+  stored. See CheetahCubs.
+%>
+<% slot = @shift.slot %>
+<% content_for :title, "Cheetah Cub Shift" %>
+<%= hero_panel icon: "paw", heading_level: :h1, id: "cheetah-cub-shift-header", title: "Cheetah Cub Shift" do |panel| %>
+  <% panel.description do %>
+    Pair each Cheetah Cub signed up for <%= cheetah_cub_shift_time(slot) %> with a Cheetah, record how it went, and graduate those who passed.
+  <% end %>
+  <% panel.back_to do %>
+    <%= back_to "Cheetah Cubs", mentoring_cheetah_cubs_path(year: @shift.year) %>
+  <% end %>
+<% end %>
+
+<% row_errors = @result&.row_errors || {} %>
+<% if row_errors.any? %>
+  <% refused = @shift.cubs.filter_map { |cub| cub.person.callsign if row_errors.key?(cub.person.id) } %>
+  <%= ui_callout_box :error, accent: true, class: "my-4", title: "Nothing Was Recorded" do %>
+    <%= pluralize(row_errors.size, "row") %> below still <%= row_errors.one? ? "needs" : "need" %> fixing:
+    <%= refused.to_sentence %>. The shift is saved as a whole, so no part of it was written.
+  <% end %>
+<% end %>
+
+<% unless slot.active %>
+  <%= ui_callout_box :warning, icon: "circle-pause", icon_type: :solid, accent: true, class: "my-4" do %>
+    <strong>This shift is inactive.</strong> It is hidden from the sign-up pages Rangers see. Existing sign-ups
+    still stand.
+  <% end %>
+<% end %>
+
+<% if @shift.year != current_year %>
+  <%= ui_callout_box :info, class: "my-4" do %>
+    This shift is from <%= @shift.year %>. Its pairings, results and notes can still be corrected. Graduating
+    happens in the year of the shift.
+  <% end %>
+<% end %>
+
+<%= render "about" %>
+
+<% paired_only = @shift.cubs.filter_map(&:mentor).uniq(&:id).reject { |mentor| @shift.cheetahs.any? { |cheetah| cheetah.id == mentor.id } } %>
+<% listed = @shift.cheetahs + paired_only %>
+<%= ui_section "Cheetahs on This Shift", icon: "user-check", icon_type: :solid, badge: listed.size.to_s do %>
+  <% if listed.empty? %>
+    <%= ui_empty_state "No Cheetah is signed up for a shift at this time. Pick from everyone holding the Mentor - Cheetah position.",
+                       icon: "user-check", icon_type: :solid %>
+  <% else %>
+    <%= ui_table striped: true do |t| %>
+      <%= t.header do %>
+        <%= t.heading "Cheetah" %>
+        <%= t.heading "Signed Up For" %>
+        <%= t.heading "Paired With" %>
+      <% end %>
+      <%= t.body do %>
+        <% listed.each do |cheetah| %>
+          <% slots = @shift.slots_of(cheetah) %>
+          <%= t.row do %>
+            <%= t.row_header do %><%= person_display_link cheetah, cheetah.id %><% end %>
+            <%= t.cell do %>
+              <% if slots.empty? %>
+                <span class="text-stone-muted">Not signed up</span>
+              <% else %>
+                <%= cheetah_shift_times(slots) %>
+              <% end %>
+            <% end %>
+            <%= t.cell value_or_dash(@shift.cubs_of(cheetah).map { |cub| cub.person.callsign }.to_sentence.presence) %>
+          <% end %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>
+
+<% if @shift.cubs.empty? %>
+  <%= ui_section "Cheetah Cubs", icon: "paw", icon_type: :solid, class: "mt-6", badge: "0" do %>
+    <%= ui_empty_state "No one has signed up for this shift yet.", icon: "paw", icon_type: :solid %>
+  <% end %>
+<% else %>
+  <% pool = CheetahCubs.mentor_pool %>
+  <%# A page drawn again with what was typed is still unsaved: the submit that
+      brought it back disarmed the guard. %>
+  <%= ui_form nil, mentoring_cheetah_cubs_shift_path(slot), method: :post, local: true, no_error_summary: true,
+              data: { controller: "unsaved-changes", unsaved_changes_dirty_value: @typed.present? } do |f| %>
+    <%= ui_section "Cheetah Cubs", icon: "paw", icon_type: :solid, class: "mt-6", badge: @shift.cubs.size.to_s do %>
+      <% @shift.cubs.each do |cub| %>
+        <%= render "cub_card", shift: @shift, cub:, pool:, typed: @typed&.dig(cub.person.id),
+                               error: row_errors[cub.person.id] %>
+      <% end %>
+    <% end %>
+    <%= button_row do %>
+      <%= f.submit "Save This Shift", data: { turbo_submits_with: "Recording…" } %>
+      <%= cancel_link mentoring_cheetah_cubs_path(year: @shift.year) %>
+    <% end %>
+  <% end %>
+<% end %>

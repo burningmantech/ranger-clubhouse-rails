@@ -1,0 +1,59 @@
+<%#
+  A year's Cheetah Cub shifts as picker cards: who signed up for each, the
+  Cheetahs signed up beside it, and what is left to do. Nothing is edited
+  here; a card opens its shift. See CheetahCubs.
+%>
+<% content_for :title, "Cheetah Cubs" %>
+<%= hero_panel icon: "paw", heading_level: :h1, id: "cheetah-cubs-header", title: "Cheetah Cubs" do |panel| %>
+  <% panel.description do %>
+    Pick a Cheetah Cub shift to pair its Cubs with Cheetahs, record how it went, and graduate those who passed.
+  <% end %>
+  <% panel.year_selector year: @year, min_year: year_floor, skip_pandemic: true %>
+<% end %>
+
+<% cubs = @shifts.flat_map(&:cubs).uniq { |cub| cub.person.id } %>
+<% need = cubs.count { |cub| !cub.paired? } %>
+<%= ui_stat_row do %>
+  <%= ui_stat_box cubs.size.to_s, "Cheetah Cubs", icon: "paw", icon_type: :solid %>
+  <%= ui_stat_box need.to_s, "Need a Cheetah", variant: need.positive? ? :warning : :secondary,
+                  icon: "user-clock", icon_type: :solid %>
+  <% if @is_current_year %>
+    <% ready = @shifts.flat_map(&:ready).uniq { |cub| cub.person.id }.size %>
+    <%= ui_stat_box ready.to_s, "Ready to Graduate", variant: ready.positive? ? :success : :secondary,
+                    icon: "graduation-cap", icon_type: :solid %>
+  <% end %>
+  <%= ui_stat_box cubs.count(&:graduated?).to_s, "Graduated", icon: "circle-check", icon_type: :solid %>
+<% end %>
+
+<%= render "about" %>
+
+<% if @shifts.empty? %>
+  <%= ui_empty_state "No Cheetah Cub shifts are scheduled for #{@year}. Pick another year, or create the shifts in Scheduling.",
+                     icon: "calendar-xmark", icon_type: :solid %>
+<% else %>
+  <div class="two-column-lg">
+    <% @shifts.each do |shift| %>
+      <% slot = shift.slot %>
+      <% total = shift.cubs.size %>
+      <% paired = total - shift.need_cheetah.size %>
+      <% chips = cheetah_cub_chips(shift) %>
+      <% detail = capture do %>
+        <p class="mb-1">Cheetah Cubs: <%= cheetah_cub_callsigns(shift.cubs.map(&:person), blank: "none signed up") %>.</p>
+        <p class="mb-2">Cheetahs: <%= cheetah_cub_callsigns(shift.cheetahs, blank: "none signed up") %>.</p>
+        <% if chips.any? %>
+          <%= mentor_tally_row do %><%= safe_join(chips) %><% end %>
+        <% end %>
+      <% end %>
+      <%= render "common/mentoring/shift_card",
+                 title: cheetah_cub_shift_time(slot),
+                 badges: [(ui_badge("Inactive", :warning, icon: "circle-pause", icon_type: :solid) unless slot.active)],
+                 subtitle: slot.description.presence,
+                 extra: detail,
+                 # No meter on a shift no one signed up for: "0 of 0" is not done.
+                 meter: ({ label: "Cheetahs Assigned", value: "#{paired} of #{total}",
+                           percent: paired * 100 / total, variant: paired == total ? :success : :warning,
+                           aria_label: "#{paired} of #{total} Cheetah Cubs have a Cheetah" } if total.positive?),
+                 url: mentoring_cheetah_cubs_shift_path(slot), label: "Manage" %>
+    <% end %>
+  </div>
+<% end %>
