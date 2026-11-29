@@ -591,7 +591,7 @@ module Menus
           { title: "Early Arrivals", path: :scheduling_early_arrivals_path,
             active_prefix: true, year_scoped: true,
             description: "Who arrives before gate opening, for SITE Setup arrival packets",
-            visible_if: { roles: [Role::ADMIN, Role::EDIT_ACCESS_DOCS] } }
+            visible_if: { roles: [Role::EVENT_MANAGEMENT, Role::EVENT_MANAGEMENT_ON_PLAYA] } }
         ]
       },
       {

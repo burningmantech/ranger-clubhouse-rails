@@ -7,9 +7,9 @@ require "test_helper"
 class Scheduling::EarlyArrivalsControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
   include TimesheetAdminTestHelper # ensure_role / grant_role
-  include TrainingSlotTestHelper   # create_slot
-  include PersonTestFactory        # create_person
-  include ReportCardTestHelper     # card_answer
+  include TrainingSlotTestHelper # create_slot
+  include PersonTestFactory # create_person
+  include ReportCardTestHelper # card_answer
 
   # Passes, radio allowances, and the on-playa flag are only recorded as they
   # stand today, so the report answers in full for the event being prepared and
@@ -23,8 +23,7 @@ class Scheduling::EarlyArrivalsControllerTest < ActionDispatch::IntegrationTest
   CUTOFF = EVENT_START.prev_occurring(:thursday)
   WINDOW_OPENS = CUTOFF - 5
 
-  DENY_MESSAGE = "Admin or Edit Access Documents role required " \
-                 "to view the early arrivals report."
+  DENY_MESSAGE = "Event Management Year Round or On Playa permission is required to access this report."
 
   PURPOSE_QUESTION = "What is it for?"
   CHASING_QUESTION = "What needs chasing?"
@@ -33,16 +32,14 @@ class Scheduling::EarlyArrivalsControllerTest < ActionDispatch::IntegrationTest
     Rails.cache.clear
     Current.reset
 
-    ensure_role(Role::ADMIN, "Admin")
-    ensure_role(Role::EDIT_ACCESS_DOCS, "Edit Access Documents")
+    ensure_role(Role::EVENT_MANAGEMENT, "Event Management Year Round")
     ensure_role(Role::TIMESHEET_MANAGEMENT, "Timesheet Management")
     ensure_role(Role::VC_INTERFACE, "Volunteer Coordinator")
 
-    @admin = person(:active_ranger)
+    @emyr = person(:active_ranger)
     @doc_editor = person(:echelon_ranger)
     @outsider = person(:inactive_ranger)
-    grant_role(@admin, Role::ADMIN)
-    grant_role(@doc_editor, Role::EDIT_ACCESS_DOCS)
+    grant_role(@emyr, Role::EVENT_MANAGEMENT)
     grant_role(@outsider, Role::VC_INTERFACE)
 
     @setup_position = Position.create!(title: "Pre-Event Setup", active: true)
@@ -50,7 +47,7 @@ class Scheduling::EarlyArrivalsControllerTest < ActionDispatch::IntegrationTest
                                           type: Position::TYPE_TRAINING, active: true)
 
     create_event_dates
-    sign_in_as(@admin)
+    sign_in_as(@emyr)
   end
 
   teardown do
@@ -110,27 +107,9 @@ class Scheduling::EarlyArrivalsControllerTest < ActionDispatch::IntegrationTest
 
   # --- the gate -------------------------------------------------------------
 
-  test "an admin may read the report" do
+  test "Event Management may read the report" do
     get scheduling_early_arrivals_path(year: YEAR)
     assert_response :success
-  end
-
-  test "edit access documents may read the report" do
-    sign_in_as(@doc_editor)
-    get scheduling_early_arrivals_path(year: YEAR)
-    assert_response :success
-  end
-
-  # Timesheet Management is deliberately NOT on this report: arrival passes are
-  # the access document team's to issue, and the roles have to match the ones
-  # that may touch the passes themselves.
-  test "timesheet management may not read the report" do
-    grant_role(@outsider, Role::TIMESHEET_MANAGEMENT)
-    sign_in_as(@outsider)
-
-    get scheduling_early_arrivals_path(year: YEAR)
-    assert_redirected_to me_root_path
-    assert_equal DENY_MESSAGE, flash[:error]
   end
 
   test "a reader with no relevant role is turned away" do
@@ -415,9 +394,9 @@ class Scheduling::EarlyArrivalsControllerTest < ActionDispatch::IntegrationTest
 
     lines = response.body.split("\n")
     assert_equal "Callsign,SAP,First Pre-Event Position,Shift Start," \
-                 "Shift Description,BMID Status,On Site,Radio Agreement," \
-                 "Radio Count,Radio Barcode,Radio Type,Specialized Radios," \
-                 "Driving Permit,Fuel Chit,Ranger Logo,Amber Light",
+                   "Shift Description,BMID Status,On Site,Radio Agreement," \
+                   "Radio Count,Radio Barcode,Radio Type,Specialized Radios," \
+                   "Driving Permit,Fuel Chit,Ranger Logo,Amber Light",
                  lines.first
 
     # Both people, though the URL asked for only the any-time one.
@@ -712,7 +691,7 @@ class Scheduling::EarlyArrivalsControllerTest < ActionDispatch::IntegrationTest
   test "an approved vehicle lists the items it gets and none of the ones it does not" do
     person = pass_holder("Driver", any_time: true)
     vehicle_for(person, driving_sticker: Vehicle::DRIVING_STICKER_STAFF,
-                        fuel_chit: Vehicle::FUEL_CHIT_EVENT)
+                fuel_chit: Vehicle::FUEL_CHIT_EVENT)
     pass_holder("Walker", any_time: true)
 
     get scheduling_early_arrivals_path(year: YEAR)
@@ -741,13 +720,13 @@ class Scheduling::EarlyArrivalsControllerTest < ActionDispatch::IntegrationTest
   test "two approved vehicles are listed apart, and the export lists both" do
     person = pass_holder("Driver", any_time: true)
     vehicle_for(person, driving_sticker: Vehicle::DRIVING_STICKER_STAFF,
-                        amber_light: Vehicle::AMBER_LIGHT_ALREADY_HAS)
+                amber_light: Vehicle::AMBER_LIGHT_ALREADY_HAS)
     vehicle_for(person, driving_sticker: Vehicle::DRIVING_STICKER_PREPOST)
 
     get scheduling_early_arrivals_path(year: YEAR)
     assert_select "tbody tr td:last-child .space-y-2 > div", count: 2
     assert_equal ["Driving permit: Staff | Amber light: Already Has | " \
-                  "Driving permit: Pre-Event / Post-Event"], vehicle_cells
+                    "Driving permit: Pre-Event / Post-Event"], vehicle_cells
 
     get scheduling_early_arrivals_path(year: YEAR, format: :csv)
     assert_match(%r{,"Staff\nPre-Event / Post-Event",,,Already Has\z}, response.body)

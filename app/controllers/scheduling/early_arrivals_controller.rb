@@ -9,9 +9,8 @@ class Scheduling::EarlyArrivalsController < ApplicationController
 
   # Arrival passes are the access document team's to issue and chase, so the
   # page answers to the same two roles the passes themselves do.
-  authorize_role [Role::ADMIN, Role::EDIT_ACCESS_DOCS],
-                 message: "Admin or Edit Access Documents role required " \
-                          "to view the early arrivals report."
+  authorize_role [Role::EVENT_MANAGEMENT, Role::EVENT_MANAGEMENT_ON_PLAYA],
+                 message: "Event Management Year Round or On Playa permission is required to access this report."
 
   ALL = UiComponents::FilterBarHelper::ALL_FILTER
 
