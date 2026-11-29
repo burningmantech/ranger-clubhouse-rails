@@ -66,10 +66,10 @@ export default class extends Controller {
     // unfiltered and opened this dialog over the form being filled.
     if (!(event instanceof KeyboardEvent)) return
     if (event.repeat) return
-    // Not while the first-sign-in tour is up (driver.js marks the body): its
-    // overlay would leave the dialog unclickable, and the Escape that closed
-    // the dialog would end the tour.
-    if (document.body.classList.contains("driver-active")) return
+    // Not while the first-sign-in tour is up (onboarding_controller marks
+    // <html> with data-tour for as long as it is): the overlay would leave the
+    // dialog unclickable, and the Escape that closed it would end the tour.
+    if (document.documentElement.dataset.tour) return
     if (!this.hasDialogTarget) return
     if (document.activeElement?.closest(EDITORS)) return
 

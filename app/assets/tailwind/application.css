@@ -292,10 +292,10 @@
 @import "../stylesheets/lexxy-variables" layer(components);
 @import "../stylesheets/lexxy-content" layer(components);
 @import "../stylesheets/lexxy-editor" layer(components);
-/* driver.js, the first-sign-in tour's popover and overlay (dist/driver.css,
+/* intro.js, the first-sign-in tour's popover and overlay (introjs.css,
    verbatim; see config/importmap.rb). Layered for the same reason as Lexxy:
-   components/driver.css re-themes it from the same layer, later in source. */
-@import "../stylesheets/driver" layer(components);
+   components/introjs.css re-themes it from the same layer, later in source. */
+@import "../stylesheets/introjs" layer(components);
 
 /* Custom Styles - Organized by Category */
 @import "../stylesheets/base";

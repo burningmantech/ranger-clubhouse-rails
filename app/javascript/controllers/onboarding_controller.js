@@ -1,5 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
-import { driver } from "driver.js"
+import introJs from "intro.js"
 import { patch } from "@rails/request.js"
 import { scrollParent, scrollBehavior } from "controllers/scrolling"
 
@@ -11,50 +11,72 @@ import { scrollParent, scrollBehavior } from "controllers/scrolling"
 // a step whose selector has no visible element is dropped, so one list serves
 // every layout and a dashboard without a Links & Things section.
 //
-// Next and Back scroll the coming step's element to the middle of the pane
-// themselves, smoothly, then move once the scroll ends. driver's own scroll is
-// instant unless its smoothScroll option is on, and with it on the popover
-// would land where the element was mid-glide: driver places the popover once
-// and re-places it only on window scroll or resize, never on a scroll of the
-// pane everything on /me scrolls in. One wait at a time: a click while one is
-// pending is ignored, and finish cancels it.
+// Before each step intro.js asks toward (its onBeforeChange) and waits for the
+// answer, so that is where the coming step's element is scrolled to the middle
+// of the pane, smoothly. intro.js's own scroll is off: it jumps, parks the
+// element under the navbar, and places its layers once, never again on a
+// scroll of the pane everything on /me scrolls in.
+//
+// One move at a time. intro.js counts the step before it redraws the popover,
+// draws the new one invisible but clickable for 300ms, and cannot refuse a
+// Back; so from the start of a move until its popover shows, hold swallows
+// every click and key but Escape. hold is also the keyboard intro.js lacks:
+// its controls are <a role="button"> with no Tab trap, so Tab stays among
+// them and Space presses the focused one.
+//
+// While the tour is up <html> carries data-tour: "moving" during a move,
+// "ready" between them. dialog_controller reads it to keep the page's
+// shortcuts out of the tour, and the system test waits on "ready".
 //
 // Every way the tour ends in the page (Done, the close button, Escape, a Turbo
 // visit away) reports it once to the url value, so a dismissed tour does not
 // come back at each sign-in; a full-page reload mid-tour records nothing. A
-// replay (/me?tour=1) carries no url and writes nothing. The hook is
-// onDestroyStarted, not onDestroyed: driver.js skips the latter when the tour
-// is destroyed before the current step's highlight has settled (a quick ×),
-// and with the former set it leaves the destroying to the caller. finish is
-// also the turbo:before-cache action: a tour still open then would be cached,
-// overlay and all, and shown again on Back.
+// replay (/me?tour=1) carries no url and writes nothing. intro.js leaves
+// asynchronously, its layers a quarter second after exit, so finish takes
+// them out itself: it is also the turbo:before-cache action, and a tour still
+// in the page then would be cached, overlay and all, and shown dead on Back.
+const CONTROLS = ".introjs-tooltip [role=button]:not(.introjs-hidden)"
+// TourRoot's tooltipTransitionDuration: how long a new popover stays invisible.
+const REVEAL = 300
+
 export default class extends Controller {
   static targets = ["step", "toast"]
   static values = { url: String }
 
   connect() {
-    // The smooth scrolls are the tour's only motion; driver's own fade and
-    // cutout glide stay off, as the design guide keeps motion to its approved
-    // set.
     this.behavior = scrollBehavior()
-    this.driver = driver({
+    this.pane = this.scroller()
+    // intro.js places its layers once. If the pane was still gliding when a
+    // step showed (the wait below gave up first), they are placed again here.
+    this.pane.addEventListener("scrollend", this.place)
+    // Before start(): intro.js adds its own capture listener to window there,
+    // and listeners on one target run in the order they were added.
+    for (const type of ["keydown", "click"]) addEventListener(type, this.hold, true)
+    this.tour = introJs.tour().setOptions({
       steps: this.stepTargets.flatMap((template) => this.step(template)),
-      showProgress: true,
-      disableActiveInteraction: true,
-      animate: false,
-      // A click on the dimmed page closes nothing: the second click of a
-      // double-click lands there while driver swaps popovers. The × and Escape
-      // still close.
-      overlayClickBehavior: "none",
-      prevBtnText: "Back",
-      closeBtnLabel: "Skip the tour",
-      onPopoverRender: (popover) => this.dress(popover),
-      // On the last step driver's own moveNext ends the tour with reason "done".
-      onNextClick: () => this.toward(this.driver.getNextStep(), () => this.driver.moveNext()),
-      onPrevClick: () => this.toward(this.previousStep(), () => this.driver.movePrevious()),
-      onDestroyStarted: (_element, _step, { reason }) => this.finish(reason)
+      // Next, Back, Done and "of": the labels follow the browser's language otherwise.
+      language: "en_US",
+      showBullets: false,
+      showStepNumbers: true,
+      hidePrev: true,
+      disableInteraction: true,
+      // A click on the dimmed page closes nothing. The × and Escape still close.
+      exitOnOverlayClick: false,
+      scrollToElement: false,
+      overlayOpacity: 0.7,
+      // no-decoration: base.css underlines every <a> without it.
+      buttonClass: "btn btn-sm no-decoration"
     })
-    this.driver.drive()
+      .onBeforeChange((element) => this.toward(element))
+      .onAfterChange(() => this.dress())
+      // "done" is a click on Done, "end" Enter or the arrow key on the last
+      // step, "skip" the × there.
+      .onComplete((_step, reason) => { this.done = reason !== "skip" })
+      .onExit(() => this.finish(true))
+    // A tour that did not start is taken out of the page unrecorded, so hold
+    // does not go on swallowing the page's input.
+    this.tour.start().then((tour) => { if (!tour.hasStarted()) this.stop() },
+                           (error) => { this.stop(); throw error })
   }
 
   disconnect() {
@@ -65,8 +87,9 @@ export default class extends Controller {
     const { element: selector, title, side } = template.dataset
     const element = selector && this.visible(selector)
     if (selector && !element) return []
-    // driver writes the title as HTML, and the callsign in it is text.
-    return [{ element, popover: { title: this.escape(title), description: template.innerHTML, side } }]
+    // intro.js writes the title as HTML, scripts included, and the callsign in
+    // it is text.
+    return [{ element, title: this.escape(title), intro: template.innerHTML, position: side }]
   }
 
   escape(text) {
@@ -75,21 +98,15 @@ export default class extends Controller {
     return p.innerHTML
   }
 
-  // driver's getPreviousStep is the step last left, not the one before.
-  previousStep() {
-    return this.driver.getConfig("steps")[this.driver.getActiveIndex() - 1]
-  }
+  // Scroll the step's element to the middle of the pane, then let intro.js
+  // move. In view already (a centered popover's element is the middle of the
+  // window) means moving at once.
+  toward(element) {
+    this.move(true)
+    if (this.inView(element)) return true
 
-  // Scroll the step's element to the middle of the pane, then move. In view
-  // already (or no element: a centered popover) means moving at once.
-  toward(step, move) {
-    if (this.pending) return
-
-    const target = step?.element
-    if (!target || this.inView(target)) return move()
-
-    target.scrollIntoView({ behavior: this.behavior, block: "center" })
-    this.afterScroll(() => { if (this.driver) move() })
+    element.scrollIntoView({ behavior: this.behavior, block: "center" })
+    return new Promise((resolve) => this.afterScroll(() => resolve(true)))
   }
 
   inView(element) {
@@ -98,9 +115,9 @@ export default class extends Controller {
   }
 
   // scrollend, where the browser has it, else a beat longer than the scroll.
-  // One wait at a time; this.pending cancels it.
+  // this.pending cancels the wait.
   afterScroll(callback) {
-    const pane = this.scroller()
+    const pane = this.pane
     const settle = () => {
       this.cancelWait()
       callback()
@@ -118,15 +135,49 @@ export default class extends Controller {
     this.pending?.()
   }
 
-  // driver builds a fresh popover for every step and focuses its first
-  // control, the ×. The footer buttons get the daisyUI classes
-  // (components/driver.css says why), and Next takes the focus, so Enter
-  // continues rather than skips; the focus moves after driver's own, which
-  // comes right after this hook.
-  dress(popover) {
-    popover.previousButton.classList.add("btn", "btn-sm", "btn-ghost")
-    popover.nextButton.classList.add("btn", "btn-sm", "btn-primary")
-    queueMicrotask(() => popover.nextButton.focus({ preventScroll: true }))
+  // intro.js builds a fresh popover for every step and focuses Next. The
+  // footer buttons get their daisyUI variant by class (components/introjs.css
+  // says why), and the × its name. intro.js copies the title into aria-label
+  // on the dialog and on its heading as the escaped string, entities and all:
+  // the heading's goes, and the dialog takes the heading's rendered text.
+  dress() {
+    setTimeout(() => this.move(false), REVEAL)
+    const popover = document.querySelector(".introjs-tooltip")
+    if (!popover) return
+
+    popover.querySelector(".introjs-prevbutton")?.classList.add("btn-ghost")
+    popover.querySelector(".introjs-nextbutton")?.classList.add("btn-primary")
+    popover.querySelector(".introjs-skipbutton")?.setAttribute("aria-label", "Skip the tour")
+    const title = popover.querySelector(".introjs-tooltip-title")
+    if (title) {
+      title.removeAttribute("aria-label")
+      popover.setAttribute("aria-label", title.textContent)
+    }
+  }
+
+  move(moving) {
+    this.moving = moving
+    if (this.tour) document.documentElement.dataset.tour = moving ? "moving" : "ready"
+  }
+
+  place = () => this.tour?.refresh()
+
+  // Tab stays among the popover's controls at all times, a move included.
+  hold = (event) => {
+    const controls = [...document.querySelectorAll(CONTROLS)]
+    if (event.key === "Tab" && controls.length) {
+      event.preventDefault()
+      const next = controls.indexOf(document.activeElement) + (event.shiftKey ? -1 : 1)
+      controls.at(next % controls.length).focus({ preventScroll: true })
+    }
+    if (this.moving) {
+      if (event.key !== "Escape") event.stopImmediatePropagation()
+      return
+    }
+    if (event.key === " " && controls.includes(event.target)) {
+      event.preventDefault()
+      event.target.click()
+    }
   }
 
   // The first visible match. daisyUI parks the phone drawer with visibility
@@ -139,25 +190,40 @@ export default class extends Controller {
       : el.offsetParent !== null && getComputedStyle(el).visibility !== "hidden"))
   }
 
-  // reason is driver's: "done" from moveNext past the last step, else a
-  // dismissal (or an Event, from the before-cache action). Done leaves the
-  // page scrolled down to Links & Things, so it goes back to the top, and says
-  // so with the toast the partial rendered (the layout's toast-container,
-  // where every toast goes; the toast controller connects to it there).
-  finish(reason) {
-    if (!this.driver) return
+  // exiting is true from intro.js's own onExit; from disconnect and the
+  // before-cache action intro.js is told to leave here, which unhooks its
+  // window listeners. Done leaves the page scrolled down to Links & Things, so
+  // it goes back to the top, and says so with the toast the partial rendered
+  // (the layout's toast-container, where every toast goes; the toast
+  // controller connects to it there).
+  finish(exiting) {
+    if (!this.tour) return
 
-    this.cancelWait()
-    this.driver.destroy()
-    this.driver = null
-    if (reason === "done") {
-      this.scroller().scrollTo({ top: 0, behavior: this.behavior })
+    this.stop(exiting)
+    if (this.done) {
+      this.pane.scrollTo({ top: 0, behavior: this.behavior })
       document.getElementById("toast-container")?.append(this.toastTarget.content.cloneNode(true))
     }
-    // driver would hand focus back to a popover button that is gone.
+    // The popover button that had the focus is gone.
     this.visible("#menu-open, #menu-open-phone")?.focus({ preventScroll: true })
     this.element.remove()
     if (this.urlValue) patch(this.urlValue)
+  }
+
+  // Takes the tour out of the page, at once and without recording it.
+  stop(exiting) {
+    const tour = this.tour
+    if (!tour) return
+
+    this.tour = null
+    this.cancelWait()
+    for (const type of ["keydown", "click"]) removeEventListener(type, this.hold, true)
+    this.pane.removeEventListener("scrollend", this.place)
+    delete document.documentElement.dataset.tour
+    if (exiting !== true) tour.exit(true).catch(() => {})
+    document.querySelectorAll(".introjs-tour, .introjsFloatingElement").forEach((el) => el.remove())
+    document.querySelectorAll(".introjs-showElement")
+      .forEach((el) => el.classList.remove("introjs-showElement", "introjs-relativePosition"))
   }
 
   // The nearest ancestor that scrolls. On /me that is the drawer's content
