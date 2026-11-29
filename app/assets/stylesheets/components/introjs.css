@@ -1,0 +1,107 @@
+/*
+ * intro.js overrides: the first-sign-in tour's popover
+ * (controllers/onboarding_controller.js).
+ *
+ * introjs.css (vendored verbatim, imported just before components.css) paints
+ * the popover in its own grays and whites and sets its type in Helvetica. This
+ * file re-themes it in the app's tokens, so the dark theme follows for free.
+ * Same layer as the vendored sheet and later in source, so each rule here wins
+ * on equal specificity.
+ *
+ * The dim and the thin ring around the highlighted element are intro.js's: one
+ * inline box-shadow, at the alpha the controller's overlayOpacity gives it.
+ */
+
+/* --- intro.js's own variables, pointed at the app's tokens ---------------- */
+
+/* intro.js puts introjs-light on this element and reads the card, its text and
+   the arrow from these. Its "auto" and "dark" themes follow the operating
+   system, not the app's switch, so the controller leaves the theme alone. */
+.introjs-tour {
+    --introjs-bg: var(--color-base-100);
+    --introjs-color: var(--color-body);
+    --introjs-arrow-color: var(--color-base-100);
+}
+
+/* --- Motion: none (design guide; the smooth scroll is the tour's only one) -- */
+
+.introjs-helperLayer,
+.introjs-tooltipReferenceLayer,
+.introjs-tooltip {
+    transition: none;
+}
+
+/* Until intro.js places this layer it has no offsets, and sits where the
+   flow leaves it: under the viewport-high body. intro.js focuses Next without
+   preventScroll, and a browser that runs that first would scroll the document
+   to it. intro.js's inline top and left replace these. */
+.introjs-tooltipReferenceLayer {
+    top: 0;
+    left: 0;
+}
+
+/* --- The popover: a card --------------------------------------------------- */
+
+/* The vendored sheet names Helvetica on the layer and on every descendant. */
+.introjs-tooltipReferenceLayer,
+.introjs-tooltipReferenceLayer * {
+    @apply font-sans;
+}
+
+.introjs-tooltip {
+    @apply text-base border border-line rounded-box shadow-lg;
+}
+
+.introjs-tooltip-header {
+    @apply px-4 pt-4;
+}
+
+.introjs-tooltip-title {
+    @apply text-lg font-semibold text-heading;
+}
+
+.introjs-tooltiptext {
+    @apply px-4 py-2;
+}
+
+.introjs-tooltiptext p + p {
+    @apply mt-2;
+}
+
+.introjs-helperNumberLayer {
+    @apply px-4 py-0 text-sm text-stone-muted;
+}
+
+/* --- Buttons: daisyUI's, as everywhere else -------------------------------- */
+
+/* Back and Next/Done carry btn btn-sm from the controller's buttonClass, and
+   their ghost and primary from its onAfterChange. The classes, not an @apply:
+   daisyUI compiles btn into the utilities layer, which beats the vendored
+   prev/next colour here in components, while an @apply btn lands in daisyUI's
+   nested components sublayer, which that rule beats. The vendored floats put
+   Back on the left and Next on the right. */
+.introjs-tooltipbuttons {
+    @apply p-4 pt-2 border-0;
+}
+
+/* Back on the first step (the controller's hidePrev). !important because the
+   vendored display: none sits in components, under the display btn declares
+   in utilities, and intro.js sets this class itself on every render. */
+.introjs-hidden {
+    display: none !important;
+}
+
+/* The close ×: intro.js draws it 45px square in the popover's corner. Muted
+   until pointed at, with the app's focus ring. */
+.introjs-skipbutton {
+    @apply text-stone-muted rounded-box;
+}
+
+.introjs-skipbutton:hover,
+.introjs-skipbutton:focus-visible {
+    @apply text-heading;
+}
+
+.introjs-skipbutton:focus-visible {
+    @apply outline-none ring-2 ring-primary ring-offset-2;
+}

@@ -2453,26 +2453,32 @@ CSS utility classes for autocomplete dropdowns:
 
 All classes support dark mode and respect `prefers-reduced-motion`.
 
-### Onboarding Tour Popover (driver.js)
+### Onboarding Tour Popover (intro.js)
 
-The first-sign-in tour on `/me` (approved 2026-10-17) is the one guided tour in the
-app: a dimmed page with one element cut out and a popover beside it, drawn by the
-vendored driver.js (`app/javascript/vendor/driver-1.10.1.js`, pinned in
-`config/importmap.rb`) and driven by `onboarding_controller.js` from the step
-templates in `app/views/me/dashboard/_onboarding.html.erb`. It is not a helper and
-not for reuse on other pages without approval: a second tour is a second place the
-reader is interrupted.
+The first-sign-in tour on `/me` (approved 2026-10-17; moved from driver.js to intro.js
+2026-11-28) is the one guided tour in the app: a dimmed page with one element left
+clear and a popover beside it, drawn by the vendored intro.js
+(`app/javascript/vendor/intro-8.7.0.js`, AGPL-3.0, pinned in `config/importmap.rb`) and
+driven by `onboarding_controller.js` from the step templates in
+`app/views/me/dashboard/_onboarding.html.erb`. It is not a helper and not for reuse on
+other pages without approval: a second tour is a second place the reader is interrupted.
 
-**Styling:** driver's sheet (`app/assets/stylesheets/driver.css`, verbatim, imported
-in `@layer components`) draws the overlay, the cutout and the popover's geometry; `app/assets/stylesheets/components/driver.css`
-re-themes the popover in tokens — `bg-base-100`, `text-body`, `border-line`,
-`rounded-box`, the title at `text-lg` heading ink — so both themes follow. The
-Back and Next/Done buttons are daisyUI's own `btn btn-sm` (ghost and primary), put on
-by the controller: daisyUI compiles `btn` into the utilities layer, where it beats the
-vendored rule, while an `@apply btn` lands in daisyUI's nested components sublayer and
-loses to it. The close button is a 36px square with the app's focus ring.
-driver's own fade and cutout glide are off (`animate: false`); the tour's only motion is
-the smooth scroll to a step, off under `prefers-reduced-motion`.
+**Styling:** intro.js's sheet (`app/assets/stylesheets/introjs.css`, verbatim, imported
+in `@layer components`) draws the overlay and the popover's geometry;
+`app/assets/stylesheets/components/introjs.css` re-themes the popover in tokens, through
+intro.js's own custom properties (`--introjs-bg`, `--introjs-color`,
+`--introjs-arrow-color`) and `border-line`, `rounded-box`, the title at `text-lg` heading
+ink, so both themes follow. The popover is intro.js's own structure: title and close
+button, text, the step count on its own row, then Back on the left and Next/Done on the
+right, with no Back on the first step. The buttons are daisyUI's own `btn btn-sm` (ghost
+and primary), put on by the controller: daisyUI compiles `btn` into the utilities layer,
+where it beats the vendored rule, while an `@apply btn` lands in daisyUI's nested
+components sublayer and loses to it. The dim and the thin ring around the highlighted
+element are one inline `box-shadow` of intro.js's.
+intro.js has no switch for its motion, so the re-theme turns its glide and fade off
+(`transition: none`); a popover still appears 0.3 s after the highlight moves, a wait
+fixed inside intro.js. The tour's only motion is the smooth scroll to a step, off under
+`prefers-reduced-motion`.
 
 **Copy:** each step is a Title Case heading and one or two short sentences, written
 in the templates, so `design-content` review reads it where it lives.

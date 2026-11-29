@@ -26,13 +26,17 @@ pin_all_from "app/javascript/controllers", under: "controllers", preload: false
 # it cannot find, and the browser then reports "Failed to resolve module specifier".
 pin "cropperjs", to: "vendor/cropper-2.3.0.js", preload: false
 
-# driver.js - the first-sign-in tour (controllers/onboarding_controller.js).
-# https://github.com/nilbuild/driver.js, which npm's driver.js names as its
-# repository since 1.10 (it moved there from kamranahmedse/driver.js).
-# curl -o app/javascript/vendor/driver-VERSION.js https://unpkg.com/driver.js@VERSION/dist/driver.js.mjs
-# Its stylesheet, dist/driver.css, is app/assets/stylesheets/driver.css; the
-# re-theme is components/driver.css.
-pin "driver.js", to: "vendor/driver-1.10.1.js", preload: false
+# intro.js - the first-sign-in tour (controllers/onboarding_controller.js).
+# https://github.com/usablica/intro.js, tag v8.7.0. Licensed AGPL-3.0: the bundle is
+# vendored byte for byte, never patched, and its licence text sits beside it.
+# curl -L -o app/javascript/vendor/intro-VERSION.js https://unpkg.com/intro.js@VERSION/intro.module.js
+# curl -L -o app/javascript/vendor/intro-VERSION.LICENSE.md https://unpkg.com/intro.js@VERSION/license.md
+# curl -L -o app/javascript/vendor/intro.module.js.map https://unpkg.com/intro.js@VERSION/intro.module.js.map
+# (the bundle's last line names that map, and Propshaft warns on every compile without it)
+# Its stylesheet, introjs.css, is app/assets/stylesheets/introjs.css; the
+# re-theme is components/introjs.css. The controller leans on intro.js's class
+# names and timing, so run test/system/me/onboarding_tour_test.rb on an upgrade.
+pin "intro.js", to: "vendor/intro-8.7.0.js", preload: false
 
 # Vanilla Calendar Pro - https://vanilla-calendar.pro/
 # Downloaded from: https://www.npmjs.com/package/vanilla-calendar-pro

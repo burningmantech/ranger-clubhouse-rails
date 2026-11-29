@@ -29,7 +29,7 @@
 /* Layered, so a call site's utility wins: the error state on a rich text field
    is a plain border-error, not a !border-error. See form_helper.rb. */
 @import "./components/lexxy" layer(components);
-@import "./components/driver" layer(components);
+@import "./components/introjs" layer(components);
 @import "./components/hq-window";
 @import "./components/bookmark";
 @import "./components/credit-chart";
