@@ -56,10 +56,10 @@
   <%= ui_table full_width: true, striped: true do |t| %>
     <%= t.header do %>
       <%= t.heading "Callsign" %>
-      <%= t.heading "Time" %>
+      <%= t.heading "Check In/Out Time" %>
       <%= t.heading "Duration", right: true %>
       <%= t.heading "Credits", right: true %>
-      <%= t.heading "Shift Begins" %>
+      <%= t.heading "Associated Shift" %>
       <%= t.heading "Shift Duration", right: true %>
       <%= t.heading "Shift Description" %>
       <% if Current.can_view_email? %>
@@ -80,7 +80,7 @@
               one of many rows. %>
           <%= t.cell credit_format_short(@detail.credits.fetch(entry.id, 0.0)), right: true %>
           <% if entry.slot %>
-            <%= t.cell timesheet_shift_time(entry.slot) %>
+            <%= t.cell datetime_format(entry.slot.begins, entry.slot.ends, tz: entry.slot.timezone) %>
             <%# hour_minute_format, matching the Duration column beside it: two
                 duration columns in one row reading "5:00" and "6.50" cannot be
                 compared without first noticing they are in different units. %>

@@ -64,7 +64,7 @@ class TimesheetByPositionReport
     private
 
     def load_entries(scope)
-      scope.includes(:person, :position, :slot).ordered_by_on_duty.to_a
+      scope.includes(:person, :position, :slot).sort_by { |row| row.person.callsign }
     end
 
     def build_position(position_id, group, credits)
