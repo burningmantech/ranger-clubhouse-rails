@@ -69,7 +69,6 @@ class RedactDatabase
     person_page_visit
     person_passkey
     person_pog
-    personal_access_tokens
     prospective_application
     prospective_application_log
     prospective_application_note

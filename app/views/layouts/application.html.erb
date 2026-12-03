@@ -70,7 +70,7 @@
     ends elsewhere; a signed-out page clears what an ended one left behind. %>
 <%= tag.div hidden: true, data: { controller: "session-watch", session_watch_session_value: Current.session&.id } %>
 <% if Current.is_training? %>
-  <div class="text-white bg-amber-600 text-center py-2">
+  <div class="text-warning-content bg-warning text-center py-2">
     Training Server - <%= datetime_format Current.today, year: true %>
   </div>
 <% end %>
