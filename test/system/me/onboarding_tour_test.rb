@@ -80,6 +80,10 @@ class Me::OnboardingTourTest < ApplicationSystemTestCase
       press "Next"
       assert_selector "#menu-open-phone.introjs-showElement"
       assert_selector ".introjs-tooltip-title", text: "The Menu Button"
+      # Hung from the button's right edge, its arrow under the button. A popover
+      # too wide to fit there is centred by intro.js, its arrow under Search,
+      # which is why components/introjs.css widens it from lg up only.
+      assert_selector ".introjs-tooltip.introjs-bottom-right-aligned"
     end
   end
 

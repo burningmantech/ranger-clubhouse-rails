@@ -2475,6 +2475,10 @@ and primary), put on by the controller: daisyUI compiles `btn` into the utilitie
 where it beats the vendored rule, while an `@apply btn` lands in daisyUI's nested
 components sublayer and loses to it. The dim and the thin ring around the highlighted
 element are one inline `box-shadow` of intro.js's.
+From `lg` up the popover is 500px wide, for the 250 to 300px intro.js draws it; below `lg`
+it keeps intro.js's width, because on a phone a wider one no longer fits hung from the
+navbar's Menu and Account buttons, and intro.js then centres it with its arrow under
+another button.
 intro.js has no switch for its motion, so the re-theme turns its glide and fade off
 (`transition: none`); a popover still appears 0.3 s after the highlight moves, a wait
 fixed inside intro.js. The tour's only motion is the smooth scroll to a step, off under

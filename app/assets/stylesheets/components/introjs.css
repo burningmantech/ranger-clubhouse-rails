@@ -52,6 +52,20 @@
     @apply text-base border border-line rounded-box shadow-lg;
 }
 
+/* 500px from lg up, for intro.js's 250 to 300px. Both limits, because the
+   minimum is the one most steps show: a popover is laid out inside a layer
+   the size of what it points at, so beside anything narrow it takes the
+   minimum.
+   Below lg it keeps intro.js's width, for the phone: the navbar's Menu and
+   Account buttons sit by the right edge there, a wider popover no longer fits
+   hung from them, and intro.js then centres it with its arrow under Search. */
+@media (width >= theme(--breakpoint-lg)) {
+    .introjs-tooltip {
+        min-width: 500px;
+        max-width: 500px;
+    }
+}
+
 .introjs-tooltip-header {
     @apply px-4 pt-4;
 }
