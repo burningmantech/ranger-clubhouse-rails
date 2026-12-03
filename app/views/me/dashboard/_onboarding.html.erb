@@ -49,7 +49,7 @@
   <% if mega_menu_offered? %>
     <template data-onboarding-target="step" data-element="#menu-open, #menu-open-phone" data-side="bottom"
               data-title="The Menu Button">
-      <p>Menu opens every area you can use. Star a page there to keep it at the top.</p>
+      <p>Menu opens every area you can use. Star a page or category there to keep it at the top.</p>
       <p>Desktop keyboard shortcuts are:</p>
       <p>MacOS - Cmd+Shift+K</p>
       <p>Windows/Linux - Ctrl+Shift+K</p>
@@ -82,6 +82,11 @@
     <% else %>
       <p>Useful links the Rangers keep for you. They are near the bottom of this page.</p>
     <% end %>
+  </template>
+
+  <template data-onboarding-target="step" data-element="#contact-emails > [role=heading]" data-side="bottom"
+            data-title="Need help?">
+    <p>Find contact emails here. The Ranger Volunteer Coordinators are always happy to answer questions.</p>
   </template>
 
   <template data-onboarding-target="toast">
