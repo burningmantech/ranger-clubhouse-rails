@@ -11,6 +11,46 @@ class RedactDatabaseTest < ActiveSupport::TestCase
     assert_empty RedactDatabase::PERSON_DETAILS.keys.map(&:to_s) - Person.column_names
   end
 
+  # A column that holds an address a person can be reached or traced by has to
+  # be accounted for: rewritten, emptied with its table, or named here with the
+  # reason it is neither. A new one fails this until somebody decides. A use_*
+  # column is a yes or no, not an address.
+  SHARED_OR_REWRITTEN = {
+    "action_logs.ip" => "blanked on the sign-up rows that are kept",
+    "action_logs.user_agent" => "blanked on the sign-up rows that are kept",
+    "person.email" => "rewritten to <callsign>@nomail.none",
+    "position.contact_email" => "a team's shared address",
+    "team.email" => "a team's shared address"
+  }.freeze
+
+  test "every column that holds an address is rewritten, emptied or accounted for" do
+    connection = ActiveRecord::Base.connection
+    kept = (connection.tables - RedactDatabase::EMPTIED_TABLES).grep_v(/\A(solid_|person_message)/)
+    found = kept.flat_map do |table|
+      connection.columns(table).map(&:name).grep(/email|ip_address|\Aip\z|user_agent/).grep_v(/\Ause_/).map { "#{table}.#{it}" }
+    end
+
+    assert_empty found - SHARED_OR_REWRITTEN.keys
+  end
+
+  # The sign-up history is the one part of the log a copy keeps, and each row
+  # of it says where the sign-up was made from.
+  test "the sign-up history that is kept no longer says where each sign-up came from" do
+    ActionLog.insert_all!([
+      { event: "person-slot-add", message: "signed up", ip: "203.0.113.9", user_agent: "A browser" },
+      { event: "person-update", message: "changed", ip: "203.0.113.9", user_agent: "A browser" }
+    ])
+
+    RedactDatabase.send(:redact_training_notes)
+
+    assert_equal ["person-slot-add"], ActionLog.distinct.pluck(:event) - ["person-slot-remove"]
+    assert_empty ActionLog.where.not(ip: nil).or(ActionLog.where.not(user_agent: nil))
+  end
+
+  test "a copy does not report its page views to the real Clubhouse's analytics" do
+    assert_equal "", RedactDatabase::DEFAULT_SETTINGS[Setting::GOOGLE_ANALYTICS_ID]
+  end
+
   # The Clubhouse now reaches a Ranger on one number, kept in a column of its
   # own. A copy that left it behind would carry every real phone number in it.
   test "the number a Ranger is texted on is replaced" do

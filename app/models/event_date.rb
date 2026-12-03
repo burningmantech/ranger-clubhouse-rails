@@ -120,10 +120,10 @@ class EventDate < ApplicationRecord
   # @return [Integer] number of days until Man Burn (rolls over to next year after event passes)
   #
   def self.days_until_man_burn
-    year = Current.year
+    today = Current.today.to_date
+    year = today.year
     labor_day = first_monday_of_september(year)
     man_burn_day = (labor_day - 2.days).to_date  # Saturday before Labor Day
-    today = Current.today
 
     # If this year's Man Burn has passed, calculate for next year
     if today > man_burn_day

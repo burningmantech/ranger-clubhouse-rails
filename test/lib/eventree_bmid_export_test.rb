@@ -54,6 +54,18 @@ class EventreeBmidExportTest < ActiveSupport::TestCase
     assert_equal "exports/#{export.filename}", export.csv_file.blob.key
   end
 
+  # The training server's role may write under training/ and nowhere else.
+  test "on the training server the CSV is stored under training/exports/" do
+    previous = ENV.fetch("RANGER_CLUBHOUSE_ENVIRONMENT", nil)
+    ENV["RANGER_CLUBHOUSE_ENVIRONMENT"] = "Training"
+
+    export = export_badges![:export]
+
+    assert_equal "training/exports/#{export.filename}", export.csv_file.blob.key
+  ensure
+    ENV["RANGER_CLUBHOUSE_ENVIRONMENT"] = previous
+  end
+
   test "the export note separates allocated from earned provisions in upstream wording" do
     meal_for(@person, is_allocated: true,
                       pre_event_meals: true, event_week_meals: true, post_event_meals: true)

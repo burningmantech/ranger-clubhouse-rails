@@ -142,6 +142,6 @@ class Current < ActiveSupport::CurrentAttributes
   end
 
   def today
-    @groundhog_day_time ? @groundhog_day_time.to_date : Time.zone.today
+    @groundhog_day_time ? @groundhog_day_time.to_datetime : Time.zone.today
   end
 end

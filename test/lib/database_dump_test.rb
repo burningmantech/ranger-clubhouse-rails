@@ -39,4 +39,22 @@ class DatabaseDumpTest < ActiveSupport::TestCase
       assert_equal "somewhere_else", DatabaseDump.clone_source_config[:database]
     end
   end
+
+  # RDS refuses a connection that is not encrypted, and the command-line tools
+  # do not read config/database.yml.
+  test "the tools connect the way the configuration says to" do
+    plain = { host: "db", username: "me", database: "rangers" }
+
+    assert_equal %w[mysql -h db -u me], DatabaseDump.send(:base_args, "mysql", plain)
+    assert_equal %w[mysql -h db -u me --ssl], DatabaseDump.send(:base_args, "mysql", plain.merge(ssl: true))
+    assert_equal %w[mysqldump -h db -u me --ssl --ssl-ca=/ca.pem --ssl-verify-server-cert],
+                 DatabaseDump.send(:base_args, "mysqldump", plain.merge(ssl: true, sslca: "/ca.pem"))
+  end
+
+  test "the clone source is held to the same certificate as this server's own database" do
+    with_env("RANGER_DB_SSL_CA" => nil) { assert_not DatabaseDump.clone_source_config.key?(:sslca) }
+    with_env("RANGER_DB_SSL_CA" => "/ca.pem") do
+      assert_equal({ ssl: true, sslca: "/ca.pem" }, DatabaseDump.clone_source_config.slice(:ssl, :sslca))
+    end
+  end
 end

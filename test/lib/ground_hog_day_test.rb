@@ -5,6 +5,7 @@ require "test_helper"
 class GroundHogDayTest < ActiveSupport::TestCase
   include EnvTestHelper
   include TimesheetAdminTestHelper # ensure_role
+  include TrainingDatabaseTestHelper
 
   YEAR = 2026
   MOMENT = "#{YEAR}-09-05 18:00:00"
@@ -12,7 +13,10 @@ class GroundHogDayTest < ActiveSupport::TestCase
   setup do
     @person = person(:active_ranger)
     @moment = Time.zone.parse(MOMENT)
+    @calls = []
   end
+
+  teardown { restore_training_stand_ins }
 
   test "the training database file is named for its day" do
     assert_equal "training-2025-08-30.sql.gz", GroundHogDay.training_database_dump_name("2025-08-30 18:00:00")
@@ -45,15 +49,103 @@ class GroundHogDayTest < ActiveSupport::TestCase
   end
 
   # Both ways of getting this wrong end in the same place: the task says what is
-  # missing and stops, rather than showing a stack trace.
+  # missing and stops, rather than showing a stack trace. The drop and the load
+  # are stood in for here as everywhere, and the day is one no build was ever
+  # made for: a file found in tmp/ would otherwise be loaded over the test database.
   test "reloading says what is missing instead of falling over" do
+    stand_in_for_the_reload(@calls)
+
     assert_raises(DatabaseDump::Error) { GroundHogDay.reload_training_database! }
 
-    with_env(GroundHogDay::ENVIRONMENT_VAR => "2025-08-30 18:00:00") do
+    with_env(GroundHogDay::ENVIRONMENT_VAR => "1999-01-01 00:00:00", "RANGER_CLUBHOUSE_ENVIRONMENT" => "Training") do
       error = assert_raises(DatabaseDump::Error) { GroundHogDay.reload_training_database! }
 
-      assert_match "training-2025-08-30.sql.gz", error.message
+      assert_match "tmp/training-1999-01-01.sql.gz", error.message
     end
+    assert_empty @calls
+  end
+
+  # Split out so a test can stand in for it, which a console can call too.
+  test "the drop refuses for itself on a server that is not the training server" do
+    with_env("RANGER_CLUBHOUSE_ENVIRONMENT" => "Staging") do
+      assert_raises(DatabaseDump::Error) { GroundHogDay.drop_reloadable_tables }
+    end
+  end
+
+  # The variable alone used to be enough, held back only by a file that is never
+  # on a server's disk. A server with no label reads as Development, so the
+  # label is not what lets a development machine through.
+  test "reloading is refused on any server that is not the training server" do
+    ["Staging", "Production", nil].each do |label|
+      with_env(GroundHogDay::ENVIRONMENT_VAR => "2025-08-30 18:00:00", "RANGER_CLUBHOUSE_ENVIRONMENT" => label) do
+        error = assert_raises(DatabaseDump::Error, "#{label.inspect} should be refused") do
+          GroundHogDay.reload_training_database!
+        end
+
+        assert_match "not Training", error.message
+      end
+    end
+  end
+
+  test "reloading is refused on the database training is copied from" do
+    with_env(GroundHogDay::ENVIRONMENT_VAR => "2025-08-30 18:00:00", "RANGER_CLUBHOUSE_ENVIRONMENT" => "Training",
+             "RANGER_DB_CLONE_FROM_DATABASE_NAME" => DatabaseDump.primary_config[:database].to_s) do
+      error = assert_raises(DatabaseDump::Error) { GroundHogDay.reload_training_database! }
+
+      assert_match "copied from", error.message
+    end
+  end
+
+  # Neither key lets a slot go while a trainer's record still points at it, and
+  # an asset cannot go before the record of who had it.
+  test "build removes later years' trainer records and checked-out assets without tripping a foreign key" do
+    session = create_slot(begins: Time.zone.local(YEAR + 1, 6, 1, 9, 0, 0))
+    trainers = create_slot(begins: Time.zone.local(YEAR + 1, 6, 1, 9, 0, 0))
+    earlier = create_slot(begins: Time.zone.local(YEAR, 6, 1, 9, 0, 0))
+    TrainerStatus.insert_all!([
+      { person_id: @person.id, slot_id: session.id, trainer_slot_id: trainers.id },
+      { person_id: person(:echelon_ranger).id, slot_id: earlier.id, trainer_slot_id: trainers.id }
+    ])
+    asset_id = Asset.insert!({ barcode: "GHD-1", description: "Radio", year: YEAR + 1,
+                               created_at: Time.local(YEAR + 1, 8, 1) }).rows.dig(0, 0) || Asset.maximum(:id)
+    PersonAsset.insert_all!([{ person_id: @person.id, asset_id:, checked_out: Time.local(YEAR + 1, 8, 20) }])
+
+    GroundHogDay.build(@moment)
+
+    assert_not Slot.exists?(session.id)
+    assert_not Slot.exists?(trainers.id)
+    assert_empty TrainerStatus.where(trainer_slot_id: trainers.id)
+    assert_not Asset.exists?(asset_id)
+  end
+
+  test "on S3 the reload downloads this deploy's dump before it drops anything, and marks the database last" do
+    use_stubbed_s3(get_object: { body: "the dump" })
+    stand_in_for_the_reload(@calls)
+
+    training_server { GroundHogDay.reload_training_database! }
+
+    assert_equal %i[drop_tables load], @calls
+    assert_equal training_stamp, training_marker
+  end
+
+  test "a dump that cannot be downloaded leaves the tables alone" do
+    use_stubbed_s3(get_object: "NoSuchKey")
+    stand_in_for_the_reload(@calls)
+
+    error = assert_raises(DatabaseDump::Error) { training_server { GroundHogDay.reload_training_database! } }
+
+    assert_match "Nothing was changed", error.message
+    assert_empty @calls
+  end
+
+  test "a load that stops half way leaves the database unmarked" do
+    use_stubbed_s3(get_object: { body: "the dump" })
+    stand_in_for_the_reload(@calls, load_fails: true)
+
+    assert_raises(DatabaseDump::Error) { training_server { GroundHogDay.reload_training_database! } }
+
+    assert_equal %i[drop_tables load], @calls
+    assert_nil training_marker
   end
 
   test "every setting it turns on is one the Clubhouse knows" do
@@ -191,5 +283,10 @@ class GroundHogDayTest < ActiveSupport::TestCase
   def create_slot(begins:)
     Slot.create!(active: true, description: "Test shift", position_id: position.id,
                  begins: begins, ends: begins + 4.hours, max: 10, min: 1)
+  end
+
+  def training_server(&)
+    with_env(GroundHogDay::ENVIRONMENT_VAR => MOMENT, "RANGER_CLUBHOUSE_ENVIRONMENT" => "Training",
+             TrainingDatabase::STAMP_VAR => training_stamp, &)
   end
 end

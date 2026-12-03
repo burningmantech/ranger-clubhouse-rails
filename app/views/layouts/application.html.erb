@@ -37,11 +37,11 @@
       a light frame. Light needs nothing: it is the sheet's default. A plain
       inline script, like the analytics snippet: no policy header forbids it. %>
   <script>
-    if (localStorage.getItem("theme") === "dark" ||
-        (!localStorage.getItem("theme") && matchMedia("(prefers-color-scheme: dark)").matches)) {
-      document.documentElement.classList.add("dark")
-      document.documentElement.dataset.theme = "dark"
-    }
+      if (localStorage.getItem("theme") === "dark" ||
+          (!localStorage.getItem("theme") && matchMedia("(prefers-color-scheme: dark)").matches)) {
+          document.documentElement.classList.add("dark")
+          document.documentElement.dataset.theme = "dark"
+      }
   </script>
   <%= stylesheet_link_tag "tailwind", "data-turbo-track": "reload" %>
   <%= javascript_importmap_tags %>
@@ -69,6 +69,11 @@
     the sign-in it was drawn under and leaves for the sign-in page once that
     ends elsewhere; a signed-out page clears what an ended one left behind. %>
 <%= tag.div hidden: true, data: { controller: "session-watch", session_watch_session_value: Current.session&.id } %>
+<% if Current.is_training? %>
+  <div class="text-white bg-amber-600 text-center py-2">
+    Training Server - <%= datetime_format Current.today, year: true %>
+  </div>
+<% end %>
 <% if content_for? :sidebar %>
   <%# grid-rows-1 clamps the drawer's single grid row to the drawer height;
       otherwise the row auto-sizes to the 100dvh drawer-side and pushes the

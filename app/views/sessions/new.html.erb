@@ -4,7 +4,18 @@
     decoration only: the footer names the organisation in words. %>
 <div class="login-backdrop" aria-hidden="true"></div>
 
-<% if Current.is_staging? %>
+<% if Current.is_training? %>
+  <%= hero_panel icon: "flag", heading_level: :h1, id: "staging-warning",
+                 title: "Clubhouse Training" do |panel| %>
+    <% panel.description class: "text-xl" do %>
+      <p class="mb-2">
+        This is a training server. The simulated time is <%= datetime_format Current.today, year: true %>. The
+        database is reset at 04:00 daily.
+      </p>
+      The real Clubhouse is at <a href="ranger-clubhouse.burningman.org">ranger-clubhouse.burningman.org</a>
+    <% end %>
+  <% end %>
+<% elsif Current.is_staging? %>
   <%= hero_panel icon: "flag", heading_level: :h1, id: "staging-warning",
                  title: "WARNING: Not The Real Clubhouse" do |panel| %>
     <% panel.description class: "text-xl" do %>
@@ -52,22 +63,23 @@
       application, an auditor's account, and the two addresses that answer.
       Clubhouse 2 said all of this beside its form too; here it is a panel of
       its own, one row per way in. %>
+   <% unless Current.is_training? %>
   <nav class="login-doors" aria-label="Audit Training? Want to be a Ranger?">
-    <h2 class="login-doors-title">Audit Training? Want to be a Ranger?</h2>
+          <h2 class="login-doors-title">Audit Training? Want to be a Ranger?</h2>
     <ul class="login-doors-list">
       <li>
-        <%= fa_icon "chalkboard-user", :solid %>
+        <%=  fa_icon "chalkboard-user", :solid  %>
         <div>
-          <%= link_to safe_join(["Auditing a Training? Create an Account", fa_icon("arrow-right", :solid, start: 2)]),
-                      register_path, class: "login-door-lead" %>
+          <%=  link_to safe_join(["Auditing a Training? Create an Account", fa_icon("arrow-right", :solid, start: 2)]),
+                        register_path, class: "login-door-lead"  %>
           <p>
-            Read the <%= ext_link "auditor rules", "https://rangers.burningman.org/training/#audit" %> first.
+            Read the <%=  ext_link "auditor rules", "https://rangers.burningman.org/training/#audit"  %> first.
             Auditing is not a path to becoming a Ranger.
           </p>
         </div>
       </li>
       <li>
-        <%= fa_icon "person-walking", :solid %>
+        <%=  fa_icon "person-walking", :solid  %>
         <div>
           <%= ext_link "Becoming a Ranger", "https://rangers.burningman.org/ranger-application-process/",
                        class: "login-door-lead" %>
@@ -75,35 +87,36 @@
         </div>
       </li>
       <li>
-        <%= fa_icon "headset", :solid %>
+        <%=  fa_icon "headset", :solid  %>
         <div>
-          <%= mail_to EmailAddresses::VOLUNTEER_COORDINATORS_TEAM,
-                      safe_join(["Questions? Email the Volunteer Coordinators", fa_icon("arrow-right", :solid, start: 2)]),
-                      class: "login-door-lead" %>
-          <p>Can't sign in or register? <%= mail_to EmailAddresses::TECH_CADRE, "Email the Tech Ninjas" %>.</p>
+          <%=  mail_to EmailAddresses::VOLUNTEER_COORDINATORS_TEAM,
+                        safe_join(["Questions? Email the Volunteer Coordinators", fa_icon("arrow-right", :solid, start: 2)]),
+                        class: "login-door-lead"  %>
+          <p>Can't sign in or register? <%=  mail_to EmailAddresses::TECH_CADRE, "Email the Tech Ninjas"  %>.</p>
         </div>
       </li>
-      <% if Rails.env.development? %>
-        <li>
-          <%= fa_icon "gear", :solid %>
+      <%  if Rails.env.development?  %>
+      <li>
+        <%= fa_icon "gear", :solid %>
+        <div>
+          <div class="login-door-lead">Development: Sign-In As</div>
           <div>
-            <div class="login-door-lead">Development: Sign-In As</div>
-            <div>
-              <%= ui_form nil, sign_in_as_path, method: :get,
-                          class: "flex gap-2" do |f| %>
-                <%= f.text_field :callsign,
-                                 required: true,
-                                 autocomplete: "off",
-                                 placeholder: "Enter callsign",
-                                 class: "bg-base-300/60",
-                                 wrapper_class: "mb-0" %>
-                <%= f.submit "Sign In", variant: :secondary %>
-              <% end %>
-            </div>
+            <%=  ui_form nil, sign_in_as_path, method: :get,
+                            class: "flex gap-2" do |f|  %>
+            <%=  f.text_field :callsign,
+                                   required: true,
+                                   autocomplete: "off",
+                                   placeholder: "Enter callsign",
+                                   class: "bg-base-300/60",
+                                   wrapper_class: "mb - 0"  %>
+            <%=  f.submit "Sign In ", variant: :secondary  %>
+            <%  end  %>
           </div>
-        </li>
-      <% end %>
+        </div>
+      </li>
+      <%  end  %>
     </ul>
   </nav>
+  <%  end %>
 </div>
 

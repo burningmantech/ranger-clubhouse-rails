@@ -47,8 +47,10 @@ class RedactDatabase
     bmid_export
     broadcast
     broadcast_message
+    bug_report
     contact_log
     email_history
+    email_suppression
     error_logs
     legacy_log
     mail_log
@@ -64,8 +66,10 @@ class RedactDatabase
     person_intake_note
     person_mentoring_note
     person_motd
+    person_page_visit
     person_passkey
     person_pog
+    personal_access_tokens
     prospective_application
     prospective_application_log
     prospective_application_note
@@ -113,6 +117,8 @@ class RedactDatabase
     Setting::BROADCAST_MAIL_SANDBOX => "true",
     Setting::BROADCAST_MAIL_TEST_ADDRESS => "",
     Setting::BROADCAST_SMS_SANDBOX => "true",
+    # A copy is not the real Clubhouse, and its page views are not the real one's.
+    Setting::GOOGLE_ANALYTICS_ID => "",
     Setting::HQ_WINDOW_INTERFACE_ENABLED => "true",
     Setting::MEAL_INFO_AVAILABLE => "true",
     Setting::ONLINE_COURSE_DISABLED_ALLOW_SIGNUPS => "true",
@@ -182,6 +188,8 @@ class RedactDatabase
       # nearly three million rows. In batches, so it does not ask the server to
       # hold locks on all of them at once.
       ActionLog.where.not(event: %w[person-slot-add person-slot-remove]).in_batches.delete_all
+      # The rows that stay still say where each sign-up was made from.
+      ActionLog.in_batches.update_all(ip: nil, user_agent: nil)
     end
 
     def empty_tables(super_redact)

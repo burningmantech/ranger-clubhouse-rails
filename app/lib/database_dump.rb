@@ -18,6 +18,25 @@ class DatabaseDump
 
   CHUNK_SIZE = 64 * 1024
 
+  # Everything a copy leaves out is a log or a message archive: they are the
+  # largest tables by far, and a copy has no use for them. The sign-up history is
+  # kept, because the schedule pages are built from it.
+  KEPT_LOG_EVENTS = "event in ('person-slot-add', 'person-slot-remove')"
+
+  # Turning the checks off while a whole database loads takes hours off it.
+  LOAD_FASTER = <<~SQL
+    SET @OLD_AUTOCOMMIT=@@AUTOCOMMIT, AUTOCOMMIT = 0;
+    SET @OLD_UNIQUE_CHECKS=@@UNIQUE_CHECKS, UNIQUE_CHECKS = 0;
+    SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS = 0;
+  SQL
+
+  LOAD_DONE = <<~SQL
+    SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS;
+    SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS;
+    SET AUTOCOMMIT=@OLD_AUTOCOMMIT;
+    COMMIT;
+  SQL
+
   class << self
     # Where the application is connected right now.
     def primary_config
@@ -32,7 +51,21 @@ class DatabaseDump
         database: ENV.fetch("RANGER_DB_CLONE_FROM_DATABASE_NAME", "rangers-ghd"),
         username: ENV.fetch("RANGER_DB_CLONE_FROM_USER_NAME", "rangers"),
         password: ENV.fetch("RANGER_DB_CLONE_FROM_PASSWORD", "donothing")
-      }
+      }.merge(clone_source_tls)
+    end
+
+    # A database to copy, minus the logs, plus the table definitions the logs need
+    # to exist at all and the sign-up history.
+    def dump_without_logs(config, file)
+      skipped = skipped_logs(config)
+      dump(config, to: file, append: true, ignore_tables: skipped + ["action_logs"])
+      dump(config, to: file, append: true, no_data: true, tables: skipped)
+      dump(config, to: file, append: true, tables: ["action_logs"], where: KEPT_LOG_EVENTS)
+    end
+
+    # The migrations a database says it has run.
+    def migration_versions(config)
+      query(config, "SELECT version FROM schema_migrations")
     end
 
     # Write a database, or part of one, to a file.
@@ -111,12 +144,7 @@ class DatabaseDump
         raise Error, "#{pattern.inspect} is not a usable table pattern"
       end
 
-      args = base_args("mysql", config)
-      args.push("-N", "-B", "-e", "SHOW TABLES LIKE '#{pattern}'", database_name(config))
-      names = IO.popen(environment(config), args, &:read)
-      raise Error, "Reading the table list failed (mysql exited #{$?.exitstatus})" unless $?.success?
-
-      names.split("\n")
+      query(config, "SHOW TABLES LIKE '#{pattern}'")
     end
 
     def create_database(name)
@@ -162,10 +190,40 @@ class DatabaseDump
 
     private
 
+    # The connection is encrypted and checked the way the application's own is:
+    # encrypted when the configuration says ssl, and held to the server's
+    # certificate when it names a CA file. RDS refuses anything unencrypted.
     def base_args(command, config)
       args = [command, "-h", config[:host].to_s, "-u", config[:username].to_s]
       args.push("-P", config[:port].to_s) if config[:port].present?
+      args << "--ssl" if config[:ssl]
+      args.push("--ssl-ca=#{config[:sslca]}", "--ssl-verify-server-cert") if config[:sslca].present?
       args
+    end
+
+    # The clone source is another RDS server, reached the way production.yml's
+    # own entry reaches its database.
+    def clone_source_tls
+      ca = ENV["RANGER_DB_SSL_CA"]
+      ca.present? ? { ssl: true, sslca: ca } : {}
+    end
+
+    # A copy taken before MergePersonMessageArchives ran still keeps messages in a
+    # table per year as well, so the prefix is matched rather than the one table
+    # named. `log` only where a copy still has it: DropLog removed it from the
+    # schema, and mysqldump stops at a table it is told to dump and cannot find.
+    def skipped_logs(config)
+      %w[legacy_log mail_log] + tables_like(config, "log") + tables_like(config, "person_message%")
+    end
+
+    # One column of answers to a statement written here, never to one handed in.
+    def query(config, statement)
+      args = base_args("mysql", config)
+      args.push("-N", "-B", "-e", statement, database_name(config))
+      rows = IO.popen(environment(config), args, &:read)
+      raise Error, "Asking #{config[:database]} failed (mysql #{exit_description})" unless $?&.success?
+
+      rows.split("\n")
     end
 
     def environment(config)

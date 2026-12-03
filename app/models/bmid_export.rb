@@ -20,7 +20,8 @@ class BmidExport < ApplicationRecord
   belongs_to :person
 
   has_one_attached :csv_file
-  attachment_key(:csv_file) { |blob| "exports/#{blob.filename}" }
+  # The training server's role may write under training/ and nowhere else.
+  attachment_key(:csv_file) { |blob| "#{"training/" if Current.is_training?}exports/#{blob.filename}" }
 
   serialize :person_ids, coder: JSON
 

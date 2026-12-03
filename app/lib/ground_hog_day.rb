@@ -117,25 +117,41 @@ class GroundHogDay
 
     # Put the training server back to the start of the day. Everything anybody
     # did to it since the last reload is thrown away, which is the point.
+    #
+    # Nothing is dropped until the file is in hand: a server that keeps its files
+    # in S3 downloads this deploy's own dump first (TrainingDatabase), and any
+    # other reads the one in tmp/.
     def reload_training_database!
       moment = ENV[ENVIRONMENT_VAR]
       if moment.blank?
         raise DatabaseDump::Error, "#{ENVIRONMENT_VAR} is not set, so there is no training database to reload"
       end
 
-      file = Rails.root.join(training_database_dump_name(moment))
-      raise DatabaseDump::Error, "The training database file #{file} is not there" unless File.exist?(file)
+      TrainingDatabase.refuse_a_real_database!
+      file = TrainingDatabase.dump_file(moment)
 
-      # The file drops only the tables it holds, so a table added since it was
-      # made would keep its rows from one day to the next. Every table is dropped
-      # first, bar the queue and cable tables this job and the server run on.
-      connection = ActiveRecord::Base.connection
-      connection.disable_referential_integrity do
-        connection.tables.grep_v(/\Asolid_/).each { connection.drop_table(it) }
-      end
+      drop_reloadable_tables
       DatabaseDump.load_gzip(DatabaseDump.primary_config, from: file)
+      # Last, so a load that stopped half way leaves the database unmarked and
+      # the next reload, or the next task start, loads it again.
+      TrainingDatabase.mark_loaded
       Rails.cache.clear
       file
+    end
+
+    # The file drops only the tables it holds, so a table added since it was
+    # made would keep its rows from one day to the next. Every table is dropped
+    # first, bar the queue and cable tables this job and the server run on.
+    #
+    # Its own method so a test can stand in for it, which makes it something a
+    # console can call too: it refuses for itself.
+    def drop_reloadable_tables
+      TrainingDatabase.refuse_a_real_database!
+
+      connection = ActiveRecord::Base.connection
+      connection.disable_referential_integrity do
+        connection.tables.grep_v(TrainingDatabase::QUEUE_TABLES).each { connection.drop_table(it) }
+      end
     end
 
     private
@@ -177,15 +193,19 @@ class GroundHogDay
       later_years = Slot.where(begins_year: (year + 1)..)
       PersonSlot.where(slot_id: later_years.select(:id)).delete_all
       TraineeStatus.where(slot_id: later_years.select(:id)).delete_all
+      # A trainer's record points at the session and at the trainers' own slot.
+      # Either one going while the record stays is refused by the database.
+      TrainerStatus.where(slot_id: later_years.select(:id))
+                   .or(TrainerStatus.where(trainer_slot_id: later_years.select(:id))).delete_all
       later_years.delete_all
 
       # Built the way the database stores its own times, so the boundary falls on
       # midnight rather than an hour either side of it.
       next_year = Time.local(year + 1, 1, 1)
       PositionCredit.where(start_time: next_year..).delete_all
-      Asset.where(created_at: next_year..).delete_all
 
       PersonAsset.where("checked_out > ?", moment).delete_all
+      Asset.where(created_at: next_year..).delete_all
       PersonAsset.where(checked_in: moment..).update_all(checked_in: nil, check_in_person_id: nil)
     end
 

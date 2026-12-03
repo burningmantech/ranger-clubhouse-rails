@@ -76,3 +76,20 @@ changes what the next production deploy ships.
 Each service's database is reachable only from inside the VPC: run a one-off task in the cluster
 and port-forward through Session Manager. The beta at `clubhouse3.dev` and the deployment under
 `deploy/aws/` are separate from all of this and are deployed by hand.
+
+### Training database
+
+A training server is a Groundhog Day server (`RANGER_CLUBHOUSE_GROUNDHOG_DAY_TIME` set) labelled
+`RANGER_CLUBHOUSE_ENVIRONMENT=Training`. Its database is a redacted copy of the database named by
+`RANGER_DB_CLONE_FROM_*`, wound back to that moment (`TrainingDatabase`, `app/lib/training_database.rb`).
+
+- `bin/rails deploy:training_db` is what its `migrate` container runs in place of `deploy:migrate`. It does
+  nothing when the database was already built for this deploy (`TASK_UPDATED`), loads this deploy's dump when
+  S3 already has it, and otherwise copies the clone source into a working database beside its own, redacts
+  it, saves it to `training/dumps/<TASK_UPDATED>.sql.gz` and loads it.
+- At 04:00 the server reloads that dump, which throws away the day's changes.
+- By hand, on a development machine: `bin/rails clubhouse:create_training_db CONFIRM=<database>` builds from
+  the clone source and leaves the dump in `tmp/`; `bin/rails clubhouse:reload_training_db CONFIRM=<database>`
+  loads it again.
+
+The AWS service and the workflow that deploys it are not set up yet.
