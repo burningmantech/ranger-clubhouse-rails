@@ -20,7 +20,8 @@ class BmidExport < ApplicationRecord
   belongs_to :person
 
   has_one_attached :csv_file
-  # The training server's role may write under training/ and nowhere else.
+  # Under training/ on a training server, the one place it deletes from
+  # (TrainingStorageGuard) and all its role need be allowed to write.
   attachment_key(:csv_file) { |blob| "#{"training/" if Current.is_training?}exports/#{blob.filename}" }
 
   serialize :person_ids, coder: JSON

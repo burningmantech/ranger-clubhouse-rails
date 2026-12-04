@@ -332,7 +332,8 @@ class PersonPhoto < ApplicationRecord
   # Clubhouse 2 used in the same bucket, with the staging server's kept apart.
   def photo_key(blob)
     dir = if Current.is_training?
-            # The training server's role may write under training/ and nowhere else.
+            # Everything a training server stores goes under training/: it deletes
+            # nowhere else (TrainingStorageGuard), and its role can be held to the same.
             "training/photos"
           elsif Current.is_staging?
             "staging/photos"

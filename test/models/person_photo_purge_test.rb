@@ -7,6 +7,7 @@ require "vips"
 # replaces the profile and avatar blobs, and destroying a photo drops all three.
 class PersonPhotoPurgeTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
+  include EnvTestHelper
 
   IDENTITY_CROP = {
     scale_x: 1.0, skew_x: 0.0, skew_y: 0.0, scale_y: 1.0, translate_x: 0.0, translate_y: 0.0
@@ -57,5 +58,22 @@ class PersonPhotoPurgeTest < ActiveSupport::TestCase
     end
     assert_not PersonPhoto.exists?(@photo.id)
     assert_equal 0, ActiveStorage::Attachment.where(record: @photo).count
+  end
+
+  # A training server's photos came with its copy of production's database, so
+  # their files are production's (TrainingStorageGuard). These three were
+  # stored before the server was labelled, under photos/.
+  test "on a training server a destroyed photo's files stay in storage" do
+    blobs = [@photo.original.blob, @photo.profile.blob, @photo.avatar.blob]
+
+    with_env("RANGER_CLUBHOUSE_ENVIRONMENT" => "Training") do
+      perform_enqueued_jobs(only: ActiveStorage::PurgeJob) { @photo.destroy! }
+    end
+
+    blobs.each do |blob|
+      assert_not ActiveStorage::Blob.exists?(blob.id)
+      assert blob.service.exist?(blob.key), "#{blob.key} was deleted"
+      blob.service.delete(blob.key)
+    end
   end
 end
