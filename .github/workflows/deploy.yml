@@ -229,17 +229,15 @@ jobs:
       #
       # The build remakes the queue tables and reloads every other table, which the old task would
       # still be serving, and two builds at once share one working database. So the service has to
-      # run one task at most, and stop it before it starts the new one. Those settings live in AWS;
-      # this step only refuses to roll training without them. At a count of 0 the roll registers
-      # the revision and builds nothing.
-      - name: Check that training runs one task and stops it first
+      # stop its old task before it starts the new one. That setting lives in AWS; this step only
+      # refuses to roll training without it. The count is not checked: the roll below sets it.
+      - name: Check that training stops its old task first
         run: |
           aws ecs describe-services --cluster "${AWS_ECS_CLUSTER}" --services "${AWS_ECS_TRAINING_SERVICE}" --output json \
-            | jq -e '.services[0]
-                | (.desiredCount == 0 or .desiredCount == 1)
-                  and (.deploymentConfiguration | .minimumHealthyPercent == 0 and .maximumPercent == 100
-                    and .deploymentCircuitBreaker.enable and .deploymentCircuitBreaker.rollback)' > /dev/null || {
-            echo "::error::${AWS_ECS_TRAINING_SERVICE} must run one task at most, and roll at minimum 0% and maximum 100% with the circuit breaker and rollback on. Production is deployed; training was not touched."
+            | jq -e '.services[0].deploymentConfiguration
+                | .minimumHealthyPercent == 0 and .maximumPercent == 100
+                  and .deploymentCircuitBreaker.enable and .deploymentCircuitBreaker.rollback' > /dev/null || {
+            echo "::error::${AWS_ECS_TRAINING_SERVICE} must roll at minimum 0% and maximum 100% with the circuit breaker and rollback on. Production is deployed; training was not touched."
             exit 1
           }
 
@@ -325,6 +323,10 @@ jobs:
           task-definition: "${{ steps.training-with-migrate.outputs.task-definition }}"
           service: "${{ env.AWS_ECS_TRAINING_SERVICE }}"
           cluster: "${{ env.AWS_ECS_CLUSTER }}"
+          # One task, whatever the count was. A training server left at 0 is started by this roll,
+          # so its build always runs inside a deployment, where a failure rolls back; and a count
+          # above 1 would build two copies side by side. Only training's roll sets a count.
+          desired-count: 1
           wait-for-service-stability: true
           wait-for-minutes: 30
           # The same poll cap as production's roll, for the same reason.

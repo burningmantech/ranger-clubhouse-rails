@@ -107,12 +107,13 @@ promotes whatever staging runs then.
   circuit breaker with rollback), because the build reloads the tables the old task would still be
   serving. The workflow refuses to roll training otherwise. Training is offline for each build. A
   failed build is tried three times, then the service returns to the previous revision and its data.
-- Training runs one task. Never raise its count above 1 or start its task definition by hand: two
-  builds at once share one working database, `<database>_build`, which holds everything production
-  holds until the redaction is done. The workflow refuses to roll training at a count above 1.
-- At a count of 0 a deploy only registers the new revision: nothing is built until the count is 1.
-  Raising the count by hand is not a deployment, so nothing stops a failing build: it is relaunched
-  without limit, and each attempt copies production again. Set the count back to 0.
+- Training runs one task, and every roll sets its count to 1. Never raise the count above 1 or start
+  its task definition by hand: two builds at once share one working database, `<database>_build`,
+  which holds everything production holds until the redaction is done.
+- A training server left at a count of 0 is started again by the next production deploy, so its
+  build runs inside a deployment. Raising the count by hand is not a deployment: nothing stops a
+  failing build there, it is relaunched without limit, and each attempt copies production again.
+  Set the count back to 0 and let a deploy start it.
 - A run keeps the one promotion slot until training is back, so the next Deploy to production waits
   for the build. When it cannot wait, cancel the earlier run once its production steps are green: it
   is only waiting, and the new run's training roll replaces the unfinished build. A migration in

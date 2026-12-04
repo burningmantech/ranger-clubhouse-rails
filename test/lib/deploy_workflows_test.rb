@@ -134,14 +134,13 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
 
   # The training build reloads tables the old task would still be serving, and two builds at once
   # share one working database.
-  test "the training roll is refused unless the service runs one task at most and stops it first" do
+  test "the training roll is refused unless the service stops its old task first" do
     steps = steps_of("deploy.yml")
-    at = steps.index { _1["name"] == "Check that training runs one task and stops it first" }
+    at = steps.index { _1["name"] == "Check that training stops its old task first" }
     breaker = { "enable" => true, "rollback" => true }
     stop_first = { "minimumHealthyPercent" => 0, "maximumPercent" => 100, "deploymentCircuitBreaker" => breaker }
     service = ->(configuration, count: 1) { { "desiredCount" => count, "deploymentConfiguration" => configuration } }
     refused = [
-      service[stop_first, count: 2],
       service[stop_first.merge("minimumHealthyPercent" => 100, "maximumPercent" => 200)],
       service[stop_first.merge("minimumHealthyPercent" => 50)],
       service[stop_first.merge("maximumPercent" => 200)],
@@ -152,10 +151,25 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
 
     assert at
     assert_equal "${{ env.AWS_ECS_TRAINING_SERVICE }}", steps[at + 1].dig("with", "task-definition-family")
+    # A server left at 0 is not refused: the roll is what starts it.
     [0, 1].each { |count| assert_nil refusal(steps[at]["run"], service[stop_first, count:]), "at a count of #{count}" }
     refused.each do |described|
-      assert_includes refusal(steps[at]["run"], described).to_s, "must run one task at most, and roll at minimum 0% and maximum 100%", described.inspect
+      assert_includes refusal(steps[at]["run"], described).to_s, "must roll at minimum 0% and maximum 100%", described.inspect
     end
+  end
+
+  # Training's build needs a task to run in, and two tasks would build side by side. The other two
+  # services keep the count AWS holds: a count written here would scale production to it.
+  test "only the training roll sets the task count, and sets it to one" do
+    counts = WORKFLOWS.keys.flat_map do |file|
+      steps_of(file).select { action?(_1, DEPLOY_ACTION) }.map { [file, _1.dig("with", "service"), _1.dig("with", "desired-count")] }
+    end
+
+    assert_equal [
+      ["cicd.yml", "${{ env.AWS_ECS_SERVICE }}", nil],
+      ["deploy.yml", "${{ env.AWS_ECS_SERVICE }}", nil],
+      ["deploy.yml", "${{ env.AWS_ECS_TRAINING_SERVICE }}", 1]
+    ], counts
   end
 
   # A re-run reads staging again, so it could release a commit nobody chose.
