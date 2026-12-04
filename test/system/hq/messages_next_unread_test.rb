@@ -44,7 +44,7 @@ class Hq::MessagesNextUnreadTest < ApplicationSystemTestCase
     # A page visit replaces <body>, which drops this; a frame visit keeps it.
     page.execute_script("document.querySelector('#{REVIEW_PANE}').dataset.kept = 'yes'")
 
-    click_on "Next Unread"
+    next_unread
 
     assert_selector "aside.review-pane [data-review-id='#{@older.id}']", text: "Camp tour"
     assert_selector "#{REVIEW_PANE}[data-kept=yes]"
@@ -54,10 +54,11 @@ class Hq::MessagesNextUnreadTest < ApplicationSystemTestCase
     # Handed over and marked read, the next is the one before it.
     click_on "Mark Read"
     assert_selector "#messages-panel-header", text: "Mark Unread"
-    click_on "Next Unread"
+    next_unread
     assert_selector "aside.review-pane [data-review-id='#{@newest.id}']", text: "Lost radio"
 
     click_on "Mark Read"
+    assert_selector "#messages-panel-header", text: "Mark Unread"
     click_on "Back to Messages"
     assert_current_path hq_messages_path(@ranger, folder: PersonMessage::FOLDER_INBOX)
     assert_text "Select a conversation to read it here."
@@ -192,6 +193,20 @@ class Hq::MessagesNextUnreadTest < ApplicationSystemTestCase
   end
 
   private
+
+  # Presses Next Unread and waits out the whole visit, not just the pane: Turbo
+  # finishes a frame load that advances the address with a page visit of its own
+  # (turbo:load), and starting that one cancels a visit begun before it. Back to
+  # Messages is in the pane as soon as it loads, so a test can press it in time
+  # to be cancelled, and stay on the thread. No operator is that quick.
+  def next_unread
+    page.execute_script(<<~JS)
+      delete document.documentElement.dataset.paneVisited
+      document.addEventListener("turbo:load", () => { document.documentElement.dataset.paneVisited = "true" }, {once: true})
+    JS
+    click_on "Next Unread"
+    assert_selector "html[data-pane-visited]", visible: :all
+  end
 
   # Within a pixel: scrollIntoView lands on a whole pixel, the rows on fractions of one.
   def assert_on_screen(selector, message)
