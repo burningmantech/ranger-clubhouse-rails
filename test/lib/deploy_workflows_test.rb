@@ -3,25 +3,63 @@
 require "test_helper"
 require "open3"
 
-# Both deploy jobs build the migrate container with one step (.github/workflows/). These tests run
-# that step's script the way Actions does, on a made-up task definition; nothing reaches AWS.
+# The deploy jobs build each task's migrate container with one step, used once in cicd.yml and twice
+# in deploy.yml (.github/workflows/). These tests check how each use is wired to its render and its
+# deploy, and run the steps' scripts the way Actions does, on made-up task definitions; nothing
+# reaches AWS.
 class DeployWorkflowsTest < ActiveSupport::TestCase
   WORKFLOWS = { "cicd.yml" => "deploy-staging", "deploy.yml" => "push-to-production" }.freeze
-  STEP_NAME = "Add the migrate container"
+  RENDER_ACTION = "aws-actions/amazon-ecs-render-task-definition@"
+  DEPLOY_ACTION = "aws-actions/amazon-ecs-deploy-task-definition@"
+  SIGN_IN_ACTION = "aws-actions/configure-aws-credentials@"
+  BASH = %w[bash --noprofile --norc -eo pipefail -c].freeze
   WEB_IMAGE = "repo@sha256:#{"a" * 64}"
+  NOT_AS_EXPECTED = "The migrate container did not come out as this step's assertion expects"
 
-  test "both deploy jobs carry the same step, between the render and the deploy" do
-    migrate_steps = WORKFLOWS.map do |file, job|
-      steps = YAML.load_file(Rails.root.join(".github/workflows", file)).dig("jobs", job, "steps")
-      at = steps.index { |step| step["name"] == STEP_NAME }
+  # Stands in for the AWS CLI: it answers with the file beside it, and only about the training service.
+  FAKE_AWS = <<~'SH'
+    #!/bin/sh
+    case "$*" in
+      *"--services app-training-fg"*) cat "$(dirname "$0")/answer.json" ;;
+      *) echo '{"services": []}' ;;
+    esac
+  SH
 
-      assert at, file
-      assert_equal "new-task-definition", steps[at - 1]["id"], file
-      assert_equal "${{ steps.with-migrate.outputs.task-definition }}", steps[at + 1].dig("with", "task-definition"), file
-      steps[at]
+  test "every use of the step reads its own render and feeds its own deploy" do
+    services = WORKFLOWS.keys.index_with do |file|
+      steps = steps_of(file)
+      ids = steps.filter_map { _1["id"] }
+
+      assert_equal ids.uniq, ids, file
+      steps.each_index.select { steps[_1]["run"] == step_script }.map do |at|
+        render, step, deploy = steps.values_at(at - 1, at, at + 1)
+
+        assert action?(render, RENDER_ACTION), file
+        assert action?(deploy, DEPLOY_ACTION), file
+        assert_equal "${{ steps.#{render["id"]}.outputs.task-definition }}", step.dig("env", "RENDERED"), file
+        assert_equal "${{ steps.#{step["id"]}.outputs.task-definition }}", deploy.dig("with", "task-definition"), file
+        assert_equal render.dig("with", "task-definition-family"), deploy.dig("with", "service"), file
+        deploy.dig("with", "service")
+      end
     end
 
-    assert_equal migrate_steps.first, migrate_steps.last
+    assert_equal ["${{ env.AWS_ECS_SERVICE }}"], services["cicd.yml"]
+    assert_equal ["${{ env.AWS_ECS_SERVICE }}", "${{ env.AWS_ECS_TRAINING_SERVICE }}"], services["deploy.yml"]
+    # The step picks its command by how the family's name ends.
+    assert_equal "${{ vars.PROJECT_ID }}-staging-fg", workflow("cicd.yml").dig("env", "AWS_ECS_SERVICE")
+    assert_equal "${{ vars.PROJECT_ID }}-production-fg", workflow("deploy.yml").dig("env", "AWS_ECS_SERVICE")
+    assert_equal "${{ vars.PROJECT_ID }}-training-fg", workflow("deploy.yml").dig("env", "AWS_ECS_TRAINING_SERVICE")
+  end
+
+  # The training build is skipped when TASK_UPDATED has not changed, so a line lost from this copy
+  # would leave training on old data with every run green.
+  test "the training render passes what production's does, to its own family" do
+    renders = steps_of("deploy.yml").select { action?(_1, RENDER_ACTION) }.map { _1["with"] }
+
+    assert_equal 2, renders.size
+    production, training = renders.map { _1.except("task-definition-family") }
+    assert_equal production, training
+    assert_includes training["environment-variables"].lines(chomp: true), "TASK_UPDATED=${{ steps.date.outputs.date }}"
   end
 
   test "adds a migrate container that the web container waits on" do
@@ -38,6 +76,24 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
     assert_nil migrate["portMappings"]
     assert_nil migrate["dependsOn"]
     assert_equal definition.except("containerDefinitions"), result.except("containerDefinitions")
+  end
+
+  test "the task definition's family picks the migrate container's command" do
+    commands = { "app-staging-fg" => "deploy:migrate", "app-production-fg" => "deploy:migrate", "app-training-fg" => "deploy:training_db" }
+
+    commands.each do |family, task|
+      migrate = containers(run_step(task_definition.merge("family" => family)))["migrate"]
+
+      assert_equal ["bin/rails", task], migrate["command"], family
+    end
+  end
+
+  test "stops the deploy for a family it has no command for" do
+    unknown = step_failure(task_definition.merge("family" => "app-beta-fg"))
+    missing = step_failure(task_definition.except("family"))
+
+    assert_includes unknown, "No migrate command is known for the task-definition family 'app-beta-fg'"
+    assert_includes missing, "No migrate command is known for the task-definition family 'null'"
   end
 
   test "a later roll rebuilds the migrate container from the new web container" do
@@ -66,14 +122,69 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
     definition = task_definition
     definition["containerDefinitions"].first["entryPoint"] = %w[bin/docker-server]
 
-    assert_nil run_step(definition)
+    assert_includes step_failure(definition), NOT_AS_EXPECTED
   end
 
   test "stops the deploy when the task definition has no web container" do
     definition = task_definition
     definition["containerDefinitions"].first["name"] = "something-else"
 
-    assert_nil run_step(definition)
+    assert_includes step_failure(definition), NOT_AS_EXPECTED
+  end
+
+  # The training build reloads tables the old task would still be serving, and two builds at once
+  # share one working database.
+  test "the training roll is refused unless the service runs one task at most and stops it first" do
+    steps = steps_of("deploy.yml")
+    at = steps.index { _1["name"] == "Check that training runs one task and stops it first" }
+    breaker = { "enable" => true, "rollback" => true }
+    stop_first = { "minimumHealthyPercent" => 0, "maximumPercent" => 100, "deploymentCircuitBreaker" => breaker }
+    service = ->(configuration, count: 1) { { "desiredCount" => count, "deploymentConfiguration" => configuration } }
+    refused = [
+      service[stop_first, count: 2],
+      service[stop_first.merge("minimumHealthyPercent" => 100, "maximumPercent" => 200)],
+      service[stop_first.merge("minimumHealthyPercent" => 50)],
+      service[stop_first.merge("maximumPercent" => 200)],
+      service[stop_first.except("deploymentCircuitBreaker")],
+      service[stop_first.merge("deploymentCircuitBreaker" => breaker.merge("rollback" => false))],
+      nil
+    ]
+
+    assert at
+    assert_equal "${{ env.AWS_ECS_TRAINING_SERVICE }}", steps[at + 1].dig("with", "task-definition-family")
+    [0, 1].each { |count| assert_nil refusal(steps[at]["run"], service[stop_first, count:]), "at a count of #{count}" }
+    refused.each do |described|
+      assert_includes refusal(steps[at]["run"], described).to_s, "must run one task at most, and roll at minimum 0% and maximum 100%", described.inspect
+    end
+  end
+
+  # A re-run reads staging again, so it could release a commit nobody chose.
+  test "a re-run is refused before the job signs in to AWS" do
+    steps = steps_of("deploy.yml")
+    at = steps.index { _1["if"] == "${{ github.run_attempt != '1' }}" }
+
+    assert at
+    assert_operator at, :<, steps.index { action?(_1, SIGN_IN_ACTION) }
+    output, status = Open3.capture2e(*BASH, steps[at]["run"])
+    assert_not status.success?
+    assert_includes output, "A re-run would promote whatever staging runs now"
+  end
+
+  test "each deploy step outlasts its wait, and the job outlasts its deploys within one AWS session" do
+    WORKFLOWS.each do |file, job|
+      steps = steps_of(file)
+      deploys = steps.select { action?(_1, DEPLOY_ACTION) }
+      job_minutes = workflow(file).dig("jobs", job, "timeout-minutes")
+
+      deploys.each do |deploy|
+        assert_equal true, deploy.dig("with", "wait-for-service-stability"), file
+        assert_operator deploy["timeout-minutes"], :>, deploy.dig("with", "wait-for-minutes"), file
+      end
+      assert_operator job_minutes, :>, deploys.sum { _1["timeout-minutes"] }, file
+      # The deploy role's session lasts an hour, and a job that signs in once cannot outlive it.
+      assert_equal 1, steps.count { action?(_1, SIGN_IN_ACTION) }, file
+      assert_operator job_minutes, :<=, 60, file
+    end
   end
 
   private
@@ -101,22 +212,65 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
     definition["containerDefinitions"].index_by { _1["name"] }
   end
 
-  # The step's result, or nil when the step fails.
-  def run_step(definition)
-    Dir.mktmpdir do |dir|
-      rendered = File.join(dir, "rendered.json")
-      output = File.join(dir, "github_output")
-      File.write(rendered, JSON.generate(definition))
-      env = { "RENDERED" => rendered, "RUNNER_TEMP" => dir, "GITHUB_OUTPUT" => output, "AWS_ECS_CONTAINER_NAME" => "web" }
-      _out, _err, status = Open3.capture3(env, "bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step_script)
-      next unless status.success?
+  def workflow(file)
+    (@workflows ||= {})[file] ||= YAML.load_file(Rails.root.join(".github/workflows", file))
+  end
 
-      JSON.parse(File.read(File.read(output)[/\Atask-definition=(.+)$/, 1]))
+  def steps_of(file)
+    workflow(file).dig("jobs", WORKFLOWS.fetch(file), "steps")
+  end
+
+  def action?(step, action)
+    step.to_h["uses"].to_s.start_with?(action)
+  end
+
+  # The one script every use carries, taken from the staging job.
+  def step_script
+    steps_of("cicd.yml").find { _1["name"] == "Add the migrate container" }["run"]
+  end
+
+  # The task definition the step wrote. A step that fails, fails the test.
+  def run_step(definition)
+    passed, output, result = execute_step(definition)
+
+    assert passed, output
+    result
+  end
+
+  # What the step printed as it stopped the deploy. A step that passes, fails the test.
+  def step_failure(definition)
+    passed, output, = execute_step(definition)
+
+    assert_not passed, "the step let this task definition through"
+    output
+  end
+
+  # AWS_ECS_SERVICE is set the way deploy.yml's job sets it, for production, whichever family the
+  # file is for: the step goes by the family in the file.
+  def execute_step(definition)
+    Dir.mktmpdir do |dir|
+      rendered = File.join(dir, "task-definition-rendered.json")
+      github_output = File.join(dir, "github_output")
+      File.write(rendered, JSON.generate(definition))
+      env = { "RENDERED" => rendered, "GITHUB_OUTPUT" => github_output, "AWS_ECS_CONTAINER_NAME" => "web" }
+      env["AWS_ECS_SERVICE"] = "app-production-fg"
+      output, status = Open3.capture2e(env, *BASH, step_script)
+      written = File.read(github_output)[/\Atask-definition=(.+)$/, 1] if status.success?
+
+      [status.success?, output, written && JSON.parse(File.read(written))]
     end
   end
 
-  def step_script
-    @step_script ||= YAML.load_file(Rails.root.join(".github/workflows/cicd.yml"))
-      .dig("jobs", "deploy-staging", "steps").find { _1["name"] == STEP_NAME }["run"]
+  # What the check printed as it refused the roll, or nil when it let the roll go on, for a training
+  # service that AWS describes as given. With nil, AWS has no such service.
+  def refusal(script, service)
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "answer.json"), JSON.generate("services" => [service].compact))
+      File.write(File.join(dir, "aws"), FAKE_AWS, perm: 0o755)
+      env = { "PATH" => "#{dir}:#{ENV.fetch("PATH")}", "AWS_ECS_CLUSTER" => "cluster", "AWS_ECS_TRAINING_SERVICE" => "app-training-fg" }
+      output, status = Open3.capture2e(env, *BASH, script)
+
+      output unless status.success?
+    end
   end
 end

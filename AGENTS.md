@@ -182,9 +182,13 @@ See `docs/UI-COMPONENTS.md` for complete API reference and `docs/DESIGN-GUIDE.md
 - Cache stores differ by env: test uses `null_store` (cache code silently no-ops in tests), dev uses `memory_store`, prod uses `redis_cache_store` (a Redis beside Puma: compose's `redis` service, or `redis-server` inside the AWS image under `bin/docker-server`; 128 MB, LRU, and `Rails.cache.clear` flushes it whole)
 
 ### Staging and Production on AWS
-- Staging and production run on ECS in the `rangers` cluster and are deployed only by the workflows in
+- Staging, production and training run on ECS in the `rangers` cluster and are deployed only by the workflows in
   `.github/workflows/`: a merge to `main` rolls staging, and `deploy.yml` promotes staging's image to production
-  when an allow-listed person runs it. Never dispatch, re-run or cancel those workflows
+  when an allow-listed person runs it, then rolls training on the same image (its `migrate` container rebuilds a
+  redacted copy of production's database: README, "Training database"). Never dispatch, re-run or cancel those
+  workflows
+- The script of the "Add the migrate container" step appears three times across the two workflows and must stay
+  identical: `test/lib/deploy_workflows_test.rb` runs it and checks how each use is wired. Change every copy together
 - Never change the AWS services, task definitions or databases from a session: the task definition in AWS holds the environment, and a deploy swaps only the image and rebuilds the `migrate` container from the web container.
   Read-only `aws` inventory is fine
 

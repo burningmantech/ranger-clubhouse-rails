@@ -19,8 +19,8 @@ conventions, and `docs/FEATURES.md` maps every page to its route, owner, tables 
 ## Deployment
 
 Clubhouse 3 runs on AWS ECS Fargate in the `rangers` cluster, like the rest of the Ranger
-services, as `ranger-clubhouse-rails-staging-fg` and `ranger-clubhouse-rails-production-fg`. It takes over
-Clubhouse 2's hostnames; nothing changes in DNS.
+services, as `ranger-clubhouse-rails-staging-fg`, `ranger-clubhouse-rails-production-fg` and
+`ranger-clubhouse-rails-training-fg`. It takes over Clubhouse 2's hostnames; nothing changes in DNS.
 
 Deploys happen only through GitHub Actions (`.github/workflows/`):
 
@@ -31,23 +31,26 @@ Deploys happen only through GitHub Actions (`.github/workflows/`):
    Check your change at the staging hostname.
 3. **Deploy to production** is a workflow you run by hand from the Actions tab (`deploy.yml`). It
    reads the image and commit from the staging service's task definition, so it promotes exactly
-   what staging runs, by digest, and rolls the production service. Only the accounts in its
-   `DEPLOYERS` list at the top of the file may run or re-run it.
+   what staging runs, by digest, and rolls the production service, then the training service
+   ([Training database](#training-database)). Only the accounts in its `DEPLOYERS` list at the top
+   of the file may run it. A re-run is refused, because it would read staging again and could
+   release a different commit: start a new run instead.
 
-Both workflows migrate the database inside the new task definition: a `migrate` container runs
+Staging and production migrate the database inside the new task definition: a `migrate` container runs
 `bin/rails deploy:migrate` and the web container starts only once it exits cleanly. That happens on every
 task launch, so with nothing pending it is a short boot and exit. A failed migration stops each new
 task before it serves; after three, the service rolls back and the deploy fails. The old tasks serve
 throughout, so a migration must still work beside the release before it: rename a table or column
 over two deploys, never one. The migration's output is the `ecs/migrate/<task id>` stream in the
-service's log group.
+service's log group. Training's `migrate` container rebuilds its database instead, and training is
+offline while it does ([Training database](#training-database)).
 
 `deploy:migrate` is `db:migrate` with three guards (`lib/deploy_migration_guard.rb`). MariaDB keeps
 whatever part of a failed migration ran, so a migration that started and never finished is not run
 again by the relaunches. A statement waits 30 seconds at most for a table lock, since an `ALTER`
 waiting behind an open transaction holds up every query on that table. A second runner waits for the
 first instead of failing. After a failed migration, repair the database by hand, delete the marker,
-then re-run the deploy:
+then deploy again (re-run the failed job for staging; start a new run for production):
 
 ```sql
 DELETE FROM ar_internal_metadata WHERE `key` = 'deploy_migration_started';
@@ -71,7 +74,10 @@ aws ecs update-service --cluster rangers --service ranger-clubhouse-rails-produc
 ```
 
 Production promotes whatever staging's completed deployment runs, so rolling staging back also
-changes what the next production deploy ships.
+changes what the next production deploy ships. Training goes back cleanly to one revision only, the
+one whose dump its database held before the latest build (usually the revision before): a build
+keeps that dump, and that revision loads it again. Any other revision has to build again, and its
+build refuses when production has run a migration that image does not have.
 
 Each service's database is reachable only from inside the VPC: run a one-off task in the cluster
 and port-forward through Session Manager. The beta at `clubhouse3.dev` and the deployment under
@@ -92,4 +98,23 @@ A training server is a Groundhog Day server (`RANGER_CLUBHOUSE_GROUNDHOG_DAY_TIM
   the clone source and leaves the dump in `tmp/`; `bin/rails clubhouse:reload_training_db CONFIRM=<database>`
   loads it again.
 
-The AWS service and the workflow that deploys it are not set up yet.
+Deploy to production rolls training after production, on the same image. The build copies its clone
+source, production's database, and never migrates, so it relies on production having migrated first:
+training is never rolled on its own. To rebuild it, start a new Deploy to production run, which also
+promotes whatever staging runs then.
+
+- The service must stop its old task before it starts the new one (minimum healthy 0%, maximum 100%,
+  circuit breaker with rollback), because the build reloads the tables the old task would still be
+  serving. The workflow refuses to roll training otherwise. Training is offline for each build. A
+  failed build is tried three times, then the service returns to the previous revision and its data.
+- Training runs one task. Never raise its count above 1 or start its task definition by hand: two
+  builds at once share one working database, `<database>_build`, which holds everything production
+  holds until the redaction is done. The workflow refuses to roll training at a count above 1.
+- At a count of 0 a deploy only registers the new revision: nothing is built until the count is 1.
+  Raising the count by hand is not a deployment, so nothing stops a failing build: it is relaunched
+  without limit, and each attempt copies production again. Set the count back to 0.
+- A run keeps the one promotion slot until training is back, so the next Deploy to production waits
+  for the build. When it cannot wait, cancel the earlier run once its production steps are green: it
+  is only waiting, and the new run's training roll replaces the unfinished build. A migration in
+  the new release that alters a table the unfinished build is copying at that moment waits its 30
+  seconds and fails; repair it as above.
