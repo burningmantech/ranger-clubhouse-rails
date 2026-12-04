@@ -317,6 +317,7 @@ jobs:
       # health checks. The wait covers the old task's drain, the build and the start. The build's
       # output is the ecs/migrate/<task id> stream in the service's log group.
       - name: Update the training task definition and ECS service
+        id: training-roll
         uses: aws-actions/amazon-ecs-deploy-task-definition@a00d4d57ac0de1a99b39fe469f3d898d38717c2b # v2.6.4
         timeout-minutes: 35
         with:
@@ -331,3 +332,29 @@ jobs:
           wait-for-minutes: 30
           # The same poll cap as production's roll, for the same reason.
           wait-max-delay-seconds: 15
+
+      # A build that fails stops its task before the web container starts. After a few tries the
+      # circuit breaker puts the service back on the task definition of its last completed
+      # deployment, and the count stays at the 1 this job set. When a deploy made that task
+      # definition, its migrate container finds the database it built and the old server comes
+      # back on it. A task definition registered by hand has no migrate container, so its server
+      # starts at once, on a database nothing built for it; until a first build has passed, that
+      # is the only one there is to go back to. That server is stopped here. Only the count
+      # changes, and the next deploy sets it to 1 again. This job cannot read the build's log:
+      # its error is the newest ecs/migrate/<task id> stream in the service's log group.
+      - name: Stop a training server that nothing built a database for
+        if: ${{ failure() && steps.training-roll.outcome == 'failure' }}
+        run: |
+          task_definition=$(aws ecs describe-services --cluster "${AWS_ECS_CLUSTER}" --services "${AWS_ECS_TRAINING_SERVICE}" --output json \
+            | jq -er '.services[0].taskDefinition')
+          # Counted through jq and never printed: a task definition holds credentials.
+          builds=$(aws ecs describe-task-definition --task-definition "${task_definition}" --output json \
+            | jq '[.taskDefinition.containerDefinitions[] | select(.name == "migrate")] | length')
+          log="A build's error is the newest ecs/migrate/ stream in the service's log group."
+          if [[ "${builds}" != "0" ]]; then
+            echo "::error::Training was not rolled. ${AWS_ECS_TRAINING_SERVICE} is on ${task_definition##*/}, whose migrate container runs before its server starts, so it was left as it is. ${log}"
+            exit 0
+          fi
+          aws ecs update-service --cluster "${AWS_ECS_CLUSTER}" --service "${AWS_ECS_TRAINING_SERVICE}" --desired-count 0 --output json \
+            | jq -r '"Training is at a count of \(.service.desiredCount)"'
+          echo "::error::Training was not rolled, and ${AWS_ECS_TRAINING_SERVICE} is on ${task_definition##*/}, which has no migrate container: its server starts on a database nothing built for it. It was stopped (count 0), and the next Deploy to production starts training again. ${log}"

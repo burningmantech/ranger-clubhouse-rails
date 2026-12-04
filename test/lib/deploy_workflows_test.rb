@@ -16,14 +16,19 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
   WEB_IMAGE = "repo@sha256:#{"a" * 64}"
   NOT_AS_EXPECTED = "The migrate container did not come out as this step's assertion expects"
 
-  # Stands in for the AWS CLI: it answers with the file beside it, and only about the training service.
+  # Stands in for the AWS CLI: it answers with the files beside it, about the training service and
+  # about whichever task definition it is asked for, and writes down each change it is told to make.
   FAKE_AWS = <<~'SH'
     #!/bin/sh
+    here=$(dirname "$0")
     case "$*" in
-      *"--services app-training-fg"*) cat "$(dirname "$0")/answer.json" ;;
+      *"ecs update-service"*) echo "$*" >> "$here/updates"; echo '{"service": {"desiredCount": 0}}' ;;
+      *"ecs describe-task-definition"*) cat "$here/task-definition.json" ;;
+      *"--services app-training-fg"*) cat "$here/answer.json" ;;
       *) echo '{"services": []}' ;;
     esac
   SH
+  TRAINING_REVISION = "arn:aws:ecs:us-west-2:123456789012:task-definition/app-training-fg:2"
 
   test "every use of the step reads its own render and feeds its own deploy" do
     services = WORKFLOWS.keys.index_with do |file|
@@ -172,6 +177,37 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
     ], counts
   end
 
+  # A failed build puts the service back on the task definition of its last completed deployment,
+  # at the count the roll set. One registered by hand has no migrate container, so its server would
+  # start on a database nothing built; until a first build has passed there is no other to go back to.
+  test "a failed training roll stops a server whose task definition has no migrate container" do
+    steps = steps_of("deploy.yml")
+    at = steps.index { _1["name"] == "Stop a training server that nothing built a database for" }
+
+    assert at
+    roll = steps[at - 1]
+    assert action?(roll, DEPLOY_ACTION)
+    assert_equal "${{ env.AWS_ECS_TRAINING_SERVICE }}", roll.dig("with", "service")
+    assert_equal "${{ failure() && steps.#{roll.fetch("id")}.outcome == 'failure' }}", steps[at]["if"]
+
+    by_hand = after_a_failed_roll(steps[at]["run"], %w[web])
+    by_a_deploy = after_a_failed_roll(steps[at]["run"], %w[web migrate])
+    unanswered = after_a_failed_roll(steps[at]["run"], nil)
+
+    assert by_hand[:passed], by_hand[:output]
+    assert_equal ["ecs update-service --cluster cluster --service app-training-fg --desired-count 0 --output json"], by_hand[:updates]
+    assert_includes by_hand[:output], "app-training-fg is on app-training-fg:2, which has no migrate container"
+    assert_includes by_hand[:output], "It was stopped (count 0)"
+    assert by_a_deploy[:passed], by_a_deploy[:output]
+    assert_empty by_a_deploy[:updates]
+    assert_includes by_a_deploy[:output], "it was left as it is"
+    # With no answer about the service there is nothing to go by, so nothing is stopped.
+    assert_not unanswered[:passed]
+    assert_empty unanswered[:updates]
+    # A task definition holds credentials.
+    [by_hand, by_a_deploy].each { assert_not_includes _1[:output], "kept-out-of-the-log" }
+  end
+
   # A re-run reads staging again, so it could release a commit nobody chose.
   test "a re-run is refused before the job signs in to AWS" do
     steps = steps_of("deploy.yml")
@@ -278,13 +314,32 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
   # What the check printed as it refused the roll, or nil when it let the roll go on, for a training
   # service that AWS describes as given. With nil, AWS has no such service.
   def refusal(script, service)
+    output, passed, = with_fake_aws(script, service)
+
+    output unless passed
+  end
+
+  # What the step after a failed training roll did, with the service left on a task definition that
+  # has these containers: what it printed, whether it passed, and the changes it asked AWS for. With
+  # nil, AWS has no such service.
+  def after_a_failed_roll(script, names)
+    secret = [{ "name" => "RANGER_DB_PASSWORD", "value" => "kept-out-of-the-log" }]
+    definition = { "containerDefinitions" => names.to_a.map { { "name" => _1, "environment" => secret } } }
+    output, passed, updates = with_fake_aws(script, names && { "taskDefinition" => TRAINING_REVISION }, definition)
+
+    { output:, passed:, updates: }
+  end
+
+  def with_fake_aws(script, service, task_definition = {})
     Dir.mktmpdir do |dir|
       File.write(File.join(dir, "answer.json"), JSON.generate("services" => [service].compact))
+      File.write(File.join(dir, "task-definition.json"), JSON.generate("taskDefinition" => task_definition))
       File.write(File.join(dir, "aws"), FAKE_AWS, perm: 0o755)
       env = { "PATH" => "#{dir}:#{ENV.fetch("PATH")}", "AWS_ECS_CLUSTER" => "cluster", "AWS_ECS_TRAINING_SERVICE" => "app-training-fg" }
       output, status = Open3.capture2e(env, *BASH, script)
+      updates = File.join(dir, "updates")
 
-      output unless status.success?
+      [output, status.success?, File.exist?(updates) ? File.readlines(updates, chomp: true) : []]
     end
   end
 end
