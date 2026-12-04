@@ -6,10 +6,12 @@ run-name: Deploy to production by @${{ github.actor }}
 
 on: workflow_dispatch
 
-# Nothing here reads the repository: the job reads ECS, tags images in ECR and rolls the service.
+# Nothing here reads the repository: the job reads ECS, tags images in ECR and rolls two services,
+# production and then training.
 permissions: {}
 
-# One promotion at a time.
+# One promotion at a time. A run keeps the slot until training is back, so the next promotion waits
+# for the training build; README.md says what to do when it cannot wait.
 concurrency:
   group: deploy-production
   cancel-in-progress: false
@@ -26,6 +28,9 @@ env:
   AWS_ECS_CONTAINER_NAME: "${{ vars.PROJECT_ID }}"
   # The production service, and the task-definition family of the same name.
   AWS_ECS_SERVICE: "${{ vars.PROJECT_ID }}-production-fg"
+  # The training service, and its family: production's image on a redacted copy of production's
+  # database, rolled after production.
+  AWS_ECS_TRAINING_SERVICE: "${{ vars.PROJECT_ID }}-training-fg"
   AWS_REGION: "us-west-2"
   # The GitHub accounts that may promote to production, as a JSON list. Grown on request.
   DEPLOYERS: '["wsanchez", "mikeburg", "srabraham"]'
@@ -35,7 +40,10 @@ jobs:
   push-to-production:
 
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Production's roll and then training's. The job signs in to AWS once and that session lasts an
+    # hour, so this stays at 60 or under; test/lib/deploy_workflows_test.rb holds it against the
+    # two deploy steps' timeouts.
+    timeout-minutes: 60
 
     permissions:
       id-token: write
@@ -56,6 +64,15 @@ jobs:
         if: ${{ !contains(fromJSON(env.DEPLOYERS), github.actor) || !contains(fromJSON(env.DEPLOYERS), github.triggering_actor) }}
         run: |
           echo "::error::Not on the production deploy list: ${GITHUB_ACTOR} (triggered by ${GITHUB_TRIGGERING_ACTOR})"
+          exit 1
+
+      # A re-run runs every step again, and the staging step below reads staging as it is then. If
+      # staging has moved since the first attempt, a re-run would release a commit nobody chose.
+      # run_attempt is a string, "1" on a run's first attempt.
+      - name: Refuse a re-run
+        if: ${{ github.run_attempt != '1' }}
+        run: |
+          echo "::error::A re-run would promote whatever staging runs now. Start a new run to do that on purpose."
           exit 1
 
       - name: Configure AWS Credentials
@@ -131,23 +148,34 @@ jobs:
             GIT_SHA=${{ steps.staging.outputs.git_sha }}
             TASK_UPDATED=${{ steps.date.outputs.date }}
 
-      # db:migrate runs inside the task: a `migrate` container, a copy of the web container running
-      # bin/rails deploy:migrate (lib/deploy_migration_guard.rb), that the web container waits on
-      # (dependsOn SUCCESS). A failed migration stops the task before the web container starts, and
-      # the circuit breaker rolls the service back. The copy is rebuilt from the rendered web
-      # container on every roll, because the render step edits only the web container; for the same
-      # reason, deleting this step would leave the last build's migrate container in every later
-      # revision, migrating nothing new, so retiring it takes a roll that deletes the container and
-      # its dependsOn entry. No startTimeout: ECS gives up on a dependency only when one is set, and
-      # Fargate caps it at 120 s. The rendered file holds credentials, so nothing here prints it.
-      # test/lib/deploy_workflows_test.rb runs this step and checks both workflows carry it unchanged.
+      # The database work runs inside the task: a `migrate` container, a copy of the web container,
+      # that the web container waits on (dependsOn SUCCESS). The task definition's family picks its
+      # command: staging and production run bin/rails deploy:migrate (lib/deploy_migration_guard.rb),
+      # training runs bin/rails deploy:training_db (app/lib/training_database.rb). A failure stops
+      # the task before the web container starts, and the circuit breaker rolls the service back.
+      # The copy is rebuilt from the rendered web container on every roll, because the render step
+      # edits only the web container; for the same reason, deleting this step would leave the last
+      # build's migrate container in every later revision, migrating nothing new, so retiring it
+      # takes a roll that deletes the container and its dependsOn entry. No startTimeout: ECS gives
+      # up on a dependency only when one is set, and Fargate caps it at 120 s. The rendered file
+      # holds credentials, so nothing here prints it. test/lib/deploy_workflows_test.rb runs this
+      # step and checks that every use of it, in both workflows, carries the same script.
       - name: Add the migrate container
         id: with-migrate
         env:
           RENDERED: ${{ steps.new-task-definition.outputs.task-definition }}
         run: |
-          out="${RUNNER_TEMP}/task-definition-with-migrate.json"
-          jq --arg web "${AWS_ECS_CONTAINER_NAME}" '
+          family=$(jq -r '.family' "${RENDERED}")
+          case "${family}" in
+            *-training-fg) task="deploy:training_db" ;;
+            *-staging-fg | *-production-fg) task="deploy:migrate" ;;
+            *)
+              echo "::error::No migrate command is known for the task-definition family '${family}'"
+              exit 1
+              ;;
+          esac
+          out="${RENDERED%.json}-with-migrate.json"
+          jq --arg web "${AWS_ECS_CONTAINER_NAME}" --arg task "${task}" '
             .containerDefinitions |= map(select(.name != "migrate"))
             | (.containerDefinitions[] | select(.name == $web)) as $web_def
             | [$web_def.dependsOn // [] | .[] | select(.containerName != "migrate")] as $others
@@ -156,21 +184,23 @@ jobs:
                 | del(.portMappings, .healthCheck, .dependsOn, .startTimeout, .stopTimeout, .cpu, .memory, .memoryReservation)
                 | .name = "migrate"
                 | .essential = false
-                | .command = ["bin/rails", "deploy:migrate"]
+                | .command = ["bin/rails", $task]
                 | if $others == [] then . else .dependsOn = $others end
               ]
             | (.containerDefinitions[] | select(.name == $web)).dependsOn = $others + [{containerName: "migrate", condition: "SUCCESS"}]
           ' "${RENDERED}" > "${out}"
           # An entryPoint on the web container would run in the migrate container too, so it stops
-          # the deploy for a person to decide.
+          # the deploy for a person to decide. The command is worked out a second time here, from
+          # the family, so a slip in the case above cannot pass.
           jq -e --arg web "${AWS_ECS_CONTAINER_NAME}" '
             def one(n): [.containerDefinitions[] | select(.name == n)] | select(length == 1) | .[0];
-            (one("migrate") | .essential == false and .startTimeout == null and .portMappings == null
-              and .entryPoint == null and .command == ["bin/rails", "deploy:migrate"]
-              and [.dependsOn[]? | select(.containerName == "migrate")] == [])
-            and (one("migrate") | .image) == (one($web) | .image)
-            and (one($web) | .essential == true
-              and [.dependsOn[] | select(.containerName == "migrate")] == [{containerName: "migrate", condition: "SUCCESS"}])
+            (if (.family | endswith("-training-fg")) then "deploy:training_db" else "deploy:migrate" end) as $task
+            | (one("migrate") | .essential == false and .startTimeout == null and .portMappings == null
+                and .entryPoint == null and .command == ["bin/rails", $task]
+                and [.dependsOn[]? | select(.containerName == "migrate")] == [])
+              and (one("migrate") | .image) == (one($web) | .image)
+              and (one($web) | .essential == true
+                and [.dependsOn[] | select(.containerName == "migrate")] == [{containerName: "migrate", condition: "SUCCESS"}])
           ' "${out}" > /dev/null || {
             echo "::error::The migrate container did not come out as this step's assertion expects"
             exit 1
@@ -194,7 +224,108 @@ jobs:
       - name: Move the production tag
         run: docker buildx imagetools create --prefer-index=false --tag "${IMAGE_REPOSITORY}:production" "${IMAGE_REPOSITORY}@${{ steps.staging.outputs.digest }}"
 
-      # A training deploy (a "${{ vars.PROJECT_ID }}-training-fg" service) would repeat the render,
-      # migrate, and deploy steps above. Its config/database.yml entry needs schema_dump: false first:
-      # without it, db:migrate on a database with no schema_migrations loads db/schema.rb, which drops
-      # every table it defines.
+      # Training comes last. Its build copies production's database, which by now carries this
+      # release's migrations, and a failed production roll has already stopped the job.
+      #
+      # The build remakes the queue tables and reloads every other table, which the old task would
+      # still be serving, and two builds at once share one working database. So the service has to
+      # run one task at most, and stop it before it starts the new one. Those settings live in AWS;
+      # this step only refuses to roll training without them. At a count of 0 the roll registers
+      # the revision and builds nothing.
+      - name: Check that training runs one task and stops it first
+        run: |
+          aws ecs describe-services --cluster "${AWS_ECS_CLUSTER}" --services "${AWS_ECS_TRAINING_SERVICE}" --output json \
+            | jq -e '.services[0]
+                | (.desiredCount == 0 or .desiredCount == 1)
+                  and (.deploymentConfiguration | .minimumHealthyPercent == 0 and .maximumPercent == 100
+                    and .deploymentCircuitBreaker.enable and .deploymentCircuitBreaker.rollback)' > /dev/null || {
+            echo "::error::${AWS_ECS_TRAINING_SERVICE} must run one task at most, and roll at minimum 0% and maximum 100% with the circuit breaker and rollback on. Production is deployed; training was not touched."
+            exit 1
+          }
+
+      # Production's image and production's twelve lines. TASK_UPDATED is the one the build reads:
+      # a new stamp is what makes training rebuild its database.
+      - name: Fetch and update the training task definition
+        id: training-task-definition
+        uses: aws-actions/amazon-ecs-render-task-definition@8d79160660ad39c402a16e5fc7cd2a32e8f7d6b7 # v1.9.1
+        with:
+          task-definition-family: "${{ env.AWS_ECS_TRAINING_SERVICE }}"
+          container-name: "${{ env.AWS_ECS_CONTAINER_NAME }}"
+          image: "${{ env.IMAGE_REPOSITORY }}@${{ steps.staging.outputs.digest }}"
+          environment-variables: |
+            GHA_ACTOR_ID=${{ github.actor_id }}
+            GHA_ACTOR=${{ github.actor }}
+            GHA_EVENT_NAME=${{ github.event_name }}
+            GHA_JOB=${{ github.job }}
+            GHA_REF=${{ github.ref }}
+            GHA_RUN_ATTEMPT=${{ github.run_attempt }}
+            GHA_RUN_ID=${{ github.run_id }}
+            GHA_RUN_NUMBER=${{ github.run_number }}
+            GHA_TRIGGERING_ACTOR=${{ github.triggering_actor }}
+            GHA_WORKFLOW=${{ github.workflow }}
+            GIT_SHA=${{ steps.staging.outputs.git_sha }}
+            TASK_UPDATED=${{ steps.date.outputs.date }}
+
+      # The script of "Add the migrate container" above, unchanged. The family in the rendered
+      # file is what makes this use write bin/rails deploy:training_db.
+      - name: Add the training migrate container
+        id: training-with-migrate
+        env:
+          RENDERED: ${{ steps.training-task-definition.outputs.task-definition }}
+        run: |
+          family=$(jq -r '.family' "${RENDERED}")
+          case "${family}" in
+            *-training-fg) task="deploy:training_db" ;;
+            *-staging-fg | *-production-fg) task="deploy:migrate" ;;
+            *)
+              echo "::error::No migrate command is known for the task-definition family '${family}'"
+              exit 1
+              ;;
+          esac
+          out="${RENDERED%.json}-with-migrate.json"
+          jq --arg web "${AWS_ECS_CONTAINER_NAME}" --arg task "${task}" '
+            .containerDefinitions |= map(select(.name != "migrate"))
+            | (.containerDefinitions[] | select(.name == $web)) as $web_def
+            | [$web_def.dependsOn // [] | .[] | select(.containerName != "migrate")] as $others
+            | .containerDefinitions += [
+                $web_def
+                | del(.portMappings, .healthCheck, .dependsOn, .startTimeout, .stopTimeout, .cpu, .memory, .memoryReservation)
+                | .name = "migrate"
+                | .essential = false
+                | .command = ["bin/rails", $task]
+                | if $others == [] then . else .dependsOn = $others end
+              ]
+            | (.containerDefinitions[] | select(.name == $web)).dependsOn = $others + [{containerName: "migrate", condition: "SUCCESS"}]
+          ' "${RENDERED}" > "${out}"
+          # An entryPoint on the web container would run in the migrate container too, so it stops
+          # the deploy for a person to decide. The command is worked out a second time here, from
+          # the family, so a slip in the case above cannot pass.
+          jq -e --arg web "${AWS_ECS_CONTAINER_NAME}" '
+            def one(n): [.containerDefinitions[] | select(.name == n)] | select(length == 1) | .[0];
+            (if (.family | endswith("-training-fg")) then "deploy:training_db" else "deploy:migrate" end) as $task
+            | (one("migrate") | .essential == false and .startTimeout == null and .portMappings == null
+                and .entryPoint == null and .command == ["bin/rails", $task]
+                and [.dependsOn[]? | select(.containerName == "migrate")] == [])
+              and (one("migrate") | .image) == (one($web) | .image)
+              and (one($web) | .essential == true
+                and [.dependsOn[] | select(.containerName == "migrate")] == [{containerName: "migrate", condition: "SUCCESS"}])
+          ' "${out}" > /dev/null || {
+            echo "::error::The migrate container did not come out as this step's assertion expects"
+            exit 1
+          }
+          echo "task-definition=${out}" >> "${GITHUB_OUTPUT}"
+
+      # Training is offline from here until the new task has built its database and passed its
+      # health checks. The wait covers the old task's drain, the build and the start. The build's
+      # output is the ecs/migrate/<task id> stream in the service's log group.
+      - name: Update the training task definition and ECS service
+        uses: aws-actions/amazon-ecs-deploy-task-definition@a00d4d57ac0de1a99b39fe469f3d898d38717c2b # v2.6.4
+        timeout-minutes: 35
+        with:
+          task-definition: "${{ steps.training-with-migrate.outputs.task-definition }}"
+          service: "${{ env.AWS_ECS_TRAINING_SERVICE }}"
+          cluster: "${{ env.AWS_ECS_CLUSTER }}"
+          wait-for-service-stability: true
+          wait-for-minutes: 30
+          # The same poll cap as production's roll, for the same reason.
+          wait-max-delay-seconds: 15
