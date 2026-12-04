@@ -94,6 +94,9 @@ A training server is a Groundhog Day server (`RANGER_CLUBHOUSE_GROUNDHOG_DAY_TIM
   S3 already has it, and otherwise copies the clone source into a working database beside its own, redacts
   it, saves it to `training/dumps/<TASK_UPDATED>.sql.gz` and loads it.
 - At 04:00 the server reloads that dump, which throws away the day's changes.
+- The copy still names production's stored files, the photos among them. A training server drops its
+  record of such a file and never deletes the file: it deletes only under `training/`, where everything
+  it stores itself goes (`TrainingStorageGuard`, `config/initializers/training_storage_guard.rb`).
 - By hand, on a development machine: `bin/rails clubhouse:create_training_db CONFIRM=<database>` builds from
   the clone source and leaves the dump in `tmp/`; `bin/rails clubhouse:reload_training_db CONFIRM=<database>`
   loads it again.
