@@ -92,7 +92,9 @@ A training server is a Groundhog Day server (`RANGER_CLUBHOUSE_GROUNDHOG_DAY_TIM
 - `bin/rails deploy:training_db` is what its `migrate` container runs in place of `deploy:migrate`. It does
   nothing when the database was already built for this deploy (`TASK_UPDATED`), loads this deploy's dump when
   S3 already has it, and otherwise copies the clone source into a working database beside its own, redacts
-  it, saves it to `training/dumps/<TASK_UPDATED>.sql.gz` and loads it.
+  it, saves it to `training/dumps/<TASK_UPDATED>.sql.gz` and loads it. The server's database login needs
+  every privilege on that working database, `<database>_build`: without them the build stops at its
+  first statement.
 - At 04:00 the server reloads that dump, which throws away the day's changes.
 - Neither the build nor the reload drops a `solid_*` table, the queue's and the cable's, which the server
   cannot start without. The build creates the ones training lacks, shaped as production's, and empties
@@ -114,6 +116,12 @@ promotes whatever staging runs then.
   circuit breaker with rollback), because the build reloads the tables the old task would still be
   serving. The workflow refuses to roll training otherwise. Training is offline for each build. A
   failed build is tried three times, then the service returns to the previous revision and its data.
+- The server waits for the build only in a task definition a deploy made, where the web container
+  depends on the `migrate` container. One registered by hand has no `migrate` container: its server
+  starts at once, on whatever the database holds, and until a first build has passed it is the
+  revision a failed build falls back to. The run then sets training's count to 0 rather than leave
+  that server up. Read the build's error in the newest `ecs/migrate/<task id>` stream of the service's
+  log group, fix it, and start a new run.
 - Training runs one task, and every roll sets its count to 1. Never raise the count above 1 or start
   its task definition by hand: two builds at once share one working database, `<database>_build`,
   which holds everything production holds until the redaction is done.
