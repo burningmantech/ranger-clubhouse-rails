@@ -94,6 +94,10 @@ A training server is a Groundhog Day server (`RANGER_CLUBHOUSE_GROUNDHOG_DAY_TIM
   S3 already has it, and otherwise copies the clone source into a working database beside its own, redacts
   it, saves it to `training/dumps/<TASK_UPDATED>.sql.gz` and loads it.
 - At 04:00 the server reloads that dump, which throws away the day's changes.
+- Neither the build nor the reload drops a `solid_*` table, the queue's and the cable's, which the server
+  cannot start without. The build creates the ones training lacks, shaped as production's, and empties
+  them all. One that is already there keeps its shape, so a migration that alters a `solid_*` table has to
+  be applied to the training database by hand before that release is deployed.
 - The copy still names production's stored files, the photos among them. A training server drops its
   record of such a file and never deletes the file: it deletes only under `training/`, where everything
   it stores itself goes (`TrainingStorageGuard`, `config/initializers/training_storage_guard.rb`).

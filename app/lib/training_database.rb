@@ -26,7 +26,7 @@ class TrainingDatabase
 
   DUMP_PREFIX = "training/dumps/"
 
-  # The tables the server runs on, which no dump holds and no reload drops.
+  # The tables the server runs on, which no dump holds and nothing here drops.
   QUEUE_TABLES = /\Asolid_/
 
   CLONE_VARS = %w[
@@ -76,7 +76,7 @@ class TrainingDatabase
     # everything the source holds.
     def build!(moment)
       # First, not left to the reload at the end: by then the queue tables have
-      # been remade and a dump uploaded.
+      # been emptied and a dump uploaded.
       refuse_a_real_database!
       source = DatabaseDump.clone_source_config
       target = DatabaseDump.primary_config
@@ -104,7 +104,7 @@ class TrainingDatabase
 
         # Before the next step, which saves a few records through their
         # callbacks and so may queue a job.
-        match_queue_tables(working, target, work.join("queue-tables.sql"))
+        prepare_queue_tables(working, target, work.join("queue-tables.sql"))
 
         DatabaseDump.with_database(name) do
           say "Taking out the personal detail"
@@ -236,17 +236,23 @@ class TrainingDatabase
     end
 
     # The queue and cable tables are left out of every dump and reload, because
-    # the server is running on them. Nothing else would ever change their shape.
-    def match_queue_tables(working, target, definitions)
-      names = queue_tables(working)
-      if names.any?
-        DatabaseDump.dump(working, to: definitions, tables: names, no_data: true)
+    # the server is running on them, and nothing here drops one: a server whose
+    # database has no queue tables does not start. A build makes the ones this
+    # database lacks, as the copy has them, and empties them all. What they
+    # held was queued for the database this build replaces.
+    #
+    # A table that is already here keeps its shape, so a migration that alters
+    # one has to be applied to this database by hand.
+    def prepare_queue_tables(working, target, definitions)
+      connection = ActiveRecord::Base.connection
+      missing = queue_tables(working) - connection.tables
+      if missing.any?
+        DatabaseDump.dump(working, to: definitions, tables: missing, no_data: true, add_drop_table: false)
         DatabaseDump.load(target, from: definitions)
       end
 
-      connection = ActiveRecord::Base.connection
       connection.disable_referential_integrity do
-        (connection.tables.grep(QUEUE_TABLES) - names).each { connection.drop_table(it) }
+        connection.tables.grep(QUEUE_TABLES).each { connection.truncate(it) }
       end
     end
 

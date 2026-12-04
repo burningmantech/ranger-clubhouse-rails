@@ -76,10 +76,14 @@ class DatabaseDump
     # @param tables [Array<String>] only these tables, instead of all of them
     # @param no_data [Boolean] the table definitions without their rows
     # @param where [String] only the rows matching this condition
-    def dump(config, to:, append: false, ignore_tables: [], tables: [], no_data: false, where: nil)
+    # @param add_drop_table [Boolean] drop each table before creating it. Without
+    #   it, loading the file stops at a table that is already there
+    def dump(config, to:, append: false, ignore_tables: [], tables: [], no_data: false, where: nil,
+             add_drop_table: true)
       database = database_name(config)
       args = base_args("mysqldump", config)
-      args.push("--add-drop-table", "--single-transaction", "--skip-add-locks", "--quick")
+      args.push(add_drop_table ? "--add-drop-table" : "--skip-add-drop-table",
+                "--single-transaction", "--skip-add-locks", "--quick")
       args << "--no-data" if no_data
       args.concat(ignore_tables.map { |table| "--ignore-table=#{database}.#{table}" })
       args << "--where=#{where}" if where

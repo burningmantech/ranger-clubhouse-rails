@@ -147,6 +147,30 @@ class TrainingDatabaseTest < ActiveSupport::TestCase
     assert_empty s3_requests(:put_object)
   end
 
+  # A server whose database has no queue tables does not start, and only a build
+  # makes them. The copy here has one of this database's queue tables and one it
+  # lacks. Stood in for at the connection: neither TRUNCATE nor DROP comes back
+  # with the test's transaction.
+  test "a build makes the queue tables this database lacks, empties them all and drops none" do
+    connection = ActiveRecord::Base.connection
+    here = connection.tables.grep(TrainingDatabase::QUEUE_TABLES)
+    made = []
+    emptied = []
+    dropped = []
+    stand_in(TrainingDatabase, :queue_tables) { |_config| here.first(1) + ["solid_queue_made_up"] }
+    stand_in(DatabaseDump, :dump) { |_config, to:, **options| made << options }
+    stand_in(DatabaseDump, :load) { |_config, from:| made << :loaded }
+    stand_in(connection, :truncate) { |table| emptied << table }
+    stand_in(connection, :drop_table) { |*names, **| dropped.concat(names) }
+
+    TrainingDatabase.send(:prepare_queue_tables, {}, {}, "queue-tables.sql")
+
+    assert_equal [{ tables: ["solid_queue_made_up"], no_data: true, add_drop_table: false }, :loaded], made
+    assert_includes emptied, "solid_queue_recurring_tasks"
+    assert_equal here, emptied
+    assert_empty dropped
+  end
+
   test "a build refuses a database whose schema is newer than this image" do
     use_stubbed_s3
     stand_in_for_the_database
@@ -240,7 +264,7 @@ class TrainingDatabaseTest < ActiveSupport::TestCase
     stand_in(DatabaseDump, :create_working_database) { |_name| calls << :create_working }
     stand_in(DatabaseDump, :dump_without_logs) { |_config, _file| calls << :copy }
     stand_in(DatabaseDump, :load) { |_config, from:| calls << :load_copy }
-    stand_in(TrainingDatabase, :match_queue_tables) { |*| calls << :queue_tables }
+    stand_in(TrainingDatabase, :prepare_queue_tables) { |*| calls << :queue_tables }
     stand_in(TrainingDatabase, :queue_tables) { |_config| [] }
     stand_in(DatabaseDump, :with_database) { |_name, &block| block.call }
     stand_in(RedactDatabase, :execute) { calls << :redact }

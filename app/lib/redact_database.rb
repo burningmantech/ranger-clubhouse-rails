@@ -143,6 +143,7 @@ class RedactDatabase
       empty_tables(super_redact)
       redact_documents(super_redact)
       empty_message_archives
+      empty_queue_tables
       clear_credentials
       apply_default_settings
       close_on_site_histories
@@ -223,6 +224,15 @@ class RedactDatabase
     def empty_message_archives
       connection.disable_referential_integrity do
         connection.tables.grep(/\Aperson_message/).each { |table| connection.truncate(table) }
+      end
+    end
+
+    # What the server the copy was taken from had in hand: jobs with their
+    # arguments, the errors of the ones that failed, and the last day's live
+    # updates. Emptied and never dropped: no server starts without these tables.
+    def empty_queue_tables
+      connection.disable_referential_integrity do
+        connection.tables.grep(TrainingDatabase::QUEUE_TABLES).each { |table| connection.truncate(table) }
       end
     end
 
