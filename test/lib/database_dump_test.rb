@@ -6,6 +6,56 @@ require "test_helper"
 # are the only things standing between a copy and the database it is made from.
 class DatabaseDumpTest < ActiveSupport::TestCase
   include EnvTestHelper
+  include TrainingDatabaseTestHelper
+
+  teardown { restore_training_stand_ins }
+
+  # The training server's build leaves the queue tables out of its copy:
+  # loading them would drop the ones the server it builds for runs on.
+  test "a copy without the logs can leave more tables out, definitions and all" do
+    dumps = []
+    stand_in(DatabaseDump, :tables_like) { |_config, _pattern| [] }
+    stand_in(DatabaseDump, :dump) { |_config, **options| dumps << options }
+
+    DatabaseDump.dump_without_logs({}, "copy.sql", ignore_tables: %w[solid_queue_jobs])
+
+    assert_equal %w[legacy_log mail_log action_logs solid_queue_jobs], dumps.first[:ignore_tables]
+    assert_equal [%w[legacy_log mail_log], %w[action_logs]], dumps.drop(1).pluck(:tables)
+  end
+
+  # The pattern goes into a statement between quotes.
+  test "a table pattern that is not a pattern is refused" do
+    ["solid_%' OR 1=1 -- ", "solid %", ""].each do |pattern|
+      assert_raises(DatabaseDump::Error, "#{pattern.inspect} should be refused") { DatabaseDump.tables_like({}, pattern) }
+      assert_raises(DatabaseDump::Error, "#{pattern.inspect} should be refused") { DatabaseDump.columns_like({}, pattern) }
+    end
+  end
+
+  # ECS stops a task with a signal, which reaches this process and not the
+  # command it started. A load left running would go on filling the database
+  # behind the build that is emptying it.
+  test "a command is stopped with the process that is waiting for it" do
+    pid_file = Rails.root.join("tmp", "database-dump-run-#{Process.pid}.pid")
+    waiting = Thread.new do
+      DatabaseDump.send(:run, ["sh", "-c", 'echo $$ > "$0"; exec sleep 30', pid_file.to_s], {})
+    end
+    waiting.report_on_exception = false
+    100.times { pid_file.size? ? break : sleep(0.05) }
+    command = pid_file.read.to_i
+
+    waiting.raise(SignalException, "SIGTERM")
+
+    assert_raises(SignalException) { waiting.join }
+    assert_raises(Errno::ESRCH) { Process.kill(0, command) }
+  ensure
+    FileUtils.rm_f(pid_file)
+  end
+
+  test "a command that fails, or is not there to run, is an error that says so" do
+    assert_nil DatabaseDump.send(:run, ["true"], {})
+    assert_match "false failed (exited 1)", assert_raises(DatabaseDump::Error) { DatabaseDump.send(:run, ["false"], {}) }.message
+    assert_match "could not be run", assert_raises(DatabaseDump::Error) { DatabaseDump.send(:run, ["no-such-command-here"], {}) }.message
+  end
 
   test "the working database cannot be the database it is built from" do
     error = assert_raises(DatabaseDump::Error) do

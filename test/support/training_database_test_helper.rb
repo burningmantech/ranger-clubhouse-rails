@@ -6,8 +6,10 @@ require "active_storage/service/s3_service"
 #
 # None of them may copy, drop or load a real database: a dropped table does not
 # come back with the test's transaction, and the worktrees share the test
-# databases. They stand in for the methods that would, and check what is
-# decided, what is refused and the order things happen in.
+# databases. Nor may one wait for the database to be free of other connections:
+# another checkout's test run is connected to the same one. They stand in for
+# the methods that would, and check what is decided, what is refused and the
+# order things happen in.
 module TrainingDatabaseTestHelper
   # A deploy's stamp no other test worker is using. The reload downloads its
   # dump to tmp/ under this name, and tests of one class run in several workers
@@ -41,8 +43,11 @@ module TrainingDatabaseTestHelper
     object.define_singleton_method(name, &block)
   end
 
-  # The drop and the load, the two things no test may really do.
+  # The drop and the load, the two things no test may really do, and the wait
+  # for every other connection to close that a deploy's reload and a server's
+  # build begin with.
   def stand_in_for_the_reload(calls, load_fails: false)
+    stand_in(TrainingDatabase, :wait_until_alone!) { calls << :wait }
     stand_in(GroundHogDay, :drop_reloadable_tables) { calls << :drop_tables }
     stand_in(DatabaseDump, :load_gzip) do |_config, from:|
       calls << (File.exist?(from) ? :load : :load_without_a_file)

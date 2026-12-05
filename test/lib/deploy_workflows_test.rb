@@ -17,18 +17,23 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
   NOT_AS_EXPECTED = "The migrate container did not come out as this step's assertion expects"
 
   # Stands in for the AWS CLI: it answers with the files beside it, about the training service and
-  # about whichever task definition it is asked for, and writes down each change it is told to make.
+  # about whichever task definition it is asked for, and writes down each change it is told to make
+  # and each wait. A file beside it breaks it: never-stable fails a wait, no-answers every question
+  # and no-changes every change.
   FAKE_AWS = <<~'SH'
     #!/bin/sh
     here=$(dirname "$0")
+    case "$*" in *"ecs describe-"*) test ! -e "$here/no-answers" || exit 255 ;; esac
     case "$*" in
-      *"ecs update-service"*) echo "$*" >> "$here/updates"; echo '{"service": {"desiredCount": 0}}' ;;
+      *"ecs update-service"*) test ! -e "$here/no-changes" || exit 255; echo "$*" >> "$here/updates"; echo '{"service": {"desiredCount": 0}}' ;;
       *"ecs describe-task-definition"*) cat "$here/task-definition.json" ;;
+      *"ecs wait services-stable"*) echo "$*" >> "$here/waits"; test ! -e "$here/never-stable" || exit 255 ;;
       *"--services app-training-fg"*) cat "$here/answer.json" ;;
       *) echo '{"services": []}' ;;
     esac
   SH
   TRAINING_REVISION = "arn:aws:ecs:us-west-2:123456789012:task-definition/app-training-fg:2"
+  STOP_TRAINING = "ecs update-service --cluster cluster --service app-training-fg --desired-count 0 --output json"
 
   test "every use of the step reads its own render and feeds its own deploy" do
     services = WORKFLOWS.keys.index_with do |file|
@@ -38,6 +43,8 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
       assert_equal ids.uniq, ids, file
       steps.each_index.select { steps[_1]["run"] == step_script }.map do |at|
         render, step, deploy = steps.values_at(at - 1, at, at + 1)
+        # Only training has a step before its roll: the one that stops its server.
+        deploy = steps[at + 2] if deploy.to_h["name"] == "Stop the training server"
 
         assert action?(render, RENDER_ACTION), file
         assert action?(deploy, DEPLOY_ACTION), file
@@ -137,8 +144,8 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
     assert_includes step_failure(definition), NOT_AS_EXPECTED
   end
 
-  # The training build reloads tables the old task would still be serving, and two builds at once
-  # share one working database.
+  # The training build is made in the database the old task would still be serving, and two tasks
+  # at once would build in one database.
   test "the training roll is refused unless the service stops its old task first" do
     steps = steps_of("deploy.yml")
     at = steps.index { _1["name"] == "Check that training stops its old task first" }
@@ -163,49 +170,121 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
     end
   end
 
-  # Training's build needs a task to run in, and two tasks would build side by side. The other two
-  # services keep the count AWS holds: a count written here would scale production to it.
-  test "only the training roll sets the task count, and sets it to one" do
-    counts = WORKFLOWS.keys.flat_map do |file|
+  # Training's build needs a task to run in, and two tasks would build in one database. The other
+  # two services keep the count AWS holds: a count written here would scale production to it.
+  test "only training's steps set a task count: its roll to one, and the two that stop it to zero" do
+    rolled = WORKFLOWS.keys.flat_map do |file|
       steps_of(file).select { action?(_1, DEPLOY_ACTION) }.map { [file, _1.dig("with", "service"), _1.dig("with", "desired-count")] }
     end
+    scripted = WORKFLOWS.keys.flat_map do |file|
+      steps_of(file).select { _1["run"].to_s.include?("desired-count") }
+                    .map { [file, _1["name"], _1["run"].scan(/--service \S+ --desired-count \S+/)] }
+    end
+    stop = ['--service "${AWS_ECS_TRAINING_SERVICE}" --desired-count 0']
 
     assert_equal [
       ["cicd.yml", "${{ env.AWS_ECS_SERVICE }}", nil],
       ["deploy.yml", "${{ env.AWS_ECS_SERVICE }}", nil],
       ["deploy.yml", "${{ env.AWS_ECS_TRAINING_SERVICE }}", 1]
-    ], counts
+    ], rolled
+    assert_equal [
+      ["deploy.yml", "Stop the training server", stop],
+      ["deploy.yml", "Stop a training server that nothing built a database for", stop]
+    ], scripted
+  end
+
+  # The build is made in the training database itself, so every training task is stopped before
+  # the roll, with nothing that can fail in between. What the step notes first is what the step
+  # after a failed roll goes by: only a task definition a server is running on says that a
+  # database was built for it.
+  test "training is stopped directly before its roll, and what a server was running on is noted first" do
+    steps = steps_of("deploy.yml")
+    at = steps.index { _1["name"] == "Stop the training server" }
+
+    assert at
+    assert_equal step_script, steps[at - 1]["run"]
+    assert action?(steps[at + 1], DEPLOY_ACTION)
+    assert_equal "${{ env.AWS_ECS_TRAINING_SERVICE }}", steps[at + 1].dig("with", "service")
+
+    script = steps[at]["run"]
+    running = { "taskDefinition" => TRAINING_REVISION, "desiredCount" => 1, "runningCount" => 1,
+                "deployments" => [{ "rolloutState" => "COMPLETED" }] }
+    by_a_deploy = stopping(script, running, %w[web migrate])
+    not_built = [
+      stopping(script, running, %w[web]),
+      # A count of 0 completes a deployment whether or not its build ever passed.
+      stopping(script, running.merge("desiredCount" => 0, "runningCount" => 0), %w[web migrate]),
+      stopping(script, running.merge("runningCount" => 0), %w[web migrate]),
+      stopping(script, running.merge("deployments" => [{ "rolloutState" => "IN_PROGRESS" }]), %w[web migrate]),
+      stopping(script, running.merge("deployments" => [{ "rolloutState" => "IN_PROGRESS" }, { "rolloutState" => "COMPLETED" }]),
+               %w[web migrate])
+    ]
+    unsettled = stopping(script, running, %w[web migrate], broken: %w[never-stable])
+
+    assert_equal "1", by_a_deploy[:noted]
+    not_built.each { assert_equal "0", _1[:noted], _1[:output] }
+    [by_a_deploy, *not_built].each do |stopped|
+      assert stopped[:passed], stopped[:output]
+      assert_equal [STOP_TRAINING], stopped[:updates]
+      assert_equal 1, stopped[:waits]
+      # A task definition holds credentials.
+      assert_not_includes stopped[:output], "kept-out-of-the-log"
+    end
+    # The count is 0 by then and the roll will not run, and the log has already said what that means.
+    assert_not unsettled[:passed]
+    assert_equal [STOP_TRAINING], unsettled[:updates]
+    assert_includes unsettled[:output], "it stays stopped until the next Deploy to production"
   end
 
   # A failed build puts the service back on the task definition of its last completed deployment,
-  # at the count the roll set. One registered by hand has no migrate container, so its server would
-  # start on a database nothing built; until a first build has passed there is no other to go back to.
-  test "a failed training roll stops a server whose task definition has no migrate container" do
+  # at the count the roll set. That is trusted only when a server was running on a task definition
+  # with a migrate container as the run began. One registered by hand starts its server on a
+  # database nothing built, and a count of 0 completes a deployment whose build never passed. With
+  # no answer from AWS there is nothing to trust either, and no later step to stop training.
+  test "a failed training roll stops training unless what it falls back to builds its database first" do
     steps = steps_of("deploy.yml")
     at = steps.index { _1["name"] == "Stop a training server that nothing built a database for" }
 
     assert at
-    roll = steps[at - 1]
+    stop, roll = steps.values_at(at - 2, at - 1)
     assert action?(roll, DEPLOY_ACTION)
     assert_equal "${{ env.AWS_ECS_TRAINING_SERVICE }}", roll.dig("with", "service")
     assert_equal "${{ failure() && steps.#{roll.fetch("id")}.outcome == 'failure' }}", steps[at]["if"]
+    assert_equal "Stop the training server", stop["name"]
+    assert_equal "${{ steps.#{stop.fetch("id")}.outputs.fallback-builds }}", steps[at].dig("env", "FALLBACK_BUILDS")
 
-    by_hand = after_a_failed_roll(steps[at]["run"], %w[web])
-    by_a_deploy = after_a_failed_roll(steps[at]["run"], %w[web migrate])
-    unanswered = after_a_failed_roll(steps[at]["run"], nil)
+    script = steps[at]["run"]
+    by_hand = after_a_failed_roll(script, %w[web], noted: "1")
+    by_a_deploy = after_a_failed_roll(script, %w[web migrate], noted: "1")
+    never_started = after_a_failed_roll(script, %w[web migrate], noted: "1", count: 0)
+    never_ran = after_a_failed_roll(script, %w[web migrate], noted: "0")
+    not_noted = after_a_failed_roll(script, %w[web migrate], noted: "")
+    gone = after_a_failed_roll(script, nil, noted: "1")
+    unanswered = after_a_failed_roll(script, %w[web migrate], noted: "1", broken: %w[no-answers])
+    refused = after_a_failed_roll(script, %w[web], noted: "1", broken: %w[no-changes])
 
-    assert by_hand[:passed], by_hand[:output]
-    assert_equal ["ecs update-service --cluster cluster --service app-training-fg --desired-count 0 --output json"], by_hand[:updates]
+    [by_hand, never_ran, not_noted, gone, unanswered].each do |stopped|
+      assert stopped[:passed], stopped[:output]
+      assert_equal [STOP_TRAINING], stopped[:updates]
+      assert_includes stopped[:output], "It was stopped (count 0)"
+    end
     assert_includes by_hand[:output], "app-training-fg is on app-training-fg:2, which has no migrate container"
-    assert_includes by_hand[:output], "It was stopped (count 0)"
-    assert by_a_deploy[:passed], by_a_deploy[:output]
-    assert_empty by_a_deploy[:updates]
+    assert_includes never_ran[:output], "no server was running on a task definition with a migrate container"
+    [gone, unanswered].each { assert_includes _1[:output], "AWS did not say what app-training-fg is on" }
+    [by_a_deploy, never_started].each do |left|
+      assert left[:passed], left[:output]
+      assert_empty left[:updates]
+    end
     assert_includes by_a_deploy[:output], "it was left as it is"
-    # With no answer about the service there is nothing to go by, so nothing is stopped.
-    assert_not unanswered[:passed]
-    assert_empty unanswered[:updates]
+    # A roll that failed before it changed the service: nothing came back, and nothing is said to have.
+    assert_includes never_started[:output], "app-training-fg is on app-training-fg:2 at a count of 0"
+    assert_not_includes never_started[:output], "it was left as it is"
+    # The one thing the step is for could not be done: it fails, and says what to do by hand.
+    assert_not refused[:passed]
+    assert_empty refused[:updates]
+    assert_includes refused[:output], "Set app-training-fg to a count of 0 by hand"
     # A task definition holds credentials.
-    [by_hand, by_a_deploy].each { assert_not_includes _1[:output], "kept-out-of-the-log" }
+    [by_hand, by_a_deploy, never_ran].each { assert_not_includes _1[:output], "kept-out-of-the-log" }
   end
 
   # A re-run reads staging again, so it could release a commit nobody chose.
@@ -220,17 +299,21 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
     assert_includes output, "A re-run would promote whatever staging runs now"
   end
 
-  test "each deploy step outlasts its wait, and the job outlasts its deploys within one AWS session" do
+  test "each deploy step outlasts its wait, and the job outlasts every step that waits within one AWS session" do
     WORKFLOWS.each do |file, job|
       steps = steps_of(file)
       deploys = steps.select { action?(_1, DEPLOY_ACTION) }
+      waits = steps.select { _1["run"].to_s.include?("aws ecs wait") }
       job_minutes = workflow(file).dig("jobs", job, "timeout-minutes")
 
       deploys.each do |deploy|
         assert_equal true, deploy.dig("with", "wait-for-service-stability"), file
         assert_operator deploy["timeout-minutes"], :>, deploy.dig("with", "wait-for-minutes"), file
       end
-      assert_operator job_minutes, :>, deploys.sum { _1["timeout-minutes"] }, file
+      # A wait with no limit of its own could outlast the job, and a job that runs out of time is
+      # cancelled: the step after a failed training roll would then never run.
+      waits.each { assert _1["timeout-minutes"], "#{file}: #{_1["name"]}" }
+      assert_operator job_minutes, :>, steps.sum { _1["timeout-minutes"].to_i }, file
       # The deploy role's session lasts an hour, and a job that signs in once cannot outlive it.
       assert_equal 1, steps.count { action?(_1, SIGN_IN_ACTION) }, file
       assert_operator job_minutes, :<=, 60, file
@@ -314,32 +397,43 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
   # What the check printed as it refused the roll, or nil when it let the roll go on, for a training
   # service that AWS describes as given. With nil, AWS has no such service.
   def refusal(script, service)
-    output, passed, = with_fake_aws(script, service)
+    result = with_fake_aws(script, service)
 
-    output unless passed
+    result[:output] unless result[:passed]
+  end
+
+  # What the step that stops training did, for a service AWS describes as given whose task
+  # definition has these containers. `broken` is how the stand-in is broken.
+  def stopping(script, service, names, broken: [])
+    with_fake_aws(script, service, containers: names, broken:)
   end
 
   # What the step after a failed training roll did, with the service left on a task definition that
-  # has these containers: what it printed, whether it passed, and the changes it asked AWS for. With
-  # nil, AWS has no such service.
-  def after_a_failed_roll(script, names)
-    secret = [{ "name" => "RANGER_DB_PASSWORD", "value" => "kept-out-of-the-log" }]
-    definition = { "containerDefinitions" => names.to_a.map { { "name" => _1, "environment" => secret } } }
-    output, passed, updates = with_fake_aws(script, names && { "taskDefinition" => TRAINING_REVISION }, definition)
-
-    { output:, passed:, updates: }
+  # has these containers, and `noted` as what the step that stopped training wrote down before the
+  # roll. With nil for the containers, AWS has no such service. `count` is the count the service is
+  # at, and `broken` how the stand-in is broken.
+  def after_a_failed_roll(script, names, noted:, count: 1, broken: [])
+    service = names && { "taskDefinition" => TRAINING_REVISION, "desiredCount" => count }
+    with_fake_aws(script, service, containers: names, env: { "FALLBACK_BUILDS" => noted }, broken:)
   end
 
-  def with_fake_aws(script, service, task_definition = {})
+  # Runs a step's script against the stand-in for the AWS CLI: what it printed, whether it passed,
+  # the changes and the waits it asked AWS for, and what it noted for a later step.
+  def with_fake_aws(script, service, containers: [], env: {}, broken: [])
     Dir.mktmpdir do |dir|
+      secret = [{ "name" => "RANGER_DB_PASSWORD", "value" => "kept-out-of-the-log" }]
+      definition = { "containerDefinitions" => containers.to_a.map { { "name" => _1, "environment" => secret } } }
       File.write(File.join(dir, "answer.json"), JSON.generate("services" => [service].compact))
-      File.write(File.join(dir, "task-definition.json"), JSON.generate("taskDefinition" => task_definition))
+      File.write(File.join(dir, "task-definition.json"), JSON.generate("taskDefinition" => definition))
       File.write(File.join(dir, "aws"), FAKE_AWS, perm: 0o755)
-      env = { "PATH" => "#{dir}:#{ENV.fetch("PATH")}", "AWS_ECS_CLUSTER" => "cluster", "AWS_ECS_TRAINING_SERVICE" => "app-training-fg" }
+      broken.each { FileUtils.touch(File.join(dir, _1)) }
+      env = env.merge("PATH" => "#{dir}:#{ENV.fetch("PATH")}", "AWS_ECS_CLUSTER" => "cluster",
+                      "AWS_ECS_TRAINING_SERVICE" => "app-training-fg", "GITHUB_OUTPUT" => File.join(dir, "github_output"))
       output, status = Open3.capture2e(env, *BASH, script)
-      updates = File.join(dir, "updates")
+      written = ->(name) { File.exist?(File.join(dir, name)) ? File.readlines(File.join(dir, name), chomp: true) : [] }
 
-      [output, status.success?, File.exist?(updates) ? File.readlines(updates, chomp: true) : []]
+      { output:, passed: status.success?, updates: written["updates"], waits: written["waits"].size,
+        noted: written["github_output"].grep(/\Afallback-builds=/).last.to_s.delete_prefix("fallback-builds=") }
     end
   end
 end

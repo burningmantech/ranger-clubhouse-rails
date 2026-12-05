@@ -11,14 +11,23 @@
 # - The database was loaded from this deploy's dump already: nothing to do.
 # - This deploy's dump is in S3 but the database is not marked for it (a load
 #   that failed, or a rollback to this revision): load it. Production is not read.
-# - Otherwise: copy production into a working database beside this one, take the
-#   personal detail out, wind it back to the moment, save it to S3 and load it.
+# - Otherwise: copy production to the task's disk, load it into this database,
+#   take the personal detail out, wind it back to the moment and save it to S3.
+#
+# The copy is built in the server's own database. The web container has not
+# started by then, the deploy stops the training server before it rolls it, and
+# the build waits until nothing else is connected before it drops a table.
+# Until its redaction is done the database holds what production holds, so a
+# build that fails or is stopped in between empties it. One killed before it
+# could leaves no marker, and a launch that finds none empties the database
+# before anything else, the wait included.
 #
 # A deploy is named by its stamp, TASK_UPDATED, which every deploy workflow
 # writes into the task definition. One deploy, one stamp, one dump.
 class TrainingDatabase
   # The row in ar_internal_metadata that names the stamp of the dump this
-  # database was last loaded from.
+  # database holds: written last by a build and by a reload, and gone with the
+  # tables as soon as either begins.
   MARKER = "training_database_built_for"
 
   STAMP_VAR = "TASK_UPDATED"
@@ -28,6 +37,12 @@ class TrainingDatabase
 
   # The tables the server runs on, which no dump holds and nothing here drops.
   QUEUE_TABLES = /\Asolid_/
+
+  # How long a build or a deploy's reload waits for every other connection to
+  # this database to close, and how often it looks, in seconds. A stopped task's
+  # server drains behind the load balancer for five minutes before ECS ends it.
+  ALONE_WITHIN = 600
+  ALONE_EVERY = 5
 
   CLONE_VARS = %w[
     RANGER_DB_CLONE_FROM_HOST_NAME
@@ -41,16 +56,25 @@ class TrainingDatabase
     # What the migrate container runs. Returns what it did.
     def deploy!
       refuse_unless_training_server!
-      # A task killed part way through a build leaves an unredacted copy behind,
-      # and nothing else would ever remove it.
-      DatabaseDump.drop_database(working_database)
 
       found = marker
+      # No marker is a build or a reload that did not finish. A build killed
+      # part way leaves production's rows here as they came, and nothing after
+      # this line is sure to run: the copy, the wait and S3 can each stop the
+      # task first. So the tables go now, and not after the wait, whose refusal
+      # would leave them where they are.
+      if found.blank?
+        say "No marker, so this database is emptied before anything else"
+        GroundHogDay.drop_reloadable_tables
+      end
+
       action = decide(marker: found, stamp:) { dump_stored? }
       case action
       when :skip then say "Already built for #{stamp}"
       when :reload
         say "Loading the dump already made for #{stamp}"
+        # Here and not in the reload, which the 04:00 job runs inside the server.
+        wait_until_alone!
         GroundHogDay.reload_training_database!
       when :build
         build!(GroundHogDay.parse_moment(ENV[GroundHogDay::ENVIRONMENT_VAR]))
@@ -70,60 +94,61 @@ class TrainingDatabase
       yield ? :reload : :build
     end
 
-    # Copy the clone source into a working database beside this one, redact it,
-    # wind it back, save it and load it over this database. The working database
-    # goes whether this finishes or not: until the redaction is done it holds
-    # everything the source holds.
+    # Copy the clone source to disk, load it, take the personal detail out, wind
+    # it back and save the result.
+    #
+    # A server loads the copy into this database itself. Nothing may be serving
+    # it by then: a deploy stops the training server before it rolls it, and
+    # the build waits until it is the only connection before it drops a table.
+    #
+    # A development machine loads it into a working database beside this one,
+    # which the finished result then replaces. The database there is the
+    # developer's, and a build that fails must leave it as it was.
+    #
+    # @return [Pathname] the dump it wrote
     def build!(moment)
-      # First, not left to the reload at the end: by then the queue tables have
-      # been emptied and a dump uploaded.
       refuse_a_real_database!
       source = DatabaseDump.clone_source_config
       target = DatabaseDump.primary_config
       refuse_the_clone_source!(source[:database])
       refuse_without_s3_in_production!
       refuse_a_newer_schema!(source)
+      # Before the copy, so a table that has to be altered by hand does not cost
+      # a copy of the source on every try. It is also the first thing the
+      # command-line client asks this database's own server, while a failure
+      # there still loses nothing. Not on a development machine, whose queue
+      # tables its own migrations made: the source says nothing about them.
+      refuse_changed_queue_tables!(source, target) if in_place?
 
-      # Named once. The cleanup below must drop this database whatever has
-      # become of the connection by then.
-      name = working_database
-      working = target.merge(database: name)
       dump = tmp(local_dump_name(moment))
       work = Pathname(Dir.mktmpdir("training-build-", tmp("").to_s))
       copy = work.join("clone.sql")
       plain = work.join("dump.sql")
 
       begin
-        DatabaseDump.create_working_database(name)
-        say "Copying #{source[:database]} into #{name}"
+        # Without the queue tables: loading them would drop the ones this
+        # database's server runs on.
+        queue = queue_tables(source)
+        say "Copying #{source[:database]}"
         File.write(copy, DatabaseDump::LOAD_FASTER)
-        DatabaseDump.dump_without_logs(source, copy)
+        DatabaseDump.dump_without_logs(source, copy, ignore_tables: queue)
         DatabaseDump.append(copy, DatabaseDump::LOAD_DONE)
-        DatabaseDump.load(working, from: copy)
-        File.delete(copy)
 
-        # Before the next step, which saves a few records through their
+        wait_until_alone! if in_place?
+        # Before the redaction, which saves a few records through their
         # callbacks and so may queue a job.
-        prepare_queue_tables(working, target, work.join("queue-tables.sql"))
+        make_missing_queue_tables(source, target, queue, work.join("queue-tables.sql"))
 
-        DatabaseDump.with_database(name) do
-          say "Taking out the personal detail"
-          RedactDatabase.execute
-          say "Winding the database back to #{moment}"
-          GroundHogDay.build(moment)
-          GroundHogDay.train_actives(moment.year)
+        if in_place?
+          build_here(target, copy, plain, dump, moment)
+        else
+          build_beside(target, copy, plain, dump, moment)
         end
-
-        say "Writing #{dump}"
-        DatabaseDump.dump(working, to: plain, ignore_tables: queue_tables(working))
-        DatabaseDump.gzip(plain, to: dump)
-        upload(dump) if bucket
       ensure
-        DatabaseDump.drop_database(name)
         FileUtils.remove_entry(work)
       end
 
-      GroundHogDay.reload_training_database!
+      dump
     end
 
     # The file the reload loads. On a server that keeps its files in S3 that is
@@ -235,25 +260,155 @@ class TrainingDatabase
                                  "(#{unknown.first(5).join(', ')}), so it is not copied by it"
     end
 
-    # The queue and cable tables are left out of every dump and reload, because
-    # the server is running on them, and nothing here drops one: a server whose
-    # database has no queue tables does not start. A build makes the ones this
-    # database lacks, as the copy has them, and empties them all. What they
-    # held was queued for the database this build replaces.
+    # A development machine builds beside its database (build!). Everywhere else
+    # a build is refused unless the server is labelled Training, and is made in
+    # the database itself.
+    def in_place?
+      !Rails.env.development?
+    end
+
+    # From its first drop until the redaction is done this database holds
+    # everything the source holds, so a build that stops in between empties it
+    # again. An ensure and not a rescue: ECS stops a task with a signal, which is
+    # not a StandardError. A statement the signal interrupts takes its connection
+    # with it, and Rails opens another for the drop.
     #
-    # A table that is already here keeps its shape, so a migration that alters
-    # one has to be applied to this database by hand.
-    def prepare_queue_tables(working, target, definitions)
-      connection = ActiveRecord::Base.connection
-      missing = queue_tables(working) - connection.tables
-      if missing.any?
-        DatabaseDump.dump(working, to: definitions, tables: missing, no_data: true, add_drop_table: false)
-        DatabaseDump.load(target, from: definitions)
+    # ECS gives a stopped task 30 seconds, and a drop waits for whatever the
+    # stopped load had not committed. A task killed before the drop is through,
+    # or killed outright, leaves a database with no marker, which the next launch
+    # empties before anything else (deploy!).
+    #
+    # Once the copy is redacted nothing more is dropped: a dump or an upload that
+    # fails leaves a database with nothing to hide in it, and no marker.
+    def build_here(target, copy, plain, dump, moment)
+      redacted = false
+      begin
+        GroundHogDay.drop_reloadable_tables
+        say "Loading the copy into #{target[:database]}"
+        DatabaseDump.load(target, from: copy)
+        File.delete(copy)
+        redact_and_wind_back(moment)
+        redacted = true
+      ensure
+        GroundHogDay.drop_reloadable_tables unless redacted
       end
 
-      connection.disable_referential_integrity do
-        connection.tables.grep(QUEUE_TABLES).each { connection.truncate(it) }
+      RedactDatabase.empty_queue_tables
+      save(target, plain, dump)
+      # Last, as the reload writes it: a marked database is one whose dump is stored.
+      mark_loaded
+    end
+
+    # The working database goes whether this finishes or not: until the
+    # redaction is done it holds everything the source holds.
+    def build_beside(target, copy, plain, dump, moment)
+      name = working_database
+      working = target.merge(database: name)
+      begin
+        DatabaseDump.create_working_database(name)
+        say "Loading the copy into #{name}"
+        DatabaseDump.load(working, from: copy)
+        File.delete(copy)
+        DatabaseDump.with_database(name) { redact_and_wind_back(moment) }
+        RedactDatabase.empty_queue_tables
+        save(working, plain, dump)
+      ensure
+        DatabaseDump.drop_database(name)
       end
+
+      GroundHogDay.reload_training_database!
+    end
+
+    def redact_and_wind_back(moment)
+      say "Taking out the personal detail"
+      RedactDatabase.execute
+      say "Winding the database back to #{moment}"
+      GroundHogDay.build(moment)
+      GroundHogDay.train_actives(moment.year)
+    end
+
+    # The redacted copy, written to disk and to S3. `config` is where it is.
+    def save(config, plain, dump)
+      say "Writing #{dump}"
+      DatabaseDump.dump(config, to: plain, ignore_tables: queue_tables(config))
+      DatabaseDump.gzip(plain, to: dump)
+      upload(dump) if bucket
+    end
+
+    # A build and a deploy's reload drop every table, so no server may still be
+    # running on this database. The deploy stops the training server first, but
+    # ECS reports it stopped minutes before its process ends, and this container
+    # cannot ask ECS about tasks. It can ask the database who else is connected.
+    #
+    # The refusal lists what is left, so a person can tell a server that is still
+    # running from a connection whose client died without closing it.
+    def wait_until_alone!(within: ALONE_WITHIN, every: ALONE_EVERY)
+      waited = 0
+      until (others = other_sessions).empty?
+        if waited >= within
+          raise DatabaseDump::Error,
+                "#{DatabaseDump.primary_config[:database]} still has other connections after #{within} seconds, " \
+                "so it is not replaced. Each as id, host, command and seconds in that state: " \
+                "#{others.map { it.join(' ') }.join('; ')}"
+        end
+
+        say "Waiting for #{others.size} other #{'connection'.pluralize(others.size)} to close" if waited.zero?
+        sleep every
+        waited += every
+      end
+    end
+
+    # Every other connection this login has to this database. A login without
+    # the PROCESS privilege is shown its own threads only, which are the ones
+    # that matter: every training task signs in with this login.
+    #
+    # A statement, where the rest of this class goes through ActiveRecord: the
+    # server's thread list is not a table of the application's, and nothing but
+    # CONNECTION_ID() names the connection that is asking.
+    #
+    # Never from the query cache, which is on wherever the Rails executor wraps
+    # the caller: the wait asks the same thing until the answer changes.
+    def other_sessions
+      ActiveRecord::Base.uncached do
+        ActiveRecord::Base.connection.select_rows(
+          "SELECT ID, HOST, COMMAND, TIME FROM information_schema.PROCESSLIST " \
+          "WHERE DB = DATABASE() AND ID <> CONNECTION_ID()"
+        )
+      end
+    end
+
+    # The queue and cable tables are left out of every copy, dump and reload,
+    # because the server runs on them, and nothing here drops one: a server
+    # whose database has no queue tables does not start. A build makes the ones
+    # this database lacks, shaped as the source's, and empties them all once the
+    # copy is redacted: what they held was queued for the database this build
+    # replaces, or by the build's own saves.
+    #
+    # A table that is already here keeps its shape, so a migration that alters
+    # one has to be applied to this database by hand. Until it is, the build
+    # refuses: the server would start on a table its code does not fit, and
+    # nothing in the build's log would say why.
+    def refuse_changed_queue_tables!(source, target)
+      theirs, ours = [source, target].map { queue_columns(it) }
+      changed = (ours.keys & theirs.keys).reject { ours[it] == theirs[it] }
+      return if changed.empty?
+
+      raise DatabaseDump::Error, "#{target[:database]} keeps queue tables whose columns are no longer " \
+                                 "#{source[:database]}'s: #{changed.join(', ')}. A queue table is never " \
+                                 "dropped here, so alter them by hand first."
+    end
+
+    # Each queue table's columns, as DatabaseDump.columns_like words them.
+    def queue_columns(config)
+      DatabaseDump.columns_like(config, "solid_%").grep(QUEUE_TABLES).group_by { it[/\A[^.]+/] }
+    end
+
+    def make_missing_queue_tables(source, target, queue, definitions)
+      missing = queue - ActiveRecord::Base.connection.tables
+      return if missing.empty?
+
+      DatabaseDump.dump(source, to: definitions, tables: missing, no_data: true, add_drop_table: false)
+      DatabaseDump.load(target, from: definitions)
     end
 
     # In LIKE an underscore stands for any character, so the list is held to the

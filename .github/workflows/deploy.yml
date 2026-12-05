@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     # Production's roll and then training's. The job signs in to AWS once and that session lasts an
     # hour, so this stays at 60 or under; test/lib/deploy_workflows_test.rb holds it against the
-    # two deploy steps' timeouts.
+    # timeouts of the steps that wait: the two rolls and the step that stops training.
     timeout-minutes: 60
 
     permissions:
@@ -227,10 +227,11 @@ jobs:
       # Training comes last. Its build copies production's database, which by now carries this
       # release's migrations, and a failed production roll has already stopped the job.
       #
-      # The build remakes the queue tables and reloads every other table, which the old task would
-      # still be serving, and two builds at once share one working database. So the service has to
-      # stop its old task before it starts the new one. That setting lives in AWS; this step only
-      # refuses to roll training without it. The count is not checked: the roll below sets it.
+      # The build is made in the training database itself. A task started beside the old one would
+      # build under a running server, and two tasks at once would build in one database. So the
+      # service has to stop its old task before it starts the new one, and never run two. That
+      # setting lives in AWS; this step only refuses to roll training without it. The count is not
+      # checked: the steps below set it.
       - name: Check that training stops its old task first
         run: |
           aws ecs describe-services --cluster "${AWS_ECS_CLUSTER}" --services "${AWS_ECS_TRAINING_SERVICE}" --output json \
@@ -313,9 +314,42 @@ jobs:
           }
           echo "task-definition=${out}" >> "${GITHUB_OUTPUT}"
 
-      # Training is offline from here until the new task has built its database and passed its
-      # health checks. The wait covers the old task's drain, the build and the start. The build's
-      # output is the ecs/migrate/<task id> stream in the service's log group.
+      # Every training task is stopped before the roll, because the build drops and reloads the
+      # database a server would still be serving. Training is offline from here until the new
+      # task has built its database and passed its health checks. Nothing that can fail stands
+      # between this step and the roll, and its log says what a run that ends here leaves.
+      #
+      # ECS reports a count of 0 before the old server's process has gone: a task behind the load
+      # balancer drains for minutes, and this job cannot see tasks. So the build itself waits
+      # until nothing else is connected to the database (TrainingDatabase.wait_until_alone!).
+      #
+      # Before it stops anything, the step notes for the last step of this job what a failed roll
+      # could safely fall back to: the task definition a server is running on right now, as its
+      # number of migrate containers. 0 when nothing is running, a roll is part way, or that task
+      # definition was registered by hand. "Completed" alone is not taken for it: a count of 0
+      # completes a deployment whose build never passed.
+      - name: Stop the training server
+        id: training-stop
+        timeout-minutes: 3
+        run: |
+          running_on=$(aws ecs describe-services --cluster "${AWS_ECS_CLUSTER}" --services "${AWS_ECS_TRAINING_SERVICE}" --output json \
+            | jq -r '.services[0]
+                | select((.deployments | length) == 1 and .deployments[0].rolloutState == "COMPLETED"
+                    and .runningCount >= 1 and .runningCount == .desiredCount)
+                | .taskDefinition')
+          builds=0
+          if [[ -n "${running_on}" ]]; then
+            # Counted through jq and never printed: a task definition holds credentials.
+            builds=$(aws ecs describe-task-definition --task-definition "${running_on}" --output json \
+              | jq '[.taskDefinition.containerDefinitions[] | select(.name == "migrate")] | length')
+          fi
+          echo "fallback-builds=${builds}" >> "${GITHUB_OUTPUT}"
+          aws ecs update-service --cluster "${AWS_ECS_CLUSTER}" --service "${AWS_ECS_TRAINING_SERVICE}" --desired-count 0 --output json \
+            | jq -er '"Training is at a count of \(.service.desiredCount). If this run ends before the roll below, it stays stopped until the next Deploy to production."'
+          aws ecs wait services-stable --cluster "${AWS_ECS_CLUSTER}" --services "${AWS_ECS_TRAINING_SERVICE}"
+
+      # The wait covers the build and the start. The build's output is the ecs/migrate/<task id>
+      # stream in the service's log group.
       - name: Update the training task definition and ECS service
         id: training-roll
         uses: aws-actions/amazon-ecs-deploy-task-definition@a00d4d57ac0de1a99b39fe469f3d898d38717c2b # v2.6.4
@@ -324,9 +358,10 @@ jobs:
           task-definition: "${{ steps.training-with-migrate.outputs.task-definition }}"
           service: "${{ env.AWS_ECS_TRAINING_SERVICE }}"
           cluster: "${{ env.AWS_ECS_CLUSTER }}"
-          # One task, whatever the count was. A training server left at 0 is started by this roll,
-          # so its build always runs inside a deployment, where a failure rolls back; and a count
-          # above 1 would build two copies side by side. Only training's roll sets a count.
+          # One task. The step above left the count at 0 and this roll starts the task the build
+          # runs in, so the build always runs inside a deployment, where a failure rolls back; a
+          # count above 1 would build two copies in one database. Only training's steps set a
+          # count: this roll to 1, and the two that stop it to 0.
           desired-count: 1
           wait-for-service-stability: true
           wait-for-minutes: 30
@@ -335,26 +370,59 @@ jobs:
 
       # A build that fails stops its task before the web container starts. After a few tries the
       # circuit breaker puts the service back on the task definition of its last completed
-      # deployment, and the count stays at the 1 this job set. When a deploy made that task
-      # definition, its migrate container finds the database it built and the old server comes
-      # back on it. A task definition registered by hand has no migrate container, so its server
-      # starts at once, on a database nothing built for it; until a first build has passed, that
-      # is the only one there is to go back to. That server is stopped here. Only the count
-      # changes, and the next deploy sets it to 1 again. This job cannot read the build's log:
-      # its error is the newest ecs/migrate/<task id> stream in the service's log group.
+      # deployment, at the count of 1 this job set. That is left alone when a server was running
+      # on a task definition a deploy made as this run began ("Stop the training server" noted
+      # it): its migrate container runs first, finds its database as it left it or loads its own
+      # dump, and the old server comes back.
+      #
+      # Nothing else is known to build its database before its server starts. A task definition
+      # registered by hand has no migrate container, so its server starts at once on whatever the
+      # failed build left. And a deployment is completed by a count of 0 as well as by a build
+      # that passed, so one that never built can be what the breaker goes back to. In both cases
+      # training is stopped here, which also covers a roll still going when this job's wait ran
+      # out: nobody would be watching when the breaker acted. Only the count changes, and the
+      # next deploy sets it to 1 again. This job cannot read the build's log: its error is the
+      # newest ecs/migrate/<task id> stream in the service's log group.
+      #
+      # A question AWS does not answer is a reason to stop training as well: no later step can.
+      # And this step runs only because the roll above fails once the breaker has taken its
+      # deployment back (v2.6.4 of the action looks for its own deployment when the service is
+      # stable). A newer version of the action has to keep doing that.
       - name: Stop a training server that nothing built a database for
         if: ${{ failure() && steps.training-roll.outcome == 'failure' }}
+        env:
+          FALLBACK_BUILDS: ${{ steps.training-stop.outputs.fallback-builds }}
         run: |
-          task_definition=$(aws ecs describe-services --cluster "${AWS_ECS_CLUSTER}" --services "${AWS_ECS_TRAINING_SERVICE}" --output json \
-            | jq -er '.services[0].taskDefinition')
-          # Counted through jq and never printed: a task definition holds credentials.
-          builds=$(aws ecs describe-task-definition --task-definition "${task_definition}" --output json \
-            | jq '[.taskDefinition.containerDefinitions[] | select(.name == "migrate")] | length')
+          # Each with a fallback: under -e a question AWS does not answer would end the step
+          # before it had stopped anything.
+          service=$(aws ecs describe-services --cluster "${AWS_ECS_CLUSTER}" --services "${AWS_ECS_TRAINING_SERVICE}" --output json) || service=""
+          task_definition=$(jq -r '.services[0].taskDefinition // empty' <<< "${service}") || task_definition=""
+          count=$(jq -r '.services[0].desiredCount // empty' <<< "${service}") || count=""
+          builds=""
+          if [[ -n "${task_definition}" ]]; then
+            # Counted through jq and never printed: a task definition holds credentials.
+            builds=$(aws ecs describe-task-definition --task-definition "${task_definition}" --output json \
+              | jq '[.taskDefinition.containerDefinitions[] | select(.name == "migrate")] | length') || builds=""
+          fi
           log="A build's error is the newest ecs/migrate/ stream in the service's log group."
-          if [[ "${builds}" != "0" ]]; then
-            echo "::error::Training was not rolled. ${AWS_ECS_TRAINING_SERVICE} is on ${task_definition##*/}, whose migrate container runs before its server starts, so it was left as it is. ${log}"
+          on="${AWS_ECS_TRAINING_SERVICE} is on ${task_definition##*/}"
+          if [[ "${builds:-0}" != "0" && "${FALLBACK_BUILDS:-0}" != "0" ]]; then
+            if [[ "${count}" == "0" ]]; then
+              echo "::error::Training was not rolled. ${on} at a count of 0: this run stopped it before the roll and nothing has started it since, so it stays stopped until the next Deploy to production. ${log}"
+            else
+              echo "::error::Training was not rolled. ${on}, and a server was running on a task definition with a migrate container when this run began, so it was left as it is: what it falls back to builds or loads its database before its server starts. ${log}"
+            fi
             exit 0
           fi
-          aws ecs update-service --cluster "${AWS_ECS_CLUSTER}" --service "${AWS_ECS_TRAINING_SERVICE}" --desired-count 0 --output json \
-            | jq -r '"Training is at a count of \(.service.desiredCount)"'
-          echo "::error::Training was not rolled, and ${AWS_ECS_TRAINING_SERVICE} is on ${task_definition##*/}, which has no migrate container: its server starts on a database nothing built for it. It was stopped (count 0), and the next Deploy to production starts training again. ${log}"
+          if ! aws ecs update-service --cluster "${AWS_ECS_CLUSTER}" --service "${AWS_ECS_TRAINING_SERVICE}" --desired-count 0 --output json \
+            | jq -er '"Training is at a count of \(.service.desiredCount)"'; then
+            echo "::error::Training was not rolled, and AWS did not take the change that stops it. Set ${AWS_ECS_TRAINING_SERVICE} to a count of 0 by hand: nothing here knows that what it is on builds its database before its server starts. ${log}"
+            exit 1
+          fi
+          if [[ -z "${builds}" ]]; then
+            echo "::error::Training was not rolled, and AWS did not say what ${AWS_ECS_TRAINING_SERVICE} is on or whether that has a migrate container. It was stopped (count 0) rather than left on something unknown, and the next Deploy to production starts training again. ${log}"
+          elif [[ "${builds}" == "0" ]]; then
+            echo "::error::Training was not rolled, and ${on}, which has no migrate container: its server starts on a database nothing built for it. It was stopped (count 0), and the next Deploy to production starts training again. ${log}"
+          else
+            echo "::error::Training was not rolled, and no server was running on a task definition with a migrate container when this run began, so nothing ${AWS_ECS_TRAINING_SERVICE} could fall back to is known to build its database before its server starts. It was stopped (count 0), and the next Deploy to production starts training again. ${log}"
+          fi
