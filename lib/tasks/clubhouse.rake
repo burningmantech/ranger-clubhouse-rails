@@ -136,10 +136,11 @@ namespace :clubhouse do
     abort "#{GroundHogDay::ENVIRONMENT_VAR} is not set, so there is no moment to hold at." if moment.blank?
 
     DatabaseDump.confirm_overwrite!(ENV["CONFIRM"])
-    # The copy is built in a working database beside this one (TrainingDatabase),
-    # and this database is replaced only by the finished, redacted result.
+    # On a development machine the copy is built in a working database beside
+    # this one, which is replaced only by the finished, redacted result. Anywhere
+    # else it is built in this database itself (TrainingDatabase.build!).
     file = TrainingDatabase.build!(GroundHogDay.parse_moment(moment))
-    puts "Done. This is a training database, loaded from #{file}."
+    puts "Done. This is a training database. Its dump is #{file}."
   rescue DatabaseDump::Error => e
     abort e.message
   end
