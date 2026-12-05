@@ -205,7 +205,10 @@ module CheetahCubs
   def build(slots, year)
     return [] if slots.empty?
 
-    cheetah_slots = Slot.for_year(year).for_position(Position::CHEETAH).ordered_by_begins.to_a
+    # Shifts that begin together are listed oldest first. Sorted by begins
+    # alone, MariaDB settles the tie by the id's bytes, low byte first: 256
+    # came before 255.
+    cheetah_slots = Slot.for_year(year).for_position(Position::CHEETAH).ordered_by_begins.order(:id).to_a
     sign_ups = PersonSlot.where(slot_id: (slots + cheetah_slots).map(&:id)).includes(:person)
                          .select(&:person).group_by(&:slot_id)
                          .transform_values { |rows| rows.map(&:person).sort_by { |person| person.callsign.to_s.downcase } }
