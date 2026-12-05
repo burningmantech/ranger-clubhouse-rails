@@ -181,16 +181,22 @@
         <p class="mb-3">
           <%= bulk_select_count %> — every action shows you what will change before anything is saved.
         </p>
-        <%= form_row do %>
-          <%= f.select :position_id,
-                       options_from_collection_for_select(@report.columns, :id, :title),
-                       { label: "Position to Grant or Revoke", width: "w-full lg:w-72" } %>
+        <% if @report.columns.present? %>
+          <%= form_row do %>
+            <%= f.select :position_id,
+                         options_from_collection_for_select(@report.columns, :id, :title),
+                         { label: "Position to Grant or Revoke", width: "w-full lg:w-72" } %>
+          <% end %>
+        <% else %>
+          <p class="mb-3">
+            <i>This team does not have any positions associated.</i>
+          </p>
         <% end %>
         <%# Out of the hero, where it was the whole description: what the red
             button below does, said beside it. %>
         <%= ui_callout_box :warning, icon: "user-minus", icon_type: :solid, accent: true, class: "my-4" do %>
           <strong>Removing someone takes them off the team and revokes the team's Recommended
-          and Optional positions.</strong> Public positions are left alone.
+            and Optional positions.</strong> Public positions are left alone.
         <% end %>
         <%= button_row do %>
           <%= button_action "Grant Position", :primary,
