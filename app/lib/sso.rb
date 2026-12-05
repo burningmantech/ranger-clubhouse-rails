@@ -36,8 +36,7 @@ module Sso
 
   class << self
     def mode
-      # ENV[MODE_VAR].presence
-      "server"
+      ENV[MODE_VAR].presence || SERVER
     end
 
     def server?
