@@ -68,12 +68,13 @@ class TrainingDatabaseTest < ActiveSupport::TestCase
 
     with_env(training_server) { assert_equal :skip, TrainingDatabase.deploy! }
 
-    assert_equal [:drop_working], @calls
+    assert_empty @calls
     assert_empty s3_requests(:head_object)
   end
 
-  # A retry after a failed load, or a rollback to this revision.
-  test "a dump already made for this deploy is loaded without copying production" do
+  # A retry after a failed load, or a rollback to this revision. The server of
+  # the task before this one can still be draining then.
+  test "a dump already made for this deploy is loaded without copying production, once nothing else is connected" do
     use_stubbed_s3(get_object: { body: "the dump" })
     stand_in_for_the_database
     stand_in_for_the_marker(OLDER)
@@ -81,7 +82,7 @@ class TrainingDatabaseTest < ActiveSupport::TestCase
 
     with_env(training_server) { assert_equal :reload, TrainingDatabase.deploy! }
 
-    assert_equal %i[drop_working drop_tables load], @calls
+    assert_equal %i[wait drop_tables load], @calls
     assert_equal training_stamp, training_marker
   end
 
@@ -93,8 +94,26 @@ class TrainingDatabaseTest < ActiveSupport::TestCase
 
     with_env(training_server) { assert_equal :build, TrainingDatabase.deploy! }
 
-    assert_equal %i[drop_working build], @calls
+    assert_equal %i[build], @calls
     assert_equal [TrainingDatabase.dump_key(OLDEST)], s3_requests(:delete_object).pluck(:key)
+  end
+
+  # A build killed part way leaves the source's rows here as they came, with no
+  # marker, and nothing a launch does after this is sure to run. So the tables
+  # go first, and before the wait, whose refusal would leave them where they are.
+  test "a database with no marker is emptied before a launch does anything else" do
+    use_stubbed_s3(head_object: MISSING, list_objects_v2: { contents: [] })
+    stand_in_for_the_database
+    stand_in_for_the_marker(nil)
+    stand_in_for_the_build
+
+    with_env(training_server) { assert_equal :build, TrainingDatabase.deploy! }
+    assert_equal %i[drop_tables build], @calls
+
+    @calls.clear
+    use_stubbed_s3(get_object: { body: "the dump" })
+    with_env(training_server) { assert_equal :reload, TrainingDatabase.deploy! }
+    assert_equal %i[drop_tables wait drop_tables load], @calls
   end
 
   # After a load that failed half way there is no saying which dump a rollback needs.
@@ -119,23 +138,24 @@ class TrainingDatabaseTest < ActiveSupport::TestCase
     with_env(training_server) { assert_equal :build, TrainingDatabase.deploy! }
   end
 
-  test "a build copies, redacts, saves and only then replaces this database" do
-    use_stubbed_s3(get_object: { body: "the dump" })
-    stand_in_for_the_database
+  # A server builds in its own database: the deploy has stopped the training
+  # server, and the build waits for its last connection to close before the
+  # first table goes.
+  test "a server's build copies, waits to be alone, then loads, redacts and saves in this database" do
+    use_stubbed_s3
     stand_in_for_the_copy
 
-    with_env(training_server) { TrainingDatabase.build!(Time.zone.parse(MOMENT)) }
+    dump = with_env(training_server) { TrainingDatabase.build!(Time.zone.parse(MOMENT)) }
 
-    assert_equal %i[create_working copy load_copy queue_tables redact wind_back train dump drop_working
-                    drop_tables load], @calls
+    assert_equal %i[copy wait queue_tables drop_tables load_copy redact wind_back train empty_queues dump], @calls
+    assert_equal Rails.root.join("tmp", "#{training_stamp}.sql.gz"), dump
     assert_equal [TrainingDatabase.dump_key(training_stamp)], s3_requests(:put_object).pluck(:key)
     assert_equal training_stamp, training_marker
   end
 
-  # Until the redaction is done the working database holds everything the source holds.
-  test "a build that fails drops its working database, and saves and replaces nothing" do
+  # From its first drop until the redaction is done this database holds everything the source holds.
+  test "a server's build that stops before the redaction is done empties this database, and saves nothing" do
     use_stubbed_s3
-    stand_in_for_the_database
     stand_in_for_the_copy
     stand_in(RedactDatabase, :execute) { raise ActiveRecord::StatementInvalid, "gone away" }
 
@@ -143,13 +163,155 @@ class TrainingDatabaseTest < ActiveSupport::TestCase
       assert_raises(ActiveRecord::StatementInvalid) { TrainingDatabase.build!(Time.zone.parse(MOMENT)) }
     end
 
-    assert_equal %i[create_working copy load_copy queue_tables drop_working], @calls
+    assert_equal %i[copy wait queue_tables drop_tables load_copy drop_tables], @calls
     assert_empty s3_requests(:put_object)
+    assert_nil training_marker
+  end
+
+  # ECS stops a task with a signal, which a rescue of StandardError never sees.
+  test "a server's build stopped by a signal empties this database as well" do
+    use_stubbed_s3
+    stand_in_for_the_copy
+    stand_in(GroundHogDay, :build) { |_moment| raise SignalException, "SIGTERM" }
+
+    with_env(training_server) do
+      assert_raises(SignalException) { TrainingDatabase.build!(Time.zone.parse(MOMENT)) }
+    end
+
+    assert_equal %i[copy wait queue_tables drop_tables load_copy redact drop_tables], @calls
+  end
+
+  # Emptying it has no reason left once the redaction is done. With no marker, the next launch starts over.
+  test "a server's build that fails once the copy is redacted leaves this database as it is, unmarked" do
+    use_stubbed_s3
+    stand_in_for_the_copy
+    stand_in(DatabaseDump, :dump) { |_config, **| raise DatabaseDump::Error, "no room left" }
+
+    with_env(training_server) do
+      assert_raises(DatabaseDump::Error) { TrainingDatabase.build!(Time.zone.parse(MOMENT)) }
+    end
+
+    assert_equal %i[copy wait queue_tables drop_tables load_copy redact wind_back train empty_queues], @calls
+    assert_empty s3_requests(:put_object)
+    assert_nil training_marker
+  end
+
+  # The database on a development machine is the developer's own. A build there
+  # is made beside it and does not wait for the server that is running on it.
+  test "a development machine builds in a working database, and replaces this one only with the result" do
+    use_stubbed_s3(get_object: { body: "the dump" })
+    stand_in_for_the_copy
+    stand_in(TrainingDatabase, :in_place?) { false }
+    stand_in(DatabaseDump, :columns_like) { |*| flunk "its own migrations made its queue tables: the source says nothing about them" }
+
+    with_env(training_server) { TrainingDatabase.build!(Time.zone.parse(MOMENT)) }
+
+    assert_equal %i[copy queue_tables create_working load_copy redact wind_back train empty_queues dump drop_working
+                    drop_tables load], @calls
+    assert_equal [TrainingDatabase.dump_key(training_stamp)], s3_requests(:put_object).pluck(:key)
+    assert_equal training_stamp, training_marker
+  end
+
+  # Until the redaction is done the working database holds everything the source holds.
+  test "a development machine's build that fails drops its working database, and saves and replaces nothing" do
+    use_stubbed_s3
+    stand_in_for_the_copy
+    stand_in(TrainingDatabase, :in_place?) { false }
+    stand_in(RedactDatabase, :execute) { raise ActiveRecord::StatementInvalid, "gone away" }
+
+    with_env(training_server) do
+      assert_raises(ActiveRecord::StatementInvalid) { TrainingDatabase.build!(Time.zone.parse(MOMENT)) }
+    end
+
+    assert_equal %i[copy queue_tables create_working load_copy drop_working], @calls
+    assert_empty s3_requests(:put_object)
+  end
+
+  test "only a development machine builds beside its database" do
+    assert TrainingDatabase.send(:in_place?)
+
+    stand_in(Rails, :env) { ActiveSupport::EnvironmentInquirer.new("development") }
+
+    assert_not TrainingDatabase.send(:in_place?)
+  end
+
+  test "the wait ends once nothing else is connected, and names what is left when it gives up" do
+    session = [7, "10.0.1.5:40000", "Sleep", 3]
+    answers = [[session], []]
+    stand_in(TrainingDatabase, :other_sessions) { answers.shift }
+
+    TrainingDatabase.send(:wait_until_alone!, within: 1, every: 0.01)
+    assert_empty answers
+
+    stand_in(TrainingDatabase, :other_sessions) { [session] }
+    error = assert_raises(DatabaseDump::Error) { TrainingDatabase.send(:wait_until_alone!, within: 0.02, every: 0.01) }
+
+    assert_match "7 10.0.1.5:40000 Sleep 3", error.message
+  end
+
+  # The one statement in the build that is not ActiveRecord's, so it is asked
+  # for real: reading the server's list of connections changes nothing. Asked
+  # twice with the query cache on, both have to reach the server: an answer
+  # from the cache would keep the wait from ever seeing a connection close.
+  test "the server is asked who else is connected to this database, each time it is asked" do
+    sessions = nil
+
+    assert_queries_count(2) do
+      ActiveRecord::Base.cache { sessions = Array.new(2) { TrainingDatabase.send(:other_sessions) }.last }
+    end
+
+    assert_kind_of Array, sessions
+    sessions.each { assert_equal 4, it.size }
+  end
+
+  # A server whose database has no queue tables does not start, and only a build
+  # makes them. The source here has one of this database's queue tables and one
+  # it lacks. Stood in for at the connection: neither TRUNCATE nor DROP comes
+  # back with the test's transaction.
+  test "a build makes the queue tables this database lacks, empties them all and drops none" do
+    connection = ActiveRecord::Base.connection
+    here = connection.tables.grep(TrainingDatabase::QUEUE_TABLES)
+    made = []
+    emptied = []
+    dropped = []
+    stand_in(DatabaseDump, :dump) { |_config, to:, **options| made << options }
+    stand_in(DatabaseDump, :load) { |_config, from:| made << :loaded }
+    stand_in(connection, :truncate) { |table| emptied << table }
+    stand_in(connection, :drop_table) { |*names, **| dropped.concat(names) }
+
+    TrainingDatabase.send(:make_missing_queue_tables, {}, {}, here.first(1) + ["solid_queue_made_up"], "queue-tables.sql")
+    RedactDatabase.empty_queue_tables
+
+    assert_equal [{ tables: ["solid_queue_made_up"], no_data: true, add_drop_table: false }, :loaded], made
+    assert_includes emptied, "solid_queue_recurring_tasks"
+    assert_equal here, emptied
+    assert_empty dropped
+  end
+
+  # A queue table that is already here is never dropped, so it keeps the shape
+  # it was made with. Left alone, the server would start on a table its code no
+  # longer fits, with nothing in the build's log to say so.
+  test "a build refuses, before it copies anything, when a queue table kept here has lost step with the source's" do
+    use_stubbed_s3
+    stand_in_for_the_copy
+    stand_in(DatabaseDump, :columns_like) do |config, _pattern|
+      source = config[:database] == "ranger_ch_prod"
+      ["solid_cable_messages.id bigint(20)", "solid_queue_jobs.id #{source ? 'bigint(20)' : 'int(11)'}",
+       source ? "solid_queue_new.id bigint(20)" : "solid_queue_old.id bigint(20)"]
+    end
+
+    with_env(training_server) do
+      error = assert_raises(DatabaseDump::Error) { TrainingDatabase.build!(Time.zone.parse(MOMENT)) }
+
+      assert_match "solid_queue_jobs", error.message
+      # The same on both sides, or on one side only: nothing to alter by hand.
+      %w[solid_cable_messages solid_queue_new solid_queue_old].each { assert_no_match it, error.message }
+    end
+    assert_empty @calls
   end
 
   test "a build refuses a database whose schema is newer than this image" do
     use_stubbed_s3
-    stand_in_for_the_database
     stand_in_for_the_copy
     stand_in(DatabaseDump, :migration_versions) { |_config| ["29990101000000"] }
 
@@ -164,7 +326,6 @@ class TrainingDatabaseTest < ActiveSupport::TestCase
   # Run by hand, a build is reached without the deploy task's checks in front of it.
   test "a build refuses a server that is not the training server before it touches anything" do
     use_stubbed_s3
-    stand_in_for_the_database
     stand_in_for_the_copy
 
     with_env(training_server.merge("RANGER_CLUBHOUSE_ENVIRONMENT" => "Staging")) do
@@ -178,7 +339,6 @@ class TrainingDatabaseTest < ActiveSupport::TestCase
   # localhost and 127.0.0.1 are one machine, and the default source has a name.
   test "a build refuses to copy a database onto itself, however the host is written" do
     same_name = this_database.upcase
-    stand_in_for_the_database
     stand_in_for_the_copy
     stand_in(DatabaseDump, :clone_source_config) { { host: "another-spelling", database: same_name } }
 
@@ -233,14 +393,18 @@ class TrainingDatabaseTest < ActiveSupport::TestCase
     stand_in(TrainingDatabase, :build!) { |_moment| calls << :build }
   end
 
-  # Everything a build does to a database, recorded instead of done.
+  # Everything a build does to a database, recorded instead of done: the drop
+  # and the wait as well, so no test of a build can leave them out.
   def stand_in_for_the_copy
+    stand_in_for_the_database
     calls = @calls
     stand_in(DatabaseDump, :migration_versions) { |_config| [] }
+    stand_in(DatabaseDump, :columns_like) { |_config, _pattern| [] }
     stand_in(DatabaseDump, :create_working_database) { |_name| calls << :create_working }
-    stand_in(DatabaseDump, :dump_without_logs) { |_config, _file| calls << :copy }
+    stand_in(DatabaseDump, :dump_without_logs) { |_config, _file, **| calls << :copy }
     stand_in(DatabaseDump, :load) { |_config, from:| calls << :load_copy }
-    stand_in(TrainingDatabase, :match_queue_tables) { |*| calls << :queue_tables }
+    stand_in(TrainingDatabase, :make_missing_queue_tables) { |*| calls << :queue_tables }
+    stand_in(RedactDatabase, :empty_queue_tables) { calls << :empty_queues }
     stand_in(TrainingDatabase, :queue_tables) { |_config| [] }
     stand_in(DatabaseDump, :with_database) { |_name, &block| block.call }
     stand_in(RedactDatabase, :execute) { calls << :redact }

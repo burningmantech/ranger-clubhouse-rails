@@ -53,6 +53,16 @@ class CheetahCubsTest < ActiveSupport::TestCase
     assert_equal [@ferrous.id, juniper.id], shifts[2].cheetahs.map(&:id)
   end
 
+  test "Cheetah shifts that begin together are listed oldest first" do
+    # Sorted by begins alone, MariaDB settles a tie by the id's bytes, low byte
+    # first: 256 came before 255. These two ids sit either side of such an edge.
+    edge = ((@cheetah_slot.id / 256) + 2) * 256
+    older = cheetah_shift(30, id: edge - 1)
+    newer = cheetah_shift(30, id: edge)
+
+    assert_equal [older.id, newer.id], shift(cub_shift(30)).cheetah_slots.map(&:id)
+  end
+
   test "a year with no Cub shifts lists none, and another year's are left out" do
     cub_shift(29, year: YEAR - 1)
 

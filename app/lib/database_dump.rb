@@ -56,9 +56,11 @@ class DatabaseDump
 
     # A database to copy, minus the logs, plus the table definitions the logs need
     # to exist at all and the sign-up history.
-    def dump_without_logs(config, file)
+    #
+    # @param ignore_tables [Array<String>] more tables to leave out, definitions and all
+    def dump_without_logs(config, file, ignore_tables: [])
       skipped = skipped_logs(config)
-      dump(config, to: file, append: true, ignore_tables: skipped + ["action_logs"])
+      dump(config, to: file, append: true, ignore_tables: skipped + ["action_logs"] + ignore_tables)
       dump(config, to: file, append: true, no_data: true, tables: skipped)
       dump(config, to: file, append: true, tables: ["action_logs"], where: KEPT_LOG_EVENTS)
     end
@@ -76,10 +78,14 @@ class DatabaseDump
     # @param tables [Array<String>] only these tables, instead of all of them
     # @param no_data [Boolean] the table definitions without their rows
     # @param where [String] only the rows matching this condition
-    def dump(config, to:, append: false, ignore_tables: [], tables: [], no_data: false, where: nil)
+    # @param add_drop_table [Boolean] drop each table before creating it. Without
+    #   it, loading the file stops at a table that is already there
+    def dump(config, to:, append: false, ignore_tables: [], tables: [], no_data: false, where: nil,
+             add_drop_table: true)
       database = database_name(config)
       args = base_args("mysqldump", config)
-      args.push("--add-drop-table", "--single-transaction", "--skip-add-locks", "--quick")
+      args.push(add_drop_table ? "--add-drop-table" : "--skip-add-drop-table",
+                "--single-transaction", "--skip-add-locks", "--quick")
       args << "--no-data" if no_data
       args.concat(ignore_tables.map { |table| "--ignore-table=#{database}.#{table}" })
       args << "--where=#{where}" if where
@@ -140,11 +146,16 @@ class DatabaseDump
     # tables cannot be named in advance, such as the per-year message archives a
     # copy taken before MergePersonMessageArchives ran still has.
     def tables_like(config, pattern)
-      unless pattern.match?(/\A[A-Za-z0-9_%]+\z/)
-        raise Error, "#{pattern.inspect} is not a usable table pattern"
-      end
+      query(config, "SHOW TABLES LIKE '#{table_pattern(pattern)}'")
+    end
 
-      query(config, "SHOW TABLES LIKE '#{pattern}'")
+    # The columns of the tables whose names match a pattern, each as
+    # "table.column type" and sorted, so the order they were added in does not
+    # count. Used to tell whether a table one database keeps from build to build
+    # still has the columns the other has.
+    def columns_like(config, pattern)
+      query(config, "SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME, ' ', COLUMN_TYPE) FROM information_schema.COLUMNS " \
+                    "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE '#{table_pattern(pattern)}' ORDER BY 1")
     end
 
     def create_database(name)
@@ -216,6 +227,14 @@ class DatabaseDump
       %w[legacy_log mail_log] + tables_like(config, "log") + tables_like(config, "person_message%")
     end
 
+    # A pattern goes into a statement between quotes, so anything that is not
+    # plainly a pattern is refused.
+    def table_pattern(pattern)
+      return pattern if pattern.match?(/\A[A-Za-z0-9_%]+\z/)
+
+      raise Error, "#{pattern.inspect} is not a usable table pattern"
+    end
+
     # One column of answers to a statement written here, never to one handed in.
     def query(config, statement)
       args = base_args("mysql", config)
@@ -232,14 +251,33 @@ class DatabaseDump
 
     def run(args, config, **redirects)
       begin
-        return if system(environment(config), *args, **redirects)
+        pid = spawn(environment(config), *args, **redirects)
       rescue SystemCallError => e
-        # Raised here rather than reported by the command itself when the file
-        # it was told to write cannot be opened at all.
+        # Raised here rather than reported by the command itself when it is not
+        # there, or the file it was told to write cannot be opened at all.
         raise Error, "#{args.first} could not be run: #{e.message}"
       end
 
+      # A signal stops this process and not the command it started, and ECS
+      # stops a task with one. A load left running would go on filling the
+      # database behind the build that is emptying it (TrainingDatabase).
+      waited = false
+      begin
+        Process.wait(pid)
+        waited = true
+      ensure
+        stop(pid) unless waited
+      end
+      return if $?.success?
+
       raise Error, "#{args.first} failed (#{exit_description})"
+    end
+
+    def stop(pid)
+      Process.kill("TERM", pid)
+      Process.wait(pid)
+    rescue Errno::ESRCH, Errno::ECHILD
+      # It had already gone.
     end
 
     # What became of the last command, in words. A command stopped by a signal

@@ -91,11 +91,29 @@ A training server is a Groundhog Day server (`RANGER_CLUBHOUSE_GROUNDHOG_DAY_TIM
 
 - `bin/rails deploy:training_db` is what its `migrate` container runs in place of `deploy:migrate`. It does
   nothing when the database was already built for this deploy (`TASK_UPDATED`), loads this deploy's dump when
-  S3 already has it, and otherwise copies the clone source into a working database beside its own, redacts
-  it, saves it to `training/dumps/<TASK_UPDATED>.sql.gz` and loads it.
+  S3 already has it, and otherwise copies the clone source to the task's disk, loads it into the training
+  database itself, redacts it there and saves it to `training/dumps/<TASK_UPDATED>.sql.gz`. No other
+  database is used, and the server's login needs no rights outside its own.
+- Before it replaces the tables, a build or a deploy's load waits up to ten minutes for every other
+  connection to the training database to close, and refuses, listing them, if one stays: ECS reports a
+  task stopped minutes before its server's process ends.
+- Between a build's first drop and the end of its redaction the training database holds what production
+  holds. A build that fails in between empties it again. So does one that ECS stops, as long as the
+  emptying ends within the 30 seconds a stopped task is given. A build killed before that leaves the
+  rows and no marker, and a launch that finds no marker empties the database before it does anything
+  else, without waiting for other connections.
 - At 04:00 the server reloads that dump, which throws away the day's changes.
+- Neither the build nor the reload drops a `solid_*` table, the queue's and the cable's, which the server
+  cannot start without. The build creates the ones training lacks, shaped as production's, and empties
+  them all. One that is already there keeps its shape, so a migration that alters a `solid_*` table has to
+  be applied to the training database by hand before that release is deployed. Until it is, the build
+  refuses before it copies anything and names the tables whose columns are not production's.
+- The copy still names production's stored files, the photos among them. A training server drops its
+  record of such a file and never deletes the file: it deletes only under `training/`, where everything
+  it stores itself goes (`TrainingStorageGuard`, `config/initializers/training_storage_guard.rb`).
 - By hand, on a development machine: `bin/rails clubhouse:create_training_db CONFIRM=<database>` builds from
-  the clone source and leaves the dump in `tmp/`; `bin/rails clubhouse:reload_training_db CONFIRM=<database>`
+  the clone source in a working database beside its own, `<database>_build`, replaces its own with the
+  finished result and leaves the dump in `tmp/`; `bin/rails clubhouse:reload_training_db CONFIRM=<database>`
   loads it again.
 
 Deploy to production rolls training after production, on the same image. The build copies its clone
@@ -103,13 +121,26 @@ source, production's database, and never migrates, so it relies on production ha
 training is never rolled on its own. To rebuild it, start a new Deploy to production run, which also
 promotes whatever staging runs then.
 
-- The service must stop its old task before it starts the new one (minimum healthy 0%, maximum 100%,
-  circuit breaker with rollback), because the build reloads the tables the old task would still be
-  serving. The workflow refuses to roll training otherwise. Training is offline for each build. A
-  failed build is tried three times, then the service returns to the previous revision and its data.
+- The run stops training before it rolls it: it sets the count to 0, waits until ECS reports no running
+  task, and only then starts the new one, because the build drops and reloads the tables a server would
+  still be serving. Training is offline from that step until the new task has built its database and
+  passed its health checks. A run that ends between the two steps leaves training stopped until the
+  next Deploy to production.
+- The service must also stop its old task before it starts a new one (minimum healthy 0%, maximum 100%,
+  circuit breaker with rollback), so a task ECS starts on its own never builds beside a running server.
+  The workflow refuses to roll training otherwise. A failed build is tried three times, then the service
+  returns to the task definition of its last completed deployment.
+- That fallback is trusted only when a server was running on a task definition a deploy made as the run
+  began. Its `migrate` container runs first, and finds its database as it left it or loads its own dump
+  again. In every other case, and when AWS does not answer the step that checks, the run sets
+  training's count to 0 when its roll fails or outlasts the 30-minute wait. A task definition registered
+  by hand has no `migrate` container, so its server starts at once on whatever the database holds, and a
+  deployment that a count of 0 completed never built anything. So until one build has passed, a failed
+  roll always leaves training stopped. Read the build's error in the newest `ecs/migrate/<task id>`
+  stream of the service's log group, fix it, and start a new run.
 - Training runs one task, and every roll sets its count to 1. Never raise the count above 1 or start
-  its task definition by hand: two builds at once share one working database, `<database>_build`,
-  which holds everything production holds until the redaction is done.
+  its task definition by hand: a second task would build in the database the first is serving. The
+  build's wait for other connections is the last thing in the way of that, not a reason to try it.
 - A training server left at a count of 0 is started again by the next production deploy, so its
   build runs inside a deployment. Raising the count by hand is not a deployment: nothing stops a
   failing build there, it is relaunched without limit, and each attempt copies production again.

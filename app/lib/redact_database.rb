@@ -143,6 +143,7 @@ class RedactDatabase
       empty_tables(super_redact)
       redact_documents(super_redact)
       empty_message_archives
+      empty_queue_tables
       clear_credentials
       apply_default_settings
       close_on_site_histories
@@ -156,6 +157,18 @@ class RedactDatabase
 
       missing = values.except(*known)
       Setting.insert_all(missing.map { |name, value| { name:, value: } }) if missing.any?
+    end
+
+    # What the server the copy was taken from had in hand: jobs with their
+    # arguments, the errors of the ones that failed, and the last day's live
+    # updates. Emptied and never dropped: no server starts without these tables.
+    #
+    # Used by the training-database build as well, once it has wound its copy
+    # back: those saves may have queued jobs of their own.
+    def empty_queue_tables
+      connection.disable_referential_integrity do
+        connection.tables.grep(TrainingDatabase::QUEUE_TABLES).each { |table| connection.truncate(table) }
+      end
     end
 
     private

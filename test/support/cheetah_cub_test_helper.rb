@@ -33,9 +33,9 @@ module CheetahCubTestHelper
                                        ends: Time.zone.local(year, 8, day, 14, 0, 0), description: "Cheetah Cub", max: 2, **options)
   end
 
-  def cheetah_shift(day, from: 8, to: 14, year: CUB_YEAR)
+  def cheetah_shift(day, from: 8, to: 14, year: CUB_YEAR, **options)
     create_slot(@cheetah_position, begins: Time.zone.local(year, 8, day, from, 30, 0),
-                                   ends: Time.zone.local(year, 8, day, to, 30, 0), description: "Mentor - Cheetah", max: 2)
+                                   ends: Time.zone.local(year, 8, day, to, 30, 0), description: "Mentor - Cheetah", max: 2, **options)
   end
 
   def cheetah(callsign, signed_up_for: nil)

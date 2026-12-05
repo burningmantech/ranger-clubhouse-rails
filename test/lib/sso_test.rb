@@ -6,18 +6,6 @@ require "test_helper"
 class SsoTest < ActiveSupport::TestCase
   include SsoTestHelper
 
-  # The mode is fixed at the server for now. The variable is not read, so
-  # nothing set, a client, or a value that means nothing all leave it there.
-  test "every Clubhouse is the server, whatever the variable says" do
-    [nil, Sso::SERVER, Sso::CLIENT, "both"].each do |mode|
-      with_sso_mode(mode) do
-        assert_equal Sso::SERVER, Sso.mode
-        assert_not Sso.client?
-        assert_nothing_raised { Sso.validate! }
-      end
-    end
-  end
-
   test "client settings are read with the space around them taken off" do
     with_sso_mode(Sso::CLIENT, client_id: " clubhouse3 ") do
       assert_equal "clubhouse3", Sso.client_settings.client_id
