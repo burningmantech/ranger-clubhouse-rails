@@ -66,6 +66,10 @@
                  chips: roster_filter_chips(@team, @filter_params, @report),
                  clear_url: teams_positions_roster_management_team_path(@team),
                  count: "Showing #{@people.size} of #{pluralize(@report.people.size, "person")}",
+                 # The export carries the rows on screen, so it travels with the
+                 # filters, and is offered only when there is a row to carry.
+                 actions: (export_csv_link(teams_positions_roster_management_team_path(@team, **@return_params,
+                                                                                       format: :csv)) if @people.any?),
                  url: teams_positions_roster_management_team_path(@team) do |f| %>
     <%= form_row do %>
       <%= f.select :view, options_for_select(roster_view_options(@report), @filter_params[:view]),

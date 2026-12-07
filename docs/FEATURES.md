@@ -2675,14 +2675,16 @@ Trap: Positions travel as top-level `ids[]` (`SpecialTeamsHoursForm::IDS_PARAM`)
 Trap: `SpecialTeamsHoursReport.signups_by_person_year` counts only ended shifts (`where(ends: ..Current.time)`); the page stops at `ROW_LIMIT` (500) but the CSV is uncapped, adding Name and Email only for `Current.can_view_pii?` / `can_view_email?`.
 
 ### Roster Management
-Reach it: `GET /teams-positions/roster-management` → Teams & Positions › Teams & Positions Menu › Roster Management; team grid `GET /teams-positions/roster-management/:team_id`; preview `POST /teams-positions/roster-management/:team_id/preview`; apply `POST /teams-positions/roster-management/:team_id/apply`
+Reach it: `GET /teams-positions/roster-management` → Teams & Positions › Teams & Positions Menu › Roster Management; team grid `GET /teams-positions/roster-management/:team_id` (`.csv` exports the filtered rows); preview `POST /teams-positions/roster-management/:team_id/preview`; apply `POST /teams-positions/roster-management/:team_id/apply`
 Gate: `Team.manageable_by?` — `ADMIN`, `EVENT_MANAGEMENT` or `TECH_NINJA`, plus a `team_manager` row for that team unless `ADMIN`/`TECH_NINJA`
-Controller: `app/controllers/teams_positions/roster_management_controller.rb` (`index`, `show`, `preview`, `apply`)
+Controller: `app/controllers/teams_positions/roster_management_controller.rb` (`index`, `show` html + csv via `CsvExportConcern`, `preview`, `apply`)
 Owner: `TeamMembershipReport` (`app/lib/reports/team_membership_report.rb`), `RosterAction` (`app/lib/roster_action.rb`), `Team.manageable_by` (`app/models/team.rb`)
 Touches: `team`, `team_manager`, `team_role`, `position`, `position_role`, `role`, `person` (w), `timesheet`, `trainee_status`, `trainer_status`, `person_team` (w), `person_team_log` (w), `person_position` (w), `person_position_log` (w), `person_slot` (w), `slot` (w), `action_logs` (w)
 Verify: `test/controllers/teams_positions/roster_management_controller_test.rb`, `test/lib/reports/team_membership_report_test.rb`
 Trap: No `authorize_role`: the unconditional `require_roster_manager` and the `Team.manageable_by` scope in `set_team` are the whole gate, so Event Management alone opens nothing without a `team_manager` row.
 Trap: `PersonTeam.remove_person` and `PersonPosition.remove_ids_from_person` lack the Admin/Tech Ninja guard that `add_person` and `add_ids_to_person` carry — a new remover must reapply `RosterManagementController#guarded_roles_lacked`.
+Trap: The CSV's Email column needs `ADMIN` or `VIEW_EMAIL` (`export_emails`), on purpose narrower than `Current.can_view_email?`, which also admits the Mentor and VC interfaces (owner's ruling, 2026-12-06). The file holds the filtered rows, never the checked ones.
+Trap: `filter_params` reads a `view`, `position`, `year` or `status` the roster cannot answer back as "all", which the page shows by drawing no chip. A `.csv` request carrying one redirects to the page (`dropped_filters?`) rather than export everyone under a link that asked for part.
 
 ### Team Documents
 Reach it: `GET /teams-positions/team-documents` → Teams & Positions › Teams & Positions Menu › Team Documents; read `GET /teams-positions/team-documents/:team_id`; editor `GET /teams-positions/team-documents/:team_id/edit`; save `POST`/`PATCH /teams-positions/team-documents/:team_id`; delete `DELETE /teams-positions/team-documents/:team_id`

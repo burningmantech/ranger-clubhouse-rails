@@ -1,7 +1,13 @@
 # frozen_string_literal: true
 
 class TeamsPositions::RosterManagementController < ApplicationController
+  include CsvExportConcern
+
   layout "teams_positions"
+
+  # The grid's own shorthand for "granted, never used" and "no activity on any
+  # position", carried into the export so the file reads as the page does.
+  CSV_NEVER = "NS"
 
   # No authorize_role here. The gate is two-part -- a role that opens the page
   # at all, and then a per-team check -- which a flat role list cannot express,
@@ -26,9 +32,24 @@ class TeamsPositions::RosterManagementController < ApplicationController
   def show
     @report = report
     @filter_params = filter_params
-    @return_params = active_filter_params
     @people = filtered_people
-    @blocked_roles = guarded_roles_lacked(revocable_position_ids, include_team_roles: true)
+
+    respond_to do |format|
+      # Only the page draws the action buttons and the links that carry the
+      # filters, so only the page asks what the reader may not move.
+      format.html do
+        @return_params = active_filter_params
+        @blocked_roles = guarded_roles_lacked(revocable_position_ids, include_team_roles: true)
+      end
+      format.csv do
+        if dropped_filters?
+          redirect_back_with(error: "Nothing exported. A filter on that link no longer applies to this roster. " \
+                                    "Check the filters, then export again.")
+        else
+          send_csv(csv_rows, filename: "#{@team.title.parameterize}-roster.csv")
+        end
+      end
+    end
   end
 
   # Step one of every bulk action: show exactly what would change, and write
@@ -146,6 +167,58 @@ class TeamsPositions::RosterManagementController < ApplicationController
     holds, position_id = TeamsPositions::RosterManagementHelper.parse_position_filter(value)
 
     people.select { |person| person.grant(position_id).present? == holds }
+  end
+
+  # ----------------------------------------------------------------- export
+
+  # Whether the request asked for a filter this roster can no longer answer: a
+  # status no one on it holds now, a year no one was last active in, a position
+  # that has left the team. filter_params reads each of those back as "all".
+  # The page shows that by drawing no chip; a file would hold everyone and say
+  # nothing, so the export is refused and the reader sent to the page instead.
+  # The callsign search is free text and cannot go stale.
+  def dropped_filters?
+    @filter_params.except(:callsign).any? { |key, value| params[key].present? && params[key] != value }
+  end
+
+  # The grid as a file: the rows the filters left, in the grid's order, with a
+  # column per position. The checked boxes play no part.
+  def csv_rows
+    emails = export_emails
+
+    header = ["Callsign", "Status"]
+    header << "Email" if emails
+    header += ["Member", "Last Rangered", *report.columns.map(&:title)]
+
+    [header, *@people.map { |person| csv_row(person, emails) }]
+  end
+
+  def csv_row(person, emails)
+    cells = [person.callsign, person.status]
+    cells << emails[person.id] if emails
+
+    cells + [csv_yes_no(person.member?), person.last_year || CSV_NEVER,
+             *report.columns.map { |column| csv_grant(person.grant(column.id)) }]
+  end
+
+  # The year the grant was last used, NS for one never used, and an empty cell
+  # where the position is not granted.
+  def csv_grant(grant)
+    return nil unless grant
+
+    grant.year || CSV_NEVER
+  end
+
+  # Addresses for the exported rows, or nil for a reader who may not see them,
+  # so that reader's request never reads one.
+  #
+  # Admin or View Email, by the owner's ruling (2026-12-06). Deliberately
+  # narrower than Current.can_view_email?, which also admits the Mentor and VC
+  # interfaces: managing a roster does not carry the address of everyone on it.
+  def export_emails
+    return nil unless Current.has_role?([Role::ADMIN, Role::VIEW_EMAIL])
+
+    Person.where(id: @people.map(&:id)).pluck(:id, :email).to_h
   end
 
   # ---------------------------------------------------------------- actions
