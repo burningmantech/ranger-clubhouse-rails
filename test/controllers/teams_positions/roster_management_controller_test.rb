@@ -533,6 +533,106 @@ class TeamsPositions::RosterManagementControllerTest < ActionDispatch::Integrati
     assert_select "tbody tr", 2
   end
 
+  # ----------------------------------------------------------------- export
+
+  test "the export is the grid as a file" do
+    get teams_positions_roster_management_team_path(@team, format: :csv)
+
+    assert_response :success
+    assert_equal "text/csv", response.media_type
+    assert_match "#{@team.title.parameterize}-roster.csv", response.headers["Content-Disposition"]
+
+    lines = response.body.split("\n")
+    assert_equal "Callsign,Status,Email,Member,Last Rangered,Dirt Patrol,Dirt Lead,Dirt Training", lines.first
+    assert_equal [@veteran.callsign, @veteran.status, @veteran.email, "Y", "2025", "2025", "NS", "NS"].join(","),
+                 lines.second
+    assert_equal [@idle.callsign, @idle.status, @idle.email, "Y", "NS", "NS", "NS", "NS"].join(","), lines.third
+    assert_equal 3, lines.size
+  end
+
+  test "the export leaves a position that is not granted empty" do
+    PersonPosition.where(person_id: @idle.id, position_id: @public.id).delete_all
+
+    get teams_positions_roster_management_team_path(@team, format: :csv)
+
+    assert_match(/^#{@idle.callsign},.*,NS,NS,$/, response.body)
+  end
+
+  # Follows the link the page draws rather than building one, so a filter the
+  # export link failed to carry would show up here.
+  test "the page's export link carries the filters in force" do
+    get teams_positions_roster_management_team_path(@team), params: { callsign: @idle.callsign[0, 6] }
+    assert_select "tbody tr", 1
+
+    get css_select("a[href*='.csv']").first["href"]
+
+    assert_response :success
+    lines = response.body.split("\n")
+    assert_equal 2, lines.size
+    assert lines.second.start_with?("#{@idle.callsign},")
+  end
+
+  test "no export is offered when the filters match no one" do
+    get teams_positions_roster_management_team_path(@team), params: { callsign: "zzzznobody" }
+
+    assert_select "a[href*='.csv']", count: 0
+  end
+
+  # On the page a filter the roster cannot answer falls back to everyone, and
+  # the missing chip says so. A file has no chip: it would hold the whole
+  # roster under a link that asked for part of it.
+  test "an export whose filter no longer applies returns to the page instead" do
+    { status: "retired", year: "1999", position: "has-999999", view: "never-nothing" }.each do |key, stale|
+      get teams_positions_roster_management_team_path(@team, key => stale, callsign: "Newbie", format: :csv)
+
+      assert_redirected_to teams_positions_roster_management_team_path(@team, callsign: "Newbie"),
+                           "a stale #{key} filter must not export"
+      assert_match(/nothing exported/i, flash[:error])
+    end
+  end
+
+  test "an export asked for with no filter, or the all filter, still downloads" do
+    get teams_positions_roster_management_team_path(@team, status: "all", year: "", position: "", format: :csv)
+
+    assert_response :success
+    assert_equal 3, response.body.split("\n").size
+  end
+
+  test "a reader holding View Email gets the addresses" do
+    ensure_role(Role::VIEW_EMAIL, "View Email")
+    grant_role(@manager, Role::VIEW_EMAIL)
+    sign_in_as(@manager)
+
+    get teams_positions_roster_management_team_path(@team, format: :csv)
+
+    assert_includes response.body.lines.first, "Email"
+    assert_includes response.body, @idle.email
+  end
+
+  # Narrower than Current.can_view_email? on purpose: the Mentor interface
+  # shows addresses elsewhere and does not here. A Tech Ninja is not an Admin.
+  test "the export leaves out email for a reader without Admin or View Email" do
+    ensure_role(Role::MENTOR_INTERFACE, "Mentor Interface")
+    grant_role(@manager, Role::MENTOR_INTERFACE)
+
+    [@manager, @tech_ninja].each do |reader|
+      sign_in_as(reader)
+      get teams_positions_roster_management_team_path(@team, format: :csv)
+
+      assert_response :success
+      assert_equal "Callsign,Status,Member,Last Rangered,Dirt Patrol,Dirt Lead,Dirt Training",
+                   response.body.lines.first.chomp
+      assert_no_match(/@example\.com/, response.body)
+    end
+  end
+
+  test "a team manager is refused the export of a team they do not manage" do
+    sign_in_as(@manager)
+    get teams_positions_roster_management_team_path(@other_team, format: :csv)
+
+    assert_redirected_to me_root_path
+  end
+
   # ------------------------------------------------------- preview step
 
   test "an action previews what would change and writes nothing" do
