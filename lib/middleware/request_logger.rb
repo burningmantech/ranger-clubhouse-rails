@@ -111,7 +111,7 @@ class RequestLogger
 
     # Rails' own paths are not pages anybody visited: an Active Storage
     # redirect is a page's images arriving, not a second visit to the page.
-    return if path.start_with?("rails/")
+    return if path.start_with?("rails/", "me/messages/suggest_callsigns", "autocomplete/search")
 
     # The controller notes where a request came from only once the request gets
     # that far. A signed-out visitor sent to the sign-in page, a path nothing
