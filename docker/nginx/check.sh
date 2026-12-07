@@ -14,10 +14,14 @@ trap '[ -f "$T/nginx.pid" ] && kill "$(cat "$T/nginx.pid")" 2>/dev/null; rm -rf 
 
 # Same files, moved to an unprivileged port, with Puma's socket and the access log inside $T.
 # 127.0.0.1 plays the load balancer, which is the only peer the real config trusts.
-mkdir "$T/conf"
+mkdir -p "$T/conf" "$T/public/assets/controllers"
+# The server's root is moved into $T too, holding one asset the way the Dockerfile leaves it:
+# the fingerprinted file and its plain name linked to it.
+echo current > "$T/public/assets/controllers/app-11111111.js"
+ln -s app-11111111.js "$T/public/assets/controllers/app.js"
 for f in conf.d/*.conf; do
   { [ "$f" = conf.d/01-cloudflare.conf ] && echo "set_real_ip_from 127.0.0.1;"; cat "$f"; } |
-    sed -E -e 's/listen 80( |;)/listen 18080\1/' -e "s#unix:/tmp/puma.sock#unix:$T/puma.sock#; s#/dev/stdout#$T/access.log#; s#/app/docker/nginx/proxy-headers.inc#$PWD/proxy-headers.inc#" \
+    sed -E -e 's/listen 80( |;)/listen 18080\1/' -e "s#unix:/tmp/puma.sock#unix:$T/puma.sock#; s#/dev/stdout#$T/access.log#; s#root /app/public#root $T/public#; s#/app/docker/nginx/proxy-headers.inc#$PWD/proxy-headers.inc#" \
     > "$T/conf/$(basename "$f")"
 done
 
@@ -91,6 +95,14 @@ expect 200 -A "Amazon Simple Notification Service Agent" -X POST "$B/infrastruct
 # credential-hunting words are refused only as the first path segment
 expect 200 "$B/admin/config"
 expect 404 "$B/favicon.ico"
+
+# --- assets: the current fingerprint is cached forever; an older one gets the current file, uncached
+got=$(req -i "$B/assets/controllers/app-11111111.js")
+[[ $got == *"Cache-Control: max-age=315360000"* && $got == *current ]] || fail "current asset: $got"
+got=$(req -i "$B/assets/controllers/app-00000000.js")
+[[ $got == *"200 OK"* && $got == *"Cache-Control: no-cache"* && $got != *max-age* && $got == *current ]] || fail "stale asset: $got"
+# an asset with no current file at all still goes to Rails
+[[ $(req "$B/assets/controllers/gone-00000000.js") == host=* ]] || fail "unknown asset did not reach Rails"
 
 # --- the health check: the load balancer sends the task's address as Host, and only /up gets through there
 for h in 172.31.4.5:18080 localhost 127.0.0.1:18080; do
