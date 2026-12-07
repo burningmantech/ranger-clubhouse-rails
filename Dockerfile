@@ -64,6 +64,10 @@ RUN bundle exec bootsnap precompile app/ lib/
 # Precompiling assets for production without requiring secret RAILS_MASTER_KEY
 RUN SECRET_KEY_BASE_DUMMY=1 ./bin/rails assets:precompile
 
+# Link each asset's plain name to its fingerprinted file (application.css -> application-0a1b2c3d.css):
+# nginx answers a request for an older build's fingerprint with it (docker/nginx/, @latest_asset).
+RUN ruby -rjson -e 'Dir.chdir("public/assets"); JSON.load_file(".manifest.json").each { |logical, entry| File.symlink(File.basename(entry["digested_path"]), logical) unless File.exist?(logical) }'
+
 # node_modules are not needed at runtime
 RUN rm -rf node_modules
 
