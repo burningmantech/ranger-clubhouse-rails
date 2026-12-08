@@ -43,9 +43,10 @@ class ArtMentoring::Shifts
 
   # One entry's walk: its person_mentor rows, one per mentor who walked it,
   # which share a status (ArtMentoring::Assignment writes them together;
-  # year_verdict settles rows that disagree), each with its own notes. A pass
-  # recorded without a mentor (owner, 2026-10-28) is one row naming none, and
-  # has no mentors.
+  # year_verdict settles rows that disagree), each with its own notes. A result
+  # recorded without a mentor -- a pass (owner, 2026-10-28), or any result
+  # beside "No mentors available" (owner, 2026-12-08) -- is one row naming
+  # none, and has no mentors.
   Walk = Data.define(:rows) do
     def mentor_ids = rows.filter_map(&:mentor_id)
     def status = PersonMentor.year_verdict(rows.map(&:status))
@@ -58,8 +59,8 @@ class ArtMentoring::Shifts
   # timesheet id, since there is no slot id to put in a URL.
   #
   # `walks` is each entry's Walk by timesheet id, for the entries that have one.
-  # Only a pass is recorded without a mentor, so an entry with no walk is a
-  # mentee no one has been paired with. `on_shift_entries` are the entries still
+  # Only a pass, or a result beside "No mentors available", is recorded without
+  # a mentor, so an entry with no walk is a mentee no one has been paired with. `on_shift_entries` are the entries still
   # signed in (ON_SHIFT_WITHIN). `promoted_without_verdict` holds the person ids
   # among the year's mentees that a pass can no longer promote (Pass#offers) and
   # who have no pass this year. `flags` holds the "No mentors available" rows

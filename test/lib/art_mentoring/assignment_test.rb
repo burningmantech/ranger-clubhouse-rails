@@ -70,13 +70,90 @@ class ArtMentoring::AssignmentTest < ActiveSupport::TestCase
     assert_not PersonMentoringShift.exists?
   end
 
-  test "No mentors available is refused beside a mentor or a result" do
-    [row(@first, @ferrous, no_mentors: true), row(@first, status: PersonMentor::STATUS_PASS, no_mentors: true)].each do |typed|
-      result = save(typed)
+  test "No mentors available is refused beside a mentor" do
+    result = save(row(@first, @ferrous, no_mentors: true))
 
-      assert_match(/No mentors available is ticked/, result.row_errors[@first.id])
-    end
+    assert_match(/No mentors available is ticked/, result.row_errors[@first.id])
     assert_not PersonMentoringShift.exists?
+  end
+
+  NEEDS_A_MENTOR = "This result needs a mentor. Pick one, tick No mentors available, or set the result to Pending."
+
+  test "No mentors available saves beside a result with no mentor, and unticking it then is refused" do
+    result = save(row(@first, status: PersonMentor::STATUS_NOT_COMPLETED, no_mentors: true))
+
+    assert result.ok?, result.row_errors.inspect
+    assert PersonMentoringShift.exists?(timesheet_id: @first.id)
+    assert_equal [[nil, PersonMentor::STATUS_NOT_COMPLETED]], PersonMentor.where(timesheet_id: @first.id).pluck(:mentor_id, :status)
+    assert_equal ["not-completed recorded without a mentor"], ActionLog.where(event: "person-mentor-create").pluck(:message)
+
+    unticked = save(row(@first, status: PersonMentor::STATUS_NOT_COMPLETED))
+    assert_equal NEEDS_A_MENTOR, unticked.row_errors[@first.id]
+    assert PersonMentoringShift.exists?(timesheet_id: @first.id), "the box stays until the row is fixed"
+
+    assert save(row(@first)).ok?, "set to Pending and unticked, the result and the box go together"
+    assert_not PersonMentor.exists?(timesheet_id: @first.id)
+    assert_not PersonMentoringShift.exists?
+  end
+
+  test "the box lets a second sign-in on the shift take a result with no mentor too" do
+    again = mentee_entry(@tinsel, @slot.begins + 30.minutes, off_duty: @slot.ends, slot: @slot)
+
+    result = save(row(@first, no_mentors: true), row(again, status: PersonMentor::STATUS_BONK))
+
+    assert result.ok?, result.row_errors.inspect
+    assert_equal [[nil, PersonMentor::STATUS_BONK]], PersonMentor.where(timesheet_id: again.id).pluck(:mentor_id, :status)
+
+    unticked = save(row(@first), row(again, status: PersonMentor::STATUS_BONK))
+    assert_equal NEEDS_A_MENTOR, unticked.row_errors[again.id]
+  end
+
+  test "a pass beside No mentors available is asked about as any pass with no mentor, then recorded with the box" do
+    pass = row(@first, status: PersonMentor::STATUS_PASS, no_mentors: true)
+    assert_equal [@first], assignment(pass).passed_without_mentor
+
+    assert save(pass).ok?
+    assert_equal [[nil, PersonMentor::STATUS_PASS]], PersonMentor.where(timesheet_id: @first.id).pluck(:mentor_id, :status)
+    assert PersonMentoringShift.exists?(timesheet_id: @first.id)
+  end
+
+  # The box is found by the entry it was ticked on: once that entry is deleted
+  # or corrected onto another shift, a second sign-in's result has no box.
+  test "a result stored with no mentor whose box is gone stands as stored, and the shift still saves" do
+    PersonMentor.create!(person_id: @tinsel.id, mentor_year: YEAR, position_id: @mentee_position.id, timesheet_id: @first.id,
+                         status: PersonMentor::STATUS_NOT_COMPLETED)
+    drawn = ArtMentoring::Assignment.fingerprint(PersonMentor::STATUS_NOT_COMPLETED, [])
+
+    result = save(row(@first, status: PersonMentor::STATUS_NOT_COMPLETED, was: drawn), row(@second, @cinder))
+
+    assert result.ok?, result.row_errors.inspect
+    assert_equal [@cinder.id], PersonMentor.where(timesheet_id: @second.id).pluck(:mentor_id)
+    assert_equal [[nil, PersonMentor::STATUS_NOT_COMPLETED]], PersonMentor.where(timesheet_id: @first.id).pluck(:mentor_id, :status)
+
+    changed = save(row(@first, status: PersonMentor::STATUS_BONK))
+    assert_equal NEEDS_A_MENTOR, changed.row_errors[@first.id], "another result with no mentor still needs the box"
+  end
+
+  test "ticking the box over a verdict its mentor gave asks once before the verdict stands with no mentor" do
+    walk(@first, @ferrous, status: PersonMentor::STATUS_BONK)
+
+    asked = save(row(@first, [nil, "", @ferrous], status: PersonMentor::STATUS_BONK, no_mentors: true))
+    assert_equal "This result was recorded with a mentor. Save again to keep it with no mentor, or change it first.",
+                 asked.row_errors[@first.id]
+    assert_equal [@ferrous.id], PersonMentor.where(timesheet_id: @first.id).pluck(:mentor_id)
+    assert_not PersonMentoringShift.exists?
+
+    assert save(row(@first, nil, status: PersonMentor::STATUS_BONK, no_mentors: true)).ok?, "the refused page drew no mentor"
+    assert_equal [[nil, PersonMentor::STATUS_BONK]], PersonMentor.where(timesheet_id: @first.id).pluck(:mentor_id, :status)
+    assert PersonMentoringShift.exists?(timesheet_id: @first.id)
+  end
+
+  test "a result changed while ticking the box and clearing its mentors is recorded at once" do
+    walk(@first, @ferrous, status: PersonMentor::STATUS_BONK)
+
+    assert save(row(@first, [nil, "", @ferrous], status: PersonMentor::STATUS_NOT_COMPLETED, no_mentors: true)).ok?
+
+    assert_equal [[nil, PersonMentor::STATUS_NOT_COMPLETED]], PersonMentor.where(timesheet_id: @first.id).pluck(:mentor_id, :status)
   end
 
   test "the box speaks for a mentee's second entry on the shift too" do
@@ -200,7 +277,7 @@ class ArtMentoring::AssignmentTest < ActiveSupport::TestCase
     result = save(row(@first, @ferrous), row(@second, nil, status: PersonMentor::STATUS_BONK))
 
     assert_not result.ok?
-    assert_equal({ @second.id => "Pick a mentor before recording a result." }, result.row_errors)
+    assert_equal({ @second.id => NEEDS_A_MENTOR }, result.row_errors)
     assert_not PersonMentor.exists?(timesheet_id: @first.id), "the valid row waits for the refused one"
 
     notes_only = save(row(@second, [nil, "Seemed nervous."]))
@@ -442,6 +519,17 @@ class ArtMentoring::AssignmentTest < ActiveSupport::TestCase
     assert_not PersonMentor.exists?(timesheet_id: @first.id)
     assert PersonTeam.exists?(team_id: @training.team_id, person_id: @tinsel.id)
     assert_not PersonPosition.exists?(person_id: @tinsel.id, position_id: @mentee_position.id)
+  end
+
+  test "promoted without a verdict, a pass with no mentor still saves its No mentors available box" do
+    hold_mentee_position(@tinsel)
+
+    result = assignment(row(@first, nil, status: PersonMentor::STATUS_PASS, no_mentors: true))
+             .save!(written_by: @cinder, grants: { @first.id => { join: true, revoke: true } }, without_verdict: true)
+
+    assert result.ok?
+    assert_not PersonMentor.exists?(timesheet_id: @first.id), "no verdict is recorded"
+    assert PersonMentoringShift.exists?(timesheet_id: @first.id), "the box is"
   end
 
   test "promoted without a verdict, a pass with no mentor that no grant promotes is recorded" do

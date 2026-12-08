@@ -153,7 +153,8 @@ _Avoid_: "mentee" and "mentor" on that page; "convert" for graduating, which is 
 **Walk** (`PersonMentor` with a `timesheet_id`):
 One mentee's entry on a mentoring shift, paired with the mentors who walked with them: one row per mentor, up to
 three, keyed by the mentee's `timesheet_id` and the `mentor_id`, the rows sharing one verdict, each mentor keeping
-their own notes. A pass may be recorded with no mentor: one row naming none. A walk
+their own notes. A pass may be recorded with no mentor, and so may any verdict beside No mentors available:
+one row naming none. A walk
 outlives its entry: deleting the entry leaves the rows, shown as "Shift deleted" and still counted for each
 mentor; an entry corrected onto another ART's mentee position takes its walk with it. Alpha mentor assignments are `person_mentor` rows too, with no `timesheet_id`.
 _Avoid_: "assignment" for the row, which names the Mentor Assignment page and `ArtMentoring::Assignment`, the

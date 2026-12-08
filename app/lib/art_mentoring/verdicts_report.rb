@@ -19,7 +19,7 @@ class ArtMentoring::VerdictsReport
   SORT_SHIFT = "shift"
   SORT_MENTOR = "mentor"
   SORTS = [SORT_MENTEE, SORT_SHIFT, SORT_MENTOR].freeze
-  # A walk's mentor as the Mentor filter keys it; a pass recorded without a
+  # A walk's mentor as the Mentor filter keys it; a verdict recorded without a
   # mentor is NO_MENTOR.
   NO_MENTOR = "none"
 
@@ -89,7 +89,7 @@ class ArtMentoring::VerdictsReport
   def mentors
     @mentors ||= begin
       entries = shifts.mentor_entries.group_by(&:person_id)
-      # A pass recorded without a mentor is no mentor's.
+      # A verdict recorded without a mentor is no mentor's.
       walks_by = walks.select(&:mentor_id).group_by(&:mentor_id)
       people = (shifts.mentor_entries.map(&:person) + walks.map(&:mentor)).compact.index_by(&:id)
 
