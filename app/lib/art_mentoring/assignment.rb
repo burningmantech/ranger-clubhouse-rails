@@ -133,7 +133,8 @@ class ArtMentoring::Assignment
   # @param grants [Hash{Integer => Hash}] by timesheet id: { join:, revoke: }
   # @param without_verdict [Boolean] Promote Without a Verdict (owner,
   #   2026-10-28): a #passed_without_mentor row whose mentee the grants promote
-  #   is left as stored; every other pass is recorded
+  #   has its walk left as stored, its box still saved; every other pass is
+  #   recorded
   # @return [Result]
   def save!(written_by:, grants: {}, without_verdict: false)
     return result(row_errors:) if row_errors.any?
@@ -144,10 +145,11 @@ class ArtMentoring::Assignment
       promoted = apply_grants(grants, passed.index_by(&:id))
       unrecorded = without_verdict ? passed_without_mentor.select { |entry| promoted.key?(entry.person) }.map(&:id) : []
       @rows.each do |row|
-        next if unrecorded.include?(row.timesheet_id)
-
         entry = @entries.fetch(row.timesheet_id)
-        outcome = sync(row, entry)
+        # An unrecorded pass leaves its walk as stored, but its box is saved
+        # (chosen by Claude 2026-12-08, reversible): a tick was dropped unsaid,
+        # and the mentee's other entries are checked against it (#ticked_people).
+        outcome = sync(row, entry) unless unrecorded.include?(row.timesheet_id)
         # A box ticked or unticked is a mentee recorded, cleared walk or not.
         counts[sync_flag(row, entry) || outcome] += 1
       end
@@ -252,11 +254,13 @@ class ArtMentoring::Assignment
     end
     return "Pick a result from the list." unless PersonMentor::STATUSES.include?(row.status)
     # Nothing is cleared for the reader (owner, 2026-11-13): the box says no
-    # one walked with the mentee, so a mentor or a result beside it is refused.
-    # The box is the mentee's for the shift, so it speaks for each of their
-    # entries on it, not only the one whose card carries it.
-    if ticked_people.include?(entry.person_id) && (row.mentor_ids.any? || row.status != PersonMentor::STATUS_PENDING)
-      return "#{NO_MENTORS_AVAILABLE} is ticked. Set every mentor to No mentor and the result to Pending, or untick it."
+    # one walked with the mentee, so a mentor beside it is refused. A result
+    # is not (owner, 2026-12-08): a mentee no one walked with can still be
+    # recorded as, say, not completed. The box is the mentee's for the shift,
+    # so it speaks for each of their entries on it, not only the one whose
+    # card carries it.
+    if ticked_people.include?(entry.person_id) && row.mentor_ids.any?
+      return "#{NO_MENTORS_AVAILABLE} is ticked. Set every mentor to No mentor, or untick it."
     end
 
     # Asked before any other slot's error, which would draw the box beside its
@@ -265,6 +269,10 @@ class ArtMentoring::Assignment
     row.mentors.each.with_index(1) do |mentor, slot|
       return moved_notes_error(slot, mentor) if moved_notes?(mentor, walk)
     end
+    if kept_verdict?(row, entry, walk)
+      return "This result was recorded with a mentor. Save again to keep it with no mentor, or change it first."
+    end
+
     # Numbered as the roster labels the boxes: "Mentor 2 Notes".
     row.mentors.each.with_index(1) do |mentor, slot|
       return "Notes for mentor #{slot} can be at most #{NOTES_MAX} characters." if mentor.notes.length > NOTES_MAX
@@ -275,9 +283,11 @@ class ArtMentoring::Assignment
 
     if row.mentor_ids.empty?
       # A pass may be recorded without one; the roster asks first (owner, 2026-10-28).
-      return "Pick a mentor before recording a result." unless row.status == PersonMentor::STATUS_PENDING || row.passed?
+      # So may any result beside a ticked "No mentors available" (owner, 2026-12-08).
+      return nil if row.status == PersonMentor::STATUS_PENDING || row.passed? || ticked_people.include?(entry.person_id)
+      return nil if box_lost?(row, entry, walk)
 
-      return nil
+      return "This result needs a mentor. Pick one, tick #{NO_MENTORS_AVAILABLE}, or set the result to Pending."
     end
 
     return "A mentee cannot be their own mentor." if row.mentor_ids.include?(entry.person_id)
@@ -301,6 +311,28 @@ class ArtMentoring::Assignment
     !held.nil? && self.class.clean(held.notes) == mentor.notes
   end
 
+  # A verdict the mentee's mentors gave, about to stand with no mentor: the box
+  # ticked and every mentor cleared, the result left as it was. Asked once, as
+  # moved notes are (chosen by Claude 2026-12-08, reversible): the refused page
+  # draws the slots as typed, showing no mentor, so saving it again keeps the
+  # verdict. A changed result is the reader's own, and a pass has the roster's
+  # question (#passed_without_mentor).
+  def kept_verdict?(row, entry, walk)
+    return false unless ticked_people.include?(entry.person_id) && row.mentor_ids.empty? && row.mentors.any?(&:loaded_id)
+    return false if row.passed? || row.status == PersonMentor::STATUS_PENDING
+
+    !walk.nil? && !walk.without_mentor? && walk.status == row.status
+  end
+
+  # A result stored with no mentor whose box is gone: ticked on an entry since
+  # deleted or corrected onto another shift, not unticked by this save. It
+  # stands as stored (chosen by Claude 2026-12-08, reversible), or every save
+  # of the shift would be refused over a row no one changed.
+  def box_lost?(row, entry, walk)
+    !walk.nil? && walk.without_mentor? && walk.status == row.status &&
+      !@group.no_mentors?(@first_entries.fetch(entry.person_id))
+  end
+
   def moved_notes_error(slot, mentor)
     names = Person.where(id: [mentor.loaded_id, mentor.id]).pluck(:id, :callsign).to_h
     before, after = [mentor.loaded_id, mentor.id].map { |id| names[id] || "Person ##{id}" }
@@ -317,8 +349,9 @@ class ArtMentoring::Assignment
   # @return [Symbol, nil] :saved, :cleared, or nil when nothing changed
   def sync(row, entry)
     stored = (@group.walk_for(entry)&.rows || []).index_by(&:mentor_id)
-    # A pass with no mentor is one row naming none (owner, 2026-10-28).
-    mentor_ids = row.mentor_ids.empty? && row.passed? ? [nil] : row.mentor_ids
+    # A result with no mentor is one row naming none: a pass (owner, 2026-10-28),
+    # or any result beside "No mentors available" (#row_error refuses the rest).
+    mentor_ids = row.mentor_ids.empty? && row.status != PersonMentor::STATUS_PENDING ? [nil] : row.mentor_ids
     removed = stored.except(*mentor_ids).values.each do |walk|
       walk.audit_reason = "mentor assignment removed"
       walk.destroy!
@@ -376,7 +409,7 @@ class ArtMentoring::Assignment
   end
 
   def audit_reason(walk)
-    return "pass recorded without a mentor" if walk.new_record? && walk.mentor_id.nil?
+    return "#{walk.status} recorded without a mentor" if walk.new_record? && walk.mentor_id.nil?
     return "mentor assignment" if walk.new_record? || walk.position_id_changed?
     return "mentor status change" if walk.status_changed?
 

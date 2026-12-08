@@ -61,7 +61,8 @@ class PersonMentor < ApplicationRecord
 
   # Associations
   belongs_to :person
-  # Optional only for an ART pass; the check below holds every other walk to it.
+  # Optional only for an ART result recorded with no mentor (#mentor_optional?);
+  # the check below holds every other walk to it.
   belongs_to :mentor, class_name: "Person", optional: true
   # An ART walk's mentee shift. Optional: an Alpha walk has none, and a walk
   # outlives a deleted entry (ruled 2026-10-21).
@@ -79,8 +80,8 @@ class PersonMentor < ApplicationRecord
   # An ART walk (it names a timesheet entry) may also end Abstained or Not
   # completed; an Alpha walk never does, since every Alpha reader knows four.
   validates :status, presence: true, inclusion: { in: ->(row) { row.timesheet_id ? STATUSES : ALPHA_STATUSES } }
-  # Every walk names its mentor except an ART pass recorded without one (owner,
-  # 2026-10-28): one row with mentor_id NULL (ArtMentoring::Assignment). Checked,
+  # Every walk names its mentor except an ART result recorded without one (owner,
+  # 2026-10-28, 2026-12-08): one row with mentor_id NULL (ArtMentoring::Assignment). Checked,
   # as the required belongs_to it replaced was, only when mentor_id is missing or
   # changes: nothing removes these rows when a person goes, and a walk whose
   # mentor's account is gone still takes a new result or notes.
@@ -105,8 +106,11 @@ class PersonMentor < ApplicationRecord
                             (new_record? || changed.intersect?(%w[person_id mentor_id mentor_year position_id timesheet_id]))
                         }
 
-  # An ART walk's pass, the one walk that may name no mentor.
-  def mentor_optional? = timesheet_id.present? && status == STATUS_PASS
+  # An ART walk's result may name no mentor: a pass, or any result recorded
+  # beside "No mentors available" (owner, 2026-12-08). Which of those the
+  # roster accepts is ArtMentoring::Assignment's rule; a pending walk and an
+  # Alpha walk always name one.
+  def mentor_optional? = mentor_id.nil? && timesheet_id.present? && status != STATUS_PENDING
 
   class << self
     # May the mentoring pages offer Send Message to this person: a Ranger the

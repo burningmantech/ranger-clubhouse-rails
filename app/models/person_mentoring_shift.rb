@@ -7,7 +7,9 @@
 # shift). It is found by its entry, which a unique key holds to one row, so it
 # follows an entry corrected onto another shift. Unticking the box deletes the
 # row, so `incomplete` is true on every row the roster writes. Audited, which
-# is where who and when are kept: there are no timestamps.
+# is where who and when are kept: there are no timestamps. The shift may still
+# carry a result (owner, 2026-12-08): that is its walk's, a person_mentor row
+# naming no mentor, not this row's.
 class PersonMentoringShift < ApplicationRecord
   self.table_name = "person_mentoring_shift"
   self.audit_model = true

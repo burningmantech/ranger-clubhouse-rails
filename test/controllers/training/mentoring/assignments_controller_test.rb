@@ -152,6 +152,45 @@ class Training::Mentoring::AssignmentsControllerTest < ActionDispatch::Integrati
     assert_not PersonMentor.exists?(timesheet_id: @tinsel.id)
   end
 
+  # The owner's report, 2026-12-08: the box ticked, every mentor at No mentor
+  # and a result other than Pending.
+  test "a result beside No mentors available, with no mentor, is recorded" do
+    get shift_path
+
+    post shift_path, params: { walks: { @tinsel.id => walk_params(status: PersonMentor::STATUS_NOT_COMPLETED, was: drawn_was)
+                                                        .merge(no_mentors: "1") } }
+
+    assert_redirected_to shift_path
+    assert_equal "Recorded 1 mentee.", flash[:success]
+    assert_equal [[nil, PersonMentor::STATUS_NOT_COMPLETED]], PersonMentor.where(timesheet_id: @tinsel.id).pluck(:mentor_id, :status)
+    assert PersonMentoringShift.exists?(timesheet_id: @tinsel.id)
+    follow_redirect!
+    assert_select "select#walks_#{@tinsel.id}_status option[selected][value=?]", PersonMentor::STATUS_NOT_COMPLETED
+    assert_select "input[type=checkbox][name=?][checked]", "walks[#{@tinsel.id}][no_mentors]"
+    assert_match(/\b0 ?Need a Mentor/, css_select("main").text.squish)
+  end
+
+  test "ticking the box over a mentor's verdict is asked once, and the page it comes back on saves it" do
+    walk(@tinsel, @ferrous, status: PersonMentor::STATUS_BONK)
+    typed = walk_params(["", "", @ferrous.id], status: PersonMentor::STATUS_BONK).merge(no_mentors: "1")
+
+    post shift_path, params: { walks: { @tinsel.id => typed } }
+
+    assert_response :unprocessable_entity
+    assert_select "div#walk-#{@tinsel.id}-error", text: /This result was recorded with a mentor\. Save again to keep it/
+    assert_equal [@ferrous.id], PersonMentor.where(timesheet_id: @tinsel.id).pluck(:mentor_id)
+    # The page that asks draws each slot as typed, so it posts no mentor the slot showed.
+    loaded = css_select("input[name='walks[#{@tinsel.id}][mentors][0][loaded_id]']").first["value"]
+    assert_predicate loaded, :blank?
+
+    post shift_path, params: { walks: { @tinsel.id => walk_params(["", "", loaded], status: PersonMentor::STATUS_BONK)
+                                                        .merge(no_mentors: "1") } }
+
+    assert_redirected_to shift_path
+    assert_equal [[nil, PersonMentor::STATUS_BONK]], PersonMentor.where(timesheet_id: @tinsel.id).pluck(:mentor_id, :status)
+    assert PersonMentoringShift.exists?(timesheet_id: @tinsel.id)
+  end
+
   test "a mentee signed in twice has one No mentors available box, and Other Shifts badges a flagged shift" do
     mentee_entry(@tinsel.person, @slot.begins + 30.minutes, off_duty: @slot.ends, slot: @slot)
     later = mentee_shift(@slot.begins + 1.day)
@@ -389,7 +428,7 @@ class Training::Mentoring::AssignmentsControllerTest < ActionDispatch::Integrati
     save_walk(mentor_id: "", status: PersonMentor::STATUS_BONK)
 
     assert_response :unprocessable_entity
-    assert_includes response.body, "Pick a mentor before recording a result."
+    assert_includes response.body, "This result needs a mentor. Pick one, tick No mentors available, or set the result to Pending."
     assert_select "select#walks_#{@tinsel.id}_status option[selected][value=?]", PersonMentor::STATUS_BONK
     # The reason sits right under the fields it is about, last in the card's
     # body, and the general notes in the foot below it are not shaded as though

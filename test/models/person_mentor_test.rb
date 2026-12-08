@@ -151,9 +151,9 @@ class PersonMentorTest < ActiveSupport::TestCase
     assert_equal PersonMentor::STATUS_NOT_COMPLETED, art.reload.status, "the column holds it"
   end
 
-  # A pass recorded on the ART roster with no mentor selected (owner,
-  # 2026-10-28) is one row naming none; every other walk names its mentor.
-  test "only an ART walk's pass may name no mentor, once per mentee shift" do
+  # A result recorded on the ART roster with no mentor selected (owner,
+  # 2026-10-28, 2026-12-08) is one row naming none; every other walk names its mentor.
+  test "only an ART walk's result may name no mentor, once per mentee shift" do
     shift = mentee_entry(@mentee, Time.zone.local(YEAR, 9, 1, 18, 0, 0)).id
     art = { person: @mentee, mentor_year: YEAR, timesheet_id: shift, position_id: Position::GREEN_DOT_MENTEE }
     pass = PersonMentor.create!(**art, status: PersonMentor::STATUS_PASS)
@@ -167,9 +167,10 @@ class PersonMentorTest < ActiveSupport::TestCase
     assert_raises(ActiveRecord::RecordNotUnique) { again.save!(validate: false) }
 
     later = mentee_entry(@mentee, Time.zone.local(YEAR, 9, 2, 18, 0, 0)).id
-    bonk = PersonMentor.new(**art, timesheet_id: later, status: PersonMentor::STATUS_BONK)
-    assert_not bonk.valid?
-    assert bonk.errors.of_kind?(:mentor, :blank)
+    assert PersonMentor.new(**art, timesheet_id: later, status: PersonMentor::STATUS_BONK).valid?
+    pending = PersonMentor.new(**art, timesheet_id: later, status: PersonMentor::STATUS_PENDING)
+    assert_not pending.valid?
+    assert pending.errors.of_kind?(:mentor, :blank)
     alpha = PersonMentor.new(person: @mentee, mentor_year: YEAR, status: PersonMentor::STATUS_PASS)
     assert_not alpha.valid?
     assert alpha.errors.of_kind?(:mentor, :blank)
