@@ -1,0 +1,17 @@
+<%# locals: (badge:) %>
+<%#
+  An ART walk recorded with no mentor, in place of the person card
+  (common/mentoring/_mentee_card): there is nobody to show a photo of, so it is
+  drawn as the empty place a mentor would be. It keeps the card's width, and
+  the row stretches it to its neighbours' height. Dashed and unfilled with a
+  small person icon, the result badge and whatever the caller puts in the body
+  (the shift). No footer: there is no one to contact. Chosen from its live
+  variants by the owner, 2026-12-09.
+%>
+<%= ui_card width: (PersonPhoto::AVATAR_WIDTH + 20), shadow: :none,
+            class: "border-dashed bg-transparent justify-center items-center gap-2 px-2 py-4 text-center" do %>
+  <%= fa_icon "user", :solid, size: "2x", class: "text-stone-muted" %>
+  <div class="text-lg text-heading break-words">No Mentor</div>
+  <div><%= badge %></div>
+  <div class="text-body"><%= yield %></div>
+<% end %>

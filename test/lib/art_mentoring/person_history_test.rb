@@ -90,4 +90,56 @@ class ArtMentoring::PersonHistoryTest < ActiveSupport::TestCase
     assert_nil section.training
     assert_equal "Green Dot Mentee", section.title
   end
+
+  test "mentee_statuses filters the mentee side without filtering the mentor side" do
+    # Setup created two pending walks for @mentee with @mentor.
+    passed_no_mentor = mentee_entry(@mentee, Time.zone.local(YEAR, 9, 3, 18, 0, 0))
+    walk(passed_no_mentor, nil, status: PersonMentor::STATUS_PASS)
+    not_completed = mentee_entry(@mentee, Time.zone.local(YEAR, 9, 4, 18, 0, 0))
+    walk(not_completed, nil, status: PersonMentor::STATUS_NOT_COMPLETED)
+
+    filtered = ArtMentoring::PersonHistory.new(@mentee.id, mentee_statuses: [PersonMentor::STATUS_PASS])
+    assert_equal 1, filtered.shift_count
+    rows = filtered.sections.first.as_mentee.first.rows
+    assert_equal [passed_no_mentor.on_duty], rows.map(&:on_duty)
+    assert_equal [nil], rows.map(&:other_id)
+
+    # Filtering to passes leaves a mentee with only non-pass walks with no sections at all.
+    bonked_only = create_person("OnlyBonked")
+    walk(mentee_entry(bonked_only, Time.zone.local(YEAR, 9, 1, 18, 0, 0)), @mentor, status: PersonMentor::STATUS_BONK)
+    empty = ArtMentoring::PersonHistory.new(bonked_only.id, mentee_statuses: [PersonMentor::STATUS_PASS])
+    assert_empty empty.sections
+    assert_equal 0, empty.shift_count
+
+    # The mentor side still lists every walk @mentor mentored regardless of status.
+    mentor_view = ArtMentoring::PersonHistory.new(@mentor.id, mentee_statuses: [PersonMentor::STATUS_PASS])
+    assert_equal 3, mentor_view.shift_count
+    assert_equal [0, 1, 2], [mentor_view.sections.first.as_mentor.first.passed,
+                             mentor_view.sections.first.as_mentor.first.bonked,
+                             mentor_view.sections.first.as_mentor.first.pending]
+  end
+
+  test "mentee_statuses judges a shift by all its rows, a self-mentored row among them" do
+    split = mentee_entry(@mentee, Time.zone.local(YEAR, 9, 3, 18, 0, 0))
+    walk(split, @mentor, status: PersonMentor::STATUS_PASS)
+    walk(split, create_person("Moonrake"), status: PersonMentor::STATUS_BONK)
+    own = mentee_entry(@mentee, Time.zone.local(YEAR, 9, 4, 18, 0, 0))
+    walk(own, @mentee, status: PersonMentor::STATUS_BONK)
+
+    filtered = ArtMentoring::PersonHistory.new(@mentee.id, mentee_statuses: [PersonMentor::STATUS_PASS])
+
+    assert_empty filtered.sections
+    assert_equal 5, history(@mentee).shift_count
+  end
+
+  test "mentee_statuses leaves out a row still pending on a shift that passed" do
+    half = mentee_entry(@mentee, Time.zone.local(YEAR, 9, 3, 18, 0, 0))
+    walk(half, @mentor, status: PersonMentor::STATUS_PASS)
+    walk(half, create_person("Moonrake"), status: PersonMentor::STATUS_PENDING)
+
+    filtered = ArtMentoring::PersonHistory.new(@mentee.id, mentee_statuses: [PersonMentor::STATUS_PASS])
+
+    rows = filtered.sections.first.as_mentee.first.rows
+    assert_equal [[@mentor.id, PersonMentor::STATUS_PASS]], rows.map { |row| [row.other_id, row.status] }
+  end
 end

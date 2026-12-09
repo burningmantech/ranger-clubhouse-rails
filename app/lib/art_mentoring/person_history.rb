@@ -38,8 +38,10 @@ class ArtMentoring::PersonHistory
   attr_reader :sections
 
   # @param person_id [Integer]
-  def initialize(person_id)
-    @sections = build(person_id)
+  # @param mentee_statuses [Array<String>, nil] the verdicts to list of the
+  #   shifts person_id walked as the mentee (see #listed); nil lists every one.
+  def initialize(person_id, mentee_statuses: nil)
+    @sections = build(person_id, mentee_statuses:)
   end
 
   # Every walk listed, both sides.
@@ -47,11 +49,12 @@ class ArtMentoring::PersonHistory
 
   private
 
-  def build(person_id)
+  def build(person_id, mentee_statuses: nil)
     walks = PersonMentor.where(person_id:).or(PersonMentor.where(mentor_id: person_id))
                         .where.not(timesheet_id: nil)
                         .includes(:timesheet, mentor: :avatar_photo_attachment, person: :avatar_photo_attachment)
                         .sort_by { |walk| [-walk.timesheet&.on_duty.to_i, walk.id] }
+    walks = listed(walks, person_id, mentee_statuses) if mentee_statuses
     position_ids = walks.flat_map { |walk| [walk.position_id, walk.timesheet&.position_id] }.compact.uniq
     positions = Position.where(id: position_ids).index_by(&:id)
     trainings = Training.art_mentoring_trainings_by_team(positions.values.filter_map(&:team_id))
@@ -62,6 +65,24 @@ class ArtMentoring::PersonHistory
                   title: home.is_a?(Position) ? home.title : "Position ##{home}",
                   as_mentee: cohorts(mentee, :mentor), as_mentor: cohorts(mentor, :person))
     end.sort_by { |section| section.title.downcase }
+  end
+
+  # The walks left once the mentee side is cut to `statuses`, a shift at a time
+  # and not a year at a time as Alpha is (owner, 2026-12-09): a pass stays
+  # listed beside another shift that year that was not one. A shift walked is
+  # judged whole, by PersonMentor.year_verdict over all its rows: a pass row
+  # beside another mentor's bonk is not listed as a pass. Within a shift that
+  # is listed, a row is still held to `statuses` itself, so a mentor's row left
+  # pending beside a pass is not shown. Judged after loading, not in the query,
+  # so a row naming the person on both sides is held to it too. The mentor side
+  # is never cut.
+  def listed(walks, person_id, statuses)
+    verdicts = walks.select { |walk| walk.person_id == person_id }.group_by(&:timesheet_id)
+                    .transform_values { |rows| PersonMentor.year_verdict(rows.map(&:status)) }
+    walks.select do |walk|
+      walk.person_id != person_id ||
+        (statuses.include?(verdicts[walk.timesheet_id]) && statuses.include?(walk.status))
+    end
   end
 
   # Where a walk is filed: its ART training, else the position it is under,

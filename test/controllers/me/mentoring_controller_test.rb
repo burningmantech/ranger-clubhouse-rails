@@ -302,9 +302,37 @@ class Me::MentoringControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "section", text: /#{ART_YEAR} Green Dot Training Mentors/ do
       assert_select "div.text-heading", text: "No Mentor"
+      # Its own card, an empty slot: nobody to show a photo of.
+      assert_select "div.border-dashed"
+      assert_select "div.text-sm", text: "No Photo", count: 0
     end
     assert_select "span", text: "no contact allowed", count: 0
     assert_select "a", text: "Send Message", count: 0
+  end
+
+  test "a mentee does not see non-pass ART verdicts, with or without a mentor" do
+    art_walk(status: PersonMentor::STATUS_BONK)
+    (PersonMentor::STATUSES - [PersonMentor::STATUS_PASS, PersonMentor::STATUS_BONK]).each_with_index do |status, i|
+      entry = mentee_entry(@mentee, Time.zone.local(ART_YEAR, 9, 2 + i, 18, 0, 0))
+      mentor = (status == PersonMentor::STATUS_PENDING) ? @mentor : nil
+      walk(entry, mentor, status:)
+    end
+    sign_in_as(@mentee)
+
+    get me_mentoring_path
+    assert_response :success
+
+    assert_select "section", text: /Green Dot Training Mentors/, count: 0
+    assert_no_match(/No Mentor/, response.body)
+    assert_match(/No mentoring records to show/, response.body)
+
+    # An ART mentor still sees the bonked/pending walks they mentored.
+    sign_in_as(@mentor)
+    get me_mentoring_path
+    assert_response :success
+    assert_select "section", text: /#{ART_YEAR} Green Dot Training Mentees \(1 mentee\)/
+    assert_select "span", text: "1 bonked"
+    assert_select "span", text: "1 pending"
   end
 
   test "an ART mentor who can't start a message gets no Send Message" do

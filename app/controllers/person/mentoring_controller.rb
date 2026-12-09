@@ -32,6 +32,9 @@ class Person::MentoringController < ApplicationController
   # Bonks and self-bonks as well as passes; a year still pending is left out.
   def mentor_year_statuses = PersonMentor::ALPHA_VERDICTS
 
+  # Every ART mentoring attempt on the mentee side, regardless of status.
+  def art_mentee_statuses = nil
+
   def can_update_mentoring?
     has_role? [Role::ADMIN, Role::MENTOR_INTERFACE]
   end

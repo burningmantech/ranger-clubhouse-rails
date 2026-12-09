@@ -149,4 +149,25 @@ class Person::MentoringControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", training_mentoring_verdicts_path("green-dot", year: YEAR), count: 0
     assert_no_match(/Kept the dome cool/, response.body)
   end
+
+  test "the person page continues to show all ART mentoring attempts including no-mentor non-pass verdicts" do
+    no_mentor_entry = mentee_entry(@mentee, Time.zone.local(YEAR, 9, 2, 18, 0, 0))
+    walk(no_mentor_entry, nil, status: PersonMentor::STATUS_NOT_COMPLETED)
+    admin = person(:echelon_ranger)
+    grant_role(admin, Role::ADMIN)
+    sign_in_as(admin)
+
+    get person_mentoring_path(@mentee)
+    assert_response :success
+
+    assert_select "section", text: /#{YEAR} Green Dot Training Mentors/ do
+      assert_select "a[href=?]", person_path(@mentor), text: "Ferrous"
+      assert_select "span", text: "Bonked"
+      assert_select "div.text-heading", text: "No Mentor"
+      assert_select "span", text: "Not completed"
+      # Ferrous has a card with the photo placeholder; the No Mentor card has none.
+      assert_select "div.border-dashed", count: 1
+      assert_select "div.text-sm", text: "No Photo", count: 1
+    end
+  end
 end
