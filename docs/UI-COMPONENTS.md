@@ -1068,6 +1068,16 @@ f.autocomplete_field :person_id,
 
 See `docs/autocomplete-component.md` for the complete API contract and behavior specification.
 
+### A select with a callsign lookup (`mentor_lookup_controller`)
+
+Owner-approved 2026-12-08, for a select whose usual choices are a short list but which must also take anyone
+found by callsign: Training › Mentoring › Mentor Assignment's mentor slots
+(`training/mentoring/assignments/_roster`). A secondary "Find by Callsign" button under the select shows a
+`shared/_autocomplete` with `form_field: true` and no name; `mentor_lookup_controller` adds the pick to the
+select as an option (in the optgroup its `group` value names) and selects it. The select stays the only field
+the form posts, so the server validates the id like any other choice. The suggestions endpoint answers the
+autocomplete JSON envelope with each item's `value` the id and its `label` the callsign.
+
 ## Callsign Chips Field (`callsign_chips_field`)
 
 Several callsigns in one input box, each a removable chip, over `shared/_autocomplete`. Owner-approved

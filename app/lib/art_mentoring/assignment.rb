@@ -295,9 +295,10 @@ class ArtMentoring::Assignment
     outsider = row.mentor_ids.find { |mentor_id| !assignable?(mentor_id, entry) }
     return nil unless outsider
 
-    callsign = Person.where(id: outsider).pick(:callsign) || "Person ##{outsider}"
-    title = @shifts.mentor_position&.title || "mentor"
-    "#{callsign} does not hold the #{title} position. Pick a mentor from the list."
+    callsign, status = Person.where(id: outsider).pick(:callsign, :status)
+    return "That mentor was not found. Pick someone else." unless callsign
+
+    "#{callsign} has the status #{status}, so cannot be recorded as a mentor. Pick someone else."
   end
 
   # A box still holding what the mentor its slot showed had noted, now beside
@@ -340,10 +341,13 @@ class ArtMentoring::Assignment
       "#{after}'s, or change them first."
   end
 
-  # The mentors on the shift and everyone holding the mentor position -- and a
-  # mentor already recorded on this walk, who may have lost the position since.
+  # The mentors on the shift and everyone holding the mentor position; a
+  # mentor already recorded on this walk, who may have lost the position since;
+  # and anyone Find by Callsign offers (Shifts.mentor_candidates).
   def assignable?(mentor_id, entry)
-    @shifts.assignable_mentor_ids(@group).include?(mentor_id) || @group.walk_for(entry)&.mentor_ids&.include?(mentor_id)
+    @shifts.assignable_mentor_ids(@group).include?(mentor_id) ||
+      @group.walk_for(entry)&.mentor_ids&.include?(mentor_id) ||
+      ArtMentoring::Shifts.mentor_candidates.exists?(id: mentor_id)
   end
 
   # @return [Symbol, nil] :saved, :cleared, or nil when nothing changed
