@@ -1,0 +1,46 @@
+<%# locals: (row:, legacy: false, include_related: false) %>
+<%# The expanded detail panel for an Action Log row. Shared by Search mode
+    (_table, where Slot/Position/Team lines sit inline above the detail row),
+    Legacy Clubhouse 1 Log (_table with legacy: true), and Live mode's lazy
+    frame (show, with include_related: true so Slot/Position/Team summaries
+    appear on expansion). %>
+<% related_lines = include_related ? action_log_inline_metadata_lines(row) : [] %>
+<div class="space-y-4 py-2">
+  <div>
+    <div class="<%= log_heading_class %>">Metadata</div>
+    <%= ui_label_value label_width: legacy ? "10rem" : "6rem" do |list| %>
+      <% (legacy ? legacy_log_detail_items(row) : action_log_metadata_items(row)).each do |label, value| %>
+        <%= list.row label do %>
+          <%= value %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </div>
+
+  <% if related_lines.any? %>
+    <div>
+      <div class="<%= log_heading_class %>">Related Records</div>
+      <div class="space-y-1">
+        <% related_lines.each do |line| %>
+          <div><%= line %></div>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+
+  <div>
+    <div class="<%= log_heading_class %>">Data</div>
+    <%= action_log_pretty_data_block(row) %>
+  </div>
+
+  <% if action_log_roles(row).any? %>
+    <div>
+      <div class="<%= log_heading_class %>">Roles</div>
+      <div class="space-y-1">
+        <% action_log_roles(row).each do |role| %>
+          <div class="text-base text-body">Role #<%= role.id %> · <%= role.title %></div>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+</div>

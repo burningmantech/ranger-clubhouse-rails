@@ -31,6 +31,8 @@ class RequestLogger
   # A page about one person, by their id: the person pages and the HQ Window.
   # The audit question these answer is who looked at whom.
   PERSON_PATH = %r{\A(?:person|hq)/(\d+)(?:/|\z)}
+  # One Live entry's detail frame, and nothing else under admin/action-logs.
+  ACTION_LOG_DETAIL_PATH = %r{\Aadmin/action-logs/\d+\z}
 
   def initialize(app)
     @app = app
@@ -109,9 +111,12 @@ class RequestLogger
       response_payload: response_payload(request, body, status)
     )
 
-    # Rails' own paths are not pages anybody visited: an Active Storage
-    # redirect is a page's images arriving, not a second visit to the page.
-    return if path.start_with?("rails/", "me/messages/suggest_callsigns", "autocomplete/search")
+    # Rails' own paths, autocomplete lookups, and Action Log Live detail frames
+    # are not pages anybody visited: an Active Storage redirect is a page's
+    # images arriving, and expanding a Live Action Log row must not feed a new
+    # page-visit back into the Live stream.
+    return if path.start_with?("rails/", "me/messages/suggest_callsigns", "autocomplete/search") ||
+              path.match?(ACTION_LOG_DETAIL_PATH)
 
     # The controller notes where a request came from only once the request gets
     # that far. A signed-out visitor sent to the sign-in page, a path nothing

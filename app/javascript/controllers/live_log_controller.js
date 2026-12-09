@@ -32,8 +32,15 @@ import {Controller} from "@hotwired/stimulus"
 // passes without a word.
 const STALL_GRACE_MS = 10_000
 
-// Each row's id ends in its record's id (the _live_rows partials).
+// Each entry's primary row id ends in its record's id (the _live_rows partials).
 const recordId = (row) => Number(row.id.split("-").pop())
+
+// Companion rows (such as an entry's collapsible detail row) follow their
+// primary row and move, count, and drop with it as one logical entry.
+const isCompanionRow = (row) => row.classList.contains("table-detail-row")
+
+// An entry whose detail row is showing (toggle_controller lifts its hidden class).
+const isOpen = (entry) => entry.rows.some((row) => isCompanionRow(row) && !row.classList.contains("hidden"))
 
 export default class extends Controller {
     static targets = ["source", "rows", "table", "empty", "stalled"]
@@ -63,23 +70,49 @@ export default class extends Controller {
 
     rowsChanged() {
         this.placeLateRows()
-        const rows = this.rowsTarget.children
-        while (rows.length > this.capValue) rows[rows.length - 1].remove()
+        // Oldest first, past the cap -- but never an entry whose detail is open:
+        // it stays until it is closed, and goes on the next change after that.
+        const entries = this.entries()
+        let extra = entries.length - this.capValue
+        for (let i = entries.length - 1; i >= 0 && extra > 0; i--) {
+            if (isOpen(entries[i])) continue
+            for (const row of entries[i].rows) row.remove()
+            extra--
+        }
 
-        this.tableTarget.hidden = rows.length === 0
-        this.emptyTarget.hidden = rows.length > 0
+        const empty = this.rowsTarget.children.length === 0
+        this.tableTarget.hidden = empty
+        this.emptyTarget.hidden = !empty
     }
 
-    // From the bottom up, a row sitting above a newer one moves down past it
-    // into the rows below, which are in order by then. Only rows that came late
-    // move, so the ones being read stay where they are.
-    placeLateRows() {
-        for (const row of [...this.rowsTarget.children].reverse()) {
-            let next = row.nextElementSibling
-            if (!next || recordId(next) < recordId(row)) continue
+    // Group each primary entry row with any trailing companion rows so ordering,
+    // cap trimming, and lookback count logical entries rather than raw <tr>s.
+    entries() {
+        const list = []
+        for (const row of this.rowsTarget.children) {
+            if (isCompanionRow(row)) {
+                list[list.length - 1]?.rows.push(row)
+            } else {
+                list.push({id: recordId(row), rows: [row]})
+            }
+        }
+        return list
+    }
 
-            while (next && recordId(next) > recordId(row)) next = next.nextElementSibling
-            this.rowsTarget.insertBefore(row, next)
+    // From the bottom up, an entry sitting above a newer one moves down past it
+    // (along with any companion rows) into the entries below, which are in order
+    // by then. Only entries that came late move, so the ones being read stay
+    // where they are.
+    placeLateRows() {
+        for (const entry of this.entries().reverse()) {
+            let next = entry.rows[entry.rows.length - 1].nextElementSibling
+            if (!next || recordId(next) <= entry.id) continue
+
+            while (next && recordId(next) > entry.id) {
+                next = next.nextElementSibling
+                while (next && isCompanionRow(next)) next = next.nextElementSibling
+            }
+            for (const row of entry.rows) this.rowsTarget.insertBefore(row, next)
         }
     }
 
@@ -98,7 +131,7 @@ export default class extends Controller {
     // its newest rows (data-gaps): rows still being saved when the page got
     // them, which the channel goes on looking for. At most lookback of each.
     nameWhereThePageStands(stream) {
-        const ids = [...this.rowsTarget.children].slice(0, this.lookbackValue).map(recordId)
+        const ids = this.entries().slice(0, this.lookbackValue).map((entry) => entry.id)
         if (!ids.length) return
 
         stream.dataset.since = ids[0]
