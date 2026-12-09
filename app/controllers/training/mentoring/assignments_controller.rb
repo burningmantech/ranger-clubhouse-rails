@@ -13,7 +13,9 @@
 # grant -- the team, its Recommended positions, losing the mentee position --
 # needs the ART's graduate role (can_graduate?) as well.
 class Training::Mentoring::AssignmentsController < Training::Mentoring::BaseController
-  before_action :authorize_session_management, only: :save
+  # The suggestions read no shift.
+  skip_before_action :load_shifts, only: :suggest_mentors
+  before_action :authorize_session_management, only: %i[save suggest_mentors]
   before_action :load_shift, only: %i[show save]
 
   def index; end
@@ -52,7 +54,33 @@ class Training::Mentoring::AssignmentsController < Training::Mentoring::BaseCont
     render :show, status: :unprocessable_entity
   end
 
+  # A mentor slot's Find by Callsign, as autocomplete JSON: the people who may
+  # be recorded as a mentor without holding the position
+  # (ArtMentoring::Shifts.mentor_candidates) whose callsign starts with q, each
+  # item's value the person id the slot's select then posts.
+  #
+  # Fetched as JSON, never visited, so a refusal is a status and not a redirect
+  # the fetch would follow to a page: 403 without the role
+  # (not_authorized_redirect), 401 signed out (request_authentication), which
+  # mentor_lookup_controller explains.
+  def suggest_mentors
+    query = params[:q].is_a?(String) ? params[:q].strip.first(50) : ""
+    items = ArtMentoring::Shifts.find_mentor_candidates(query, except: IdList.id(params[:except])).map do |person|
+      html = render_to_string(partial: "autocomplete/item", formats: [:html],
+                              locals: { icon: :user, title: person.callsign, lines: [person.status] })
+      { id: "mentor-#{person.id}", label: person.callsign, value: person.id.to_s, html: }
+    end
+    render json: Autocomplete::ResponseBuilder.build(
+      query:, mode: "mentor",
+      adapter_result: { items:, flat_item_ids: items.pluck(:id), empty_text: "No callsigns matched." }
+    )
+  end
+
   private
+
+  def request_authentication
+    action_name == "suggest_mentors" ? head(:unauthorized) : super
+  end
 
   # Promote Without a Verdict beside Save This Shift (owner, 2026-10-28): what a
   # pass can grant, for any of the shift's mentees, recording no verdict and

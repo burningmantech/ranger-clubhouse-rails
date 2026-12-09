@@ -237,18 +237,38 @@
                                  typed&.was || ArtMentoring::Assignment.stored_fingerprint(walk, group.no_mentors?(entry)) %>
             <div class="grid gap-4 lg:grid-cols-3">
               <% ArtMentoring::Assignment::MENTOR_SLOTS.times do |i| %>
-                <div class="pt-2 border-t-3 border-line/45 first:border-primary/70">
+                <%= tag.div class: "pt-2 border-t-3 border-line/45 first:border-primary/70",
+                            data: { controller: ("mentor-lookup" if editable),
+                                    mentor_lookup_group_value: (Training::MentoringHelper::NOT_A_CURRENT_MENTOR if editable) } do %>
                   <%= hidden_field_tag "walks[#{entry.id}][mentors][#{i}][loaded_id]", slots[i]&.id %>
                   <%= fields "walks[#{entry.id}][mentors][#{i}]", builder: AppFormBuilder do |mf| %>
                     <%= mf.select :id, art_mentor_choices(group, @shifts.mentor_holders, entry, slots[i]&.id),
                                   { label: "Mentor #{i + 1}", width: "w-full", wrapper_class: "mb-2" },
-                                  { disabled: !editable, aria: { label: "Mentor #{i + 1} for #{callsign}" } } %>
+                                  { disabled: !editable, aria: { label: "Mentor #{i + 1} for #{callsign}" },
+                                    data: { mentor_lookup_target: "select" } } %>
+                    <%# Someone who does not hold the mentor position (owner,
+                        2026-12-08): a pick joins the select above, which is
+                        all the form posts (mentor_lookup_controller). %>
+                    <% if editable %>
+                      <div class="mb-2" data-action="autocomplete.change->mentor-lookup#pick autocomplete.error->mentor-lookup#failed input->mentor-lookup#typed keydown.enter->mentor-lookup#hold keydown.esc->mentor-lookup#close">
+                        <%= button_action "Find by Callsign", :secondary, icon: "magnifying-glass", icon_type: :solid,
+                                          aria: { label: "Find by Callsign: mentor #{i + 1} for #{callsign}", expanded: "false" },
+                                          data: { action: "mentor-lookup#toggle", mentor_lookup_target: "button" } %>
+                        <div class="mt-2" data-mentor-lookup-target="panel" hidden>
+                          <%= render "shared/autocomplete",
+                                     url: training_mentoring_assignment_suggest_mentors_path(training_slug, except: entry.person_id),
+                                     input_id: "walk-#{entry.id}-mentor-#{i}-lookup", form_field: true,
+                                     limit: ArtMentoring::Shifts::MENTOR_LOOKUP_LIMIT, placeholder: "Callsign…",
+                                     aria_label: "Callsign of mentor #{i + 1} for #{callsign}" %>
+                        </div>
+                      </div>
+                    <% end %>
                     <%= mf.text_area :notes, value: slots[i]&.notes, rows: 3, disabled: !editable,
                                              maxlength: ArtMentoring::Assignment::NOTES_MAX,
                                              label: "Mentor #{i + 1} Notes", wrapper_class: "",
                                              aria: { label: "Mentor #{i + 1} notes for #{callsign}" } %>
                   <% end %>
-                </div>
+                <% end %>
               <% end %>
             </div>
           <% end %>

@@ -1495,6 +1495,8 @@ Rails.application.routes.draw do
     scope "mentoring", module: :mentoring, as: :mentoring do
       get "", to: "landing#index", as: ""
       get "assignment", to: "assignments#index", as: :assignment
+      # The roster's Find by Callsign suggestions.
+      get "assignment/suggest-mentors", to: "assignments#suggest_mentors", as: :assignment_suggest_mentors
       get "assignment/:key", to: "assignments#show", as: :assignment_shift, constraints: { key: /t?\d+/ }
       post "assignment/:key", to: "assignments#save", constraints: { key: /t?\d+/ }
       # A general note is added with the roster's Save; these change one.

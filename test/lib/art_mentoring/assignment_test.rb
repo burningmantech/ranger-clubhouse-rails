@@ -284,13 +284,32 @@ class ArtMentoring::AssignmentTest < ActiveSupport::TestCase
     assert_equal "Notes for mentor 1 need a mentor. Pick one, or clear the notes.", notes_only.row_errors[@second.id]
   end
 
-  test "someone outside the mentor position is refused by name" do
-    outsider = create_person("Wanderer")
+  test "someone outside the mentor position is recorded, as Find by Callsign offers them" do
+    outsider = create_person("Wanderer", status: Person::INACTIVE)
+
+    assert save(row(@first, outsider)).ok?
+    assert PersonMentor.exists?(timesheet_id: @first.id, mentor_id: outsider.id)
+  end
+
+  test "someone whose status Find by Callsign does not offer is refused by name" do
+    outsider = create_person("Wanderer", status: Person::ALPHA)
 
     result = save(row(@first, outsider))
 
-    assert_equal "Wanderer does not hold the Green Dot Mentor position. Pick a mentor from the list.",
+    assert_equal "Wanderer has the status alpha, so cannot be recorded as a mentor. Pick someone else.",
                  result.row_errors[@first.id]
+    assert_equal "That mentor was not found. Pick someone else.",
+                 save(row(@first, Person.new(id: Person.maximum(:id) + 1))).row_errors[@first.id]
+  end
+
+  test "Find by Callsign matches the start of a callsign, among the statuses it offers" do
+    wanderer = create_person("Wanderer", status: Person::RETIRED)
+    create_person("Wanda", status: Person::ALPHA)
+
+    assert_equal [wanderer], ArtMentoring::Shifts.find_mentor_candidates(" wan")
+    assert_empty ArtMentoring::Shifts.find_mentor_candidates("w"), "one letter searches nothing"
+    assert_empty ArtMentoring::Shifts.find_mentor_candidates("%%")
+    assert_empty ArtMentoring::Shifts.find_mentor_candidates("wan", except: wanderer.id)
   end
 
   test "a recorded mentor stays recordable after losing the position" do

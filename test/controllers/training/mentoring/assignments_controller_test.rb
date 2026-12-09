@@ -57,6 +57,11 @@ class Training::Mentoring::AssignmentsControllerTest < ActionDispatch::Integrati
     { status:, mentors: mentors.to_h, was: }.compact
   end
 
+  def get_items(**params)
+    get training_mentoring_assignment_suggest_mentors_path(SLUG, **params)
+    response.parsed_body["items"]
+  end
+
   # The fingerprint the last page drew into an entry's row.
   def drawn_was(entry = @tinsel) = css_select("input[name='walks[#{entry.id}][was]']").first["value"]
 
@@ -101,7 +106,9 @@ class Training::Mentoring::AssignmentsControllerTest < ActionDispatch::Integrati
       assert_select "input[type=hidden][name=?]", "walks[#{@tinsel.id}][mentors][#{i}][loaded_id]", count: 1
       # Each mentor's select sits above that mentor's notes, on the line under the mentee.
       slot = "walks_#{@tinsel.id}_mentors_#{i}"
+      # Find by Callsign sits between them.
       assert_select "div#walk-#{@tinsel.id}-notes-row div:has(> label[for=#{slot}_id] + select##{slot}_id) + " \
+                    "div:has(button[data-mentor-lookup-target=button]) + " \
                     "div > label[for=#{slot}_notes] + textarea##{slot}_notes"
     end
     # One card holds the mentee: nothing of theirs is a table row.
@@ -110,6 +117,65 @@ class Training::Mentoring::AssignmentsControllerTest < ActionDispatch::Integrati
     assert_select "select[id^=?]", "walks_#{@tinsel.id}_mentors_", count: ArtMentoring::Assignment::MENTOR_SLOTS
     assert_select "input[type=hidden][name=?]", "walks[#{@tinsel.id}][was]", count: 1
     assert_select "form[action=?]", shift_path
+  end
+
+  # ------------------------------------------------------ find by callsign
+
+  test "each mentor slot has a Find by Callsign lookup that posts nothing of its own" do
+    get shift_path
+
+    slots = ArtMentoring::Assignment::MENTOR_SLOTS
+    assert_select "div#walk-#{@tinsel.id}-notes-row div[data-controller=mentor-lookup]", count: slots
+    assert_select "div[data-mentor-lookup-group-value=?]", "Not a current mentor", count: slots
+    assert_select "button[aria-expanded=false]", text: "Find by Callsign", count: slots
+    assert_select "div[data-mentor-lookup-target=panel][hidden] div[data-autocomplete-url-value=?]",
+                  training_mentoring_assignment_suggest_mentors_path(SLUG, except: @tinsel.person_id), count: slots
+    assert_select "div[data-mentor-lookup-target=panel] input[name]", count: 0
+    assert_unique_dom_ids
+  end
+
+  test "the lookup's fetch is refused with a status, never a redirect to a page" do
+    json = { "Accept" => "application/json" }
+    sign_in_as(@dirt_trainer)
+    get training_mentoring_assignment_suggest_mentors_path(SLUG, q: "wan"), headers: json
+    assert_response :forbidden
+
+    sign_out
+    get training_mentoring_assignment_suggest_mentors_path(SLUG, q: "wan"), headers: json
+    assert_response :unauthorized, "a fetch is told, not redirected to the sign-in page"
+  end
+
+  test "the lookup suggests people by the start of their callsign, whatever positions they hold" do
+    wanderer = create_person("Wanderer", status: Person::INACTIVE)
+    create_person("Wanda", status: Person::PROSPECTIVE)
+
+    get training_mentoring_assignment_suggest_mentors_path(SLUG, q: "wan")
+
+    assert_response :success
+    items = response.parsed_body["items"]
+    assert_equal [wanderer.id.to_s], items.pluck("value")
+    assert_equal ["Wanderer"], items.pluck("label")
+    assert_includes items.first["html"], "inactive"
+    assert_empty get_items(q: "w"), "one letter searches nothing"
+    assert_empty get_items(q: ["wan"]), "a list is no text"
+    assert_empty get_items(q: "wan", except: wanderer.id), "the mentee is not offered as their own mentor"
+    assert_equal 1, get_items(q: "wan", except: "x").size
+  end
+
+  test "someone found by callsign is recorded, and stays in the select on the saved and the refused page" do
+    wanderer = create_person("Wanderer")
+
+    post shift_path, params: { walks: { @tinsel.id => walk_params([wanderer.id], [nil, "Whose notes?"]) } }
+    assert_response :unprocessable_entity
+    chosen = "select#walks_#{@tinsel.id}_mentors_0_id optgroup[label=?] option[selected][value=?]"
+    assert_select chosen, "Not a current mentor", wanderer.id.to_s, text: "Wanderer"
+
+    post shift_path, params: { walks: { @tinsel.id => walk_params([wanderer.id]) } }
+    assert_redirected_to shift_path
+    assert PersonMentor.exists?(timesheet_id: @tinsel.id, mentor_id: wanderer.id)
+
+    get shift_path
+    assert_select chosen, "Not a current mentor", wanderer.id.to_s, text: "Wanderer"
   end
 
   # ------------------------------------------------- no mentors available

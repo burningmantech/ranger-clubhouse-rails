@@ -7,6 +7,8 @@ module Training::MentoringHelper
   # The button on a recorded pass that still has something to grant; the
   # roster's card names it too.
   GRANT_TEAM_POSITIONS = "Grant Team Positions"
+  # The mentor select's last group, which mentor_lookup_controller adds to.
+  NOT_A_CURRENT_MENTOR = "Not a current mentor"
   # The pass question's other answers (owner, 2026-10-28).
   RECORD_PASS_NOT_PROMOTE = "Record Pass but Not Promote"
   PROMOTE_WITHOUT_VERDICT = "Promote Without a Verdict"
@@ -114,10 +116,12 @@ module Training::MentoringHelper
 
   # One of a mentee entry's mentor selects (ruled 2026-10-21): the mentors
   # signed in around the shift, then everyone else holding the mentor position,
-  # then a mentor recorded on this walk who no longer holds it. Without that
-  # last group the select would blank a real record and the next save would
-  # delete it. The mentee is never offered as their own mentor: the save
-  # refuses it.
+  # then whoever is on this walk, or picked for it, without holding it: a
+  # mentor who lost the position, or one found by callsign (the selected id of
+  # a refused save's slot, and mentor_lookup_controller adds its picks to the
+  # same group). Without that last group the select would blank a real record
+  # and the next save would delete it. The mentee is never offered as their
+  # own mentor: the save refuses it.
   def art_mentor_choices(group, holders, entry, selected)
     walk = group.walk_for(entry)
     on_shift = group.mentor_entries.filter_map do |mentor|
@@ -130,8 +134,10 @@ module Training::MentoringHelper
     listed.merge(others.map(&:last))
     former = (walk&.rows || []).reject { |row| row.mentor_id.nil? || listed.include?(row.mentor_id) }
                                .map { |row| [person_display_name(row.mentor, row.mentor_id), row.mentor_id] }
+    listed.merge(former.map(&:last))
+    found = selected && listed.exclude?(selected) ? Person.where(id: selected).pluck(:callsign, :id) : []
 
-    mentor_choices([["On shift", on_shift], ["Other mentors", others], ["No longer a mentor", former]], selected)
+    mentor_choices([["On shift", on_shift], ["Other mentors", others], [NOT_A_CURRENT_MENTOR, former + found]], selected)
   end
 
   # ------------------------------------------------------------ the reports

@@ -32,6 +32,25 @@ class ArtMentoring::Shifts
   # never signed out, and its shift is over (Timesheet.open_within).
   ON_SHIFT_WITHIN = 1.day
 
+  # Find by Callsign's suggestions per search.
+  MENTOR_LOOKUP_LIMIT = 8
+
+  # Who may be recorded as a mentor without holding the mentor position: the
+  # roster's Find by Callsign offers them and the save accepts them (owner,
+  # 2026-12-08). The statuses were chosen by Claude that day, reversible.
+  def self.mentor_candidates = Person.where(status: Person::ACTIVE_STATUSES)
+
+  # The candidates whose callsign starts with the text, for Find by Callsign,
+  # less the mentee whose slot is asking: no one is their own mentor.
+  def self.find_mentor_candidates(query, except: nil)
+    word = WordUtils.normalize_word(query)
+    return [] if word.length < 2
+
+    prefix = Person.arel_table[:callsign_normalized].matches("#{Person.sanitize_sql_like(word)}%")
+    mentor_candidates.where(prefix).where.not(id: except)
+                     .order(:callsign).limit(MENTOR_LOOKUP_LIMIT).select(:id, :callsign, :status).to_a
+  end
+
   # One mentor of a walk as the roster's slot holds it: the mentor's id (nil
   # for "No mentor"), their notes, and the mentor the slot showed when the page
   # was drawn, whose notes its box held -- the mentor itself, on a stored
@@ -169,8 +188,9 @@ class ArtMentoring::Shifts
   def upcoming_signup_count = upcoming.sum { |shift| shift.mentees.size }
 
   # Everyone holding the mentor position, callsign-sorted: the mentor select
-  # offers them after the mentors on the shift (ruled 2026-10-21), and the save
-  # accepts them. Only what the select and the save read is loaded.
+  # offers them after the mentors on the shift (ruled 2026-10-21). The save
+  # accepts them, and anyone in Shifts.mentor_candidates besides. Only what
+  # the select and the save read is loaded.
   def mentor_holders
     @mentor_holders ||= if mentor_position
                           Person.joins(:person_position).where(person_position: { position_id: mentor_position.id })
@@ -184,7 +204,8 @@ class ArtMentoring::Shifts
   # the mentee positions (ArtMentoring::Pass).
   def pass = @pass ||= ArtMentoring::Pass.new(training, mentee_position)
 
-  # Who may be recorded as a mentee's mentor on this group's shift. A mentor
+  # Whom the select offers as a mentee's mentor on this group's shift; the save
+  # also takes anyone in Shifts.mentor_candidates (Assignment#assignable?). A mentor
   # already recorded on a walk stays recordable on it after losing the position
   # (ArtMentoring::Assignment), or a re-save would fail for a past walk.
   def assignable_mentor_ids(group) = (group.mentors.map(&:id) + mentor_holders.map(&:id)).to_set
