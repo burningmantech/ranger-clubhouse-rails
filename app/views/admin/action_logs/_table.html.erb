@@ -52,34 +52,7 @@
       <% end %>
 
       <%= t.detail_row id: detail_dom_id, label: timestamp do %>
-        <div class="space-y-4 py-2">
-          <div>
-            <div class="<%= log_heading_class %>">Metadata</div>
-            <%= ui_label_value label_width: legacy ? "10rem" : "6rem" do |list| %>
-              <% (legacy ? legacy_log_detail_items(row) : action_log_metadata_items(row)).each do |label, value| %>
-                <%= list.row label do %>
-                  <%= value %>
-                <% end %>
-              <% end %>
-            <% end %>
-          </div>
-
-          <div>
-            <div class="<%= log_heading_class %>">Data</div>
-            <%= action_log_pretty_data_block(row) %>
-          </div>
-
-          <% if action_log_roles(row).any? %>
-            <div>
-              <div class="<%= log_heading_class %>">Roles</div>
-              <div class="space-y-1">
-                <% action_log_roles(row).each do |role| %>
-                  <div class="text-base text-body">Role #<%= role.id %> · <%= role.title %></div>
-                <% end %>
-              </div>
-            </div>
-          <% end %>
-        </div>
+        <%= render "admin/action_logs/detail", row:, legacy: %>
       <% end %>
     <% end %>
   <% end %>

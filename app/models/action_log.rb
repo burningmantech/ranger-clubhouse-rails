@@ -151,11 +151,22 @@ class ActionLog < ApplicationRecord
       pagy, rows = pagy(:countless, scope, page: [page, 1].max, limit: page_size, request: { params: {} })
 
       # Batch-load related records, then enrich each row
-      lookups = batch_load_lookups(rows)
-      rows.each { |row| enrich_row(row, redact_data, lookups) }
+      enrich_rows(rows, redact_data:)
 
       # An estimate only where the ids gave one: a search for no one has none.
       { action_logs: rows, pagy:, total:, approximate_total: all_records && total.positive? }
+    end
+
+    # Parse user agents and batch-load referenced slots, positions, roles, and
+    # teams onto the given ActionLog rows. Shared by find_for_query and the
+    # Live mode's lazy detail endpoint so both show the same metadata.
+    def enrich_rows(rows, redact_data: false)
+      rows = Array(rows)
+      return rows if rows.empty?
+
+      lookups = batch_load_lookups(rows)
+      rows.each { |row| enrich_row(row, redact_data, lookups) }
+      rows
     end
 
     # Record a Clubhouse event

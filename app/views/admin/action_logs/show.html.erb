@@ -1,0 +1,7 @@
+<%= turbo_frame_tag "action-log-detail-frame-#{@action_log_id}" do %>
+  <% if @action_log %>
+    <%= render "admin/action_logs/detail", row: @action_log, include_related: true %>
+  <% else %>
+    <%= ui_empty_state "This Action Log entry is no longer available.", icon: "clock", icon_type: :solid %>
+  <% end %>
+<% end %>

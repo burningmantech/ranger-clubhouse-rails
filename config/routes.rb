@@ -1733,7 +1733,7 @@ Rails.application.routes.draw do
   end
 
   namespace :admin do
-    resources :action_logs, path: "action-logs", only: [:index]
+    resources :action_logs, path: "action-logs", only: [:index, :show]
 
     # The problems people reported from the Bug Report button. Purge clears the
     # whole log at once.

@@ -218,9 +218,10 @@ class Admin::ActionLogsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?][data-active-ignore]", admin_action_logs_path(mode: "live"), text: "Live"
   end
 
-  test "live mode opens on the newest rows, page visits among them, and the feed's template" do
+  test "live mode opens on the newest rows, page visits among them, with lazy detail rows and the feed's template" do
     sign_in_as(@admin)
-    older = ActionLog.create!(event: "auth-login", person: @actor, message: "")
+    older = ActionLog.create!(event: "auth-login", person: @actor, message: "", ip: "10.0.0.1",
+                              user_agent: "SecretLiveAgent/1.0", data: { "secret" => "not-inlined" })
     visit = ActionLog.create!(event: "page-visit", person: @actor, message: "me/dashboard")
     newest = ActionLog.create!(event: "person-update", person: @actor, target_person: @target, message: "")
 
@@ -234,14 +235,23 @@ class Admin::ActionLogsControllerTest < ActionDispatch::IntegrationTest
       assert_select "tbody#action-log-live-rows[data-live-log-target=rows]" do
         assert_select "tr#action-log-live-#{newest.id} a[href=?]", person_path(@target), text: @target.callsign
         assert_select "tr#action-log-live-#{visit.id}", text: %r{me/dashboard}
+        [newest, visit, older].each do |row|
+          assert_select "tr#action-log-live-#{row.id} button[data-controller='toggle'][data-toggle-dom-id-value=?]",
+                        "action-log-detail-#{row.id}", count: 1
+          assert_select "tr#action-log-detail-#{row.id}.table-detail-row.hidden turbo-frame#action-log-detail-frame-#{row.id}[loading=lazy][src=?]",
+                        admin_action_log_path(row), count: 1
+        end
       end
       assert_select "[data-live-log-target=table]:not([hidden])"
       assert_select "[data-live-log-target=empty][hidden]"
       assert_select "[data-live-log-target=stalled][hidden]", text: /Live updates have stopped/
     end
     # Newest first, the page visit in its place between the other two.
-    ids = css_select("tbody#action-log-live-rows tr").map { |row| row["id"] }
+    ids = css_select("tbody#action-log-live-rows tr:not(.table-detail-row)").map { |row| row["id"] }
     assert_equal [newest, visit, older].map { |row| "action-log-live-#{row.id}" }, ids
+    # Full detail payloads stay out of the live feed until expanded.
+    assert_no_match(/SecretLiveAgent/, response.body)
+    assert_no_match(/not-inlined/, response.body)
     assert_select "meta[name=turbo-cache-control][content=no-cache]"
     assert_select "a[href=?]", admin_action_logs_path(mode: "live"), text: /Live\s*\(current view\)/
     assert_select "a[href=?][aria-current]", admin_action_logs_path(mode: "live"), false
@@ -256,6 +266,93 @@ class Admin::ActionLogsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "[data-live-log-target=empty]:not([hidden])", text: /No Action Log entries have been recorded yet/
     assert_select "[data-live-log-target=table][hidden]"
+  end
+
+  test "show renders metadata, related records, pretty data, and roles inside the detail turbo frame" do
+    slot = Slot.create!(
+      position: positions(:mentor_lead),
+      begins: Time.zone.local(2026, 4, 9, 9, 0, 0),
+      ends: Time.zone.local(2026, 4, 9, 11, 0, 0),
+      max: 10
+    )
+    row = ActionLog.create!(
+      event: "person-role-add",
+      person: @actor,
+      target_person: @target,
+      ip: "127.0.0.1",
+      user_agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X) AppleWebKit/537.36 Chrome/123.0 Safari/537.36",
+      message: "Updated permissions",
+      data: {
+        "team_id" => teams(:mentor_cadre).id,
+        "position_id" => positions(:mentor_lead).id,
+        "slot_id" => slot.id,
+        "role_ids" => [Role::ADMIN]
+      },
+      created_at: Time.zone.local(2026, 4, 9, 8, 30, 15)
+    )
+
+    sign_in_as(@admin)
+
+    get admin_action_log_path(row), headers: { "Turbo-Frame" => "action-log-detail-frame-#{row.id}" }
+
+    assert_response :success
+    assert_select "turbo-frame#action-log-detail-frame-#{row.id}" do
+      assert_select "dt", text: /IP address/
+      assert_select "dd", text: "127.0.0.1"
+      assert_select "dd", text: "Chrome • 123.0 • macOS"
+      assert_select "div", text: /Related Records/
+      assert_select "div", text: /Slot:\s+##{slot.id} · Mentor Lead/
+      assert_select "div", text: /Position:\s+##{positions(:mentor_lead).id} · Mentor Lead/
+      assert_select "div", text: /Team:\s+##{teams(:mentor_cadre).id} · Mentor Cadre/
+      assert_select "pre", text: /"slot_id": #{slot.id}/
+      assert_select "div", text: "Role ##{Role::ADMIN} · Admin"
+    end
+  end
+
+  test "show escapes markup inside a stored user agent" do
+    user_agent = "Mozilla/5.0 (Macintosh) Chrome/123.0 <script>alert(1)</script><img src=x onerror=alert(2)>"
+    row = ActionLog.create!(event: "page-visit", message: "/", user_agent:)
+
+    sign_in_as(@admin)
+
+    get admin_action_log_path(row), headers: { "Turbo-Frame" => "action-log-detail-frame-#{row.id}" }
+
+    assert_response :success
+    assert_select "turbo-frame#action-log-detail-frame-#{row.id} dl" do
+      assert_select "script", count: 0
+      assert_select "[onerror]", count: 0
+      assert_select "dd", text: user_agent, count: 1
+      assert_select "dd", text: "Chrome • 123.0 • macOS", count: 1
+    end
+  end
+
+  test "show handles an expired entry inside a turbo frame and 404s for direct or invalid ids" do
+    sign_in_as(@admin)
+
+    get admin_action_log_path(999_999_999), headers: { "Turbo-Frame" => "action-log-detail-frame-999999999" }
+
+    assert_response :success
+    assert_select "turbo-frame#action-log-detail-frame-999999999 .empty-state",
+                  text: /This Action Log entry is no longer available\./
+
+    get admin_action_log_path(999_999_999)
+    assert_response :not_found
+
+    # A frame's fragment only: an entry that exists is not a page either.
+    get admin_action_log_path(ActionLog.create!(event: "auth-login", person: @actor, message: ""))
+    assert_response :not_found
+
+    get admin_action_log_path("not-a-number"), headers: { "Turbo-Frame" => "action-log-detail-frame-x" }
+    assert_response :not_found
+  end
+
+  test "non-admin is denied show" do
+    row = ActionLog.create!(event: "auth-login", person: @actor, message: "")
+    sign_in_as(@non_admin)
+
+    get admin_action_log_path(row)
+
+    assert_redirected_to me_root_path
   end
 
   private

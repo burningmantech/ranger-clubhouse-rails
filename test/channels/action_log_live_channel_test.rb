@@ -71,6 +71,12 @@ class ActionLogLiveChannelTest < ActionCable::Channel::TestCase
     assert_equal [second, visit, first].map { |row| row_id(row.id) }, row_ids(html)
     assert_match @actor.callsign, html
     assert_match @target.callsign, html
+    [second, visit, first].each do |row|
+      assert_match %(data-toggle-dom-id-value="action-log-detail-#{row.id}"), html
+      assert_match %(id="action-log-detail-#{row.id}"), html
+      assert_match %(id="action-log-detail-frame-#{row.id}"), html
+      assert_match %(src="/admin/action-logs/#{row.id}"), html
+    end
   end
 
   # An audit row's id is handed out inside its caller's transaction, while

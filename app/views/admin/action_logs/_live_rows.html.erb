@@ -1,19 +1,34 @@
 <%# locals: (rows:) %>
 <%# Shared by the page and ActionLogLiveChannel, so a streamed row cannot
     drift from the rows the page loaded with. The headings feed the fold's
-    data-labels and are the ones _live draws. The five summary columns only:
-    the Search mode has the detail row and the slot, position and team lines.
-    The people are ActionLog.newest_first's narrow preload: id and callsign.
-    The text style is set once on the list's body (_live), so a row carries
-    only what differs per cell: every tick streams these. %>
+    data-labels and are the ones _live draws. The feed carries only the five
+    summary columns (ActionLog.live_columns) and pairs each row with a lazy
+    detail row that fetches Metadata, Related Records, Data, and Roles on
+    demand when expanded. The people are ActionLog.newest_first's narrow
+    preload: id and callsign. The text style is set once on the list's body
+    (_live), so a row carries only what differs per cell: every tick streams
+    these. %>
 <%= ui_table_rows headings: action_log_headings, striped: false do |t| %>
   <% rows.each do |row| %>
+    <% detail_dom_id = "action-log-detail-#{row.id}" %>
+    <% timestamp = log_time_format(row.created_at) %>
     <%= t.row id: "action-log-live-#{row.id}", align: :middle do %>
-      <%= t.cell log_time_format(row.created_at), class: "whitespace-nowrap" %>
+      <%= t.cell class: "whitespace-nowrap" do %>
+        <%= t.detail_row_toggle timestamp, id: detail_dom_id, describing: "Action Log entry" %>
+      <% end %>
       <%= t.cell action_log_person_label(row.person_summary, row.person_id) %>
       <%= t.cell action_log_person_label(row.target_person_summary, row.target_person_id) %>
       <%= t.cell log_truncated(row.event), class: Admin::ActionLogsHelper::ACTION_LOG_EVENT_MAX_WIDTH %>
       <%= t.cell action_log_message_cell(row) %>
+    <% end %>
+    <%= t.detail_row id: detail_dom_id, label: timestamp do %>
+      <%# loading: "lazy" holds the fetch until the frame is visible -- the
+          first time the toggle above unhides this row. %>
+      <%= turbo_frame_tag "action-log-detail-frame-#{row.id}",
+                          src: admin_action_log_path(row),
+                          loading: "lazy" do %>
+        <p class="my-2">Loading details…</p>
+      <% end %>
     <% end %>
   <% end %>
 <% end %>

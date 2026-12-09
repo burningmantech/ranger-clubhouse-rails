@@ -342,6 +342,19 @@ class RequestLoggerTest < ActionDispatch::IntegrationTest
     assert_equal 0, ActionLog.where(event: "page-visit").count
   end
 
+  test "does not count Action Log Live detail frames as pages visited" do
+    run_request("/admin/action-logs/42")
+
+    assert_equal "admin/action-logs/42", RequestLog.last.url
+    assert_equal 0, ActionLog.where(event: "page-visit").count
+
+    run_request("/admin/action-logs")
+    run_request("/admin/action-logs/export")
+
+    assert_equal 1, ActionLog.where(event: "page-visit", message: "admin/action-logs").count
+    assert_equal 1, ActionLog.where(event: "page-visit", message: "admin/action-logs/export").count
+  end
+
   test "records a real request end to end" do
     ensure_role(Role::ADMIN, "Admin")
     grant_role(@person, Role::ADMIN)

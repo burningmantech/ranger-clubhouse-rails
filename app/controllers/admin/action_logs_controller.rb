@@ -5,6 +5,8 @@ class Admin::ActionLogsController < ApplicationController
 
   authorize_role Role::ADMIN
 
+  skip_before_action :build_menu_items, only: :show
+
   def index
     return live if params[:mode] == "live"
 
@@ -32,6 +34,20 @@ class Admin::ActionLogsController < ApplicationController
 
     @action_logs = @result[:action_logs]
     @pagy = @result[:pagy]
+  end
+
+  # Lazy turbo-frame target for Live mode: loads one entry's full metadata,
+  # related records, pretty-printed data, and roles on demand. A frame's
+  # fragment and nothing else: opened as a page it is not found. An entry
+  # deleted since the row was drawn says so inside the frame (the view).
+  def show
+    @action_log_id = IdList.id(params[:id])
+    raise ActiveRecord::RecordNotFound unless @action_log_id && turbo_frame_request?
+
+    @action_log = ActionLog.find_by(id: @action_log_id)
+    ActionLog.enrich_rows([@action_log]) if @action_log
+
+    render layout: false
   end
 
   private
