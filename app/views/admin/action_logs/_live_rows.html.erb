@@ -13,7 +13,7 @@
     <% detail_dom_id = "action-log-detail-#{row.id}" %>
     <% timestamp = log_time_format(row.created_at) %>
     <%= t.row id: "action-log-live-#{row.id}", align: :middle do %>
-      <%= t.cell class: "align-top whitespace-nowrap" do %>
+      <%= t.cell class: "whitespace-nowrap" do %>
         <%= t.detail_row_toggle timestamp, id: detail_dom_id, describing: "Action Log entry" %>
       <% end %>
       <%= t.cell action_log_person_label(row.person_summary, row.person_id) %>
