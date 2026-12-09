@@ -10,7 +10,10 @@
   2026-10-22). Notes are never shown (ruled 2026-10-22). A pass recorded with
   no mentor (owner, 2026-10-28), or any verdict recorded so beside the
   roster's No mentors available box (owner, 2026-12-08), shows as a No Mentor
-  card, with no one to contact.
+  card (common/mentoring/_no_mentor_card: an empty slot, no photo), with no
+  one to contact. Me › Mentoring lists a mentee only the walks
+  they passed (MentoringConcern#art_mentee_statuses), so there the card is
+  only ever a pass.
 %>
 <% sides = [[section.as_mentee, "Mentors", "person-walking", false], [section.as_mentor, "Mentees", "users", true]] %>
 <% sides.each do |cohorts, label, icon, mentor_side| %>
@@ -33,11 +36,17 @@
       <% end %>
       <%= mentor_card_row do %>
         <% cohort.rows.each do |row| %>
-          <%= render "common/mentoring/mentee_card",
-                     name: (link_to_person && row.other ? link_to(row.other.callsign, person_path(row.other_id)) : person_display_name(row.other, row.other_id, blank: "No Mentor")),
-                     avatar: row.avatar, badge: mentor_result_badge(row.status), contact: contact && row.other_id.present?,
-                     message_path: (send_message_path_builder.call(row.other.callsign) if contact && row.can_message?) do %>
-            <%= ui_card_section "Shift" do %><%= art_walk_shift_label(row.on_duty, short: true) %><% end %>
+          <% if row.other_id.blank? %>
+            <%= render "common/mentoring/no_mentor_card", badge: mentor_result_badge(row.status) do %>
+              <%= ui_card_section "Shift" do %><%= art_walk_shift_label(row.on_duty, short: true) %><% end %>
+            <% end %>
+          <% else %>
+            <%= render "common/mentoring/mentee_card",
+                       name: (link_to_person && row.other ? link_to(row.other.callsign, person_path(row.other_id)) : person_display_name(row.other, row.other_id)),
+                       avatar: row.avatar, badge: mentor_result_badge(row.status), contact:,
+                       message_path: (send_message_path_builder.call(row.other.callsign) if contact && row.can_message?) do %>
+              <%= ui_card_section "Shift" do %><%= art_walk_shift_label(row.on_duty, short: true) %><% end %>
+            <% end %>
           <% end %>
         <% end %>
       <% end %>
