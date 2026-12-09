@@ -1,5 +1,5 @@
 <%# locals: (person: current_user, admin_view: false) -%>
-<%# The Tickets & Provisions hub body, shared between /me/tickets and the     %>
+<%# The Tickets & Stuff hub body, shared between /me/tickets and the     %>
 <%# read-only admin view-as-person page (admin_view: true hides the hero and  %>
 <%# every action button).                                                     %>
 <%# Switches on the ticketing period. OPEN (for eligible members) is either   %>
@@ -48,7 +48,7 @@
 <% unless admin_view %>
   <%= hero_panel icon: "ticket", heading_level: :h1, id: "tickets-header", back_to: :dashboard do |panel| %>
     <% panel.title do %>
-      <%= applicant ? "Setup Access Pass" : "Tickets & Provisions" %>
+      <%= applicant ? "Setup Access Pass" : "Tickets & Stuff" %>
     <% end %>
     <% panel.description do %>
       <%= applicant ? "Your early-entry Setup Access Pass eligibility and details." : "Claim, bank, and set up your event ticket, passes, and provisions." %>
