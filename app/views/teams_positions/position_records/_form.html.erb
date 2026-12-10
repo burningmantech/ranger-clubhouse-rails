@@ -20,6 +20,11 @@
       <%= f.text_field :short_title, label: "Short Title", show_counter: true,
                        width: "w-full sm:w-32",
                        help_text: "Optional. Used where the full title will not fit, such as the schedule." %>
+      <%= f.select :branch,
+                   TeamsPositions::PositionRecordsHelper::BRANCH_LABELS.map { |value, label| [label, value] },
+                   { label: "Branch",
+                     help_text: "The part of the Ranger organization this position belongs to. Independent of the team." },
+                   { class: "w-full sm:w-48" } %>
     <% end %>
 
     <%= f.text_field :resource_tag, label: "Trainer Resource Document Tag",

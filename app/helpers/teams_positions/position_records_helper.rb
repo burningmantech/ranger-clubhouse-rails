@@ -53,6 +53,10 @@ module TeamsPositions::PositionRecordsHelper
     Position::TEAM_CATEGORY_PUBLIC => "Public -- available to anyone"
   }.freeze
 
+  BRANCH_LABELS = Position::BRANCHES.index_with do |branch|
+    branch == Position::BRANCH_NONE ? "None" : branch
+  end.freeze
+
   # The filter values that are not an id. Defined here rather than on the
   # controller because a controller constant naming a helper constant is
   # resolved at load time, and that deadlocks both autoloads. The controller

@@ -160,4 +160,22 @@ class PositionTest < ActiveSupport::TestCase
     second.team = teams(:khaki_team)
     assert second.valid?, second.errors.full_messages.to_sentence
   end
+
+  # ------------------------------------------------------------------ branch
+
+  test "a new position defaults to the none branch" do
+    assert_equal Position::BRANCH_NONE, Position.new.branch
+  end
+
+  test "branch accepts only values in Position::BRANCHES" do
+    position = Position.new(title: "Branch Test", type: Position::TYPE_FRONTLINE, branch: "Bogus")
+
+    assert_not position.valid?
+    assert position.errors.key?(:branch)
+
+    Position::BRANCHES.each do |branch|
+      position.branch = branch
+      assert position.valid?, "#{branch} should be accepted: #{position.errors.full_messages.join(" ")}"
+    end
+  end
 end

@@ -113,6 +113,13 @@ class PositionManagementTest < ActiveSupport::TestCase
     assert @position.errors[:contact_email].any?
   end
 
+  test "save rejects an unknown branch" do
+    @position.branch = "Bogus"
+
+    assert_not PositionManagement.save(@position)
+    assert @position.errors[:branch].any?
+  end
+
   # Upstream's saving() hook: the automation columns are meaningless without
   # eligibility, and leaving them set would fire against an ineligible position.
   test "save zeroes the awards automation columns when awards eligibility is off" do

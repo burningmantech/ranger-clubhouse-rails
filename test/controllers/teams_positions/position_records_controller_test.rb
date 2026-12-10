@@ -299,6 +299,16 @@ class TeamsPositions::PositionRecordsControllerTest < ActionDispatch::Integratio
     assert_redirected_to teams_positions_position_records_path(anchor: "position-#{position.id}")
   end
 
+  test "create saves the chosen branch" do
+    assert_difference "Position.count", 1 do
+      post teams_positions_create_position_record_path,
+           params: { position: { title: "Logistics Position", type: Position::TYPE_FRONTLINE, branch: "Logistics" } }
+    end
+
+    position = Position.find_by(title: "Logistics Position")
+    assert_equal "Logistics", position.branch
+  end
+
   test "create re-renders with an error when the title is blank" do
     assert_no_difference "Position.count" do
       post teams_positions_create_position_record_path,
@@ -391,6 +401,35 @@ class TeamsPositions::PositionRecordsControllerTest < ActionDispatch::Integratio
 
     assert_redirected_to teams_positions_position_records_path(anchor: "position-#{@position.id}")
     assert_equal "Renamed Position", @position.reload.title
+  end
+
+  test "edit renders the branch select with all nine options" do
+    get teams_positions_edit_position_record_path(@position)
+
+    assert_response :success
+    assert_select "select[name=?] option", "position[branch]", count: 9
+    assert_select "select[name=?] option[value=?]", "position[branch]", Position::BRANCH_NONE, text: "None"
+    (Position::BRANCHES - [Position::BRANCH_NONE]).each do |branch|
+      assert_select "select[name=?] option[value=?]", "position[branch]", branch, text: branch
+    end
+  end
+
+  test "update saves a valid branch" do
+    patch teams_positions_position_record_path(@position),
+          params: { position: { title: @position.title, type: @position.type, branch: "Ops Team" } }
+
+    assert_redirected_to teams_positions_position_records_path(anchor: "position-#{@position.id}")
+    assert_equal "Ops Team", @position.reload.branch
+  end
+
+  test "update refuses an unknown branch and leaves the stored branch unchanged" do
+    original_branch = @position.branch
+
+    patch teams_positions_position_record_path(@position),
+          params: { position: { title: @position.title, type: @position.type, branch: "Bogus" } }
+
+    assert_response :unprocessable_entity
+    assert_equal original_branch, @position.reload.branch
   end
 
   test "update reports a cross-field conflict rather than saving" do

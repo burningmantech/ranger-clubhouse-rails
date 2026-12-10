@@ -28,6 +28,20 @@ class Position < ApplicationRecord
   TEAM_CATEGORY_OPTIONAL = "optional"
   TEAM_CATEGORY_PUBLIC = "public"
 
+  # Branch Constants
+  BRANCH_NONE = "none"
+  BRANCHES = [
+    BRANCH_NONE,
+    "Council",
+    "Ops Team",
+    "BPS",
+    "Communications",
+    "Intake",
+    "Logistics",
+    "Operations",
+    "Personnel"
+  ].freeze
+
   # Position ID Constants
   ALPHA = 1
 
@@ -315,6 +329,7 @@ class Position < ApplicationRecord
   validates :min, numericality: { only_integer: true }, allow_nil: true
   validates :max, numericality: { only_integer: true }, allow_nil: true
   validates :type, inclusion: { in: TYPES }, allow_nil: true
+  validates :branch, inclusion: { in: BRANCHES, message: "The branch is not valid." }
   validates :ranger_scheduling_header, :applicant_scheduling_header, length: { maximum: 65_535 }, allow_blank: true
 
   validate :validate_training_configuration

@@ -319,7 +319,7 @@ class TeamsPositions::PositionRecordsController < ApplicationController
       :title, :short_title, :type, :resource_tag, :min, :max,
       :ranger_scheduling_header, :applicant_scheduling_header,
       :active, :all_rangers, :new_user_eligible, :cruise_direction,
-      :team_id, :team_category, :deselect_on_team_join,
+      :team_id, :team_category, :branch, :deselect_on_team_join,
       :has_art_mentoring, :is_art_mentor, :is_art_mentee,
       :awards_eligible,
       :no_training_required, :not_timesheet_eligible, :allow_echelon, :is_checkin_time_restricted,
