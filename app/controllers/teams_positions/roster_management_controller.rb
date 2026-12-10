@@ -113,7 +113,17 @@ class TeamsPositions::RosterManagementController < ApplicationController
 
   # Memoized: the filters, the action's person list, and the view all ask for
   # the same grid, and it is the page's one expensive query set.
-  def report = @report ||= TeamMembershipReport.execute(@team)
+  #
+  # A "Holds <position>" filter is read from the raw parameter, before
+  # filter_params vets it: vetting needs the report's columns. The report takes
+  # the id only when it names one of the team's Public positions, whose holders
+  # the roster leaves out, and lists them beside it.
+  def report
+    @report ||= begin
+      holds, position_id = TeamsPositions::RosterManagementHelper.parse_position_filter(params[:position])
+      TeamMembershipReport.execute(@team, also_holding: (position_id if holds))
+    end
+  end
 
   # ------------------------------------------------------------- filtering
 
@@ -141,7 +151,7 @@ class TeamsPositions::RosterManagementController < ApplicationController
   def filtered_people
     helper = TeamsPositions::RosterManagementHelper
     filters = @filter_params
-    people = report.people
+    people = report.candidates
 
     people = people.select { |person| person.callsign.downcase.include?(filters[:callsign].downcase) } if filters[:callsign].present?
     people = people.select { |person| person.status == filters[:status] } if active?(filters[:status])
@@ -231,7 +241,7 @@ class TeamsPositions::RosterManagementController < ApplicationController
     position = action_position(type)
     return "Choose a position first." if RosterAction::NEEDS_POSITION.include?(type) && position.nil?
 
-    RosterAction.new(team: @team, type:, position:, people: selected_people,
+    RosterAction.new(team: @team, type:, position:, people: selected_people(type),
                      revocable_position_ids:)
   end
 
@@ -245,10 +255,17 @@ class TeamsPositions::RosterManagementController < ApplicationController
 
   # Only people the grid shows. A hand-posted id for someone with no tie to the
   # team would otherwise be acted on and reported as changed.
-  def selected_people
+  #
+  # A grant also reaches the holders a "Holds <Public position>" filter listed
+  # from outside the roster: giving them a position is how they join it. A
+  # revoke or a removal stays on the roster, or that filter and Select All
+  # would strip a Public position from everyone in the organization who holds
+  # it. (Chosen by Claude in review, 2026-12-10; reversible here.)
+  def selected_people(type)
     ids = IdList.parse(params.permit(person_ids: [])[:person_ids]).to_set
+    pool = type == RosterAction::GRANT_POSITION ? report.candidates : report.people
 
-    report.people.select { |person| ids.include?(person.id) }
+    pool.select { |person| ids.include?(person.id) }
   end
 
   def revocable_position_ids

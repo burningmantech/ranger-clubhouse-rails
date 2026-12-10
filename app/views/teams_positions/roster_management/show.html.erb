@@ -13,7 +13,9 @@
   <%= ui_stat_box @report.columns.size.to_s, "Positions" %>
 <% end %>
 
-<% if @report.people.any? %>
+<%# Positions, not people: a team with no roster can still have Public
+    positions, and the filter is the only way to list who holds one. %>
+<% if @report.columns.any? || @report.people.any? %>
   <%# The legend and who the roster lists, out of the body: one card under the
       stat row, samples in the answers. %>
   <%= ui_disclosure "How This Page Works", variant: :card, class: "my-4" do %>
@@ -21,7 +23,7 @@
       <dt>Who is on this roster?</dt>
       <dd>
         Team members and anyone holding a Recommended or Optional position. People whose only tie is a
-        Public position are left out.
+        Public position are left out. To list them, filter by &ldquo;Holds&rdquo; and that Public position.
       </dd>
       <dt>What does a cell show?</dt>
       <dd>
@@ -65,7 +67,8 @@
   <%= filter_bar id: "roster-filters",
                  chips: roster_filter_chips(@team, @filter_params, @report),
                  clear_url: teams_positions_roster_management_team_path(@team),
-                 count: "Showing #{@people.size} of #{pluralize(@report.people.size, "person")}",
+                 count: "Showing #{@people.size} of #{pluralize(@report.candidates.size, "person")}" \
+                        "#{" (#{@report.people.size} on the roster)" if @report.candidates.size > @report.people.size}",
                  # The export carries the rows on screen, so it travels with the
                  # filters, and is offered only when there is a row to carry.
                  actions: (export_csv_link(teams_positions_roster_management_team_path(@team, **@return_params,
