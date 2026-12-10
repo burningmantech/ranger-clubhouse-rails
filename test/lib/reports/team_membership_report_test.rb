@@ -48,6 +48,38 @@ class TeamMembershipReportTest < ActiveSupport::TestCase
     assert_not_includes report.people.map(&:callsign), @public_only.callsign
   end
 
+  # The filter "Holds <Public position>" must be able to list its holders:
+  # Green Dot Mentee showed 1 of its 45.
+  test "also_holding lists a public position's holders beside the roster, not on it" do
+    grant(@public_only, @training)
+
+    result = TeamMembershipReport.execute(@team, also_holding: @training.id)
+
+    assert_includes result.candidates.map(&:callsign), @public_only.callsign
+    assert_not_includes result.people.map(&:callsign), @public_only.callsign
+    assert_equal Person.where(id: result.candidates.map(&:id)).order(:callsign).pluck(:callsign),
+                 result.candidates.map(&:callsign)
+    assert_equal 0, result.column(@training.id).granted_count, "counts describe the roster alone"
+  end
+
+  test "the filter selects can name a status only an added holder has" do
+    grant(@public_only, @training)
+
+    assert_not_includes report.status_counts.keys, @public_only.status
+    assert_includes TeamMembershipReport.execute(@team, also_holding: @training.id).status_counts.keys,
+                    @public_only.status
+  end
+
+  test "also_holding is ignored for a position that is not one of the team's public ones" do
+    grant(@public_only, @training)
+
+    [@optional.id, 999_999, nil].each do |id|
+      result = TeamMembershipReport.execute(@team, also_holding: id)
+
+      assert_equal result.people, result.candidates
+    end
+  end
+
   test "a member's public grant is still shown once they are on the roster" do
     grant(@member, @training)
 

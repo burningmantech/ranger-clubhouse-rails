@@ -472,6 +472,71 @@ class TeamsPositions::RosterManagementControllerTest < ActionDispatch::Integrati
 
   # ------------------------------------------------------- added filters
 
+  # A public grant puts no one on the roster, so the filter that asks who holds
+  # one has to look past it: Green Dot Mentee showed 1 of its 45 holders.
+  test "the position filter lists a public position's holders from outside the roster" do
+    PersonPosition.create!(person_id: @outsider.id, position_id: @public.id)
+
+    get teams_positions_roster_management_team_path(@team), params: { position: "has-#{@public.id}" }
+
+    assert_select "tbody tr", 3
+    assert_select "tr#roster-person-#{@outsider.id}"
+    assert_select "body", /Showing 3 of 3 people \(2 on the roster\)/
+
+    get teams_positions_roster_management_team_path(@team)
+
+    assert_select "tr#roster-person-#{@outsider.id}", 0
+  end
+
+  test "a holder listed from outside the roster can be granted a position" do
+    PersonPosition.create!(person_id: @outsider.id, position_id: @public.id)
+
+    post teams_positions_roster_management_apply_path(@team, position: "has-#{@public.id}"),
+         params: action_params(RosterAction::GRANT_POSITION, [@outsider], position: @optional)
+
+    assert PersonPosition.exists?(person_id: @outsider.id, position_id: @optional.id)
+  end
+
+  # The filter and Select All must not turn a team's revoke into one that
+  # strips a Public position from the whole organization.
+  test "a revoke does not reach a holder listed from outside the roster" do
+    PersonPosition.create!(person_id: @outsider.id, position_id: @public.id)
+
+    post teams_positions_roster_management_apply_path(@team, position: "has-#{@public.id}"),
+         params: action_params(RosterAction::REVOKE_POSITION, [@outsider], position: @public)
+
+    assert PersonPosition.exists?(person_id: @outsider.id, position_id: @public.id)
+    assert_match(/No one was selected/, flash[:error])
+  end
+
+  test "a team with no roster still offers the filter that lists a public position's holders" do
+    PersonTeam.where(team_id: @other_team.id).delete_all
+    PersonPosition.where(position_id: Position.where(team_id: @other_team.id)).delete_all
+    open_position = Position.create!(title: "Operations Open House", team_id: @other_team.id,
+                                     team_category: Position::TEAM_CATEGORY_PUBLIC, active: true)
+    PersonPosition.create!(person_id: @outsider.id, position_id: open_position.id)
+
+    get teams_positions_roster_management_team_path(@other_team)
+
+    assert_response :success
+    assert_select "#roster-filters"
+    assert_select "tbody tr", 0
+
+    get teams_positions_roster_management_team_path(@other_team), params: { position: "has-#{open_position.id}" }
+
+    assert_select "tr#roster-person-#{@outsider.id}"
+  end
+
+  test "the status filter reaches a holder listed from outside the roster" do
+    PersonPosition.create!(person_id: @outsider.id, position_id: @public.id)
+
+    get teams_positions_roster_management_team_path(@team),
+        params: { position: "has-#{@public.id}", status: @outsider.status }
+
+    assert_select "tbody tr", 1
+    assert_select "tr#roster-person-#{@outsider.id}"
+  end
+
   test "the position filter finds the people who hold a position" do
     PersonPosition.where(person_id: @idle.id, position_id: @optional.id).delete_all
 

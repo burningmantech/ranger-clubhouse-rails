@@ -70,7 +70,10 @@ class TeamMembershipReport
     def rangered_any?(position_ids) = position_ids.any? { |id| grants[id]&.year }
   end
 
-  Result = Struct.new(:team, :columns, :people, keyword_init: true) do
+  # people is the roster, and what every count describes. candidates is the
+  # roster plus the holders a "Holds <Public position>" filter asked for: the
+  # rows the grid may list and an action may reach.
+  Result = Struct.new(:team, :columns, :people, :candidates, keyword_init: true) do
     def position_ids_in(category)
       columns.select { |column| column.category == category }.map(&:id)
     end
@@ -85,14 +88,19 @@ class TeamMembershipReport
 
     def column(position_id) = columns.find { |candidate| candidate.id == position_id }
 
-    # For the filter selects: only the statuses and years the roster actually
-    # holds, so no choice can lead to a guaranteed-empty grid.
-    def status_counts = @status_counts ||= people.group_by(&:status).transform_values(&:size)
+    # For the filter selects: only the statuses and years the listed rows
+    # actually hold, so no choice can lead to a guaranteed-empty grid. Read from
+    # candidates, which is the roster unless a filter added a Public position's
+    # holders -- and then the selects have to be able to name theirs too.
+    def status_counts = @status_counts ||= candidates.group_by(&:status).transform_values(&:size)
 
-    def activity_years = @activity_years ||= people.filter_map(&:last_year).uniq.sort.reverse
+    def activity_years = @activity_years ||= candidates.filter_map(&:last_year).uniq.sort.reverse
   end
 
-  def self.execute(team) = new(team).execute
+  # also_holding: a position id whose holders are listed beside the roster,
+  # honoured only for one of this team's Public positions -- the one kind of
+  # grant that does not put its holder on the roster.
+  def self.execute(team, also_holding: nil) = new(team, also_holding:).execute
 
   # What a revoke strips: every Recommended and Optional position on the team.
   # Public positions are open to the whole organization and are left alone.
@@ -100,8 +108,9 @@ class TeamMembershipReport
     Position.where(team_id: team.id, team_category: REVOCABLE_CATEGORIES).pluck(:id)
   end
 
-  def initialize(team)
+  def initialize(team, also_holding: nil)
     @team = team
+    @also_holding = also_holding
   end
 
   def execute
@@ -109,17 +118,23 @@ class TeamMembershipReport
     member_ids = PersonTeam.where(team_id: @team.id).pluck(:person_id).to_set
     roster_ids = roster_person_ids(member_ids)
 
-    # Bounded by the roster on purpose. A Public position can be held by most
-    # of the organization -- Green Dot Training has 1,752 grants against a
-    # 496-person roster -- and reading every one of them only to discard it
+    # Bounded by the people listed on purpose: the roster, plus the holders of
+    # the one Public position a filter asked for. A Public position can be held
+    # by most of the organization -- Green Dot Training has 1,752 grants against
+    # a 496-person roster -- and reading every one of them only to discard it
     # walks thousands of rows twice.
-    @grants = PersonPosition.where(person_id: roster_ids, position_id: @columns.map(&:id))
+    guest_ids = public_holder_ids.to_set - roster_ids
+    listed_ids = roster_ids.to_a + guest_ids.to_a
+    @grants = PersonPosition.where(person_id: listed_ids, position_id: @columns.map(&:id))
                             .pluck(:person_id, :position_id)
 
-    people = build_people(member_ids, roster_ids)
+    # One query for both lists, so the guests fall into callsign order among
+    # the roster's rows.
+    candidates = build_people(member_ids, listed_ids)
+    people = guest_ids.empty? ? candidates : candidates.reject { |person| guest_ids.include?(person.id) }
     tally(people)
 
-    Result.new(team: @team, columns: @columns, people:)
+    Result.new(team: @team, columns: @columns, people:, candidates:)
   end
 
   private
@@ -169,6 +184,18 @@ class TeamMembershipReport
     revocable = @columns.select { |column| REVOCABLE_CATEGORIES.include?(column.category) }.map(&:id)
 
     member_ids | PersonPosition.where(position_id: revocable).pluck(:person_id)
+  end
+
+  # Everyone holding the Public position the filter named, or no one when it
+  # named anything else: a Recommended or Optional holder is on the roster
+  # already.
+  def public_holder_ids
+    public = @columns.any? { |column|
+      column.id == @also_holding && column.category == Position::TEAM_CATEGORY_PUBLIC
+    }
+    return [] unless public
+
+    PersonPosition.where(position_id: @also_holding).pluck(:person_id)
   end
 
   def grants_by_person(years, joined)
