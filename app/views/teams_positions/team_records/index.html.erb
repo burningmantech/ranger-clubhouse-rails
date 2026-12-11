@@ -29,6 +29,9 @@
       <%= f.select :type, team_record_type_options(@matching_type_counts),
                    label: "Type", selected: @filter_params[:type],
                    width: "w-full", wrapper_class: "flex-1" %>
+      <%= f.select :branch, team_record_branch_options,
+                   label: "Branch", selected: @filter_params[:branch],
+                   width: "w-full", wrapper_class: "flex-1" %>
       <%= f.select :active, team_record_active_options,
                    label: "Status", selected: @filter_params[:active],
                    width: "w-full", wrapper_class: "flex-1" %>
@@ -55,6 +58,7 @@
   <%= ui_table striped: true do |t| %>
     <%= t.header do %>
       <%= t.heading "Team" %>
+      <%= t.heading "Branch" %>
       <%= t.heading "Role Grants" %>
       <%= t.heading "Attributes" %>
       <%= t.heading "Managers" %>
@@ -77,6 +81,7 @@
             <% end %>
           <% end %>
 
+          <%= t.cell { value_or_dash(team_record_branch(team)) } %>
           <%= t.cell { value_list(@roles_by_team[team.id]) } %>
           <%= t.cell { value_list(team_record_attribute_labels(team)) } %>
 

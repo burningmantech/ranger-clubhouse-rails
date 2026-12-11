@@ -23,6 +23,10 @@
                    { label: "Type", required: true, prompt: "Select a type",
                      help_text: "Decides how the team appears in the directory." },
                    { class: "w-full sm:w-44" } %>
+      <%= f.select :branch, @branch_options,
+                   { label: "Branch", required: true, prompt: "Select a branch",
+                     help_text: "The Ranger branch this team belongs to.",
+                     width: "w-full sm:w-44" } %>
       <%= f.email_field :email, label: "Contact Email", width: "w-full sm:w-72",
                         maxlength: TeamManagement::EMAIL_MAX,
                         help_text: "Optional. Shown to team members." %>

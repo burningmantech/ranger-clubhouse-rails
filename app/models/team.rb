@@ -7,6 +7,10 @@ class Team < ApplicationRecord
   TYPE_CADRE = "cadre"
   TYPE_DELEGATION = "delegation"
 
+  # The Ranger branch a team belongs to, as the team.branch enum stores it.
+  BRANCH_NONE = "none"
+  BRANCHES = [BRANCH_NONE, "Council", "Ops Team", "BPS", "Communications", "Intake", "Logistics", "Operations", "Personnel"].freeze
+
   # Special team ID
   COUNCIL_CADRE = 6
 

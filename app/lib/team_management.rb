@@ -18,6 +18,8 @@ module TeamManagement
     Team::TYPE_DELEGATION => "Delegation"
   }.freeze
   TYPES = TYPE_LABELS.keys.freeze
+  # How each branch is named on screen; only "none" differs from what is stored.
+  BRANCH_LABELS = Team::BRANCHES.index_with { |branch| branch == Team::BRANCH_NONE ? "None" : branch }.freeze
   # Types that are listed in the Cadre & Delegation Directory whatever
   # include_in_directory says. See directory_listed?.
   DIRECTORY_TYPES = [Team::TYPE_CADRE, Team::TYPE_DELEGATION].freeze
@@ -150,6 +152,7 @@ module TeamManagement
     end
 
     team.errors.add(:type, "The type must be Team, Cadre, or Delegation.") unless TYPES.include?(team.type)
+    team.errors.add(:branch, "The branch must be one of the listed branches.") unless Team::BRANCHES.include?(team.branch)
 
     { email: EMAIL_MAX, resource_tag: RESOURCE_TAG_MAX }.each do |column, limit|
       value = team[column]

@@ -116,6 +116,54 @@ class TeamsPositions::TeamRecordsControllerTest < ActionDispatch::IntegrationTes
     assert_select "tr#team-#{@team.id}", false, "a team row must not survive the cadre filter"
   end
 
+  test "index filters by branch" do
+    @team.update!(branch: "Ops Team")
+
+    get teams_positions_team_records_path(branch: "Ops Team")
+    assert_response :success
+    assert_select "tr#team-#{@team.id}"
+    assert_select "tr#team-#{@cadre.id}", false, "a team outside the branch must not survive"
+
+    get teams_positions_team_records_path(branch: Team::BRANCH_NONE)
+    assert_response :success
+    assert_select "tr#team-#{@cadre.id}"
+    assert_select "tr#team-#{@team.id}", false, "a team in another branch must not survive the none filter"
+  end
+
+  test "index shows each team's branch" do
+    @team.update!(branch: "Ops Team")
+
+    get teams_positions_team_records_path
+
+    assert_response :success
+    assert_select "tr#team-#{@team.id} td", text: "Ops Team"
+  end
+
+  test "an unknown branch filter is ignored" do
+    get teams_positions_team_records_path(branch: "wombat")
+
+    assert_response :success
+    assert_select "tr#team-#{@team.id}"
+    assert_select "tr#team-#{@cadre.id}"
+  end
+
+  test "an applied branch filter draws a chip naming the branch" do
+    @team.update!(branch: "Ops Team")
+
+    get teams_positions_team_records_path(branch: "Ops Team")
+
+    assert_response :success
+    assert_select "*", text: /Branch: Ops Team/
+  end
+
+  test "saving keeps a branch filter" do
+    patch teams_positions_team_record_path(@team, branch: "Ops Team"),
+          params: { team: { title: @team.title, type: @team.type, active: "1" } }
+
+    assert_redirected_to teams_positions_team_records_path(branch: "Ops Team",
+                                                           anchor: "team-#{@team.id}")
+  end
+
   test "index filters by active status" do
     get teams_positions_team_records_path(active: "inactive")
 
@@ -246,6 +294,38 @@ class TeamsPositions::TeamRecordsControllerTest < ActionDispatch::IntegrationTes
     end
 
     assert_response :unprocessable_entity
+  end
+
+  test "a new team has no branch unless one is chosen" do
+    assert_difference "Team.count", 1 do
+      post teams_positions_create_team_record_path,
+           params: { team: { title: "Sandman Team", type: Team::TYPE_TEAM, active: "1" } }
+    end
+
+    assert_equal Team::BRANCH_NONE, Team.find_by!(title: "Sandman Team").branch
+  end
+
+  test "updates a team's branch" do
+    patch teams_positions_team_record_path(@team),
+          params: { team: { title: @team.title, type: @team.type, active: "1", branch: "Ops Team" } }
+
+    assert_redirected_to teams_positions_team_records_path(anchor: "team-#{@team.id}")
+    assert_equal "Ops Team", @team.reload.branch
+  end
+
+  test "rejects an unknown branch" do
+    patch teams_positions_team_record_path(@team),
+          params: { team: { title: @team.title, type: @team.type, active: "1", branch: "wombat" } }
+
+    assert_response :unprocessable_entity
+    assert_equal Team::BRANCH_NONE, @team.reload.branch
+  end
+
+  test "the form offers every branch" do
+    get teams_positions_edit_team_record_path(@team)
+
+    assert_response :success
+    assert_equal Team::BRANCHES, css_select("select[name='team[branch]'] option").map { |o| o["value"] }
   end
 
   test "updates a team" do
