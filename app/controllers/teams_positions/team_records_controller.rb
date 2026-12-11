@@ -132,6 +132,7 @@ class TeamsPositions::TeamRecordsController < ApplicationController
   def filter_params
     {
       type: UiComponents::FilterBarHelper.known_filter(params[:type], TeamManagement::TYPES),
+      branch: UiComponents::FilterBarHelper.known_filter(params[:branch], Team::BRANCHES),
       active: UiComponents::FilterBarHelper.known_filter(params[:active], ACTIVE_FILTERS.keys),
       attribute: UiComponents::FilterBarHelper.known_filter(params[:attribute], ATTRIBUTE_FILTERS.keys),
       role: UiComponents::FilterBarHelper.known_filter(params[:role], role_filter_values)
@@ -156,6 +157,7 @@ class TeamsPositions::TeamRecordsController < ApplicationController
     filters = @filter_params
 
     teams = teams.where(type: filters[:type]) if filters[:type] != ALL && except != :type
+    teams = teams.where(branch: filters[:branch]) if filters[:branch] != ALL && except != :branch
     teams = teams.where(active: ACTIVE_FILTERS[filters[:active]]) if filters[:active] != ALL && except != :active
     teams = teams.where(ATTRIBUTE_FILTERS[filters[:attribute]]) if filters[:attribute] != ALL && except != :attribute
     teams = apply_role_filter(teams, filters[:role]) if filters[:role] != ALL && except != :role
@@ -176,6 +178,7 @@ class TeamsPositions::TeamRecordsController < ApplicationController
 
   def load_form_collections
     @type_options = TeamManagement::TYPE_LABELS.invert.to_a
+    @branch_options = TeamManagement::BRANCH_LABELS.invert.to_a
     @roles = Role.order(:title)
     @is_tech_ninja = tech_ninja?
     # The checklist only a Tech Ninja is offered. Everyone else gets the
@@ -242,7 +245,7 @@ class TeamsPositions::TeamRecordsController < ApplicationController
   end
 
   def team_params
-    params.expect(team: [:title, :type, :email, :resource_tag, :description,
+    params.expect(team: [:title, :type, :branch, :email, :resource_tag, :description,
                          :active, :mvr_eligible, :pvr_eligible,
                          :awards_eligible, :include_in_directory])
   end

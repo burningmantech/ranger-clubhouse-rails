@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_28_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_000001) do
   create_table "access_document", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "person_id", null: false
     t.column "type", "enum('gift_ticket','lsd_ticket','special_price_ticket','staff_credential','vehicle_pass_sp','vehicle_pass_gift','vehicle_pass_lsd','work_access_pass','work_access_pass_so')", null: false
@@ -1498,6 +1498,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_000001) do
     t.boolean "awards_grants_service_year", default: false, null: false
     t.string "resource_tag"
     t.boolean "include_in_directory", default: false, null: false
+    t.column "branch", "enum('none','Council','Ops Team','BPS','Communications','Intake','Logistics','Operations','Personnel')", default: "none", null: false
     t.index ["awards_auto_grant"], name: "team_awards_auto_grant_index"
     t.index ["mvr_eligible"], name: "team_mvr_eligible_index"
     t.index ["pvr_eligible"], name: "team_pvr_eligible_index"

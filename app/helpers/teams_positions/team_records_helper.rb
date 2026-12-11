@@ -35,6 +35,7 @@ module TeamsPositions::TeamRecordsHelper
 
   FILTER_CHIP_LABELS = {
     type: "Type",
+    branch: "Branch",
     active: "Status",
     attribute: "Attribute",
     role: "Role grant"
@@ -45,6 +46,12 @@ module TeamsPositions::TeamRecordsHelper
   # this list does not name still gets a readable name rather than vanishing.
   def team_record_type_label(type)
     TeamManagement::TYPE_LABELS[type] || type.to_s.titleize
+  end
+
+  # A team's branch for the list, or nil for a team in none: the cell then
+  # prints the dash every empty value gets.
+  def team_record_branch(team)
+    team.branch unless team.branch == Team::BRANCH_NONE
   end
 
   # The flags listed in the Attributes column. Named in full rather than as
@@ -80,6 +87,12 @@ module TeamsPositions::TeamRecordsHelper
   def team_record_type_options(type_counts)
     [UiComponents::FilterBarHelper::ALL_FILTER_OPTION] +
       TeamManagement::TYPE_LABELS.map { |type, label| ["#{label.pluralize} (#{type_counts[type].to_i})", type] }
+  end
+
+  # Every branch, "None" included: teams in no branch are a list a reader
+  # may want too.
+  def team_record_branch_options
+    team_record_filter_options(TeamManagement::BRANCH_LABELS)
   end
 
   def team_record_active_options
@@ -121,6 +134,7 @@ module TeamsPositions::TeamRecordsHelper
   def team_record_filter_value_label(key, value)
     case key
     when :type then team_record_type_label(value)
+    when :branch then TeamManagement::BRANCH_LABELS[value] || value
     when :active then ACTIVE_LABELS[value] || value
     when :attribute then ATTRIBUTE_LABELS[value] || value
     when :role then team_record_role_label(value)
