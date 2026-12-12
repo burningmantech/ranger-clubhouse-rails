@@ -9,7 +9,17 @@ class Team < ApplicationRecord
 
   # The Ranger branch a team belongs to, as the team.branch enum stores it.
   BRANCH_NONE = "none"
-  BRANCHES = [BRANCH_NONE, "Council", "Ops Team", "BPS", "Communications", "Intake", "Logistics", "Operations", "Personnel"].freeze
+  BRANCHES = [
+    BRANCH_NONE,
+    "BPS",
+    "Communications",
+    "Council",
+    "Intake",
+    "Logistics",
+    "Operations",
+    "Ops Team",
+    "Personnel"
+  ].freeze
 
   # Special team ID
   COUNCIL_CADRE = 6
