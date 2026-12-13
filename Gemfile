@@ -69,7 +69,7 @@ gem "twitter_cldr", "~> 6.14"
 
 gem "securerandom", "~> 0.4.1"
 
-gem "validates_timeliness", "~> 8.0.0"
+gem "validates_timeliness", "~> 8.0.1"
 
 gem "image_processing", "~> 2.1"
 
