@@ -84,4 +84,12 @@ class SettingTest < ActiveSupport::TestCase
       assert_match(/single \?/, setting.errors[:value].join)
     end
   end
+
+  test "CadreMemberOnOffBoardingFormURL defaults to the onboarding form link when no row is stored" do
+    name = Setting::CADRE_MEMBER_ON_OFF_BOARDING_FORM_URL
+    assert_not Setting.exists?(name:)
+
+    assert_equal "https://docs.google.com/document/d/1o5Fj9ZLW7xim97YqOH3Xk7dtK6Vumg5wLsV3XwPxloQ/edit?usp=sharing",
+                 Setting.get_value(name)
+  end
 end

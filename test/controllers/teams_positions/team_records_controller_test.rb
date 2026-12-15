@@ -431,6 +431,20 @@ class TeamsPositions::TeamRecordsControllerTest < ActionDispatch::IntegrationTes
     assert_nil position.reload.team_id
   end
 
+  test "deleting a team keeps its leadership ledger rows under the team's title" do
+    title = @cadre.title
+    entry = LeadershipMember.create!(person: @admin, team: @cadre, year: Current.year,
+                                     role: LeadershipMember::ROLE_MEMBER,
+                                     start_date: Date.new(Current.year, 1, 1))
+
+    assert_no_difference "LeadershipMember.count" do
+      delete teams_positions_team_record_path(@cadre)
+    end
+
+    assert_nil entry.reload.team_id
+    assert_equal title, entry.team_name
+  end
+
   # The memberships go through team.destroy!'s cascade (has_many :person_team,
   # dependent: :destroy), one at a time.
   #

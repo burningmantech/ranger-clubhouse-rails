@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_000001) do
   create_table "access_document", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "person_id", null: false
     t.column "type", "enum('gift_ticket','lsd_ticket','special_price_ticket','staff_credential','vehicle_pass_sp','vehicle_pass_gift','vehicle_pass_lsd','work_access_pass','work_access_pass_so')", null: false
@@ -328,6 +328,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_000001) do
     t.integer "person_id", unsigned: true
     t.timestamp "created_at", default: -> { "current_timestamp()" }, null: false
     t.index ["help_id", "created_at"], name: "help_hit_help_id_created_at_index"
+  end
+
+  create_table "leadership_member", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
+    t.bigint "person_id"
+    t.string "handle"
+    t.string "email"
+    t.integer "year", null: false
+    t.bigint "team_id", unsigned: true
+    t.string "team_name"
+    t.date "join_date"
+    t.column "role", "enum('member','ops-rep','emeritus','admin')", default: "member", null: false
+    t.date "start_date", null: false
+    t.date "end_date"
+    t.boolean "year_round_contributor", default: false, null: false
+    t.text "notes"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["person_id"], name: "index_leadership_member_on_person_id"
+    t.index ["team_id"], name: "index_leadership_member_on_team_id"
+    t.index ["year", "team_id"], name: "index_leadership_member_on_year_and_team_id"
   end
 
   create_table "legacy_log", id: { type: :bigint, unsigned: true }, charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
@@ -1671,6 +1691,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_000001) do
   add_foreign_key "broadcast", "alert"
   add_foreign_key "broadcast_message", "broadcast"
   add_foreign_key "email_history", "person"
+  add_foreign_key "leadership_member", "person"
+  add_foreign_key "leadership_member", "team"
   add_foreign_key "oauth_code", "oauth_client"
   add_foreign_key "oauth_code", "person"
   add_foreign_key "online_course", "position"

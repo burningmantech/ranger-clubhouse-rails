@@ -1,0 +1,145 @@
+<% content_for :title, "#{@year} Ranger Leadership Ledger" %>
+
+<% if @scroll_section_id.present? %>
+  <div data-controller="scroll-to-element" data-scroll-to-element-id-value="<%= @scroll_section_id %>" hidden></div>
+<% end %>
+
+<%= hero_panel icon: "book-open", heading_level: :h1, id: "leadership-ledger-header",
+               title: "#{@year} Ranger Leadership / Cadre and Ops Team Members",
+               description: "Who serves on each cadre, delegation and the Ops Team in the #{@year} event cycle, and when they joined or left." do |panel| %>
+  <% panel.year_selector year: @year, years: @years, keep: leadership_year_selector_keep(@filter_params) %>
+<% end %>
+
+<%= render "people/leadership_ledger/season_status", year: @year, current: @is_current_year,
+           current_path: people_leadership_ledger_path(year: LeadershipMember.current_season) %>
+
+<% if @onboarding_form_url.present? %>
+  <%= ui_accent_card "Cadre Membership On and Off Boarding Form", variant: :primary, heading_level: :h2,
+                     icon: "file-signature", icon_type: :solid, options: { id: "leadership-boarding-form", class: "my-4" } do %>
+    <p>
+      <strong>Someone joining or leaving a cadre?</strong>
+      Fill in this form too. Adding or ending a member on this ledger does not submit it.
+    </p>
+    <div class="mt-3">
+      <%= button_link People::LeadershipLedgerHelper::BOARDING_FORM_LABEL, :primary, @onboarding_form_url,
+                      icon: "arrow-up-right-from-square", icon_type: :solid,
+                      target: "_blank", rel: "noopener noreferrer" %>
+    </div>
+  <% end %>
+<% end %>
+
+<%= ui_disclosure "How This Page Works", variant: :card, class: "my-4" do %>
+  <dl class="instruction-list">
+    <dt>Who is on the ledger?</dt>
+    <dd>
+      The members of Ranger leadership for the year, team by team. Someone without a Clubhouse account is listed
+      by a handle and marked “not ranger”.
+    </dd>
+    <dt>What is an event cycle?</dt>
+    <dd>An event cycle runs November 1 to October 31 and is named for the year it ends in.</dd>
+    <dt>What does <%= LeadershipMember::FORMER_MEMBER %> mean?</dt>
+    <dd>The membership has an end date. The record keeps the role the person held.</dd>
+    <dt>What does the End Date column show?</dt>
+    <dd>
+      The date a person left, marked “left mid-cycle” when it is before the event cycle's last day.
+      Someone who has not left shows “current member”. Event Cycle Days still counts to today, or to the
+      event cycle's last day once the event cycle is over (including when a leaving date is in a later cycle).
+    </dd>
+    <dt>What is the difference between Join Date and Event Cycle Start?</dt>
+    <dd>
+      Join Date is when the person first joined this cadre or delegation (optional).
+      Event Cycle Start is when their membership in this event cycle began, and Event Cycle Days counts from Event Cycle Start.
+    </dd>
+    <dt>What is Tenure?</dt>
+    <dd>
+      The time from Join Date to End Date, or to today for a current member, across every event cycle, shown as years,
+      months and days (for example “7y 6m 12d”). When the Join Date is not recorded, Tenure counts from
+      <%= mdy_format(LeadershipMember::TENURE_FALLBACK_START) %>, or from the Event Cycle Start when that is earlier,
+      and is marked <%= fa_icon "circle-question", :solid %> as an estimate.
+    </dd>
+    <dt>What is <%= People::LeadershipLedgerHelper::CADRE_DIRECTORY %>?</dt>
+    <dd>It reads “yes” when the row belongs to a Clubhouse team, and “no” for a group entered by name only.</dd>
+    <dt>Who can add or change a row?</dt>
+    <dd>The members of that cadre or delegation, the team's Clubhouse managers, and Admins.</dd>
+    <% if @is_current_year && ledger_access.admin? %>
+      <dt>What does <%= leadership_copy_label(@year) %> do?</dt>
+      <dd>
+        It adds every current member of <%= @year - 1 %> to <%= @year %>. Anyone already on the <%= @year %> ledger
+        is skipped.
+      </dd>
+    <% end %>
+  </dl>
+<% end %>
+
+<div class="my-4">
+  <%= button_row do %>
+    <% if ledger_access.any? %>
+      <%= button_link "Add Member", :primary, leadership_add_member_path(@year),
+                      icon: "plus", icon_type: :solid %>
+    <% end %>
+    <% if @is_current_year && ledger_access.admin? %>
+      <%= button_link leadership_copy_label(@year), :secondary, people_leadership_ledger_copy_path(year: @year),
+                      method: :post, icon: "copy", icon_type: :solid,
+                      data: { turbo_confirm: leadership_copy_confirm(@year) } %>
+    <% end %>
+    <%= button_link "Leadership Roster", :secondary, people_leadership_ledger_roster_path(year: @year),
+                    icon: "address-book", icon_type: :solid %>
+  <% end %>
+</div>
+
+<% if @total_count.zero? %>
+  <%= ui_empty_state "No leadership members are recorded for #{@year}.", icon: "book-open", icon_type: :solid %>
+<% else %>
+  <%= filter_bar id: "ledger-filters",
+                 chips: leadership_filter_chips(@filter_params, @all_sections, @year),
+                 clear_url: people_leadership_ledger_path(year: @year),
+                 count: "Showing #{@shown_count} of #{pluralize(@total_count, "member")}",
+                 actions: (export_csv_link(people_leadership_ledger_path(leadership_ledger_query_params(@year, @filter_params).merge(format: :csv))) if @shown_count.positive?),
+                 url: people_leadership_ledger_path, scope: :filter do |f| %>
+    <%= hidden_field_tag :year, @year, id: nil %>
+    <%= form_row do %>
+      <%= f.select :team,
+                   options_for_select(leadership_team_filter_options(@all_sections),
+                                      @filter_params[:team] || UiComponents::FilterBarHelper::ALL_FILTER),
+                   { label: "Team", width: "w-full", wrapper_class: "flex-1" } %>
+      <%= f.select :role,
+                   options_for_select(leadership_role_filter_options,
+                                      @filter_params[:role] || UiComponents::FilterBarHelper::ALL_FILTER),
+                   { label: "Role", width: "w-full", wrapper_class: "flex-1" } %>
+      <%= f.select :name,
+                   options_for_select(leadership_name_filter_options(@all_sections),
+                                      @filter_params[:name] || UiComponents::FilterBarHelper::ALL_FILTER),
+                   { label: "Callsign or Handle", width: "w-full", wrapper_class: "flex-1" } %>
+    <% end %>
+
+    <%= button_row do %>
+      <%= f.submit "Apply Filters", variant: :secondary %>
+    <% end %>
+  <% end %>
+
+  <% if @sections.empty? %>
+    <%= ui_empty_state "No members match the current filters.", icon: "filter", icon_type: :solid %>
+  <% else %>
+    <%= dropdown_scroll_list @sections %>
+
+    <% @sections.each do |section| %>
+      <% writable = ledger_access.writes?(section.team&.id) %>
+      <%= ui_section leadership_section_title(section), id: section.id,
+                     link: (button_link("Add Member", :secondary, leadership_add_member_path(@year, section),
+                                        icon: "plus", icon_type: :solid,
+                                        aria: { label: "Add a member to #{section.title}" }) if writable) do %>
+        <p class="text-stone-muted">
+          <%= leadership_section_facts(section) %>
+        </p>
+
+        <% if section.ops_reps.any? %>
+          <%= ui_callout_box :info, icon: "user-tie", icon_type: :solid, class: "mb-3" do %>
+            <strong>Ops Team Representative:</strong> <%= leadership_ops_rep_names(section) %>
+          <% end %>
+        <% end %>
+
+        <%= render "people/leadership_ledger/member_table", section:, writable: %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

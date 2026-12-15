@@ -48,6 +48,8 @@ class AppFormBuilder < ActionView::Helpers::FormBuilder
   ICON_CONTAINER_CLASSES = "relative"
   ICON_CLASSES = "absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-stone-muted"
   ICON_ERROR_CLASSES = "absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-error"
+  # The sign-in pages' field icon: passed as icon_class: with replace_class: true.
+  LOGIN_ICON_CLASSES = "absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-warning"
 
   # =============================================================================
   # COMPOSITE CSS CLASSES (DaisyUI form classes with width defaults)

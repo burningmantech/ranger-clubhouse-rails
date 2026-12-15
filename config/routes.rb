@@ -498,6 +498,20 @@ Rails.application.routes.draw do
     scope path: "unified-flagging", controller: :unified_flagging do
       get "/", action: :index, as: :unified_flagging
     end
+
+    # Ranger Leadership Ledger (cadre, delegation and Ops Team members by year)
+    scope path: "leadership-ledger", controller: :leadership_ledger do
+      get "/", action: :index, as: :leadership_ledger
+      get "roster", action: :roster, as: :leadership_ledger_roster
+      get "new", action: :new, as: :new_leadership_ledger_member
+      post "/", action: :create, as: nil
+      post "copy", action: :copy, as: :leadership_ledger_copy
+      get "form-parts", action: :form_parts, as: :leadership_ledger_form_parts
+      get "suggest", action: :suggest, as: :leadership_ledger_suggest
+      get ":id/edit", action: :edit, as: :edit_leadership_ledger_member, constraints: { id: /\d+/ }
+      patch ":id", action: :update, as: :leadership_ledger_member, constraints: { id: /\d+/ }
+      delete ":id", action: :destroy, as: nil, constraints: { id: /\d+/ }
+    end
   end
 
   # Certification records, entered for a list of callsigns at once (the

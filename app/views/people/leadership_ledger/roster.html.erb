@@ -1,0 +1,33 @@
+<% content_for :title, "#{@year} Leadership Roster" %>
+
+<%= hero_panel icon: "address-book", heading_level: :h1, id: "leadership-roster-header",
+               title: "#{@year} Leadership Roster",
+               description: "Everyone who is a current member of Ranger leadership in the #{@year} event cycle, listed once.",
+               back_to: ["Leadership Ledger", people_leadership_ledger_path(year: @year)] %>
+
+<%= render "people/leadership_ledger/season_status", year: @year, current: @is_current_year,
+           current_path: people_leadership_ledger_roster_path(year: LeadershipMember.current_season) %>
+
+<% if @entries.empty? %>
+  <%= ui_empty_state "No one is a current member of Ranger leadership in #{@year}.",
+                     icon: "address-book", icon_type: :solid %>
+<% else %>
+  <div class="text-lg my-3">
+    <%= pluralize @entries.size, "current member" %>
+  </div>
+
+  <%= ui_table striped: true do |t| %>
+    <%= t.header do %>
+      <%= t.heading "Callsign or Handle" %>
+      <%= t.heading "Teams" %>
+    <% end %>
+    <%= t.body do %>
+      <% @entries.each do |entry| %>
+        <%= t.row do %>
+          <%= t.row_header { leadership_member_name(entry.member) } %>
+          <%= t.cell entry.teams.join(", ") %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

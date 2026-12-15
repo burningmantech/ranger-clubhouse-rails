@@ -1,6 +1,6 @@
 {
   "_comment": "Ceiling for bin/css_lint.rb. These may fall, never rise. Regenerate with: ruby bin/css_lint.rb --update-baseline",
-  "recorded_at": "2026-11-22",
+  "recorded_at": "2026-12-13",
   "roots": [
     "app/views",
     "app/helpers"
@@ -11,7 +11,7 @@
     "important_tokens": 1,
     "inline_style_attributes": 9,
     "arbitrary_value_tokens": 12,
-    "duplicate_clusters": 244,
-    "redundant_tokens": 2074
+    "duplicate_clusters": 242,
+    "redundant_tokens": 1981
   }
 }

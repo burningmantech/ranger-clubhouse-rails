@@ -224,6 +224,7 @@ class Person < ApplicationRecord
   # years or caches left to recompute.
   has_many :access_documents, dependent: :destroy  # takes its change log
   has_many :bmids, dependent: :delete_all
+  has_many :leadership_members, dependent: :delete_all
   has_many :person_awards, dependent: :delete_all
   has_many :person_events, dependent: :delete_all
   has_many :person_intakes, dependent: :delete_all
@@ -305,6 +306,13 @@ class Person < ApplicationRecord
   # #messaging_permitted? in SQL: change both together.
   scope :messageable, -> { where.not(status: NO_MAILBOX_STATUSES).where.not(last_seen_at: nil) }
   scope :by_callsign, ->(callsign) { where(callsign_normalized: normalize_callsign(callsign)).first }
+  # People whose normalized callsign starts with the query (at least two characters).
+  scope :callsign_starting_with, lambda { |text|
+    word = WordUtils.normalize_word(text)
+    return none if word.length < 2
+
+    where(arel_table[:callsign_normalized].matches("#{sanitize_sql_like(word)}%"))
+  }
   scope :by_status, ->(statuses) { where(status: Array(statuses)) }
   scope :basic_info, -> { select("id", "callsign", "status") }
 

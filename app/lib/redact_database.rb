@@ -52,6 +52,7 @@ class RedactDatabase
     email_history
     email_suppression
     error_logs
+    leadership_member
     legacy_log
     mail_log
     manual_review

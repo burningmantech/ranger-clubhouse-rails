@@ -14,6 +14,7 @@ class PeopleMenuTest < ActiveSupport::TestCase
   BULK_STATUS = "Bulk Change Status"
   BULK_LOOKUP = "Bulk Lookup"
   BY_LOCATION = "People by Location"
+  LEADERSHIP_LEDGER = "Leadership Ledger"
   UNIFIED_FLAGGING = "Unified Flagging"
 
   setup do
@@ -24,6 +25,7 @@ class PeopleMenuTest < ActiveSupport::TestCase
     ensure_role(Role::MENTOR_INTERFACE, "Mentor")
     ensure_role(Role::VC_INTERFACE, "VC")
     ensure_role(Role::EVENT_MANAGEMENT, "Event Management")
+    ensure_role(Role::EVENT_MANAGEMENT_ON_PLAYA, "Event Management On Playa")
   end
 
   teardown do
@@ -45,6 +47,13 @@ class PeopleMenuTest < ActiveSupport::TestCase
 
     assert_equal "/people/bulk-lookup",
                  linkable.find { |_path, item| item[:title] == BULK_LOOKUP }&.first
+  end
+
+  test "the leadership ledger menu item leads to the ledger" do
+    linkable = MegaMenu.linkable_items(Menus::MEGA_CATEGORIES)
+
+    assert_equal "/people/leadership-ledger",
+                 linkable.find { |_path, item| item[:title] == LEADERSHIP_LEDGER }&.first
   end
 
   test "the category itself carries no role gate" do
@@ -96,10 +105,23 @@ class PeopleMenuTest < ActiveSupport::TestCase
   # Languages Known is the one page this role reads, and the category gate that
   # briefly lived here was its role -- so this was the only reader it did not
   # shut out, and the one case that kept the old gate looking harmless.
-  test "event management sees Languages Known and nothing else here" do
+  test "event management sees Languages Known and Leadership Ledger and nothing else here" do
     titles = titles_for(Role::EVENT_MANAGEMENT, person(:auditor_ranger))
 
     assert_includes titles, "Languages Known"
+    assert_includes titles, LEADERSHIP_LEDGER
+    assert_not_includes titles, BULK_STATUS
+    assert_not_includes titles, BY_LOCATION
+  end
+
+  test "event management on playa sees Leadership Ledger when on-playa roles are enabled" do
+    Setting.create!(name: Setting::EVENT_MANAGEMENT_ON_PLAYA_ENABLED, value: "true") unless Setting.exists?(name: Setting::EVENT_MANAGEMENT_ON_PLAYA_ENABLED)
+    Setting.where(name: Setting::EVENT_MANAGEMENT_ON_PLAYA_ENABLED).update_all(value: "true")
+    Rails.cache.clear
+
+    titles = titles_for(Role::EVENT_MANAGEMENT_ON_PLAYA, person(:auditor_ranger))
+
+    assert_includes titles, LEADERSHIP_LEDGER
     assert_not_includes titles, BULK_STATUS
     assert_not_includes titles, BY_LOCATION
   end

@@ -108,7 +108,7 @@ class Training::Mentoring::AssignmentsControllerTest < ActionDispatch::Integrati
       slot = "walks_#{@tinsel.id}_mentors_#{i}"
       # Find by Callsign sits between them.
       assert_select "div#walk-#{@tinsel.id}-notes-row div:has(> label[for=#{slot}_id] + select##{slot}_id) + " \
-                    "div:has(button[data-mentor-lookup-target=button]) + " \
+                    "div:has(button[data-callsign-lookup-target=button]) + " \
                     "div > label[for=#{slot}_notes] + textarea##{slot}_notes"
     end
     # One card holds the mentee: nothing of theirs is a table row.
@@ -125,12 +125,12 @@ class Training::Mentoring::AssignmentsControllerTest < ActionDispatch::Integrati
     get shift_path
 
     slots = ArtMentoring::Assignment::MENTOR_SLOTS
-    assert_select "div#walk-#{@tinsel.id}-notes-row div[data-controller=mentor-lookup]", count: slots
-    assert_select "div[data-mentor-lookup-group-value=?]", "Not a current mentor", count: slots
+    assert_select "div#walk-#{@tinsel.id}-notes-row div[data-controller=callsign-lookup]", count: slots
+    assert_select "div[data-callsign-lookup-group-value=?]", "Not a current mentor", count: slots
     assert_select "button[aria-expanded=false]", text: "Find by Callsign", count: slots
-    assert_select "div[data-mentor-lookup-target=panel][hidden] div[data-autocomplete-url-value=?]",
+    assert_select "div[data-callsign-lookup-target=panel][hidden] div[data-autocomplete-url-value=?]",
                   training_mentoring_assignment_suggest_mentors_path(SLUG, except: @tinsel.person_id), count: slots
-    assert_select "div[data-mentor-lookup-target=panel] input[name]", count: 0
+    assert_select "div[data-callsign-lookup-target=panel] input[name]", count: 0
     assert_unique_dom_ids
   end
 

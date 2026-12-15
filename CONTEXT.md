@@ -176,6 +176,30 @@ Passed and Bonked counts include neither ART-only verdict.
 _Avoid_: the dashboard's Verdict (`DashboardTaskResult`), a Report verdict word and Trainee status, which are
 three other things.
 
+### Leadership
+
+**Leadership ledger** (`LeadershipMember`, `LeadershipLedger`):
+The per-year record of who serves on Ranger cadres, delegations, and the Ops Team: at most one open `leadership_member` row per seat per ledger year, plus one ended row for each time they left the team within that year (rows for one seat and year differ by `end_date`).
+
+**Event cycle / Ledger year** (`LeadershipMember.current_season`, `leadership_member.year`):
+An event cycle (called "season" in code identifiers such as `current_season` and `left_mid_season?`) runs November 1 to October 31 of the following year and is named for the year it ends in (so the 2027 event cycle runs November 1, 2026 to October 31, 2027; owner, 2026-12-14). `LeadershipMember.current_season` returns the calendar year plus one from November 1 onward (`1992` through `current_season`), while the rest of the app keeps `Current.year`. It is only a label: nothing holds a row's dates to the event cycle; copying forward carries `join_date` (when the person first joined the cadre or delegation) and sets `start_date` (Event Cycle Start) to November 1 of `year - 1`.
+_Avoid_: reading `LeadershipLedger.year_cycle` as the membership event cycle. It is the shorter window the 40-hours question asks about, November 1 of the year before through the Sunday eight days before Labor Day, and only that question's callout prints it.
+
+**Seat** (`LeadershipMember#unique_membership`, `LeadershipLedger.copy_from_previous_year`):
+A person or handle paired with a team or typed team name. Copying from the previous year skips a seat whenever any row already exists for it in the target year, open or ended.
+
+**Current member / Former Member** (`LeadershipMember#former?`, `LeadershipMember#role_label`, `LeadershipMember#left_mid_season?`):
+A current member has no `end_date`, displays their stored role (`LeadershipMember::ROLE_LABELS`) and `"current member"` in the End Date column (blank in CSV), while Event Cycle Days (`days`, floored at 0) counts from Event Cycle Start (`start_date`, on or before October 31 of `year`) to the earlier of `end_date || today` and October 31 of the row's year (`shown_end_date`). Any row with an `end_date` is a Former Member and displays `"Former Member"` regardless of its stored role; when `end_date` is before October 31 of the row's year (`left_mid_season?`), the End Date cell marks it `"left mid-cycle"`.
+
+**Tenure** (`LeadershipMember#tenure_days`, `#tenure_parts`, `#tenure_text`, `#tenure_counted_from`, `#tenure_estimated?`):
+Time from `join_date` to `end_date`, or to today for a current member, across all event cycles (not capped at the event cycle's last day), displayed in calendar years, months, and days (`"7y 6m 12d"`, dropping leading zero units) and exported in CSV as `Tenure`, `Tenure Days`, and `Tenure Estimated`. When `join_date` is blank, Tenure counts from `[start_date, LeadershipMember::TENURE_FALLBACK_START].compact.min` (`2015-11-01` or an earlier `start_date`) and is marked as an estimate; a negative difference (an older ended row with no `join_date`) is nil.
+
+**Handle** (`LeadershipMember#handle`, `LeadershipMember#ranger?`):
+The name recorded for someone with no Clubhouse account (`person_id` nil), shown with a "not ranger" badge. Only a handle row may store an `email` address.
+
+**Typed team name** (`LeadershipMember#team_name`, `LeadershipMember#cadre_directory?`):
+A plain text name for a leadership group with no Clubhouse team (`team_id` nil), such as the Ops Team, editable by Admins only. Its rows read "no" under Cadre Directory (`cadre_directory?`), which only says whether the row names a Clubhouse team; the Cadre Directory itself (`DirectoryReport`) never reads the ledger. Deleting a Clubhouse team (`TeamManagement.destroy`) moves its rows onto its title as a typed team name so the history survives.
+
 ### Authorization
 
 **Role gate** (`Authorization::RoleGate`):

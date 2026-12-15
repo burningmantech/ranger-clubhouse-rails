@@ -13,6 +13,8 @@
 # grant -- the team, its Recommended positions, losing the mentee position --
 # needs the ART's graduate role (can_graduate?) as well.
 class Training::Mentoring::AssignmentsController < Training::Mentoring::BaseController
+  include CallsignSuggestions
+
   # The suggestions read no shift.
   skip_before_action :load_shifts, only: :suggest_mentors
   before_action :authorize_session_management, only: %i[save suggest_mentors]
@@ -62,18 +64,11 @@ class Training::Mentoring::AssignmentsController < Training::Mentoring::BaseCont
   # Fetched as JSON, never visited, so a refusal is a status and not a redirect
   # the fetch would follow to a page: 403 without the role
   # (not_authorized_redirect), 401 signed out (request_authentication), which
-  # mentor_lookup_controller explains.
+  # callsign_lookup_controller explains.
   def suggest_mentors
-    query = params[:q].is_a?(String) ? params[:q].strip.first(50) : ""
-    items = ArtMentoring::Shifts.find_mentor_candidates(query, except: IdList.id(params[:except])).map do |person|
-      html = render_to_string(partial: "autocomplete/item", formats: [:html],
-                              locals: { icon: :user, title: person.callsign, lines: [person.status] })
-      { id: "mentor-#{person.id}", label: person.callsign, value: person.id.to_s, html: }
-    end
-    render json: Autocomplete::ResponseBuilder.build(
-      query:, mode: "mentor",
-      adapter_result: { items:, flat_item_ids: items.pluck(:id), empty_text: "No callsigns matched." }
-    )
+    query = callsign_query
+    people = ArtMentoring::Shifts.find_mentor_candidates(query, except: IdList.id(params[:except]))
+    render_callsign_suggestions(people, query:, mode: "mentor")
   end
 
   private

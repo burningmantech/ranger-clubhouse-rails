@@ -1,0 +1,8 @@
+<%= turbo_frame_tag "leadership-member-ranger" do %>
+  <%= render "people/leadership_ledger/ranger_field",
+             member: @member, team_members: @team_members, selected_person: @selected_person %>
+<% end %>
+
+<%= turbo_frame_tag "leadership-member-cycle" do %>
+  <%= render "people/leadership_ledger/cycle_callout", cycle_dates: @cycle_dates %>
+<% end %>
