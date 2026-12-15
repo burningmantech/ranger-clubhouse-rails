@@ -19,12 +19,18 @@
   <%= ui_table striped: true do |t| %>
     <%= t.header do %>
       <%= t.heading "Callsign or Handle" %>
+      <% if Current.can_view_email? %>
+        <%= t.heading "Email" %>
+      <% end %>
       <%= t.heading "Teams" %>
     <% end %>
     <%= t.body do %>
       <% @entries.each do |entry| %>
         <%= t.row do %>
           <%= t.row_header { leadership_member_name(entry.member) } %>
+          <% if Current.can_view_email? %>
+            <%= t.cell(class: "whitespace-nowrap") { leadership_member_email(entry.member) } %>
+          <% end %>
           <%= t.cell entry.teams.join(", ") %>
         <% end %>
       <% end %>
