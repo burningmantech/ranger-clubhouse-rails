@@ -1,0 +1,13 @@
+<%# locals: (year:, current:, current_path:) %>
+<% if current %>
+  <p class="text-lg mt-3 mx-3">
+    <%= year %> event cycle: <%= leadership_season_range(year) %>
+    <%= ui_badge "Current Event Cycle", :success, size: "sm", icon: "circle-check", icon_type: :solid, class: "ms-2" %>
+  </p>
+<% else %>
+  <%= ui_callout_box :warning do %>
+    <strong>Prior event cycle.</strong>
+    <%= year %> event cycle: <%= leadership_season_range(year) %>.
+    <%= link_to "View the #{LeadershipMember.current_season} event cycle", current_path, class: "font-semibold" %>.
+  <% end %>
+<% end %>

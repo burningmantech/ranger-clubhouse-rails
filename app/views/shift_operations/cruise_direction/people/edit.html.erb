@@ -27,7 +27,7 @@
     </p>
   <% end %>
 
-  <div class="border-t border-line mt-4 pt-3">
+  <div class="ruled-off">
     <%= button_row do %>
       <%= delete_button shift_operations_cruise_direction_person_path(@pod, @person, year: @year),
                         "Remove from #{pod_name}", variant: :error, size: "sm",

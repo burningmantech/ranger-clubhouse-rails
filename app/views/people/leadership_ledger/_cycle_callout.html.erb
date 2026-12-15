@@ -1,0 +1,4 @@
+<%# locals: (cycle_dates:) %>
+<%= ui_callout_box :info, icon: "circle-info", icon_type: :solid, class: "mb-3" do %>
+  Did this person work a minimum of 40 hours, outside of any work on-playa, during the year cycle?<% if cycle_dates %> <%= leadership_cycle_dates_label(cycle_dates) %><% end %>
+<% end %>

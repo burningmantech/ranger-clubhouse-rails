@@ -134,6 +134,17 @@ Start here:
 - [app/views/layouts/me/timesheet.html.erb](../app/views/layouts/me/timesheet.html.erb)
 - [app/views/me/timesheet](../app/views/me/timesheet)
 
+### Leadership Ledger
+
+Start here:
+
+- [app/models/leadership_member.rb](../app/models/leadership_member.rb) (validations, labels, end-date cascade)
+- [app/lib/leadership_ledger.rb](../app/lib/leadership_ledger.rb) (write access, sections, filters, CSV export, roster, year copy, year cycle)
+- [app/controllers/people/leadership_ledger_controller.rb](../app/controllers/people/leadership_ledger_controller.rb) and [app/helpers/people/leadership_ledger_helper.rb](../app/helpers/people/leadership_ledger_helper.rb)
+- [app/views/people/leadership_ledger](../app/views/people/leadership_ledger) and [app/views/layouts/people.html.erb](../app/views/layouts/people.html.erb)
+- [app/lib/menus.rb](../app/lib/menus.rb) (`Menus::PEOPLE`) and [config/routes.rb](../config/routes.rb) (`namespace :people`, `leadership-ledger`)
+- [test/controllers/people/leadership_ledger_controller_test.rb](../test/controllers/people/leadership_ledger_controller_test.rb), [test/system/people/leadership_ledger_form_test.rb](../test/system/people/leadership_ledger_form_test.rb), [test/lib/leadership_ledger_test.rb](../test/lib/leadership_ledger_test.rb), [test/models/leadership_member_test.rb](../test/models/leadership_member_test.rb), [test/lib/people_menu_test.rb](../test/lib/people_menu_test.rb)
+
 ### Menus and Navigation
 
 Start here:

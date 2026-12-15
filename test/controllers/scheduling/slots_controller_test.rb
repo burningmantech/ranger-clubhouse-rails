@@ -418,4 +418,16 @@ class Scheduling::SlotsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "body", text: /not a child position/
   end
+
+  test "slot form wires the shared frame-refresh controller for link options" do
+    get scheduling_new_slot_path(year: 2026)
+
+    assert_response :success
+    assert_select "form[data-controller~=frame-refresh][data-frame-refresh-url-value=?]",
+                  scheduling_slots_link_options_path(year: 2026)
+    assert_select "select[name='slot[position_id]'][data-action='change->frame-refresh#refresh']" \
+                  "[data-frame-refresh-frame-param='slot-link-options']" \
+                  "[data-frame-refresh-fields-param=?]",
+                  %w[position_id trainer_slot_id parent_signup_slot_id].to_json
+  end
 end

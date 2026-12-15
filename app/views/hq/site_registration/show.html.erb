@@ -43,7 +43,7 @@
   <%= render "hq/site_registration/radio_authorization_status",
              variant: :summary, person_event: @person_event,
              event_info: @event_info, callsign: @person.callsign %>
-  <div class="mt-4 pt-3 border-t border-line">
+  <div class="ruled-off">
     <%= render "hq/shared/provision_info",
                event_periods: @event_periods, showers: @event_info.showers %>
   </div>

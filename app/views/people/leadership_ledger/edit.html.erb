@@ -1,0 +1,11 @@
+<% return_year = leadership_return_year(@member, @year) %>
+<% content_for :title, "Edit Leadership Member" %>
+
+<%= hero_panel icon: "book-open", heading_level: :h1, id: "leadership-member-header",
+               title: "Edit Leadership Member",
+               back_to: ["Leadership Ledger", people_leadership_ledger_path(year: return_year)] %>
+
+<%= render "people/leadership_ledger/form",
+           member: @member, writable_teams: @writable_teams, team_members: @team_members,
+           selected_person: @selected_person, cycle_dates: @cycle_dates, return_year:,
+           onboarding_form_url: @onboarding_form_url %>

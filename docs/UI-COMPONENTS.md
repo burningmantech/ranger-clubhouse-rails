@@ -1068,15 +1068,29 @@ f.autocomplete_field :person_id,
 
 See `docs/autocomplete-component.md` for the complete API contract and behavior specification.
 
-### A select with a callsign lookup (`mentor_lookup_controller`)
+### A select with a callsign lookup (`callsign_lookup_controller`)
 
 Owner-approved 2026-12-08, for a select whose usual choices are a short list but which must also take anyone
-found by callsign: Training › Mentoring › Mentor Assignment's mentor slots
-(`training/mentoring/assignments/_roster`). A secondary "Find by Callsign" button under the select shows a
-`shared/_autocomplete` with `form_field: true` and no name; `mentor_lookup_controller` adds the pick to the
+found by callsign. Render `shared/callsign_lookup` (`url:`, `input_id:`, `button_label:`, `aria_label:`, `limit:`)
+inside an element with `data-controller="callsign-lookup"` and `data-callsign-lookup-group-value` beside a select
+tagged `data-callsign-lookup-target="select"`. The secondary "Find by Callsign" button shows a
+`shared/_autocomplete` with `form_field: true` and no name; `callsign_lookup_controller` adds the pick to the
 select as an option (in the optgroup its `group` value names) and selects it. The select stays the only field
-the form posts, so the server validates the id like any other choice. The suggestions endpoint answers the
-autocomplete JSON envelope with each item's `value` the id and its `label` the callsign.
+the form posts, so the server validates the id like any other choice. The suggestions endpoint includes
+`CallsignSuggestions` (`callsign_query`, `render_callsign_suggestions`) over `Person.callsign_starting_with` and
+answers the autocomplete JSON envelope with each item's `value` the id and its `label` the callsign.
+
+In use on two pages:
+
+- **Training › Mentoring › Mentor Assignment** (`app/views/training/mentoring/assignments/_roster.html.erb`):
+  group `"Not a current mentor"` (`Training::MentoringHelper::NOT_A_CURRENT_MENTOR`), endpoint
+  `training_mentoring_assignment_suggest_mentors_path` (`Training::Mentoring::AssignmentsController#suggest_mentors`,
+  passing `except:` for the mentee), offers `ArtMentoring::Shifts.mentor_candidates` (`Person::ACTIVE_STATUSES`
+  minus the mentee), limit `ArtMentoring::Shifts::MENTOR_LOOKUP_LIMIT` (8).
+- **People › Leadership Ledger** (`app/views/people/leadership_ledger/_form.html.erb`):
+  group `"Other Rangers"` (`People::LeadershipLedgerHelper::OTHER_RANGERS_GROUP`), endpoint
+  `people_leadership_ledger_suggest_path` (`People::LeadershipLedgerController#suggest`), offers every account regardless of
+  status because the ledger reaches back to 1992, limit `LeadershipLedger::LOOKUP_LIMIT` (8).
 
 ## Callsign Chips Field (`callsign_chips_field`)
 
@@ -2178,6 +2192,46 @@ the thread is open.
 
 **Measuring it:** `window.scrollY` stays `0` in this application — `body` is `h-dvh` and the scroller
 is an inner `div.drawer-content`. Read `document.querySelector(".drawer-content").scrollTop` instead.
+
+### frame-refresh (Stimulus)
+
+**File:** `app/javascript/controllers/frame_refresh_controller.js`
+
+```erb
+<%= ui_form(member, form_url,
+            data: { controller: "frame-refresh",
+                    frame_refresh_url_value: people_leadership_ledger_form_parts_path }) do |f| %>
+  <%= f.select :team_id, options, { label: "Team" },
+               { data: { action: "change->frame-refresh#refresh",
+                         frame_refresh_frame_param: "leadership-member-ranger",
+                         frame_refresh_fields_param: %w[team_id person_id] } } %>
+
+  <%= turbo_frame_tag "leadership-member-ranger" do %>
+    <%= render "people/leadership_ledger/ranger_field", member:, team_members:, selected_person: %>
+  <% end %>
+<% end %>
+```
+
+Redraws one Turbo Frame inside a form when a field changes without submitting the whole form, so every other
+field keeps what was typed. Put `data-controller="frame-refresh"` and `frame_refresh_url_value` on the form, and
+put `change->frame-refresh#refresh` with `frame_refresh_frame_param` (the target frame's DOM id) and
+`frame_refresh_fields_param` (a Ruby array of field names, which Rails serializes as JSON) on the triggering
+field. On change, the controller finds each control inside its element whose `name` ends with `[<name>]`, sends
+its current value as the query parameter `<name>` to the endpoint URL, and sets the target frame's `src`.
+
+The endpoint must answer with `render layout: false` containing a `turbo_frame_tag` with that same frame id (one
+endpoint can render several frames and Turbo swaps only the matching one). The frame's partial builds its own
+`fields` block (`fields :scope, model:, builder: AppFormBuilder`) so the initial form render and the frame
+endpoint produce the exact same markup and input names.
+
+A control inside the frame is replaced by the answer, so a value the reader changes there while the frame is
+still loading is lost and the control shows what the request carried. Keep a field the reader edits outside the
+frame where that matters.
+
+In use on Scheduling › Slots (`app/views/scheduling/slots/_form.html.erb`, endpoint
+`Scheduling::SlotsController#link_options`, frame `slot-link-options`) and Leadership › Leadership Ledger
+(`app/views/people/leadership_ledger/_form.html.erb`, endpoint `People::LeadershipLedgerController#form_parts`, frames
+`leadership-member-ranger` and `leadership-member-cycle`).
 
 ---
 

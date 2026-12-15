@@ -1,0 +1,39 @@
+<%# locals: (section:, writable:) %>
+<%= ui_table full_width: true, striped: true do |t| %>
+  <%= t.header do %>
+    <%# Fixed column widths so columns align across team sections. %>
+    <%= t.heading "Callsign or Handle", width: "15%" %>
+    <%= t.heading "Role", width: "13%" %>
+    <%= t.heading "Join Date", width: "9%" %>
+    <%= t.heading "Event Cycle Start", width: "10%" %>
+    <%= t.heading "End Date", width: "9%" %>
+    <%= t.heading "Event Cycle Days", right: true, width: "8%" %>
+    <%= t.heading "Tenure", right: true, width: "10%" %>
+    <%= t.heading "40hrs Year-Round", width: "8%" %>
+    <%= t.heading "Notes" %>
+    <% if writable %>
+      <%= t.heading "Actions", right: true, width: "1%" %>
+    <% end %>
+  <% end %>
+  <%= t.body do %>
+    <% section.members.each do |member| %>
+      <%= t.row class: "align-middle" do %>
+        <%= t.row_header { leadership_member_name(member) } %>
+        <%= t.cell member.role_label, class: "whitespace-nowrap" %>
+        <%= t.cell value_or_dash(member.join_date && ymd_format(member.join_date)), class: "whitespace-nowrap" %>
+        <%= t.cell ymd_format(member.start_date), class: "whitespace-nowrap" %>
+        <%= t.cell(class: "whitespace-nowrap") { leadership_end_date_cell(member) } %>
+        <%= t.cell number_with_delimiter(member.days), right: true %>
+        <%= t.cell(right: true, class: "whitespace-nowrap") { leadership_tenure_cell(member) } %>
+        <%= t.cell leadership_yes_no(member.year_round_contributor), center: true %>
+        <%= t.cell value_or_dash(member.notes) %>
+        <% if writable %>
+          <%= t.cell right: true do %>
+            <%= edit_link people_edit_leadership_ledger_member_path(member),
+                          aria: { label: "Edit #{member.name} on #{section.title}" } %>
+          <% end %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

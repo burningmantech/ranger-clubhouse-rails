@@ -7,7 +7,7 @@ module Training::MentoringHelper
   # The button on a recorded pass that still has something to grant; the
   # roster's card names it too.
   GRANT_TEAM_POSITIONS = "Grant Team Positions"
-  # The mentor select's last group, which mentor_lookup_controller adds to.
+  # The mentor select's last group, which callsign_lookup_controller adds to.
   NOT_A_CURRENT_MENTOR = "Not a current mentor"
   # The pass question's other answers (owner, 2026-10-28).
   RECORD_PASS_NOT_PROMOTE = "Record Pass but Not Promote"
@@ -118,7 +118,7 @@ module Training::MentoringHelper
   # signed in around the shift, then everyone else holding the mentor position,
   # then whoever is on this walk, or picked for it, without holding it: a
   # mentor who lost the position, or one found by callsign (the selected id of
-  # a refused save's slot, and mentor_lookup_controller adds its picks to the
+  # a refused save's slot, and callsign_lookup_controller adds its picks to the
   # same group). Without that last group the select would blank a real record
   # and the next save would delete it. The mentee is never offered as their
   # own mentor: the save refuses it.

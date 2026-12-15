@@ -1,13 +1,14 @@
 <%= ui_form(@slot,
             @slot.persisted? ? scheduling_slot_path(@slot, year: @year) : scheduling_slots_path(year: @year),
-            data: { controller: "link-options",
-                    link_options_url_value: scheduling_slots_link_options_path(year: @year),
-                    link_options_frame_value: "slot-link-options" }) do |f| %>
+            data: { controller: "frame-refresh",
+                    frame_refresh_url_value: scheduling_slots_link_options_path(year: @year) }) do |f| %>
   <%= f.fieldset "Basic Information", icon: "circle-info", icon_type: :solid do %>
     <%= f.select :position_id,
                  grouped_options_for_select(slot_position_choices(@positions), @slot.position_id),
                  { label: "Position", required: true, prompt: "Select a position" },
-                 { data: { action: "change->link-options#refresh" } } %>
+                 { data: { action: "change->frame-refresh#refresh",
+                           frame_refresh_frame_param: "slot-link-options",
+                           frame_refresh_fields_param: %w[position_id trainer_slot_id parent_signup_slot_id] } } %>
     <p class="my-2">
       When filling out the description, avoid phrases like &ldquo;Click For More Info&rdquo;.
       The text entered in the Additional Information field is shown automatically when a

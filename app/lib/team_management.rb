@@ -110,6 +110,9 @@ module TeamManagement
 
     ApplicationRecord.transaction do
       Position.where(team_id:).update_all(team_id: nil)
+      # The foreign key would otherwise refuse the delete, and the ledger is
+      # history that outlives the team.
+      LeadershipMember.where(team_id:).update_all(team_id: nil, team_name: title)
       # Destroyed one at a time, not delete_all: PersonAward's after_destroy
       # recomputes the person's years_of_awards, and those years feed their
       # years of service. A bulk delete leaves both counting awards that no

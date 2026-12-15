@@ -1,0 +1,103 @@
+<%# locals: (member:, writable_teams:, team_members:, selected_person:, cycle_dates:, return_year:, onboarding_form_url:) %>
+<% form_url = member.persisted? ? people_leadership_ledger_member_path(member) : people_leadership_ledger_path %>
+<%= ui_form(member, form_url,
+            data: { controller: "frame-refresh",
+                    frame_refresh_url_value: people_leadership_ledger_form_parts_path }) do |f| %>
+  <%= ui_section "Team", icon: "people-group", icon_type: :solid do %>
+    <% if ledger_access.admin? %>
+      <%= f.select :team_id, leadership_team_form_options(writable_teams, member.team_id),
+                   { label: "Team", include_blank: "No Clubhouse team", width: "w-full sm:w-72",
+                     help_text: "Lists every team." },
+                   { data: { action: "change->frame-refresh#refresh",
+                             frame_refresh_frame_param: "leadership-member-ranger",
+                             frame_refresh_fields_param: %w[team_id person_id] } } %>
+      <%= f.text_field :team_name, label: "Team Name", width: "w-full sm:w-72",
+                       help_text: "For a group with no Clubhouse team, such as the Ops Team. " \
+                                  "Choose a team or type a name, not both." %>
+    <% else %>
+      <%= f.select :team_id, leadership_team_form_options(writable_teams, member.team_id),
+                   { label: "Team", include_blank: "Choose a team", required: true, width: "w-full sm:w-72",
+                     help_text: "Lists the cadres and delegations you belong to and the teams you manage." },
+                   { data: { action: "change->frame-refresh#refresh",
+                             frame_refresh_frame_param: "leadership-member-ranger",
+                             frame_refresh_fields_param: %w[team_id person_id] } } %>
+    <% end %>
+  <% end %>
+
+  <%= ui_section "Member", icon: "user", icon_type: :solid do %>
+    <%= tag.div data: { controller: "callsign-lookup",
+                        callsign_lookup_group_value: People::LeadershipLedgerHelper::OTHER_RANGERS_GROUP } do %>
+      <%= turbo_frame_tag "leadership-member-ranger" do %>
+        <%= render "people/leadership_ledger/ranger_field",
+                   member:, team_members:, selected_person: %>
+      <% end %>
+      <%= render "shared/callsign_lookup",
+                 url: people_leadership_ledger_suggest_path,
+                 input_id: "leadership-member-lookup",
+                 button_label: "Find by Callsign: the Ranger for this record",
+                 aria_label: "Callsign of the Ranger for this record",
+                 limit: LeadershipLedger::LOOKUP_LIMIT %>
+    <% end %>
+
+    <%= form_row do %>
+      <%= f.text_field :handle, label: "Handle", width: "w-full sm:w-64",
+                       help_text: "For someone who is not a Ranger. Choose a Ranger or type a handle, not both." %>
+      <%= f.email_field :email, label: "Email", width: "w-full sm:w-72",
+                        help_text: "Optional. Kept with a handle only." %>
+    <% end %>
+  <% end %>
+
+  <%= ui_section "Membership", icon: "calendar-days", icon_type: :solid do %>
+    <%= form_row do %>
+      <%= f.number_field :year, label: "Year", required: true,
+                         min: LeadershipMember::FIRST_YEAR, max: LeadershipMember.current_season, width: "w-28",
+                         help_text: "#{LeadershipMember::FIRST_YEAR} to #{LeadershipMember.current_season}.",
+                         data: { action: "change->frame-refresh#refresh",
+                                 frame_refresh_frame_param: "leadership-member-cycle",
+                                 frame_refresh_fields_param: %w[year] } %>
+      <%= f.select :role, leadership_role_form_options,
+                   { label: "Role", required: true, width: "w-full sm:w-64" } %>
+    <% end %>
+
+    <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid, class: "mb-3" do %>
+      These columns are used to track cadre membership over an event cycle from November 1st til October 31st.
+      Leave the "End Date" blank unless the person has left. This date is updated to the last date of membership,
+      only when the member leaves the cadre.
+    <% end %>
+
+    <%= form_row do %>
+      <%= f.date_field :join_date, label: "Join Date",
+                       help_text: "The date the person first joined this cadre or delegation; may be left blank." %>
+      <%= f.date_field :start_date, label: "Event Cycle Start", required: true %>
+      <%= f.date_field :end_date, label: "End Date" %>
+    <% end %>
+
+    <%= turbo_frame_tag "leadership-member-cycle" do %>
+      <%= render "people/leadership_ledger/cycle_callout", cycle_dates: %>
+    <% end %>
+
+    <%= f.collection_radio_buttons :year_round_contributor, [["Yes", true], ["No", false]], :last, :first,
+                                   { label: "40 Hours or More Year Round Contributions?", layout: :horizontal,
+                                     label_position: :stacked } %>
+
+    <%= f.text_area :notes, label: "Notes", rows: 3, help_text: "Plain text." %>
+  <% end %>
+
+  <% if onboarding_form_url.present? %>
+    <%= ui_callout_box :info, icon: "file-signature", icon_type: :solid do %>
+      <strong>Joining or leaving a cadre?</strong>
+      Saving here does not submit the
+      <%= ext_link "Cadre Membership On and Off Boarding Form", onboarding_form_url, class: "font-semibold" %>.
+      Fill it in too.
+    <% end %>
+  <% end %>
+
+  <%= button_row do %>
+    <%= f.submit "Save Member" %>
+    <%= cancel_link people_leadership_ledger_path(year: return_year) %>
+    <% if member.persisted? %>
+      <%= delete_button people_leadership_ledger_member_path(member), "Delete Member",
+                        confirm_message: People::LeadershipLedgerHelper::DELETE_CONFIRM_MESSAGE %>
+    <% end %>
+  <% end %>
+<% end %>

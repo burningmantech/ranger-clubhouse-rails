@@ -163,6 +163,21 @@ class PersonTest < ActiveSupport::TestCase
     assert_not_nil pod.disbanded_at, "an emptied pod disbands"
   end
 
+  test "deleting an account removes its leadership ledger rows" do
+    leaver = create_person("LedgerLeaver")
+    kept = LeadershipMember.create!(person: person(:active_ranger), team: teams(:council_cadre),
+                                    year: Current.year, role: LeadershipMember::ROLE_MEMBER,
+                                    start_date: Date.new(Current.year, 1, 1))
+    removed = LeadershipMember.create!(person: leaver, team: teams(:council_cadre),
+                                       year: Current.year, role: LeadershipMember::ROLE_MEMBER,
+                                       start_date: Date.new(Current.year, 1, 1))
+
+    leaver.destroy!
+
+    assert_not LeadershipMember.exists?(removed.id)
+    assert LeadershipMember.exists?(kept.id)
+  end
+
   def new_person
     Person.new(callsign: "Brandnew", first_name: "Brand", last_name: "New",
                email: "brandnew@example.com", status: Person::PROSPECTIVE,
@@ -323,5 +338,34 @@ class PersonTest < ActiveSupport::TestCase
     assert_equal "Prospective", person(:prospective_ranger).sso_claims[:given_name]
     # Retired counts as an active status, so the learning site still sees a Ranger.
     assert_equal "Ranger", person(:retired_ranger).sso_claims[:given_name]
+  end
+
+  # --- callsign_starting_with ---
+
+  test "callsign_starting_with matches only the start of a callsign, ignoring case and spacing" do
+    first = create_person("Dusty Boots", email: "dustyboots@example.com")
+    second = create_person("Dust Storm", email: "duststorm@example.com")
+    create_person("Red Dusty", email: "reddusty@example.com")
+
+    assert_equal [first.id], Person.callsign_starting_with("dusty b").pluck(:id)
+    assert_equal [second.id, first.id].sort, Person.callsign_starting_with("DUST").pluck(:id).sort
+  end
+
+  test "callsign_starting_with matches nobody for fewer than two normalized characters" do
+    create_person("Dusty Boots", email: "dustyboots@example.com")
+
+    assert_empty Person.callsign_starting_with("")
+    assert_empty Person.callsign_starting_with(nil)
+    assert_empty Person.callsign_starting_with("d")
+    assert_empty Person.callsign_starting_with("d ")
+  end
+
+  test "callsign_starting_with treats % and _ as literals, not SQL wildcards" do
+    create_person("Dusty Boots", email: "dustyboots@example.com")
+
+    assert_empty Person.callsign_starting_with("%%")
+    assert_empty Person.callsign_starting_with("d%")
+    assert_empty Person.callsign_starting_with("__")
+    assert_empty Person.callsign_starting_with("d_st")
   end
 end

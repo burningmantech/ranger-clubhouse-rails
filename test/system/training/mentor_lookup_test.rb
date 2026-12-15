@@ -2,7 +2,7 @@
 
 require "application_system_test_case"
 
-# Mentor Assignment's Find by Callsign (mentor_lookup_controller): a mentor
+# Mentor Assignment's Find by Callsign (callsign_lookup_controller): a mentor
 # slot takes someone who does not hold the mentor position, through the slot's
 # own select, and text typed but never taken is not dropped by a save.
 class Training::MentorLookupTest < ApplicationSystemTestCase

@@ -43,11 +43,7 @@ class ArtMentoring::Shifts
   # The candidates whose callsign starts with the text, for Find by Callsign,
   # less the mentee whose slot is asking: no one is their own mentor.
   def self.find_mentor_candidates(query, except: nil)
-    word = WordUtils.normalize_word(query)
-    return [] if word.length < 2
-
-    prefix = Person.arel_table[:callsign_normalized].matches("#{Person.sanitize_sql_like(word)}%")
-    mentor_candidates.where(prefix).where.not(id: except)
+    mentor_candidates.callsign_starting_with(query).where.not(id: except)
                      .order(:callsign).limit(MENTOR_LOOKUP_LIMIT).select(:id, :callsign, :status).to_a
   end
 

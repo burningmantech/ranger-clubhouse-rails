@@ -1,0 +1,9 @@
+<%# locals: (member:, team_members:, selected_person:) %>
+<%# Rendered both inside the member form and standalone by form_parts, so it
+    builds its own leadership_member-scoped fields. %>
+<%= fields :leadership_member, model: member, builder: AppFormBuilder do |f| %>
+  <%= f.select :person_id, leadership_person_form_options(team_members, selected_person, member.person_id),
+               { label: "Ranger", include_blank: "Choose a Ranger", width: "w-full sm:w-72",
+                 help_text: "The team's current members. Anyone else: Find by Callsign." },
+               { data: { callsign_lookup_target: "select" } } %>
+<% end %>

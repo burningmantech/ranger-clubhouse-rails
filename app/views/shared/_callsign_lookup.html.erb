@@ -1,0 +1,14 @@
+<%# locals: (url:, input_id:, button_label:, aria_label:, limit:) %>
+<%# Caller provides an element with data-controller="callsign-lookup" and
+    data-callsign-lookup-group-value, containing a select with
+    data-callsign-lookup-target="select" and this partial. %>
+<div class="mb-2" data-action="autocomplete.change->callsign-lookup#pick autocomplete.error->callsign-lookup#failed input->callsign-lookup#typed keydown.enter->callsign-lookup#hold keydown.esc->callsign-lookup#close">
+  <%= button_action "Find by Callsign", :secondary, icon: "magnifying-glass", icon_type: :solid,
+                    aria: { label: button_label, expanded: "false" },
+                    data: { action: "callsign-lookup#toggle", callsign_lookup_target: "button" } %>
+  <div class="mt-2" data-callsign-lookup-target="panel" hidden>
+    <%= render "shared/autocomplete",
+               url:, input_id:, form_field: true, limit:,
+               placeholder: "Callsign…", aria_label: %>
+  </div>
+</div>

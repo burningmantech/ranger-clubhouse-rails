@@ -27,6 +27,7 @@ class Setting < ApplicationRecord
   BROADCAST_MAIL_SANDBOX = "BroadcastMailSandbox"
   BROADCAST_MAIL_TEST_ADDRESS = "BroadcastMailTestAddress"
   BROADCAST_SMS_SANDBOX = "BroadcastSMSSandbox"
+  CADRE_MEMBER_ON_OFF_BOARDING_FORM_URL = "CadreMemberOnOffBoardingFormURL"
   DAILY_REPORT_EMAIL = "DailyReportEmail"
   DASHBOARD_PERIOD = "DashboardPeriod"
   DATABASE_CREATED_ON = "DatabaseCreatedOn"
@@ -163,6 +164,11 @@ class Setting < ApplicationRecord
     BROADCAST_SMS_SANDBOX => {
       description: "Sandbox SMS messages",
       type: TYPE_BOOL
+    },
+    CADRE_MEMBER_ON_OFF_BOARDING_FORM_URL => {
+      description: "The Cadre Membership On and Off Boarding Form, linked from the top of the Leadership Ledger",
+      type: TYPE_URL,
+      default: "https://docs.google.com/document/d/1o5Fj9ZLW7xim97YqOH3Xk7dtK6Vumg5wLsV3XwPxloQ/edit?usp=sharing"
     },
     DAILY_REPORT_EMAIL => {
       description: "Email address to send the Clubhouse Daily Report",

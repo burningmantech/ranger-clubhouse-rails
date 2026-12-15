@@ -103,6 +103,8 @@ en:
         notes: "Note"
       handle_reservation:
         twii_year: "TWII year"
+      leadership_member:
+        start_date: "Event cycle start"
       slot:
         begins: "Start time"
         ends: "End time"

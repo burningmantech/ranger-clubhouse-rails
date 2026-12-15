@@ -14,3 +14,8 @@
 @utility stack-to-row-lg {
     @apply flex flex-col lg:flex-row gap-4;
 }
+
+/* A further block inside a card or form, ruled off from what is above it. */
+@utility ruled-off {
+    @apply mt-4 pt-3 border-t border-line;
+}
