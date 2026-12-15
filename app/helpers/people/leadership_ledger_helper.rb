@@ -25,11 +25,27 @@ module People::LeadershipLedgerHelper
   DELETE_CONFIRM_MESSAGE = "DO NOT DELETE THE RECORD, edit the data in the \"End Date\" column to reflect the date " \
                            "they left the cadre. Only delete the record in case of an accidental add."
 
-  # A member's callsign, or their handle marked as someone without a Clubhouse account.
+  # A member's callsign (a link for readers who can open person pages), or their
+  # handle marked as someone without a Clubhouse account.
   def leadership_member_name(member)
-    return member.name if member.ranger?
+    if !member.person
+      safe_join([member.handle, " ", ui_badge("not ranger", :secondary, class: "whitespace-nowrap")])
+    elsif can_view_person_page?
+      callsign_link(member.person)
+    else
+      member.name
+    end
+  end
 
-    safe_join([member.handle, " ", ui_badge("not ranger", :secondary, class: "whitespace-nowrap")])
+  # The Email column, drawn only for readers who may see email addresses: the
+  # person's, or the one kept on a handle row, with a copy control.
+  def leadership_member_email(member)
+    email = member.person&.email || member.email
+    return value_or_dash(nil) if email.blank?
+
+    clipboard_button(email, label: "Copy #{member.name}'s email address") do
+      mail_to(email, class: LinkHelper::TABLE_LINK_CLASSES)
+    end
   end
 
   # "current member" for an open row; otherwise the stored end date, with a

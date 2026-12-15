@@ -157,7 +157,7 @@ class People::LeadershipLedgerControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name=year] option[value='2025'][selected]"
     assert_select "a[href^=?]", people_leadership_ledger_copy_path, count: 0
 
-    cells = css_select("section#ledger-team-#{@cadre.id} tbody tr").first.css("td").map { |td| td.text.strip }
+    cells = css_select("section#ledger-team-#{@cadre.id} tbody tr").first.css("td:not([data-label=Email])").map { |td| td.text.strip }
     assert_equal ["2024-11-01", "current member", "364"], cells[2..4]
   end
 
@@ -355,7 +355,7 @@ class People::LeadershipLedgerControllerTest < ActionDispatch::IntegrationTest
 
     # Table headings and formatted row cells inside Council section.
     council_headings = css_select("section#ledger-team-#{Team::COUNCIL_CADRE} thead th").map { |th| th.text.strip }
-    assert_equal ["Callsign or Handle", "Role", "Join Date", "Event Cycle Start", "End Date", "Event Cycle Days", "Tenure", "40hrs Year-Round", "Notes", "Actions"],
+    assert_equal ["Callsign or Handle", "Email", "Role", "Join Date", "Event Cycle Start", "End Date", "Event Cycle Days", "Tenure", "40hrs Year-Round", "Notes", "Actions"],
                  council_headings
 
     # Rows sorted by name: Marmot, Morgan Tate, Tinsel.
@@ -363,33 +363,33 @@ class People::LeadershipLedgerControllerTest < ActionDispatch::IntegrationTest
     assert_equal 3, rows.size
 
     # Marmot (former ops rep -> Former Member, blank join date -> estimated tenure, mid-cycle end date, no "not ranger" badge).
-    assert_equal "Marmot", rows[0].at_css("th").text.strip
+    assert_equal "Marmot", rows[0].at_css("th > a").text.strip
     assert_nil rows[0].at_css("th .badge")
-    marmot_cells = rows[0].css("td").map { |td| td.text.squish }
+    marmot_cells = rows[0].css("td:not([data-label=Email])").map { |td| td.text.squish }
     assert_equal ["Former Member", "—", "2026-01-01", "2026-06-14 left mid-cycle", "164"], marmot_cells[0..4]
     assert_includes marmot_cells[5], "10y 7m 13d"
     assert_includes marmot_cells[5], "10 years, 7 months, 13 days"
     assert_includes marmot_cells[5], "Estimated: the Join Date is not recorded, so Tenure counts from Nov 1, 2015."
-    assert_equal "10y 7m 13d", rows[0].css("td")[5].at_css("span[aria-hidden=true]").text.strip
-    assert_equal "10 years, 7 months, 13 days", rows[0].css("td")[5].at_css("span.sr-only").text.strip
-    assert_equal "Tenure", rows[0].css("td")[5]["data-label"]
+    assert_equal "10y 7m 13d", rows[0].css("td:not([data-label=Email])")[5].at_css("span[aria-hidden=true]").text.strip
+    assert_equal "10 years, 7 months, 13 days", rows[0].css("td:not([data-label=Email])")[5].at_css("span.sr-only").text.strip
+    assert_equal "Tenure", rows[0].css("td:not([data-label=Email])")[5]["data-label"]
     assert_equal ["no", "Stepped down"], marmot_cells[6..7]
 
     # Morgan Tate (handle -> "not ranger" badge, Administrative, current member muted, estimated tenure, dash for blank notes).
     assert_includes rows[1].at_css("th").text.squish, "Morgan Tate"
     assert_equal "not ranger", rows[1].at_css("th .badge").text.strip
-    morgan_cells = rows[1].css("td").map { |td| td.text.strip }
+    morgan_cells = rows[1].css("td:not([data-label=Email])").map { |td| td.text.strip }
     assert_equal ["Administrative", "—", "2026-08-05", "current member", "10"], morgan_cells[0..4]
     assert_includes morgan_cells[5], "10y 9m 14d"
     assert_equal ["no", "—"], morgan_cells[6..7]
     assert rows[1].at_css("td span.text-stone-muted")
 
     # Tinsel (current ops rep -> Ops Rep, join date shown, current member, plain tenure, yes, notes).
-    assert_equal "Tinsel", rows[2].at_css("th").text.strip
-    tinsel_cells = rows[2].css("td").map { |td| td.text.squish }
+    assert_equal "Tinsel", rows[2].at_css("th > a").text.strip
+    tinsel_cells = rows[2].css("td:not([data-label=Email])").map { |td| td.text.squish }
     assert_equal ["Ops Rep", "2021-03-15", "2026-08-01", "current member", "14"], tinsel_cells[0..4]
-    assert_equal "5y 5m 0d", rows[2].css("td")[5].at_css("span[aria-hidden=true]").text.strip
-    assert_equal "5 years, 5 months, 0 days", rows[2].css("td")[5].at_css("span.sr-only").text.strip
+    assert_equal "5y 5m 0d", rows[2].css("td:not([data-label=Email])")[5].at_css("span[aria-hidden=true]").text.strip
+    assert_equal "5 years, 5 months, 0 days", rows[2].css("td:not([data-label=Email])")[5].at_css("span.sr-only").text.strip
     assert_equal ["yes", "Leads calls"], tinsel_cells[6..7]
 
     # "How This Page Works" card explains End Date and Tenure.
@@ -406,8 +406,32 @@ class People::LeadershipLedgerControllerTest < ActionDispatch::IntegrationTest
     create_member!(year: 2025, team: @cadre, person: tinsel, start_date: Date.new(2024, 11, 1), end_date: Date.new(2025, 10, 31))
     get people_leadership_ledger_path(year: 2025)
     assert_response :success
-    oct_end_cell = css_select("section#ledger-team-#{@cadre.id} tbody tr").first.css("td")[3].text.squish
+    oct_end_cell = css_select("section#ledger-team-#{@cadre.id} tbody tr").first.css("td:not([data-label=Email])")[3].text.squish
     assert_equal "2025-10-31", oct_end_cell
+  end
+
+  test "a callsign links to its person page, and only a reader who may see email gets the addresses" do
+    create_member!
+    create_member!(person: nil, handle: "Morgan Tate", email: "morgan@example.com")
+    person_link = "tbody th a[href='#{person_path(@event_manager)}']"
+
+    sign_in_as(@event_manager)
+    get people_leadership_ledger_path
+    assert_select person_link, text: "EventLead"
+    assert_select "thead th", text: "Email", count: 0
+    assert_select "tbody a[href^='mailto:']", count: 0
+
+    sign_in_as(@admin)
+    get people_leadership_ledger_path
+    assert_select person_link, text: "EventLead"
+    assert_select "thead th", text: "Email"
+    assert_select "tbody td[data-label=Email] a[href='mailto:eventlead@example.com']"
+    assert_select "tbody td[data-label=Email] a[href='mailto:morgan@example.com']"
+    assert_select "tbody td[data-label=Email] button[data-copy-to-clipboard-content-value='morgan@example.com']" \
+                  "[aria-label=\"Copy Morgan Tate's email address\"]"
+
+    get people_leadership_ledger_roster_path
+    assert_select "tbody td[data-label=Email] button[data-copy-to-clipboard-content-value='eventlead@example.com']"
   end
 
   test "markup inside handles, team names and notes is escaped" do
@@ -686,11 +710,11 @@ class People::LeadershipLedgerControllerTest < ActionDispatch::IntegrationTest
 
     assert_includes rows[0].at_css("th").text.squish, "Morgan"
     assert_equal "not ranger", rows[0].at_css("th .badge").text.strip
-    assert_equal "Ops Team", rows[0].at_css("td").text.strip
+    assert_equal "Ops Team", rows[0].at_css("td:not([data-label=Email])").text.strip
 
     assert_equal "Tinsel", rows[1].at_css("th").text.strip
     assert_nil rows[1].at_css("th .badge")
-    assert_equal "#{@delegation.title}, #{@cadre.title}", rows[1].at_css("td").text.strip
+    assert_equal "#{@delegation.title}, #{@cadre.title}", rows[1].at_css("td:not([data-label=Email])").text.strip
 
     assert_no_escaped_markup
     assert_unique_dom_ids
