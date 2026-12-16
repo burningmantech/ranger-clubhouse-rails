@@ -232,6 +232,31 @@ class Hq::AvailableSignUpsControllerTest < ActionDispatch::IntegrationTest
     assert_includes slot_card(bound).text, "20 open spots of 20"
   end
 
+  # A blocked applicant is read, not redirected, here too: the gate is by the subject.
+  test "a blocked applicant subject opens read-only for the operator" do
+    applicant = person(:alpha_ranger)
+    PersonPosition.find_or_create_by!(person: applicant, position: @position)
+
+    get hq_scheduling_sign_ups_path(applicant)
+    assert_response :success
+    assert_select "[role=alert]", text: /Sign-Ups Blocked/
+
+    get hq_scheduling_sign_ups_position_path(applicant, @position.id)
+    assert_response :success
+    assert_select "turbo-frame#slot_#{@slot.id}"
+    assert_no_match "Add to Schedule", response.body
+  end
+
+  test "show leaves availability off an ended slot" do
+    ended = create_slot(@position, begins: 2.days.ago)
+
+    get hq_scheduling_sign_ups_position_path(@subject, @position.id)
+
+    assert_response :success
+    assert_no_match(/open spots?|spots? taken/, slot_card(ended).text)
+    assert_includes slot_card(@slot).text, "10 open spots of 10"
+  end
+
   # The Add to Schedule button, the seat count and Signup.add all read one number --
   # Scheduling::SlotCapacity#effective_max -- so the button must not be judged against
   # the slot's raw max. With no trainer signed up the server answers "the shift has become

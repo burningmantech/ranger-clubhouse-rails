@@ -18,7 +18,13 @@
     <% end %>
   <% end %>
 
-  <% if @training_locked %>
+  <%# A blocked applicant reads the page under their blockers. The banner names
+      the real ones, so the Online Course callout below stays off for them. %>
+  <% if @signups_blocked %>
+    <%= render partial: "common/scheduling/signup_blockers", locals: { permission: @signup_permission } %>
+  <% end %>
+
+  <% if @training_locked && !@signups_blocked %>
     <%= ui_callout_box :warning, title: "Online Course Required", heading_level: :h2 do %>
       <p class="mb-2">
         <strong>Complete the Online Course before you can sign up for an In-Person Training session.</strong>
@@ -58,12 +64,9 @@
       <%= render partial: "common/scheduling/overlapping_sign_ups_list", locals: { overlapping_entries: @overlapping_entries } %>
     <% end %>
 
-    <%= ui_section_title do %>
-      Upcoming Shifts (<%= @upcoming_entries.any? ? pluralize(@upcoming_entries.size, "shift") : "no more shifts" %>
-      <%
-        unless @training_locked %>, <%= @signup_count.positive? ? pluralize(@signup_count, "sign-up") : "no sign-ups" %>
-      <% end %>)
-    <% end %>
+    <% upcoming_counts = [@upcoming_entries.any? ? pluralize(@upcoming_entries.size, "shift") : "no more shifts"] %>
+    <% upcoming_counts << (@signup_count.positive? ? pluralize(@signup_count, "sign-up") : "no sign-ups") unless @training_locked %>
+    <%= ui_section_title "Upcoming Shifts (#{upcoming_counts.join(", ")})" %>
     <% if @upcoming_entries.any? %>
       <%= render partial: "common/available_sign_ups/slots",
                  locals: {

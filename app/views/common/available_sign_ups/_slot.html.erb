@@ -90,7 +90,7 @@
     <%= render partial: "common/scheduling/overlapping_sign_ups", locals: { entry: } %>
   <% end %>
 
-  <% if show_availability && !signed_up %>
+  <% if show_availability && !signed_up && !slot.has_ended %>
     <div class="font-medium <%= availability_class %>" role="status" aria-label="<%= slot.signed_up %> of <%= entry.max_effective %> signed up">
       <%= availability_text %>
     </div>
@@ -113,7 +113,8 @@
                         sign_up_slot_path_builder.call(entry.position.id, slot.id, year: slot.begins_year),
                         icon: "calendar-xmark", icon_type: :solid,
                         data: confirm_modal(title: "Confirm Shift Removal", message: render(partial: "common/scheduling/confirm_signup_removal", locals: { slot: }), method: :delete, variant: :error) %>
-      <% elsif spots_available.positive? %>
+      <%# @signups_blocked: a blocked applicant may drop a shift but not add one (AvailableSignUpsConcern). %>
+      <% elsif spots_available.positive? && !@signups_blocked %>
         <%= button_link "Add to Schedule", :secondary,
                         sign_up_slot_path_builder.call(entry.position.id, slot.id, year: slot.begins_year),
                         icon: "calendar-plus", icon_type: :solid,

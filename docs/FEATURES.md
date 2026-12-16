@@ -158,7 +158,7 @@ Owner: `ScheduleConcern` (`app/controllers/concerns/schedule_concern.rb`), `Avai
 Touches: `person_slot` (w), `slot` (w), `action_logs` (w), `position`, `person_position`, `position_credit`
 Verify: `test/controllers/me/schedule_controller_test.rb`, `test/controllers/me/available_sign_ups_controller_test.rb`, `test/controllers/person/scheduling_controller_test.rb`, `test/controllers/hq/scheduling_controller_test.rb`, `test/controllers/hq/available_sign_ups_controller_test.rb`
 Trap: Both concerns set `@person ||= current_user` — Person and HQ controllers must include `PersonConcern` / `HqConcern` first, or the operator is scheduled instead of the subject.
-Trap: Volunteers see a slot's venue only when it is virtual: a "Virtual / Online" badge (`ApplicationHelper#slot_virtual_venue_badge`) inline after the shift time on the sign-up card (`common/available_sign_ups/_slot`) and the signed-up row (`common/schedule/_signed_up_row`), and after the description in the dashboard's ART "When/Where" table (`dashboard_tasks/_dashboard_arts`) and under Where in the Operational Summary's Training and ART tables (`me/operational_summary/_session_cells`) -- never in a card's title row, where `common/_entry_card_grid`'s `badges:` slot does not wrap and spilled past the card at 375px; the other three venues print nothing (owner's ruling, 2026-11-11). The training preview, sign-up emails, the calendar export and the SMS NEXT reply show no venue.
+Trap: Volunteers see a slot's venue only when it is virtual: a "Virtual / Online" badge (`ApplicationHelper#slot_virtual_venue_badge`) inline after the shift time on the sign-up card (`common/available_sign_ups/_slot`) and the signed-up row (`common/schedule/_signed_up_row`), and after the description in the dashboard's ART "When/Where" table (`dashboard_tasks/_dashboard_arts`) and under Where in the Operational Summary's Training and ART tables (`me/operational_summary/_session_cells`) -- never in a card's title row, where `common/_entry_card_grid`'s `badges:` slot does not wrap and spilled past the card at 375px; the other three venues print nothing (owner's ruling, 2026-11-11). Sign-up emails, the calendar export and the SMS NEXT reply show no venue.
 Trap: `ScheduleConcern#destroy` reports a failed removal under the `success:` flash ("The shift could not removed.") — a failure test must not expect `flash[:error]`.
 
 ### Event qualifications (TicketsAndProvisionsProgress)
@@ -921,7 +921,7 @@ Every page acts on `current_user` under the `me` layout (`me/timesheet` for time
 
 ### Me › Schedule / Sign-Ups
 Reach it: `GET /me/schedule` → My Clubhouse › Essentials › Schedule / Sign-Ups; remove `DELETE /me/schedule/:slot_id`; who's signed up `GET /me/schedule/:slot_id/signups`; Hours & Credits `GET /me/schedule/signup-summary`; calendar `GET /me/schedule/export`
-Gate: `status: not BONKED, UBERBONKED or PAST_PROSPECTIVE`; present year: `index` sends home an applicant whose `Scheduling::Permission#training_signups_allowed` is false (menu: everyone)
+Gate: `status: not BONKED, UBERBONKED or PAST_PROSPECTIVE`; present year: applicants get the same schedule page as everyone else, except they never get the burn weekend shift recommendation (menu: everyone)
 Controller: `app/controllers/me/schedule_controller.rb` (`index`), `app/controllers/concerns/schedule_concern.rb` (`index`, `signups`, `export`, `destroy`, `signup_summary`)
 Owner: `Scheduling::Query` (`app/lib/scheduling/query.rb`), `Scheduling::Signup` (`app/lib/scheduling/signup.rb`; not `Scheduling::Management`), `Scheduling::Summaries` (`app/lib/scheduling/summaries.rb`)
 Touches: `person_slot` (w), `slot` (w), `person` (w), `action_logs` (w), `position`, `person_position`, `position_credit`, `person_online_course`, `event_dates`, `setting`
@@ -932,11 +932,11 @@ Trap: The page lists only the selected year's sign-ups (`begins_year`), so a tes
 
 ### Me › Available Sign-Ups
 Reach it: `GET /me/schedule/sign-ups` → linked from Me › Schedule / Sign-Ups; position `GET /me/schedule/sign-ups/position/:position_id`; sign up `POST /me/schedule/sign-ups/position/:position_id/slot/:slot_id`; remove `DELETE /me/schedule/sign-ups/position/:position_id/slot/:slot_id`
-Gate: `status: not BONKED, UBERBONKED or PAST_PROSPECTIVE`; present year: every action redirects to the schedule while `Scheduling::Permission#requirements` is non-empty; `show` for the Training position without `training_signups_allowed` (the Online Course) renders a preview instead of the cards -- an Online Course Required warning, then one card per month, its session count in a badge, listing its sessions by `slot.description` only, A to Z, a repeated description once with its count (`common/available_sign_ups/_training_months`), with no dates, seats or sign-up controls; the index row stays a link with a note (ruled 2026-10-22)
+Gate: `status: not BONKED, UBERBONKED or PAST_PROSPECTIVE`; present year: every action redirects to the schedule while `Scheduling::Permission#requirements` is non-empty, except that a blocked applicant (`is_applicant?`) reads `index` and `show` under the blockers banner with no Add button and may still `destroy` a sign-up they hold (`@signups_blocked`; the same on Person and HQ, by the subject); `show` for the Training position without `training_signups_allowed` (the Online Course) shows an Online Course Required warning instead of the walk-in/full-day advisories and omits the sign-up count in the Upcoming Shifts heading, while still rendering the shift cards; the index row stays a link with a note
 Controller: `app/controllers/me/available_sign_ups_controller.rb` (path builders only), `app/controllers/concerns/available_sign_ups_concern.rb` (`index`, `show`, `create`, `destroy`)
 Owner: `Scheduling::Signup` (`app/lib/scheduling/signup.rb`; not `Scheduling::Management`), `Scheduling::Permission` (`app/lib/scheduling/permission.rb`), `Scheduling::Query` (`app/lib/scheduling/query.rb`), `Position#scheduling_header_for` (`app/models/position.rb`)
 Touches: `person_slot` (w), `slot` (w), `person` (w), `action_logs` (w), `position`, `person_position`, `position_credit`, `person_event`, `person_online_course`, `timesheet`, `setting`
-Verify: `test/controllers/me/available_sign_ups_controller_test.rb`, `test/controllers/hq/available_sign_ups_controller_test.rb`, `test/system/me/available_signups_shared_partials_test.rb`, `test/lib/scheduling/signup_characterization_test.rb`, `test/lib/scheduling/permission_test.rb`
+Verify: `test/controllers/me/available_sign_ups_controller_test.rb`, `test/controllers/me/available_sign_ups_blocked_applicant_test.rb`, `test/controllers/hq/available_sign_ups_controller_test.rb`, `test/system/me/available_signups_shared_partials_test.rb`, `test/lib/scheduling/signup_characterization_test.rb`, `test/lib/scheduling/permission_test.rb`
 Trap: `Scheduling::ActiveRecordSlotStore#insert_signup` checks capacity against the denormalized `slot.signed_up`, which a bare `PersonSlot.create!` never increments — create sign-ups (tests too) through `Scheduling::Signup.add`.
 Trap: A slot's venue shows on the cards only as the virtual badge -- see Schedule / Sign-Ups pages above.
 Trap: A trainer-bound slot's capacity is `Scheduling::Query::ScheduleEntry#max_effective` (trainer sign-ups × `slot.max`, from `Scheduling::SlotCapacity#effective_max`), which the card, Add button and `Signup.add` use — never gate on raw `slot.max`.
@@ -1075,7 +1075,7 @@ Controller: `app/controllers/person/callsigns_controller.rb` (`edit`, `update`, 
 Owner: `Person` (`app/models/person.rb`: `reset_callsign`, `update_callsign_fka`, `fka_irrelevant_override`), `PersonFka` (`app/models/person_fka.rb`)
 Touches: `person` (w), `person_fka` (w), `action_logs` (w)
 Verify: `test/controllers/person/callsigns_controller_test.rb`, `test/models/person_test.rb`, `test/models/person_fka_test.rb`
-Trap: the form's "Callsign approved" checkbox is silently dropped — `CallsignsController#update` does not permit it; only Release and `Person#handle_past_prospective_status` change `callsign_approved` here.
+Trap: "Callsign approved" saves for Admin or VC only (`CallsignsController#can_approve_callsign?`); a Mentor reads it as a badge and a posted value is dropped (chosen by Claude 2026-12-16 to match Release, reversible: widen that one method). Release and `Person#handle_past_prospective_status` also clear it.
 Trap: `Person#update_callsign_fka` (before_save) already records the old callsign as a `person_fka` row on every callsign change (`fka_irrelevant_override` sets searchability) — new code must not create FKA rows itself.
 
 ### Edit Status
@@ -1456,7 +1456,7 @@ Trap: `ScheduleConcern`, `QualificationsConcern` and `common/schedule` also serv
 
 ### Person › Available Sign-Ups
 Reach it: `GET /person/:person_id/schedule/sign-ups` → linked from Person › Schedule / Sign-Ups; position `GET /person/:person_id/schedule/sign-ups/position/:position_id`; add `POST /person/:person_id/schedule/sign-ups/position/:position_id/slot/:slot_id`; remove `DELETE /person/:person_id/schedule/sign-ups/position/:position_id/slot/:slot_id`
-Gate: `PersonConcern::VIEW_ROLES` only; no write gate — `SHIFT_MANAGEMENT` adds and removes sign-ups on purpose (ruled 2026-10-10; see Person › Schedule / Sign-Ups)
+Gate: `PersonConcern::VIEW_ROLES` only; present year: a subject with unmet `Scheduling::Permission` requirements redirects to their schedule, except a blocked applicant, who opens read-only as on Me › Available Sign-Ups; no write gate — `SHIFT_MANAGEMENT` adds and removes sign-ups on purpose (ruled 2026-10-10; see Person › Schedule / Sign-Ups)
 Controller: `app/controllers/person/available_sign_ups_controller.rb` (`index`, `show`, `create`, `destroy`), actions in `app/controllers/concerns/available_sign_ups_concern.rb`
 Owner: `Scheduling::Signup` (`app/lib/scheduling/signup.rb`), `Scheduling::Permission` (`app/lib/scheduling/permission.rb`), `Scheduling::Query` (`app/lib/scheduling/query.rb`), `Position#scheduling_header_for` (`app/models/position.rb`)
 Touches: `person_slot` (w), `slot` (w), `person` (w), `action_logs` (w), `position`, `person_position`, `person_event`, `person_online_course`, `person_photo`, `setting`
@@ -1538,7 +1538,7 @@ Trap: `include HqConcern` must precede `ScheduleConcern` — reversed, `ensure_p
 
 ### HQ › Available Sign-Ups
 Reach it: `GET /hq/:person_id/schedule/sign-ups` → linked from HQ › Schedule / Sign Ups; position `GET /hq/:person_id/schedule/sign-ups/position/:position_id`; add `POST /hq/:person_id/schedule/sign-ups/position/:position_id/slot/:slot_id`; remove `DELETE /hq/:person_id/schedule/sign-ups/position/:position_id/slot/:slot_id`
-Gate: `ADMIN`, `SHIFT_MANAGEMENT`; setting: HQ_WINDOW_INTERFACE_ENABLED; subject must have no unmet `Scheduling::Permission` requirements (`retrieve_permission_and_recommendation`)
+Gate: `ADMIN`, `SHIFT_MANAGEMENT`; setting: HQ_WINDOW_INTERFACE_ENABLED; subject must have no unmet `Scheduling::Permission` requirements (`retrieve_permission_and_recommendation`), except a blocked applicant, who opens read-only as on Me › Available Sign-Ups
 Controller: `app/controllers/hq/available_sign_ups_controller.rb` (`index`, `show`, `create`, `destroy`), actions from `app/controllers/concerns/available_sign_ups_concern.rb`; `setup_year` overridden to `Current.year`
 Owner: `Scheduling::Signup` (`app/lib/scheduling/signup.rb`), `Scheduling::Query` (`app/lib/scheduling/query.rb`), `Scheduling::Permission` (`app/lib/scheduling/permission.rb`), `Position#scheduling_header_for` (`app/models/position.rb`)
 Touches: `person_slot` (w), `slot` (w), `action_logs` (w), `position`, `person_position`, `position_credit`
