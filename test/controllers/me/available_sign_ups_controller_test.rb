@@ -243,10 +243,9 @@ class Me::AvailableSignUpsControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Complete the Online Course to sign up", response.body
   end
 
-  # ------------------------------------------------- training preview
+  # ------------------------------------------------- training without the course
 
-  # Without the Online Course the Training page warns, then shows the shift
-  # cards; the by-month preview lives on the applicant's schedule page.
+  # Without the Online Course the Training page warns, then shows the shift cards.
   test "show warns and renders the shift cards without the online course" do
     stub_training_entries(allowed: false)
 

@@ -5,6 +5,10 @@
   <% end %>
 <% end %>
 
+<% if @signups_blocked %>
+  <%= render partial: "common/scheduling/signup_blockers", locals: { permission: @signup_permission } %>
+<% end %>
+
 <% if @positions.any? %>
   <div class="text-lg">
     Showing <%= pluralize @positions.size, "position" %>
@@ -21,7 +25,8 @@
                             badges: (if position.sign_ups.positive?
                                        ui_badge pluralize(position.sign_ups, "sign-up"), :success, size: "base"
                                      end) do %>
-        <% if no_signups_allowed %>
+        <%# A blocked applicant reads their real blockers in the banner above. %>
+        <% if no_signups_allowed && !@signups_blocked %>
           <div class="text-error">
             <%= fa_icon "circle-exclamation", :solid, end: 1 %>
             Complete the Online Course to sign up. Sessions are listed for preview only.

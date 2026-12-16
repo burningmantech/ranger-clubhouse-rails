@@ -1,6 +1,6 @@
 <%# locals: (permission:) %>
 <%
-  only_training = permission.requirements.empty? && !permission.training_signups_allowed
+  only_training =  !permission.training_signups_allowed && (permission.requirements.empty? ||(permission.requirements.size == 1 && permission.requirements.first == Scheduling::OC_IS_NOT_COMPLETED))
 %>
 <%= ui_alert_banner (only_training ? "In-Person Training Warning" : "Sign-Ups Blocked"), :error do %>
   <% if only_training %>
@@ -57,7 +57,8 @@
     <% unless permission.training_signups_allowed %>
       <div class="ruled-off">
         <p class="mb-1 font-semibold">Need assistance?</p>
-        <%= mail_to EmailAddresses::TRAINING_ACADEMY, "Contact Training Academy", class: "inline-flex-center-gap-2 hover:underline" %>
+        Contact The Training Academy:
+        <%= mail_to EmailAddresses::TRAINING_ACADEMY, EmailAddresses::TRAINING_ACADEMY %>
       </div>
     <% end %>
   <% end %>

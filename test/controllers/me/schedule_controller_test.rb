@@ -37,11 +37,12 @@ class Me::ScheduleControllerTest < ActionDispatch::IntegrationTest
     assert_nil flash[:success]
   end
 
-  # An applicant without the Online Course still gets the page: the year's
-  # Training sessions by month as a preview, and none of the sign-up links.
-  # Pinned to July: the preview lists only this year's sessions, and 40 days
+  # A blocked applicant gets the same schedule page as everyone else: the
+  # blockers banner above a closed schedule gate, with no separate Training
+  # session list for slots they have not signed up for.
+  # Pinned to July: the schedule lists only this year's shifts, and 40 days
   # either side of a late-November or January date crosses into another year.
-  test "index previews the training sessions to an applicant without the online course" do
+  test "index treats a blocked applicant like other users without listing unsigned training sessions" do
     travel_to Time.zone.local(Current.year, 7, 1, 12) do
       training = Position.find_or_create_by!(id: Position::TRAINING) do |position|
         position.title = "In-Person Training"
@@ -60,14 +61,83 @@ class Me::ScheduleControllerTest < ActionDispatch::IntegrationTest
       # An applicant's missing course is a requirement, so it is listed under
       # "Action Required" rather than given the Ranger-only "Online Course Required" heading.
       assert_select "[role=alert] li", text: /Online Course/
-      assert_select ".card-standard h3", text: /#{upcoming.begins.strftime("%B")}\s+1 session/
-      assert_select "li", text: "Reno - Full Day"
-      assert_select ".card-standard h3", text: /#{past.begins.strftime("%B")}\s+1 session/
-      assert_select "li", text: "Oakland - Full Day"
-      assert_select "a[href=?]", me_available_sign_up_path(year: Current.year), count: 0
-      assert_select "a[href=?]", me_schedule_qualifications_path(year: Current.year), count: 0
-      assert_select "a[href=?]", me_schedule_signup_summary_path(year: Current.year), count: 0
+      assert_select "#schedule-gate:not([open]) > summary", text: /View Schedule/
+      assert_select "[role=heading], h2",
+                    text: /Upcoming Sessions|Past Sessions|In-Person Training Sessions/, count: 0
+      assert_select "turbo-frame#slot_#{upcoming.id}", count: 0
+      assert_select "turbo-frame#slot_#{past.id}", count: 0
+      assert_no_match "Reno - Full Day", response.body
+      assert_no_match "Oakland - Full Day", response.body
     end
+  end
+
+  # A blocked applicant holding a sign-up sees it in the normal Upcoming Shifts
+  # list behind the closed schedule gate, with its remove control.
+  test "index shows a blocked applicant's signed-up shift in upcoming shifts" do
+    travel_to Time.zone.local(Current.year, 7, 1, 12) do
+      training = Position.find_or_create_by!(id: Position::TRAINING) do |position|
+        position.title = "In-Person Training"
+        position.type = Position::TYPE_TRAINING
+        position.active = true
+      end
+      applicant = person(:alpha_ranger)
+      PersonPosition.find_or_create_by!(person: applicant, position: training)
+      upcoming = create_slot(training, begins: 40.days.from_now, description: "Reno - Full Day")
+      sign_up(applicant, upcoming)
+      sign_in_as(applicant)
+
+      get me_schedule_url
+
+      assert_response :success
+      assert_select "#schedule-gate:not([open])" do
+        assert_select "[role=heading]", text: /Upcoming Shifts \(1 sign-up\)/
+        assert_select "[aria-labelledby='slot-#{upcoming.id}-title']", text: /Reno - Full Day/
+        assert_select "a[href=?]", me_schedule_destroy_path(slot_id: upcoming.id, year: Current.year),
+                      text: /Remove from Schedule/
+      end
+    end
+  end
+
+  # Applicants never get the Burn Weekend shift recommendation, even when they
+  # have cleared every sign-up requirement so the normal schedule renders.
+  test "index never recommends a burn weekend shift to an applicant" do
+    Position.find_or_create_by!(id: Position::TRAINING) do |position|
+      position.title = "In-Person Training"
+      position.type = Position::TYPE_TRAINING
+      position.active = true
+    end
+    applicant = person(:alpha_ranger)
+    applicant.update!(reviewed_pi_at: Current.time, callsign_approved: true, bpguid: "test-bpguid")
+    create_photo(person: applicant, status: PersonPhoto::APPROVED)
+    PersonOnlineCourse.create!(person: applicant, online_course: online_course(:training_all_2026),
+                               position_id: Position::TRAINING, year: Current.year, completed_at: Current.time)
+    sign_in_as(applicant)
+
+    original = BurnWeekendShiftRecommendation.method(:recommend?)
+    BurnWeekendShiftRecommendation.define_singleton_method(:recommend?) { |*_args| true }
+
+    begin
+      get me_schedule_url
+    ensure
+      BurnWeekendShiftRecommendation.define_singleton_method(:recommend?, original)
+    end
+
+    assert_response :success
+    assert_select "#schedule-gate[open]"
+    assert_no_match "Burn Weekend — Your Help Is Needed", response.body
+  end
+
+  # A Prospective is not a rangering status (Person::WORKING_STATUSES), and the
+  # phone button is their only way to Available Sign-Ups: the side rail is
+  # desktop-only. Two links: the phone button and the rail's action box.
+  test "index links a Prospective to available sign-ups at every width" do
+    sign_in_as(person(:prospective_ranger))
+
+    get me_schedule_url
+
+    assert_response :success
+    assert_select "#schedule-gate a[href=?]", me_available_sign_up_path(year: Current.year), count: 2
+    assert_select "#schedule-gate .lg\\:hidden a[href=?]", me_available_sign_up_path(year: Current.year), count: 1
   end
 
   test "index hides the schedule behind the blocker warning until it is opened" do

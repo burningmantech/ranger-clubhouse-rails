@@ -15,12 +15,7 @@ class Me::ScheduleController < ApplicationController
   def index
     if @is_current_year
       @permission = Scheduling::Permission.new(@person, @year)
-      if @person.is_applicant? && !@permission.training_signups_allowed
-        # Without the Online Course an applicant gets a preview instead of the
-        # sign-up links: the year's Training sessions by month and description.
-        @training_preview_entries, _ = Scheduling::Query.find_for_query(@person.id, @year, position_id: Position::TRAINING)
-      end
-      @recommend_burn_shift = BurnWeekendShiftRecommendation.recommend?(@person)
+      @recommend_burn_shift = @permission.recommend_burn_weekend_shift unless @person.is_applicant?
     end
 
     super

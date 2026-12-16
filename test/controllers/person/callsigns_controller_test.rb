@@ -74,4 +74,32 @@ class Person::CallsignsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "TestRanger", @target.callsign
     assert @target.callsign_approved
   end
+
+  # Approval opens sign-ups, so it follows Release: Admin or VC. A Mentor reads
+  # it on the page and a posted value is dropped.
+  test "a Mentor reads the callsign approval and cannot change it" do
+    ensure_role(Role::MENTOR_INTERFACE, "Mentor")
+    mentor = create_person("Guide")
+    grant_role(mentor, Role::MENTOR_INTERFACE)
+    sign_in_as(mentor)
+
+    get edit_person_callsign_path(@target)
+    assert_response :success
+    assert_select "input[name='person[callsign_approved]']", count: 0
+    assert_match "Only the Volunteer Coordinators may approve a callsign.", response.body
+
+    patch person_callsign_path(@target), params: { person: { callsign: "Guided", callsign_approved: "0" } }
+
+    assert_redirected_to person_path(@target)
+    @target.reload
+    assert_equal "Guided", @target.callsign
+    assert @target.callsign_approved
+  end
+
+  test "update saves the callsign approved box" do
+    patch person_callsign_path(@target), params: { person: { callsign: @target.callsign, callsign_approved: "0" } }
+
+    assert_redirected_to person_path(@target)
+    assert_not @target.reload.callsign_approved
+  end
 end

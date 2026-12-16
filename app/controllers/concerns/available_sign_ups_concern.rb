@@ -27,8 +27,8 @@ module AvailableSignUpsConcern
   end
 
   def show
-    # Without the Online Course the Training page is a preview: a warning, then
-    # the sessions by month and description only -- no dates, seats or buttons.
+    # Without the Online Course the Training page warns, omits the sign-up
+    # count and the walk-in advisories, and still renders the shift cards.
     @training_locked = prevent_training_signup?(@position.id)
 
     entries, _ = Scheduling::Query.find_for_query(@person.id, @year, position_id: @position.id)
@@ -128,7 +128,10 @@ module AvailableSignUpsConcern
   def retrieve_permission_and_recommendation
     if @is_current_year
       @signup_permission = Scheduling::Permission.new(@person, @year)
-      if @signup_permission.requirements.any?
+      # A blocked applicant may look, and drop a shift they hold, but not sign
+      # up: index and show render without the Add button, and create redirects.
+      @signups_blocked = @signup_permission.requirements.any? && @person.is_applicant? && action_name.in?(%w[index show destroy])
+      if @signup_permission.requirements.any? && !@signups_blocked
         redirect_to schedule_redirect_path(year: @year), error: "One or more sign-up requirements have not been met."
         return false
       end

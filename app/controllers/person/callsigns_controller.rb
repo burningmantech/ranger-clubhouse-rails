@@ -19,13 +19,14 @@ class Person::CallsignsController < ApplicationController
                     deny_to: :release_deny_path,
                     message: "Admin or VC role required to release a callsign."
 
-  helper_method :can_manage_vanity?
+  helper_method :can_manage_vanity?, :can_approve_callsign?
 
   def edit
   end
 
   def update
     fields = [:callsign]
+    fields << :callsign_approved if can_approve_callsign?
     fields << :vintage if is_admin?
     fields << :used_vanity_change if can_manage_vanity?
     @person.attributes = params.expect(person: [*fields])
@@ -54,6 +55,12 @@ class Person::CallsignsController < ApplicationController
   private
 
   def can_manage_vanity?
+    has_role? [Role::ADMIN, Role::VC_INTERFACE]
+  end
+
+  # Admin or VC, as for Release, which also un-approves: approval opens
+  # sign-ups (Scheduling::Permission), so a Mentor reads it and cannot set it.
+  def can_approve_callsign?
     has_role? [Role::ADMIN, Role::VC_INTERFACE]
   end
 

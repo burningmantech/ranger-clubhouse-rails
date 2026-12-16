@@ -48,7 +48,17 @@
                      show_counter: true,
                      width: "w-full sm:w-72" %>
 
-    <%= f.check_box :callsign_approved, label: "Callsign approved" %>
+    <% if can_approve_callsign? %>
+      <%= f.check_box :callsign_approved, label: "Callsign approved" %>
+    <% else %>
+      <div class="mb-2">
+        <span class="font-medium">Callsign Approval:</span>
+        <div class="text-stone-muted mt-1">
+          <%= ui_badge (@person.callsign_approved ? "approved" : "not approved"), (@person.callsign_approved ? :success : :secondary), end: 2 %>
+          Only the Volunteer Coordinators may approve a callsign.
+        </div>
+      </div>
+    <% end %>
 
     <%# safe_join, not interpolation: datetime_format returns markup. %>
     <% vanity_changed_on = (safe_join(["Changed on ", datetime_format(@person.vanity_changed_at), "."]) if @person.used_vanity_change && @person.vanity_changed_at.present?) %>
