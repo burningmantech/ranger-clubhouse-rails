@@ -149,6 +149,19 @@ class TopMenuTest < ActionDispatch::IntegrationTest
     assert_select ".sidebar-close-btn", count: 0
   end
 
+  # The page scroller is positioned. An sr-only span is absolutely positioned, and
+  # under a static scroller it hangs from .drawer instead: outside the scroller's
+  # clip, it made the document taller than a short window, and scrolling past the
+  # end of the page slid the whole shell up over a blank (seen at 500px tall on
+  # /me/operational-summary, 2026-12-17).
+  test "the page scroller contains its absolutely positioned children" do
+    sign_in_as(person(:active_ranger))
+    get me_root_url
+
+    assert_response :success
+    assert_select ".drawer-content.relative.overflow-y-auto > main"
+  end
+
   # Keyboard hints follow the client platform: Mac gets the glyphs, everyone
   # else gets the modifiers spelled out.
   # Sign In Again reloads the page, but a page a form re-rendered sits at the

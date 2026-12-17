@@ -77,10 +77,15 @@
 <% if content_for? :sidebar %>
   <%# grid-rows-1 clamps the drawer's single grid row to the drawer height;
       otherwise the row auto-sizes to the 100dvh drawer-side and pushes the
-      main scroll area 64px (navbar height) past the viewport bottom %>
+      main scroll area 64px (navbar height) past the viewport bottom.
+      relative on the scroller (and on the sidebar-less <main> below): an
+      absolutely positioned child with no positioned ancestor of its own, every
+      sr-only span, otherwise hangs from a box outside the scroller, is not
+      clipped by it, and makes the document itself taller than the window, so
+      scrolling past the end of the page slid the whole shell up over a blank %>
   <div class="drawer lg:drawer-open grid-rows-1 flex-1 min-h-0">
     <input id="sidebar-drawer" type="checkbox" class="drawer-toggle"/>
-    <div class="drawer-content overflow-y-auto app-edge-pad">
+    <div class="drawer-content relative overflow-y-auto app-edge-pad">
       <%# text-body text-base, as the sidebar-less <main> below has: DESIGN.md's Body
           (0.9rem). Without it unclassed text fell to the browser's 16px and read
           larger than the 0.9rem headings (heading-section, heading-title) above it. %>
@@ -96,7 +101,7 @@
   </div>
 <% else %>
   <div class="flex w-full mx-auto grow min-h-0">
-    <main class="grow min-w-0 min-h-0 overflow-y-auto text-body text-base app-edge-pad">
+    <main class="relative grow min-w-0 min-h-0 overflow-y-auto text-body text-base app-edge-pad">
       <% if content_for?(:main) %>
         <%= yield :main %>
       <% else %>
