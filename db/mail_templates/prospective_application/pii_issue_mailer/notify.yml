@@ -19,10 +19,49 @@ body: |
       {{ field }}<br>
     {%- endfor %}
   </p>
+  {% if application.url %}
+  <p>
+    Use the button below to update your contact details on your application.
+  </p>
+  <div class="btn">
+    <a href="{{ application.url }}">Update My Contact Details</a>
+  </div>
+  <p style="font-size: 14px; color: #999999;">
+    If you have trouble with the button above, copy and paste this URL into your browser:<br>
+    <a href="{{ application.url }}" style="word-break: break-all;">{{ application.url }}</a>
+  </p>
+  {% else %}
   <p>
     Reply to this message with the missing information.
   </p>
+  {% endif %}
   <p>
     Your Friendly Black Rock Ranger Volunteer Coordinators
   </p>
   {% render "shared/mailer/application_footer", application: application %}
+
+text_body: |
+  Hey {{ application.first_name }} {{ application.last_name }},
+
+  The Ranger Volunteer Coordinators have been reviewing your application and noticed some information is missing.
+
+  Your application is currently on hold.
+
+  The following field(s) are blank on your application:
+  {%- for field in application.blank_fields %}
+  - {{ field }}
+  {%- endfor %}
+  {% if application.url %}
+
+  Use this private link to update your contact details on your application:
+
+  {{ application.url }}
+  {% else %}
+
+  Reply to this message with the missing information.
+  {% endif %}
+
+  Questions? Reply to this message or email the Volunteer Coordinators at {{ vc_email }}.
+
+  Your Friendly Black Rock Ranger Volunteer Coordinators
+  Application ID: A-{{ application.id }}

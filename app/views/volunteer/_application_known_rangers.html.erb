@@ -1,0 +1,21 @@
+<%# Part 3, question 3: Rangers the applicant knows (optional). %>
+<%= ui_form(@application_form,
+            volunteer_application_path(id: @application.uuid, step: "known_rangers"),
+            method: :patch) do |f| %>
+  <%= ui_section "Rangers You Know", icon: "users", icon_type: :solid do %>
+    <%= volunteer_question_prompt(@wording) %>
+
+    <%= f.text_field :known_rangers,
+                     label: "Rangers You Know (optional)",
+                     width: "w-full",
+                     maxlength: VolunteerApplicationForm::KNOWN_PEOPLE_MAX_LENGTH,
+                     help_text: @wording&.help_text.presence %>
+
+    <%= render "application_question_buttons",
+               f:,
+               application: @application,
+               editing_received: @editing_received,
+               back_label: "Back to Callsigns",
+               back_url: volunteer_application_path(id: @application.uuid, step: "handles") %>
+  <% end %>
+<% end %>

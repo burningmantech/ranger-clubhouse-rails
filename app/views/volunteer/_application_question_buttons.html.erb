@@ -1,0 +1,18 @@
+<%# locals: (f:, application:, editing_received:, submit_label: "Save and Continue", back_label: nil, back_url: nil) %>
+<%= button_row do %>
+  <% if editing_received %>
+    <%= f.submit "Save and Return", size: "base", full_width: true %>
+    <%= button_link "Back to Application Received", :secondary,
+                    volunteer_application_path(id: application.uuid),
+                    icon: "arrow-left", icon_type: :solid, size: "base", full_width: true,
+                    data: { active_ignore: true } %>
+    <%# active_ignore: the link shares this page's path, and the layout's
+        active-links controller would otherwise paint it as pressed. %>
+  <% else %>
+    <%= f.submit submit_label, size: "base", full_width: true %>
+    <% if back_label && back_url %>
+      <%= button_link back_label, :secondary, back_url,
+                      icon: "arrow-left", icon_type: :solid, size: "base", full_width: true %>
+    <% end %>
+  <% end %>
+<% end %>

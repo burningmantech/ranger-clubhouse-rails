@@ -16,14 +16,30 @@ class RequestLogger
   # request, and the only case worth storing a payload for.
   REJECTED_STATUS = 422
 
-  # Pages whose rejected answer is not worth keeping, because the page it sends
-  # back has the reader's own details filled into it. The parameters of a
-  # rejected request are masked before they are stored; the page built from
-  # those same parameters cannot be, so for these it is not stored at all.
+  # Pages a stranger fills in without an account: /register and /volunteer (and
+  # every path under it). Neither the Request Log nor the Error Log keeps the
+  # parameters or rejected response body from these pages, because the details
+  # belong to somebody who has no account and never agreed to the Clubhouse
+  # holding them.
   #
-  # These are the pages a stranger can reach, where the details belong to
-  # somebody who has no account and never agreed to the Clubhouse holding them.
-  UNFILTERABLE_RESPONSE_PATHS = ["/register"].freeze
+  # Under /volunteer the parameters of a rejected request are not kept either:
+  # only the email would be masked, and the rest is an applicant's name,
+  # address and answers.
+  VOLUNTEER_PATH = %r{\A/volunteer(?:/|\z)}
+  STRANGER_PATH = Regexp.union(%r{\A/register\z}, VOLUNTEER_PATH)
+
+  # Secrets carried in the address on the public Volunteer Application: the
+  # signed confirmation token (/volunteer/confirm/:id) and the application UUID
+  # (/volunteer/:id). Replaced before any log writes the path.
+  VOLUNTEER_SECRET_PATH = %r{\A(/volunteer(?:/confirm)?)/.+\z}
+
+  def self.stranger_page?(path)
+    path.to_s.match?(STRANGER_PATH)
+  end
+
+  def self.sanitized_path(path)
+    path.to_s.sub(VOLUNTEER_SECRET_PATH, "\\1/[FILTERED]")
+  end
 
   # The url column holds 255 characters.
   URL_LIMIT = 255
@@ -137,10 +153,11 @@ class RequestLogger
     request.request_method != "OPTIONS" && SKIP_PATHS.exclude?(request.path)
   end
 
-  # The path alone. A query string can carry the same personal data the
-  # payload filter hides, and it is not covered by that filter.
+  # The path alone, with secret /volunteer/... segments masked. A query string
+  # can carry the same personal data the payload filter hides, and it is not
+  # covered by that filter.
   def path_for(request)
-    request.path.delete_prefix("/").presence&.truncate(URL_LIMIT) || "/"
+    self.class.sanitized_path(request.path).delete_prefix("/").presence&.truncate(URL_LIMIT) || "/"
   end
 
   def response_size(headers, body)
@@ -160,6 +177,7 @@ class RequestLogger
   # table people read.
   def request_payload(request, status)
     return nil unless status == REJECTED_STATUS
+    return nil if request.path.match?(VOLUNTEER_PATH)
 
     values = readable_values(request.parameters.except("controller", "action"))
 
@@ -186,7 +204,7 @@ class RequestLogger
 
   def response_payload(request, body, status)
     return nil unless status == REJECTED_STATUS && body.respond_to?(:body)
-    return nil if UNFILTERABLE_RESPONSE_PATHS.include?(request.path)
+    return nil if self.class.stranger_page?(request.path)
 
     body.body
   end

@@ -1,0 +1,58 @@
+<%# locals: (f:, form:) %>
+<%# Shared contact details inputs used by Part 3, Application Received edits, and PII hold pages. %>
+<%= form_row do %>
+  <%= f.text_field :first_name,
+                   label: "Legal First Name",
+                   width: "w-full sm:w-48",
+                   maxlength: VolunteerApplicationForm::FIRST_NAME_MAX_LENGTH,
+                   required: true,
+                   autocomplete: "given-name" %>
+  <%= f.text_field :last_name,
+                   label: "Legal Last Name",
+                   width: "w-full sm:w-48",
+                   maxlength: VolunteerApplicationForm::LAST_NAME_MAX_LENGTH,
+                   required: true,
+                   autocomplete: "family-name" %>
+<% end %>
+
+<%= f.select :country,
+             CountryStateHelper::COUNTRY_OPTIONS,
+             label: "Country",
+             width: "w-full sm:w-44",
+             required: true,
+             data: country_data_attributes %>
+
+<%= f.text_field :street,
+                 label: "Street Address",
+                 width: "w-full sm:w-80",
+                 maxlength: VolunteerApplicationForm::STREET_MAX_LENGTH,
+                 required: true,
+                 autocomplete: "street-address" %>
+
+<%= form_row do %>
+  <%= f.text_field :city,
+                   label: "City",
+                   width: "w-full sm:w-48",
+                   maxlength: VolunteerApplicationForm::CITY_MAX_LENGTH,
+                   required: true,
+                   autocomplete: "address-level2" %>
+  <%= f.select :state,
+               volunteer_state_options(form.country),
+               label: volunteer_state_label(form.country),
+               width: "w-full sm:w-44",
+               required: form.state_required?,
+               data: state_data_attributes %>
+  <%= f.text_field :postal_code,
+                   label: "Postal Code",
+                   width: "w-28",
+                   maxlength: VolunteerApplicationForm::POSTAL_CODE_MAX_LENGTH,
+                   required: true,
+                   autocomplete: "postal-code" %>
+<% end %>
+
+<%= f.telephone_field :phone,
+                      label: "Phone",
+                      width: "w-full sm:w-44",
+                      required: true,
+                      autocomplete: "tel",
+                      help_text: "Include the country code for non-US numbers (for example, +44 20 7946 0958)." %>

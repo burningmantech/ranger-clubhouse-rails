@@ -55,6 +55,9 @@ production:
   expire_request_logs:
     class: ExpireRequestLogsJob
     schedule: at 5am every day
+  expire_unconfirmed_applications:
+    class: ExpireUnconfirmedApplicationsJob
+    schedule: at 5:10am every day
   expire_anonymous_sessions:
     class: ExpireAnonymousSessionsJob
     schedule: at 5:15am every day

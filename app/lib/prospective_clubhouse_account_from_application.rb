@@ -51,7 +51,11 @@ class ProspectiveClubhouseAccountFromApplication
     "city" => "City",
     "postal_code" => "Postal Code",
     "country" => "Country",
-    "phone" => "Phone",
+    "phone" => "Phone"
+  }.freeze
+
+  # Required only on applications imported from Salesforce.
+  SALESFORCE_REQUIRED_FIELDS = {
     "bpguid" => "BPGUID",
     "sfuid" => "SFUID"
   }.freeze
@@ -105,23 +109,27 @@ class ProspectiveClubhouseAccountFromApplication
   class << self
     # Preview or commit account creation for every approved application.
     #
-    # Salesforce is only reached for a commit with writebacks enabled: with
-    # writebacks off the source's connector went unused anyway, and skipping it
-    # keeps previews (and writeback-free commits) entirely offline.
+    # Salesforce is only reached for a commit with writebacks enabled when at
+    # least one approved application came from Salesforce: with writebacks off
+    # or a web-only batch the connector goes unused, keeping previews,
+    # writeback-free commits, and web-only commits entirely offline.
     #
     # @param commit [Boolean] false previews, true performs the writes
     # @param connector [#auth, #obj_update, nil] injected in tests
     # @return [Batch]
     def execute(commit: false, connector: nil)
+      applications = ProspectiveApplication.retrieve_approved.to_a
+
       sf = nil
-      if commit && Setting.get_value(Setting::SF_ENABLE_WRITEBACKS)
+      if commit && Setting.get_value(Setting::SF_ENABLE_WRITEBACKS) &&
+         applications.any? { |application| application.salesforce_id.present? }
         sf = connector || Salesforce.connector
         return Batch.new(results: nil, auth_error: sf.error_message) unless sf.auth
       end
 
       reserved_handles = HandleReservation.active.index_by(&:normalized_handle)
 
-      results = ProspectiveApplication.retrieve_approved.map do |application|
+      results = applications.map do |application|
         prospective = new(application, reserved_handles:, commit:, sf:)
         prospective.process
         prospective
@@ -191,7 +199,8 @@ class ProspectiveClubhouseAccountFromApplication
       valid = false
     end
 
-    missing = REQUIRED_FIELDS.filter_map { |field, label| label if application[field].blank? }
+    required = application.salesforce_id.present? ? REQUIRED_FIELDS.merge(SALESFORCE_REQUIRED_FIELDS) : REQUIRED_FIELDS
+    missing = required.filter_map { |field, label| label if application[field].blank? }
     if ProspectiveApplication::COUNTRIES_WITH_STATES.include?(application.country) && application.state.blank?
       missing << "State/Province"
     end
@@ -224,7 +233,7 @@ class ProspectiveClubhouseAccountFromApplication
   # @param person [Person, nil] the current holder of the approved handle
   # @return [Boolean] true if a hard conflict was recorded
   def detect_callsign_conflict(person)
-    return false if person.nil? || person.bpguid == application.bpguid
+    return false if person.nil? || application.own_account?(person)
 
     if person.vintage?
       mark_conflict(STATUS_EXISTING_CALLSIGN, "Callsign conflict with existing account with vintage status.", person)
@@ -281,7 +290,7 @@ class ProspectiveClubhouseAccountFromApplication
   def detect_reserved_handle_conflict(person)
     message = reserved_handle_message
     return false if message.nil?
-    return false if person && person.bpguid == application.bpguid
+    return false if application.own_account?(person)
 
     @status = STATUS_RESERVED_CALLSIGN
     errors << message
@@ -303,7 +312,10 @@ class ProspectiveClubhouseAccountFromApplication
   # accounts, is a conflict.
   def detect_duplicate_identity_conflict
     %w[email bpguid].each do |unique|
-      person = Person.find_by(unique => application[unique])
+      value = application[unique]
+      next if value.blank?
+
+      person = Person.find_by(unique => value)
       next unless person
 
       unless UPDATABLE_EXISTING_STATUSES.include?(person.status)
@@ -435,8 +447,8 @@ class ProspectiveClubhouseAccountFromApplication
     person.country = application.country
     person.home_phone = application.phone
     person.email = application.email
-    person.bpguid = application.bpguid
-    person.sfuid = application.sfuid
+    person.bpguid = application.bpguid if application.bpguid.present?
+    person.sfuid = application.sfuid if application.sfuid.present?
     person.emergency_contact = application.emergency_contact
     person.known_rangers = application.known_rangers
     person.known_pnvs = application.known_applicants
@@ -534,12 +546,12 @@ class ProspectiveClubhouseAccountFromApplication
     WelcomeMailer.with(sender_id: Current.person_id).notify(person:, invite_token:).deliver_later
   end
 
-  # Write the result back to the linked Salesforce Ranger record. Nil sf means
-  # writebacks are off (or this is a preview), which is a silent success.
+  # Write the result back to the linked Salesforce Ranger record. Nil sf or a
+  # row with no salesforce_id (web submission) is a silent success.
   #
   # @return [Boolean]
   def sync_salesforce(person, is_new)
-    return true if @sf.nil?
+    return true if @sf.nil? || application.salesforce_id.blank?
 
     action = is_new ? "created" : "updated"
 

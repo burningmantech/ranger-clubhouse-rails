@@ -44,6 +44,18 @@ Rails.application.routes.draw do
   get "register", to: "register#show", as: :register
   post "register", to: "register#create"
 
+  # Public volunteer application. Ignores any sign-in cookie; steps travel in
+  # ?step= and POST answers with a redirect. The confirm route takes a signed
+  # token; the application route takes the row's UUID, never its numeric id.
+  get "volunteer", to: "volunteer#show", as: :volunteer, format: false
+  post "volunteer", to: "volunteer#create", format: false
+  get "volunteer/confirm/:id", to: "volunteer#confirm", as: :volunteer_confirm, format: false
+  post "volunteer/confirm/:id", to: "volunteer#verify", format: false
+  get "volunteer/:id", to: "volunteer#application", as: :volunteer_application,
+      constraints: { id: /\h{8}-\h{4}-\h{4}-\h{4}-\h{12}/ }, format: false
+  patch "volunteer/:id", to: "volunteer#update",
+        constraints: { id: /\h{8}-\h{4}-\h{4}-\h{4}-\h{12}/ }, format: false
+
   # The public voucher page: whether one person is a Ranger, for whoever was
   # handed the link. No sign-in. The id is person.uuid, never the row id, and
   # anything not shaped like one is no route at all.
@@ -1292,6 +1304,7 @@ Rails.application.routes.draw do
     resources :applications, only: [:index, :show, :update, :destroy] do
       collection do
         get :search
+        post :release_queued, path: "release-queued"
       end
       member do
         post :status
@@ -1313,6 +1326,14 @@ Rails.application.routes.draw do
     get "create-prospectives", to: "create_prospectives#index", as: :create_prospectives
     post "create-prospectives/preview", to: "create_prospectives#preview", as: :create_prospectives_preview
     post "create-prospectives/commit", to: "create_prospectives#commit", as: :create_prospectives_commit
+
+    resources :prospective_questionnaires, path: "prospective-questionnaire",
+              only: %i[index new create edit update destroy] do
+      member do
+        post :activate
+        post :copy
+      end
+    end
 
     # Link a Clubhouse account to its Burner Profile: look a person up by
     # callsign, search Salesforce Accounts (SOSL), copy a contact's BPGUID__c onto

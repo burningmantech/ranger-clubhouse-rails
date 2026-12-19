@@ -1,0 +1,95 @@
+<% content_for :title, "Application Questionnaires" %>
+
+<%= hero_panel icon: "clipboard-question", heading_level: :h1, id: "vc-prospective-questionnaires-header",
+               title: "Application Questionnaires" do |panel| %>
+  <% panel.description do %>
+    Manage the wording of the five volunteer application questions across versions.
+  <% end %>
+<% end %>
+
+<%= ui_callout_box :info, icon: "circle-info", icon_type: :solid do %>
+  <strong>One version is active at a time.</strong>
+  New web applications use the active version, and any version with submitted applications is locked so past answers stay paired with the wording the applicant read.
+<% end %>
+
+<div class="my-4">
+  <%= button_row do %>
+    <%= button_link "Add Version", :primary, new_vc_prospective_questionnaire_path,
+                    icon: "plus", icon_type: :solid %>
+  <% end %>
+</div>
+
+<% if @questionnaires.empty? %>
+  <%= ui_empty_state "No questionnaire versions have been created yet.",
+                     icon: "clipboard-question", icon_type: :solid %>
+<% else %>
+  <%= ui_table full_width: true, striped: true do |t| %>
+    <%= t.header do %>
+      <%= t.heading "Title" %>
+      <%= t.heading "Status" %>
+      <%= t.heading "Applications Answered", right: true %>
+      <%= t.heading "Last Edited" %>
+      <%= t.heading "Actions" %>
+    <% end %>
+    <%= t.body do %>
+      <% @questionnaires.each do |questionnaire| %>
+        <% count = @application_counts[questionnaire.id].to_i %>
+        <% locked = count.positive? %>
+        <%= t.row id: "prospective-questionnaire-#{questionnaire.id}" do %>
+          <%= t.row_header do %>
+            <%= questionnaire.title %>
+          <% end %>
+          <%= t.cell do %>
+            <%= render "status_badges", questionnaire:, locked: %>
+          <% end %>
+          <%= t.cell count.to_s, right: true %>
+          <%= t.cell do %>
+            <%= datetime_format(questionnaire.updated_at, year: true) %>
+            <% if questionnaire.updated_by_person_id %>
+              <br>
+              <%= person_display_link(questionnaire.updated_by_person, questionnaire.updated_by_person_id) %>
+            <% end %>
+          <% end %>
+          <%= t.cell class: "whitespace-nowrap" do %>
+            <div class="flex-center-gap-2">
+              <% if locked %>
+                <%= button_link "View", :secondary, edit_vc_prospective_questionnaire_path(questionnaire),
+                                icon: "eye", icon_type: :solid,
+                                aria: { label: "View #{questionnaire.title}" } %>
+                <%= button_link "Copy to New Version", :secondary,
+                                copy_vc_prospective_questionnaire_path(questionnaire),
+                                method: :post, icon: "copy", icon_type: :solid,
+                                aria: { label: "Copy #{questionnaire.title} to a new version" } %>
+              <% else %>
+                <%= edit_link edit_vc_prospective_questionnaire_path(questionnaire), "Edit",
+                              aria: { label: "Edit #{questionnaire.title}" } %>
+              <% end %>
+              <% unless questionnaire.active? %>
+                <%= button_link "Activate Version", :secondary,
+                                activate_vc_prospective_questionnaire_path(questionnaire),
+                                icon: "circle-check", icon_type: :solid,
+                                data: confirm_modal(
+                                  title: "Activate Version",
+                                  message: "Activate \"#{questionnaire.title}\"? New web applications will use this version immediately.",
+                                  confirm_label: "Activate Version",
+                                  method: :post
+                                ),
+                                aria: { label: "Activate #{questionnaire.title}" } %>
+              <% end %>
+              <% if !locked && !questionnaire.active? %>
+                <%= delete_button vc_prospective_questionnaire_path(questionnaire), "Delete Version",
+                                  confirm_modal: {
+                                    title: "Delete Version",
+                                    message: "Delete \"#{questionnaire.title}\"? This cannot be undone.",
+                                    confirm_label: "Delete Version",
+                                    method: :delete
+                                  },
+                                  aria: { label: "Delete #{questionnaire.title}" } %>
+              <% end %>
+            </div>
+          <% end %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

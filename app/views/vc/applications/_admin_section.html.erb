@@ -1,13 +1,13 @@
 <%# locals: (application:) %>
 <%= ui_label_value label_width: "12rem", size: :base do |list| %>
-  <% list.row "BPGUID", application.bpguid %>
-  <% list.row "SFUID", application.sfuid %>
+  <% list.row "BPGUID", value_or_dash(application.bpguid) %>
+  <% list.row "SFUID", value_or_dash(application.sfuid) %>
   <% list.row "Salesforce ID" do %>
     <% if application.salesforce_id.present? %>
       <%= link_to application.salesforce_name, salesforce_record_url(application.salesforce_id),
                   target: "_blank", rel: "noopener" %>
     <% else %>
-      <span class="text-stone-muted">not recorded</span>
+      <%= value_or_dash(nil) %>
     <% end %>
   <% end %>
   <% list.row "Actions" do %>

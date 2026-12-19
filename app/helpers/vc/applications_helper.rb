@@ -6,6 +6,97 @@ module Vc::ApplicationsHelper
   STATUS_BADGE_VARIANTS = { "success" => :success, "warning" => :warning, "error" => :error,
                             "info" => :secondary, "neutral" => :secondary }.freeze
 
+  # The audit log's headline for an action that is not a change of fields.
+  AUDIT_LOG_HEADLINES = {
+    ProspectiveApplicationLog::ACTION_APPLICATION_LINK_SENT => "Application link emailed",
+    ProspectiveApplicationLog::ACTION_CREATED => "Application created",
+    ProspectiveApplicationLog::ACTION_EMAIL_VERIFICATION_SENT => "Confirmation email sent",
+    ProspectiveApplicationLog::ACTION_EMAILED => "Email sent to the applicant",
+    ProspectiveApplicationLog::ACTION_IMPORTED => "Imported from Salesforce"
+  }.freeze
+
+  AUDIT_LOG_TIME_COLUMNS = %w[reviewed_at email_verification_sent_at].freeze
+
+  # One audit entry's fields, ready to print: [{ label:, from:, to: }], where a
+  # blank side is nil. An entry that is not a before/after pair (an email's
+  # subject) is a value that was added.
+  def audit_log_changes(log, callsigns)
+    return [] unless log.data.is_a?(Hash)
+
+    log.data.filter_map do |column, change|
+      from, to = change.is_a?(Array) && change.size == 2 ? change : [nil, change]
+      from = audit_log_value(column, from, callsigns)
+      to = audit_log_value(column, to, callsigns)
+      next unless from || to
+
+      { label: ProspectiveApplication::COLUMN_LABELS[column] || column.humanize.titleize, from:, to: }
+    end
+  end
+
+  # What an audit entry did, in words: its action, the status it moved the
+  # application to, or the fields it touched.
+  def audit_log_headline(log, changes)
+    status = log.data["status"] if log.data.is_a?(Hash)
+    if AUDIT_LOG_HEADLINES.key?(log.action)
+      AUDIT_LOG_HEADLINES[log.action]
+    elsif status.is_a?(Array)
+      "Status changed to #{ProspectiveApplication::STATUS_LABELS[status.last] || status.last}"
+    elsif changes.one?
+      change = changes.first
+      "#{change[:label]} #{change[:from].nil? ? "added" : change[:to].nil? ? "cleared" : "changed"}"
+    elsif changes.any?
+      "#{changes.size} fields changed"
+    else
+      log.action.humanize
+    end
+  end
+
+  # One logged value in the reader's terms: a status by its label, a person
+  # id by callsign, a time in the app's format, handles one per chip. nil
+  # when nothing was recorded.
+  def audit_log_value(column, value, callsigns)
+    return nil if value.nil? || value == "" || value == []
+
+    if column == "status"
+      ProspectiveApplication::STATUS_LABELS[value] || value
+    elsif ProspectiveApplicationLog::PERSON_COLUMNS.include?(column)
+      callsigns[value] || value
+    elsif AUDIT_LOG_TIME_COLUMNS.include?(column)
+      # Plain text: datetime_format's inline-block drags its label down a line when it wraps.
+      Time.zone.parse(value.to_s)&.strftime(DateTimeHelper::MONTH_DAY_TIME_YEAR) || value
+    elsif column == "rejected_handles"
+      safe_join(Array(value).grep(Hash).map { |rejection| audit_log_rejection(rejection, callsigns) })
+    elsif column == "handles"
+      audit_log_chips(value.to_s.lines)
+    elsif value == true || value == false
+      value ? "Yes" : "No"
+    elsif value.is_a?(Array)
+      value.join(", ")
+    else
+      tag.span(value.to_s, class: "whitespace-pre-line")
+    end
+  end
+
+  def audit_log_chips(items)
+    tag.span(class: "inline-flex flex-wrap gap-x-1.5 gap-y-1 align-top") do
+      safe_join(items.map(&:strip).compact_blank.map { |item| tag.span(item, class: "rounded-md border border-line/35 px-2 font-normal") })
+    end
+  end
+
+  # The handles one rejection turned down, the note sent with it, and who
+  # sent it. The note starts with the handles themselves, which the chips
+  # already show.
+  def audit_log_rejection(rejection, callsigns)
+    handles = Array(rejection["handles"])
+    note = rejection["message"].to_s.lines.map(&:strip).reject { |line| handles.include?(line) }.join("\n").strip
+    rejected_by = callsigns[rejection["rejected_by_id"]]
+    safe_join([
+      audit_log_chips(handles),
+      (tag.span("\u201C#{note}\u201D", class: "block mt-1.5 font-normal whitespace-pre-line") if note.present?),
+      (tag.span("Rejected by #{rejected_by}", class: "block text-stone-muted font-normal") if rejected_by)
+    ])
+  end
+
   # Badge for an application status, colored by workflow stage.
   def application_status_badge(status, size: nil)
     variant = STATUS_BADGE_VARIANTS.fetch(ProspectiveApplication::STATUS_COLORS[status], :secondary)
@@ -71,7 +162,7 @@ module Vc::ApplicationsHelper
     nil
   end
 
-  # The six clickable dashboard groups on the applications index.
+  # The eight clickable dashboard groups on the applications index.
   def status_dashboard_groups(counts)
     [
       { label: "Pending", count: counts[:pending] || 0, icon: "clock", variant: :secondary,
@@ -85,7 +176,11 @@ module Vc::ApplicationsHelper
       { label: "Created", count: counts[:created] || 0, icon: "user-check", variant: :success,
         filter: ProspectiveApplication::STATUS_CREATED },
       { label: "Rejected", count: counts[:rejected] || 0, icon: "ban", variant: :error,
-        filter: Vc::ApplicationFilterForm::GROUP_REJECTED }
+        filter: Vc::ApplicationFilterForm::GROUP_REJECTED },
+      { label: "Queued", count: counts[:queued] || 0, icon: "hourglass-half", variant: :secondary,
+        filter: ProspectiveApplication::STATUS_QUEUED },
+      { label: "Incomplete", count: counts[:incomplete] || 0, icon: "hourglass-start", variant: :secondary,
+        filter: Vc::ApplicationFilterForm::GROUP_INCOMPLETE }
     ]
   end
 
@@ -150,7 +245,7 @@ module Vc::ApplicationsHelper
 
   def application_events_check(application)
     if application.all_events.empty?
-      [:danger, "ban", "No Events"]
+      application.incomplete? ? [:neutral, "minus", "BRC Events"] : [:danger, "ban", "No Events"]
     elsif application.brc_experience_okay?
       [:success, "check", "BRC Events"]
     else
@@ -159,10 +254,18 @@ module Vc::ApplicationsHelper
   end
 
   def application_age_check(application)
-    application.is_over_18 ? [:success, "check", "Age 18+"] : [:danger, "xmark", "Under 18"]
+    if application.is_over_18
+      [:success, "check", "Age 18+"]
+    elsif application.incomplete?
+      [:neutral, "minus", "Age 18+"]
+    else
+      [:danger, "xmark", "Under 18"]
+    end
   end
 
   def application_paragraph_check(application)
+    return [:neutral, "minus", "Paragraph"] if application.incomplete? && application.why_volunteer.blank?
+
     case application.why_volunteer_review
     when ProspectiveApplication::WHY_VOLUNTEER_REVIEW_OKAY then [:success, "check", "Paragraph"]
     when ProspectiveApplication::WHY_VOLUNTEER_REVIEW_PROBLEM then [:danger, "ban", "Paragraph"]
@@ -171,7 +274,11 @@ module Vc::ApplicationsHelper
   end
 
   def application_pii_check(application)
-    application.personal_info_issues? ? [:warning, "exclamation", "PII"] : [:success, "check", "PII"]
+    if application.personal_info_issues?
+      application.incomplete? ? [:neutral, "minus", "PII"] : [:warning, "exclamation", "PII"]
+    else
+      [:success, "check", "PII"]
+    end
   end
 
   def application_handle_check(application)

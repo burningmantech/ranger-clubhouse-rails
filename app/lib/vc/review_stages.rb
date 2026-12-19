@@ -27,7 +27,7 @@ class Vc::ReviewStages
   end
 
   def first_actionable
-    return nil if post_decision?
+    return nil if post_decision? || @application.incomplete?
 
     stages.find(&:actionable?)
   end
@@ -44,7 +44,15 @@ class Vc::ReviewStages
 
   def eligibility
     state, summary =
-      if @application.status_hold_qualification_issue?
+      if @application.incomplete?
+        if @application.is_over_18 && @application.brc_experience_okay?
+          [:done, "Events okay · 18 or older"]
+        elsif @application.all_events.empty? && !@application.is_over_18
+          [:waiting, "Not answered yet"]
+        else
+          [:waiting, "Waiting on the applicant"]
+        end
+      elsif @application.status_hold_qualification_issue?
         [:waiting, "On hold — applicant asked to confirm event attendance"]
       elsif @application.status_hold_age_issue?
         [:waiting, "On hold — applicant asked to confirm age"]
@@ -62,29 +70,45 @@ class Vc::ReviewStages
 
   def paragraph
     state, summary =
-      case @application.why_volunteer_review
-      when ProspectiveApplication::WHY_VOLUNTEER_REVIEW_OKAY
-        [:done, "Reviewed — okay"]
-      when ProspectiveApplication::WHY_VOLUNTEER_REVIEW_PROBLEM
-        if @application.status_hold_why_ranger_question?
-          [:waiting, "On hold — answer issue raised with the applicant"]
+      if @application.incomplete?
+        if @application.why_volunteer.blank?
+          [:waiting, "Not answered yet"]
         else
-          [:problem, "Marked as a problem"]
+          [:waiting, "Saved — waiting for submission"]
         end
       else
-        [:todo, "Not reviewed yet"]
+        case @application.why_volunteer_review
+        when ProspectiveApplication::WHY_VOLUNTEER_REVIEW_OKAY
+          [:done, "Reviewed — okay"]
+        when ProspectiveApplication::WHY_VOLUNTEER_REVIEW_PROBLEM
+          if @application.status_hold_why_ranger_question?
+            [:waiting, "On hold — answer issue raised with the applicant"]
+          else
+            [:problem, "Marked as a problem"]
+          end
+        else
+          [:todo, "Not reviewed yet"]
+        end
       end
     Stage.new(key: :paragraph, title: "Why Ranger?", jump_label: "Review Why Ranger?", state:, summary:)
   end
 
   def personal_info
     state, summary =
-      if @application.status_hold_pii_issue?
+      if @application.incomplete?
         if @application.personal_info_issues?
-          [:waiting, "On hold — applicant asked for: #{@application.blank_personal_info.join(", ")}"]
+          if @application.full_name.blank? && @application.street.blank?
+            [:waiting, "Not answered yet"]
+          else
+            [:waiting, "Incomplete — waiting on the applicant"]
+          end
         else
-          [:todo, "Issues resolved — approve the application to notify the applicant"]
+          [:done, "Complete"]
         end
+      elsif @application.status_hold_pii_issue? && @application.personal_info_issues?
+        [:waiting, "On hold — applicant asked for: #{@application.blank_personal_info.join(", ")}"]
+      elsif @application.ready_to_approve_after_pii?
+        [:todo, "Issues resolved — approve the application to notify the applicant"]
       elsif @application.personal_info_issues?
         [:problem, "Missing: #{@application.blank_personal_info.join(", ")}"]
       else
@@ -95,7 +119,13 @@ class Vc::ReviewStages
 
   def callsign
     state, summary =
-      if @application.approved_handle.present?
+      if @application.incomplete?
+        if @application.handle_list.empty?
+          [:waiting, "Not answered yet"]
+        else
+          [:waiting, "#{@application.handle_list.size} handles saved — waiting for submission"]
+        end
+      elsif @application.approved_handle.present?
         [:done, "Approved callsign: #{@application.approved_handle}"]
       elsif @application.status_more_handles?
         [:waiting, "On hold — more handles requested from the applicant"]
@@ -111,7 +141,9 @@ class Vc::ReviewStages
 
   def decision
     state, summary =
-      if @application.stop_status?
+      if @application.incomplete?
+        [:waiting, "Waiting on applicant — #{@application.status_label}"]
+      elsif @application.stop_status?
         [:done, @application.status_label]
       elsif @application.status_created?
         [:done, "Approved — the account was created"]

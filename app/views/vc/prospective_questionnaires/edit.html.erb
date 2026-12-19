@@ -1,0 +1,62 @@
+<% content_for :title, @locked ? "View Questionnaire Version" : "Edit Questionnaire Version" %>
+
+<%= hero_panel icon: "clipboard-question", heading_level: :h1, id: "vc-prospective-questionnaire-form-header",
+               description: @locked ? "Review the wording of this locked questionnaire version." : "Edit the wording of the five fixed volunteer application questions.",
+               back_to: ["Application Questionnaires", vc_prospective_questionnaires_path] do |panel| %>
+  <% panel.title do %>
+    <%= @locked ? "View" : "Edit" %> <%= @questionnaire.title %>
+  <% end %>
+<% end %>
+
+<% if @locked %>
+  <%= ui_callout_box :warning, title: "Version Locked", icon: "lock", icon_type: :solid do %>
+    <strong>This version cannot be edited or deleted.</strong>
+    <%= pluralize(@applications_count, "application") %> used this version. Copy it to a new version to make wording changes.
+  <% end %>
+
+  <div class="my-4">
+    <%= button_row do %>
+      <%= button_link "Copy to New Version", :primary,
+                      copy_vc_prospective_questionnaire_path(@questionnaire),
+                      method: :post, icon: "copy", icon_type: :solid %>
+      <% unless @questionnaire.active? %>
+        <%= button_link "Activate Version", :secondary,
+                        activate_vc_prospective_questionnaire_path(@questionnaire),
+                        icon: "circle-check", icon_type: :solid,
+                        data: confirm_modal(
+                          title: "Activate Version",
+                          message: "Activate \"#{@questionnaire.title}\"? New web applications will use this version immediately.",
+                          confirm_label: "Activate Version",
+                          method: :post
+                        ) %>
+      <% end %>
+    <% end %>
+  </div>
+
+  <%= ui_section "Version Details", icon: "clipboard-question", icon_type: :solid do %>
+    <%= ui_label_value label_width: "12rem" do |list| %>
+      <% list.row "Title", @questionnaire.title %>
+      <% list.row "Status" do %>
+        <%= render "status_badges", questionnaire: @questionnaire, locked: true %>
+      <% end %>
+      <% list.row "Applications Answered", @applications_count.to_s %>
+      <% list.row "Last Edited" do %>
+        <%= datetime_format(@questionnaire.updated_at, year: true) %>
+        <% if @questionnaire.updated_by_person_id %>
+          by <%= person_display_link(@questionnaire.updated_by_person, @questionnaire.updated_by_person_id) %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <% ProspectiveQuestionnaire::QUESTIONS.each do |question| %>
+    <%= ui_section question[:title], icon: "comment-dots", icon_type: :solid do %>
+      <%= ui_label_value label_width: "8rem" do |list| %>
+        <% list.row "Prompt", @questionnaire.question_prompt(question[:key]) %>
+        <% list.row "Help Text", value_or_dash(@questionnaire.question_help_text(question[:key])) %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% else %>
+  <%= render "form", questionnaire: @questionnaire %>
+<% end %>

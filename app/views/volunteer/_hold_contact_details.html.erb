@@ -1,0 +1,13 @@
+<%# Hold page for pii-issue: update legal name, mailing address, and phone. %>
+<%= ui_form(@application_form,
+            volunteer_application_path(id: @application.uuid),
+            method: :patch,
+            data: country_form_data_attributes(@application_form.state)) do |f| %>
+  <%= ui_section @hold_spec.heading, icon: @hold_spec.icon, icon_type: :solid do %>
+    <%= render "hold_notice", hold_spec: @hold_spec, application: @application %>
+
+    <%= render "contact_details_fields", f:, form: @application_form %>
+
+    <%= render "hold_submit_button", f: %>
+  <% end %>
+<% end %>

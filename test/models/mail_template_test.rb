@@ -55,7 +55,8 @@ class MailTemplateTest < ActiveSupport::TestCase
     withheld = MailTemplate.all.select(&:withheld_from_mail_log?).map(&:tag).sort
 
     assert_equal %w[bug_report_mailer/notify clubhouse_new_message_mailer/notify contact_mailer/send_message
-                    online_course_reset_password_mailer/notify password_reset_mailer/notify welcome_mailer/notify],
+                    online_course_reset_password_mailer/notify password_reset_mailer/notify
+                    prospective_application/email_verification_mailer/notify welcome_mailer/notify],
                  withheld
   end
 end

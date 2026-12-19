@@ -1,0 +1,21 @@
+<%# Stop page when an applicant has not attended Burning Man in Black Rock City
+    during the qualifying window. %>
+<%= ui_section "Burning Man Attendance Requirement", icon: "fire", icon_type: :solid do %>
+  <%= ui_callout_box :warning, icon: "circle-info", icon_type: :solid do %>
+    <strong>You must have attended Burning Man in Black Rock City at least once from <%= @form.qualifying_range_text %> to apply now.</strong>
+    Rangers rely on recent experience in Black Rock City to support the community on playa.
+  <% end %>
+
+  <p class="mt-4">
+    We would love to see you apply after you attend Burning Man in Black Rock City. Enjoy the burn,
+    meet Rangers out on the playa, and come back to apply for the next cycle.
+  </p>
+
+  <%= render "other_opportunities" %>
+
+  <%= button_row do %>
+    <%= button_link "Learn About Becoming a Ranger", :primary, "https://rangers.burningman.org",
+                    icon: "arrow-up-right-from-square", icon_type: :solid, size: "base",
+                    full_width: true, target: "_blank", rel: "noopener noreferrer" %>
+  <% end %>
+<% end %>

@@ -1,0 +1,21 @@
+<%# Stop page when an applicant only wants to attend a Ranger training session. %>
+<%= ui_section "Auditing Ranger Training", icon: "graduation-cap", icon_type: :solid do %>
+  <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid do %>
+    <strong>You do not need a Ranger application to attend a training session.</strong>
+    To sit in on a training session, create an Auditor account instead.
+  <% end %>
+
+  <dl class="instruction-list my-4">
+    <dt>Who is an Auditor account for?</dt>
+    <dd>People who want to audit a Ranger training session, and Regional Rangers training this year.</dd>
+    <dt>Does auditing make me a Black Rock Ranger?</dt>
+    <dd>No. Auditing lets you attend a training session, not become a Ranger.</dd>
+  </dl>
+
+  <%= render "other_opportunities" %>
+
+  <%= button_row do %>
+    <%= button_link "Register to Audit a Training", :primary, register_path,
+                    icon: "arrow-right", icon_type: :solid, size: "base", full_width: true %>
+  <% end %>
+<% end %>

@@ -15,7 +15,41 @@ body: |
     Here is the message from the Volunteer Coordinators:
   </p>
   {{ message_to_user }}
+  {% if application.url %}
+  <p>
+    Use the button below to update your answer on your application.
+  </p>
+  <div class="btn">
+    <a href="{{ application.url }}">Update My Application Answer</a>
+  </div>
+  <p style="font-size: 14px; color: #999999;">
+    If you have trouble with the button above, copy and paste this URL into your browser:<br>
+    <a href="{{ application.url }}" style="word-break: break-all;">{{ application.url }}</a>
+  </p>
+  {% endif %}
   <p>
     Your Friendly Black Rock Ranger Volunteer Coordinators
   </p>
   {% render "shared/mailer/application_footer", application: application %}
+
+text_body: |
+  Hey {{ application.first_name }} {{ application.last_name }},
+
+  The Ranger Volunteer Coordinators have reviewed your application and have a question about your response to the Why Do You Want to Ranger? section.
+
+  Your application is currently on hold.
+
+  Here is the message from the Volunteer Coordinators:
+
+  {{ message_to_user_text }}
+  {% if application.url %}
+
+  Use this private link to update your answer on your application:
+
+  {{ application.url }}
+  {% endif %}
+
+  Questions? Reply to this message or email the Volunteer Coordinators at {{ vc_email }}.
+
+  Your Friendly Black Rock Ranger Volunteer Coordinators
+  Application ID: A-{{ application.id }}

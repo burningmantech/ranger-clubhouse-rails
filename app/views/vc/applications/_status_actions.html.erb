@@ -1,8 +1,12 @@
 <%# locals: (application:) %>
 <%# Single source for the decision actions: approve, reject, hold, adjust. %>
-<% unless application.finalized? %>
+<% unless application.finalized? || application.incomplete? %>
   <%= button_row do %>
-    <% unless application.processing_callsign? || application.status_approved? %>
+    <% if application.ready_to_approve_after_pii? %>
+      <%= button_link "Approve Application", :success,
+                      status_vc_application_path(application, status: ProspectiveApplication::STATUS_APPROVED),
+                      icon: "check", icon_type: :solid, data: { turbo_method: :post } %>
+    <% elsif !application.processing_callsign? && !application.status_approved? %>
       <%= button_link "Approve for Callsign Processing", :success,
                       dialog_vc_application_path(application, dialog: "status_message", status: ProspectiveApplication::STATUS_HANDLE_CHECK),
                       icon: "check", icon_type: :solid, data: { turbo_frame: "modal" } %>

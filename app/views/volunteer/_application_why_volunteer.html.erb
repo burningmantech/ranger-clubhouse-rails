@@ -1,0 +1,19 @@
+<%# Part 3, question 1: why the applicant wishes to become a Ranger. %>
+<%= ui_form(@application_form,
+            volunteer_application_path(id: @application.uuid, step: "why_volunteer"),
+            method: :patch) do |f| %>
+  <%= ui_section "Why Become a Ranger", icon: "file-pen", icon_type: :solid do %>
+    <%= volunteer_question_prompt(@wording) %>
+
+    <%= f.text_area :why_volunteer,
+                    label: "Your Answer",
+                    required: true,
+                    rows: 5,
+                    help_text: @wording&.help_text.presence %>
+
+    <%= render "application_question_buttons",
+               f:,
+               application: @application,
+               editing_received: @editing_received %>
+  <% end %>
+<% end %>

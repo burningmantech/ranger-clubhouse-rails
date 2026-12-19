@@ -9,14 +9,13 @@ body: |
   <p>
     Thanks for considering the Rangers! We've reviewed your application.
   </p>
-  {%- if application.experience_none %}
+  {%- if application.experience_none and application.old_events.size == 0 and application.have_pandemic_years == false %}
     <p>
-      In your Ranger Application, you have indicated you have never been to Burning Man.
+      In your Ranger application, you indicated you have never been to Burning Man.
     </p>
   {%- elsif application.qualified_events_count == 0 %}
     <p>
-      In your Ranger application, you have indicated you have been to Burning Man, but in your
-      Burning Man Profile, no qualifying years were listed.
+      In your Ranger application, no qualifying Burning Man event years were listed.
     </p>
     {%- if application.old_events.size > 0 %}
       <p>
@@ -27,15 +26,16 @@ body: |
     {%- endif %}
     {%- if application.have_pandemic_years %}
       <p>
-        Your Burner Profile does have either 2020 and/or 2021 listed. Unfortunately these years do not
+        Your application listed 2020 and/or 2021. Unfortunately, these years do not
         count towards the attendance qualification.
       </p>
     {%- endif %}
   {%- endif %}
   <p>
     Unfortunately, it appears you do not meet the qualifications. In order to apply to volunteer with
-    the Black Rock Rangers, you must be at least eighteen years old and have attended Burning Man once
-    in the last ten years. Please note, 2020 and 2021 do not count towards the attendance qualification.
+    the Black Rock Rangers, you must be at least eighteen years old and have attended Burning Man at
+    least once in the last ten calendar years. Please note, 2020 and 2021 do not count towards the
+    attendance qualification.
   </p>
   <p>
     Thanks again for your interest in the Rangers! Please re-apply when you can meet our qualifications.

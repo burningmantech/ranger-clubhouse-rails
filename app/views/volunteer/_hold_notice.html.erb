@@ -1,0 +1,7 @@
+<%# locals: (hold_spec:, application:) %>
+<%= ui_callout_box :info, icon: "circle-info", icon_type: :solid, class: "mb-4" do %>
+  <strong>Your application is on hold.</strong> <%= hold_spec.summary %>
+  <% if application.status_hold_pii_issue? && application.blank_personal_info.any? %>
+    Missing information: <%= application.blank_personal_info.join(", ") %>.
+  <% end %>
+<% end %>

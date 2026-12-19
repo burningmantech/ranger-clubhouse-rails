@@ -1,14 +1,16 @@
 <%# locals: (application:) %>
 <%= ui_label_value label_width: "12rem", size: :base do |list| %>
   <% list.row "BRC Events" do %>
-    <% if application.all_events.empty? %>
+    <% if application.incomplete? && application.all_events.empty? %>
+      <%= ui_badge "Not answered yet", :secondary, icon: "hourglass-half", icon_type: :solid %>
+    <% elsif application.all_events.empty? %>
       <%= ui_badge "No event attendance", :error, icon: "ban", icon_type: :solid %>
     <% elsif application.brc_experience_okay? %>
       <%= ui_badge "Experience is okay", :success, icon: "circle-check", icon_type: :solid %>
     <% else %>
       <%= ui_badge "Experience issue", :error, icon: "circle-exclamation", icon_type: :solid %>
     <% end %>
-    <% if application.experience_issue %>
+    <% if application.experience_issue && !(application.incomplete? && application.all_events.empty?) %>
       <div class="text-error font-semibold mt-1"><%= application.experience_issue %></div>
     <% end %>
     <% if application.all_events.any? %>
@@ -28,6 +30,8 @@
   <% list.row "Age" do %>
     <% if application.is_over_18 %>
       <%= ui_badge "Is 18 or older", :success, icon: "circle-check", icon_type: :solid %>
+    <% elsif application.incomplete? %>
+      <%= ui_badge "Not answered yet", :secondary, icon: "hourglass-half", icon_type: :solid %>
     <% else %>
       <%= ui_badge "Under 18", :error, icon: "circle-exclamation", icon_type: :solid %>
     <% end %>
@@ -39,7 +43,7 @@
 
 <%= button_row class: "mt-3" do %>
   <%= edit_link edit_details_vc_application_path(application), "Edit Details" %>
-  <% unless application.finalized? %>
+  <% unless application.finalized? || application.incomplete? %>
     <% unless application.status_hold_qualification_issue? %>
       <%= button_link "Ask for Event Confirmation", :warning,
                       dialog_vc_application_path(application, dialog: "status_message",

@@ -1,0 +1,13 @@
+<%# Shown while the volunteer application kill switch is off, and always on the
+    training server. No one reading this is signed in, so everything they need
+    stays on this page. %>
+<%= ui_section "Applications Are Closed", icon: "hand", icon_type: :solid do %>
+  <%= ui_callout_box :warning, icon: "circle-exclamation", icon_type: :solid do %>
+    <strong>The Black Rock Ranger volunteer application is not open right now.</strong>
+  <% end %>
+
+  <p class="mt-4">
+    While applications are closed, you can learn about becoming a Ranger at
+    <%= ext_link "rangers.burningman.org", "https://rangers.burningman.org" %>.
+  </p>
+<% end %>

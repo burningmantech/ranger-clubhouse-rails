@@ -194,6 +194,134 @@ class RequestLoggerTest < ActionDispatch::IntegrationTest
     assert_equal "[NOT STORED]", ErrorLog.last.data["parameters"]
   end
 
+  test "identifies stranger pages and masks /volunteer secret segments" do
+    assert RequestLogger.stranger_page?("/register")
+    assert RequestLogger.stranger_page?("/volunteer")
+    assert RequestLogger.stranger_page?("/volunteer/0193a8b2-4c1d-7e9f-8a2b-3c4d5e6f7a8b")
+    assert RequestLogger.stranger_page?("/volunteer/confirm/signed-token-abc")
+    assert_not RequestLogger.stranger_page?("/register/extra")
+    assert_not RequestLogger.stranger_page?("/volunteers/123")
+    assert_not RequestLogger.stranger_page?("/me/dashboard")
+
+    assert_equal "/volunteer", RequestLogger.sanitized_path("/volunteer")
+    assert_equal "/volunteer/[FILTERED]",
+                 RequestLogger.sanitized_path("/volunteer/0193a8b2-4c1d-7e9f-8a2b-3c4d5e6f7a8b")
+    assert_equal "/volunteer/confirm/[FILTERED]",
+                 RequestLogger.sanitized_path("/volunteer/confirm/signed-token-abc")
+    assert_equal "/volunteers/123", RequestLogger.sanitized_path("/volunteers/123")
+    assert_equal "/register", RequestLogger.sanitized_path("/register")
+  end
+
+  test "a 422 on /register still stores its masked parameters and no response body" do
+    run_request("/register", method: "POST", status: 422, body: "<p>Secret Name</p>",
+                params: { "register_form" => { "first_name" => "Hubcap" } })
+
+    log = RequestLog.last
+    assert_equal "register", log.url
+    assert_match "Hubcap", log.request_payload.to_s
+    assert_nil log.response_payload
+  end
+
+  test "a 422 under /volunteer stores no parameters or response body and masks any UUID or token" do
+    uuid = "0193a8b2-4c1d-7e9f-8a2b-3c4d5e6f7a8b"
+    token = "signed-confirm-token-999"
+
+    run_request("/volunteer", method: "POST", status: 422, body: "<p>Secret Name</p>",
+                params: { "volunteer" => { "email" => "stranger@example.com", "first_name" => "Secret" } })
+    root_log = RequestLog.last
+    assert_equal "volunteer", root_log.url
+    assert_nil root_log.request_payload
+    assert_nil root_log.response_payload
+
+    run_request("/volunteer/#{uuid}", method: "PATCH", status: 422, body: "<p>Secret Story</p>",
+                params: { "prospective_application" => { "why_volunteer" => "Secret Story" } })
+    uuid_log = RequestLog.last
+    assert_equal "volunteer/[FILTERED]", uuid_log.url
+    assert_no_match uuid, uuid_log.url
+    assert_nil uuid_log.request_payload
+    assert_nil uuid_log.response_payload
+    assert_equal "volunteer/[FILTERED]", ActionLog.where(event: "page-visit").last.message
+
+    run_request("/volunteer/confirm/#{token}", method: "POST", status: 422, body: "<p>Expired</p>",
+                params: { "confirm" => "1" })
+    token_log = RequestLog.last
+    assert_equal "volunteer/confirm/[FILTERED]", token_log.url
+    assert_no_match token, token_log.url
+    assert_nil token_log.request_payload
+    assert_nil token_log.response_payload
+    assert_equal "volunteer/confirm/[FILTERED]", ActionLog.where(event: "page-visit").last.message
+  end
+
+  test "a 500 under /volunteer stores no parameters and no UUID or token in request_log or error_logs" do
+    uuid = "0193a8b2-4c1d-7e9f-8a2b-3c4d5e6f7a8b"
+    token = "signed-confirm-token-999"
+    crashing_app = ->(_env) { raise "boom" }
+
+    env = Rack::MockRequest.env_for("/volunteer", method: "POST",
+                                    params: { volunteer: { first_name: "Secret", street1: "1 Main" } })
+    assert_raises(RuntimeError) { RequestLogger.new(crashing_app).call(env) }
+
+    err = ErrorLog.last
+    assert_equal "http://example.org/volunteer", err.url
+    assert_equal "http://example.org/volunteer", err.data["url"]
+    assert_equal "[NOT STORED]", err.data["parameters"]
+    assert_nil RequestLog.last.request_payload
+
+    env = Rack::MockRequest.env_for("/volunteer/#{uuid}", method: "PATCH",
+                                    params: { prospective_application: { street1: "1 Main" } })
+    assert_raises(RuntimeError) { RequestLogger.new(crashing_app).call(env) }
+
+    err = ErrorLog.last
+    assert_equal "http://example.org/volunteer/[FILTERED]", err.url
+    assert_equal "http://example.org/volunteer/[FILTERED]", err.data["url"]
+    assert_no_match uuid, err.url
+    assert_equal "[NOT STORED]", err.data["parameters"]
+    assert_equal "volunteer/[FILTERED]", RequestLog.last.url
+    assert_nil RequestLog.last.request_payload
+
+    run_request("/volunteer/confirm/#{token}", method: "POST", status: 500,
+                params: { "secret" => "value" })
+    err = ErrorLog.last
+    assert_equal "http://example.org/volunteer/confirm/[FILTERED]", err.url
+    assert_no_match token, err.url
+    assert_equal "[NOT STORED]", err.data["parameters"]
+    assert_equal "volunteer/confirm/[FILTERED]", RequestLog.last.url
+    assert_nil RequestLog.last.request_payload
+  end
+
+  test "real /volunteer/confirm/:id and /volunteer/:id requests keep tokens and UUIDs out of request_log and action_logs" do
+    Setting.find_or_initialize_by(name: Setting::VOLUNTEER_APPLICATION_ENABLED).update!(value: "true")
+    application = ProspectiveApplication.create!(
+      email: "logger.real@example.com",
+      year: 2026,
+      status: ProspectiveApplication::STATUS_HOLD_EMAIL_VERIFY
+    )
+    token = application.email_verification_token
+
+    get volunteer_confirm_path(id: token)
+    assert_response :success
+
+    confirm_get_log = RequestLog.order(:id).last
+    assert_equal "volunteer/confirm/[FILTERED]", confirm_get_log.url
+    assert_no_match token, confirm_get_log.url
+    assert_equal "volunteer/confirm/[FILTERED]", ActionLog.where(event: "page-visit").order(:id).last.message
+
+    post volunteer_confirm_path(id: token)
+    assert_response :see_other
+
+    confirm_post_log = RequestLog.order(:id).last
+    assert_equal "volunteer/confirm/[FILTERED]", confirm_post_log.url
+    assert_no_match token, confirm_post_log.url
+
+    get volunteer_application_path(id: application.uuid)
+    assert_response :success
+
+    app_log = RequestLog.order(:id).last
+    assert_equal "volunteer/[FILTERED]", app_log.url
+    assert_no_match application.uuid, app_log.url
+    assert_equal "volunteer/[FILTERED]", ActionLog.where(event: "page-visit").order(:id).last.message
+  end
+
   test "still records a crash whose request cannot be read or holds bytes that are not text" do
     app = ->(_env) { raise "boom" }
     env = Rack::MockRequest.env_for("/me/dashboard?a=%ff", "HTTP_X_ODD" => "caf\xE9".b,

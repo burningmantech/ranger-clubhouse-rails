@@ -1,0 +1,42 @@
+description: "Sends an applicant the private link to their Ranger volunteer application"
+
+subject: "Your Black Rock Ranger Volunteer Application Link"
+
+body: |
+  <p>
+    Hello,
+  </p>
+  <p>
+    Your email address is confirmed. Use the button below to open your {{ year }} Black Rock Ranger
+    volunteer application and continue where you left off.
+  </p>
+  <div class="btn">
+    <a href="{{ application.url }}">Open My Ranger Application</a>
+  </div>
+  <p style="font-size: 14px; color: #666666;">
+    Keep this email. Your progress is saved after each question, and this private link brings you
+    back to your application anytime. Do not share this link with anyone else.
+  </p>
+  <hr style="border: none; border-top: 1px solid #eeeeee; margin: 16px 0;">
+  <p style="font-size: 14px; color: #999999;">
+    If you have trouble with the button above, copy and paste this URL into your browser:<br>
+    <a href="{{ application.url }}" style="word-break: break-all;">{{ application.url }}</a>
+  </p>
+  <p>
+    Your Friendly Black Rock Ranger Volunteer Coordinators
+  </p>
+  {% render "shared/mailer/application_footer", application: application %}
+
+text_body: |
+  Hello,
+
+  Your email address is confirmed. Use this private link to open your {{ year }} Black Rock Ranger volunteer application and continue where you left off:
+
+  {{ application.url }}
+
+  Keep this email. Your progress is saved after each question, and this private link brings you back to your application anytime. Do not share this link with anyone else.
+
+  Questions? Reply to this message or email the Ranger Volunteer Coordinators at {{ vc_email }}.
+
+  Your Friendly Black Rock Ranger Volunteer Coordinators
+  Application ID: A-{{ application.id }}

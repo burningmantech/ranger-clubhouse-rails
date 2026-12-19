@@ -430,6 +430,9 @@ module Menus
           { title: "Applications", path: :vc_applications_path, root: true, active_prefix: true, year_scoped: true,
             description: "Review and process volunteer applications",
             visible_if: { roles: [Role::ADMIN, Role::VC_INTERFACE] } },
+          { title: "Application Questionnaires", path: :vc_prospective_questionnaires_path, active_prefix: true,
+            description: "Manage the wording of the five volunteer application questions across versions",
+            visible_if: { roles: [Role::ADMIN, Role::VC_INTERFACE] } },
           { title: "Application Import", path: :vc_application_import_path, active_prefix: true,
             description: "Import Ranger applications from Salesforce",
             visible_if: { roles: [Role::ADMIN, Role::SALESFORCE_IMPORT] }

@@ -1,0 +1,18 @@
+<%# locals: (years:, form:) %>
+<%# Every Burning Man event year as a checkbox, newest first, in columns read
+    top to bottom (CSS columns; each row is break-inside-avoid and carries no
+    margin). 2020 and 2021 can be ticked like any year: they are recorded, and
+    never count toward the attendance requirement. %>
+<div class="columns-3 lg:columns-5 gap-x-4 my-4">
+  <% years.each do |year| %>
+    <%= render(layout: "common/checkbox_row",
+               locals: {
+                 name: "volunteer_vetting_form[years][]",
+                 value: year.to_s,
+                 checked: form.years.include?(year),
+                 id: "volunteer_vetting_form_years_#{year}"
+               }) do %>
+      <%= year %>
+    <% end %>
+  <% end %>
+</div>

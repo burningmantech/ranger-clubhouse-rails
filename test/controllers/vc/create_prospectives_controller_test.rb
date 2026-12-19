@@ -145,6 +145,24 @@ class Vc::CreateProspectivesControllerTest < ActionDispatch::IntegrationTest
     assert_empty fake.updates
   end
 
+  test "commit with writebacks on creates web-only applications without signing in to Salesforce" do
+    sign_in_as(@admin)
+    Setting.create!(name: Setting::SF_ENABLE_WRITEBACKS, value: "true")
+    prospective_application(:approved_ready).update_columns(
+      bpguid: nil, sfuid: "", salesforce_id: "", salesforce_name: ""
+    )
+    fake = FakeSalesforceConnector.new
+    fake.define_singleton_method(:auth) { raise "Salesforce must not be contacted" }
+
+    assert_difference "Person.count", 1 do
+      with_fake_connector(fake) { post vc_create_prospectives_commit_path }
+    end
+
+    assert_response :unprocessable_entity
+    assert_match "Accounts Created", response.body
+    assert_empty fake.updates
+  end
+
   # --- failure states ------------------------------------------------------
 
   test "a Salesforce sign-in failure renders the error callout" do

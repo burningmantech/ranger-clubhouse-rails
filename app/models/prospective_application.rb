@@ -3,13 +3,17 @@
 class ProspectiveApplication < ApplicationRecord
   self.table_name = "prospective_application"
   self.audit_model = true
-  self.audit_exclude = %w[created_at updated_at updated_by_person_id updated_by_person_at].freeze
+  self.audit_exclude = %w[created_at updated_at updated_by_person_id updated_by_person_at uuid].freeze
 
   STATUS_PENDING = "pending"
+  STATUS_QUEUED = "queued"
   STATUS_APPROVED = "approved"
   STATUS_CREATED = "created"
   STATUS_MORE_HANDLES = "more-handles"
   STATUS_HANDLE_CHECK = "handle-check"
+
+  STATUS_HOLD_EMAIL_VERIFY = "email-verify"
+  STATUS_HOLD_COMPLETE_APPLICATION = "complete-application"
 
   STATUS_HOLD_AGE_ISSUE = "age-issue"
   STATUS_HOLD_PII_ISSUE = "pii-issue"
@@ -35,6 +39,11 @@ class ProspectiveApplication < ApplicationRecord
     STATUS_DUPLICATE
   ].freeze
 
+  INCOMPLETE_STATUSES = [
+    STATUS_HOLD_EMAIL_VERIFY,
+    STATUS_HOLD_COMPLETE_APPLICATION
+  ].freeze
+
   HELD_STATUSES = [
     STATUS_MORE_HANDLES,
     STATUS_HOLD_AGE_ISSUE,
@@ -46,9 +55,11 @@ class ProspectiveApplication < ApplicationRecord
 
   ALL_STATUSES = [
     STATUS_PENDING,
+    STATUS_QUEUED,
     STATUS_HANDLE_CHECK,
     STATUS_APPROVED,
     STATUS_CREATED,
+    *INCOMPLETE_STATUSES,
     *HELD_STATUSES,
     *STOP_STATUSES
   ].freeze
@@ -59,11 +70,14 @@ class ProspectiveApplication < ApplicationRecord
     STATUS_DUPLICATE => "Duplicate",
     STATUS_HANDLE_CHECK => "Callsign Processing",
     STATUS_HOLD_AGE_ISSUE => "Age Confirmation",
+    STATUS_HOLD_COMPLETE_APPLICATION => "Completing Application",
+    STATUS_HOLD_EMAIL_VERIFY => "Email Verification",
     STATUS_MORE_HANDLES => "More Handles",
     STATUS_HOLD_QUALIFICATION_ISSUE => "Event Confirmation",
     STATUS_HOLD_RRN_CHECK => "RRN Verification",
     STATUS_HOLD_WHY_RANGER_QUESTION => "Answer Issue",
     STATUS_PENDING => "Awaiting Review",
+    STATUS_QUEUED => "Queued",
     STATUS_HOLD_PII_ISSUE => "PII Issue",
     STATUS_REJECT_PRE_BONK => "Pre-Bonked",
     STATUS_REJECT_REGIONAL => "Failed RRN",
@@ -76,10 +90,15 @@ class ProspectiveApplication < ApplicationRecord
   # Grouped options for status selects, in workflow order.
   STATUS_OPTIONS = [
     ["Regular Workflow", [
+      ["Queued", STATUS_QUEUED],
       ["Awaiting Review", STATUS_PENDING],
       ["In Callsign Processing", STATUS_HANDLE_CHECK],
       ["Awaiting Account Creation", STATUS_APPROVED],
       ["Account Created", STATUS_CREATED]
+    ]],
+    ["Incomplete", [
+      ["Awaiting Email Verification", STATUS_HOLD_EMAIL_VERIFY],
+      ["Awaiting Application Completion", STATUS_HOLD_COMPLETE_APPLICATION]
     ]],
     ["On Hold", [
       ["More Handles Requested", STATUS_MORE_HANDLES],
@@ -107,11 +126,14 @@ class ProspectiveApplication < ApplicationRecord
     STATUS_DUPLICATE => "error",
     STATUS_HANDLE_CHECK => "neutral",
     STATUS_HOLD_AGE_ISSUE => "warning",
+    STATUS_HOLD_COMPLETE_APPLICATION => "neutral",
+    STATUS_HOLD_EMAIL_VERIFY => "neutral",
     STATUS_MORE_HANDLES => "warning",
     STATUS_HOLD_QUALIFICATION_ISSUE => "warning",
     STATUS_HOLD_RRN_CHECK => "warning",
     STATUS_HOLD_WHY_RANGER_QUESTION => "warning",
     STATUS_PENDING => "info",
+    STATUS_QUEUED => "neutral",
     STATUS_HOLD_PII_ISSUE => "warning",
     STATUS_REJECT_PRE_BONK => "error",
     STATUS_REJECT_REGIONAL => "error",
@@ -166,14 +188,17 @@ class ProspectiveApplication < ApplicationRecord
     "last_name" => "Last Name",
     "year" => "Event Year",
     "email" => "Email",
+    "email_verification_sent_at" => "Email Verification Sent At",
     "bpguid" => "BPGUID",
     "is_over_18" => "Is Over 18?",
     "why_volunteer" => "Why Ranger?",
     "why_volunteer_review" => "Why Ranger Review",
+    "review_person_id" => "Reviewed By",
     "reviewed_at" => "Reviewed At",
     "known_rangers" => "Known Rangers",
     "known_applicants" => "Known Applicants",
     "handles" => "Handles",
+    "rejected_handles" => "Rejected Handles",
     "approved_handle" => "Approved Handle",
     "regional_experience" => "Regional Experience",
     "regional_callsign" => "Regional Callsign",
@@ -186,11 +211,12 @@ class ProspectiveApplication < ApplicationRecord
     "phone" => "Phone",
     "emergency_contact" => "Emergency Contact",
     "assigned_person_id" => "Assigned Person",
+    "prospective_questionnaire_id" => "Questionnaire Version",
     "salesforce_status" => "Salesforce Status",
     "salesforce_type" => "Application Type"
   }.freeze
 
-  # How many events back an attended event still qualifies.
+  # How many calendar years before the intake year still qualify.
   QUALIFIED_ATTENDANCE_WINDOW = 10
 
   HANDLE_ISSUE_REGEXPS = [
@@ -207,16 +233,19 @@ class ProspectiveApplication < ApplicationRecord
   belongs_to :person, optional: true
   # Account potentially associated with the applicant. Used to detect
   # returning Rangers or past prospectives who applied again.
-  has_one :bpguid_person, class_name: "Person", primary_key: :bpguid, foreign_key: :bpguid
+  has_one :bpguid_person, -> { where.not(bpguid: [nil, ""]) },
+          class_name: "Person", primary_key: :bpguid, foreign_key: :bpguid
   belongs_to :assigned_person, class_name: "Person", optional: true
   belongs_to :review_person, class_name: "Person", optional: true
   belongs_to :updated_by_person, class_name: "Person", optional: true
+  belongs_to :prospective_questionnaire, optional: true
 
   has_many :notes, class_name: "ProspectiveApplicationNote", dependent: :delete_all
   has_many :audit_logs, class_name: "ProspectiveApplicationLog", dependent: :delete_all
   has_many :mail_logs, -> { order(:created_at) }
 
-  BASIC_INCLUDES = [:person, :bpguid_person, :assigned_person, :updated_by_person, :review_person].freeze
+  BASIC_INCLUDES = [:person, :bpguid_person, :assigned_person, :updated_by_person, :review_person,
+                    :prospective_questionnaire].freeze
   FULL_INCLUDES = (BASIC_INCLUDES + [{ notes: :person }, { audit_logs: :person }, { mail_logs: :sender }]).freeze
 
   serialize :rejected_handles, coder: JSON
@@ -225,7 +254,22 @@ class ProspectiveApplication < ApplicationRecord
   # Set by #screen_handles for display; not persisted.
   attr_reader :screened_handles
 
-  validates :bpguid, :email, :year, presence: true
+  # Public key for the applicant's link (/volunteer/:id). Rows older than the
+  # column were given one by its migration.
+  attribute :uuid, default: -> { SecureRandom.uuid_v7 }
+
+  EMAIL_VERIFICATION_TOKEN_LIFETIME = 7.days
+  EMAIL_RESEND_COOLDOWN = 1.hour
+
+  # Bytes of the HMAC kept in the email-verification link: 128 bits.
+  EMAIL_VERIFICATION_MAC_BYTES = 16
+
+  normalizes :email, with: ->(value) { value.strip.downcase }
+  normalizes :bpguid, with: ->(value) { value.strip.presence }
+
+  validates :email, :year, presence: true
+  validates :uuid, presence: true, if: -> { new_record? || will_save_change_to_uuid? }
+  validates :bpguid, presence: true, if: -> { salesforce_id.present? }
   validates :status, inclusion: { in: ALL_STATUSES }
 
   # Enforced only when a VC edits the personal-info section; imported
@@ -244,6 +288,50 @@ class ProspectiveApplication < ApplicationRecord
   after_update :record_update_log
 
   class << self
+    # Calendar years before the given intake year that satisfy the attendance
+    # requirement. 2020 and 2021 had no official event and do not count.
+    def qualifying_years(year)
+      ((year - QUALIFIED_ATTENDANCE_WINDOW)..(year - 1)).to_a - EventYearSpan::PANDEMIC_YEARS
+    end
+
+    # Derive the BRC experience code from an array of attended event years
+    # (excluding non-official pandemic years).
+    def experience_for_years(years)
+      count = Array(years).map(&:to_i).uniq.reject { |year| EventYearSpan::PANDEMIC_YEARS.include?(year) }.size
+      case count
+      when 0 then EXPERIENCE_NONE
+      when 1 then EXPERIENCE_BRC1
+      else EXPERIENCE_BRC2
+      end
+    end
+
+    # Application matched by an email-verification token, or nil when the token
+    # is expired, altered, non-string, or the application has already left
+    # email-verify.
+    def find_by_email_verification_token(token)
+      return nil unless token.is_a?(String) && token.match?(/\A[0-9a-z]{1,13}-[\w-]{22}\z/)
+
+      application = find_by(id: token.split("-", 2).first.to_i(36), status: STATUS_HOLD_EMAIL_VERIFY)
+      return nil unless application
+      return nil unless ActiveSupport::SecurityUtils.secure_compare(application.email_verification_token, token)
+
+      sent_at = application.email_verification_sent_at || application.created_at
+      application if Current.time < sent_at + EMAIL_VERIFICATION_TOKEN_LIFETIME
+    end
+
+    def email_verification_key
+      @email_verification_key ||=
+        Rails.application.key_generator.generate_key("prospective_application/email_verification", 32)
+    end
+
+    # Newest non-duplicate application for an address in the given intake year.
+    def latest_for_intake(email:, year:)
+      where(year:, email:)
+        .where.not(status: STATUS_DUPLICATE)
+        .order(created_at: :desc, id: :desc)
+        .first
+    end
+
     def find_by_application_id!(application_id)
       find(application_id.to_s.sub(/\A[Aa]-/, ""))
     end
@@ -271,7 +359,7 @@ class ProspectiveApplication < ApplicationRecord
     end
 
     # Search by application id (A-NNN), Salesforce id (R-NNNN), email,
-    # BPGUID, or name.
+    # BPGUID, UUID, or name.
     def search_for_applications(query)
       case query
       when /\A[Aa]-/
@@ -281,7 +369,7 @@ class ProspectiveApplication < ApplicationRecord
       when /@/
         where(email: query).order(year: :desc).to_a
       when /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/i
-        where(bpguid: query).order(year: :desc).to_a
+        where(bpguid: query).or(where(uuid: query)).order(year: :desc).to_a
       else
         where("CONCAT(first_name, ' ', last_name) LIKE ?", "%#{sanitize_sql_like(query)}%")
           .order(year: :desc, last_name: :asc)
@@ -290,12 +378,50 @@ class ProspectiveApplication < ApplicationRecord
     end
   end
 
+  def initialize_dup(other)
+    super
+    self.uuid = SecureRandom.uuid_v7
+  end
+
   def application_id
     "A-#{id}"
   end
 
+  # Returns the prompt and help text for one fixed application question using
+  # this application's questionnaire version (or the currently active version
+  # if none was recorded), with {{year}} filled in and HTML escaped as text.
+  def question_wording(key)
+    questionnaire = prospective_questionnaire || ProspectiveQuestionnaire.active_version
+    questionnaire&.wording_for(key, year: attendance_year)
+  end
+
+  def full_name
+    [first_name, last_name].compact_blank.join(" ")
+  end
+
+  def display_name
+    full_name.presence || email
+  end
+
+  def salesforce_application?
+    salesforce_id.present? || salesforce_name.present?
+  end
+
+  def source_label
+    salesforce_application? ? "Salesforce" : "Web Form"
+  end
+
+  def last_updated_at
+    updated_by_person_at || updated_at
+  end
+
   def related_applications
-    self.class.where(bpguid:).where.not(id:).order(:year)
+    clauses = []
+    clauses << self.class.where(bpguid:) if bpguid.present?
+    clauses << self.class.where(email:) if email.present?
+    return self.class.none if clauses.empty?
+
+    clauses.reduce(:or).where.not(id:).order(:year)
   end
 
   # -- Event attendance --------------------------------------------------
@@ -318,39 +444,37 @@ class ProspectiveApplication < ApplicationRecord
     all_events - EventYearSpan::PANDEMIC_YEARS
   end
 
-  # Events recent enough to qualify (used by the rejection email).
+  # Events recent enough to qualify for this application's intake year.
   def qualified_events
-    cutoff = Current.year - (QUALIFIED_ATTENDANCE_WINDOW + 1)
-    non_pandemic_events.select { |year| year >= cutoff }
+    qualifying = self.class.qualifying_years(attendance_year)
+    all_events.select { |event_year| qualifying.include?(event_year) }
   end
 
-  # Events too old to qualify (used by the rejection email).
+  # Non-pandemic events earlier than this application's qualifying window.
   def old_events
-    cutoff = Current.year - QUALIFIED_ATTENDANCE_WINDOW
-    all_events.select { |year| year < cutoff }
+    earliest = self.class.qualifying_years(attendance_year).first
+    non_pandemic_events.select { |event_year| event_year < earliest }
   end
 
   def have_pandemic_years?
     all_events.intersect?(EventYearSpan::PANDEMIC_YEARS)
   end
 
-  # Attended one of the last QUALIFIED_ATTENDANCE_WINDOW events before this
-  # year's. Events, not years: 2020 and 2021 had none, so they use up no part
-  # of the window.
+  # Attended at least one qualifying calendar year before this application's
+  # intake year.
   def qualified_event_year?
-    cutoff = EventYearSpan.last_years(QUALIFIED_ATTENDANCE_WINDOW, through: Current.year - 1).first
-    non_pandemic_events.any? { |year| year >= cutoff }
+    qualified_events.any?
   end
 
   def brc_experience_okay?
-    non_pandemic_events.any? && qualified_event_year?
+    qualified_event_year?
   end
 
   def experience_issue
     if non_pandemic_events.empty?
       "NO QUALIFIED EVENT YEARS LISTED"
     elsif !qualified_event_year?
-      "No qualifying event within the last #{QUALIFIED_ATTENDANCE_WINDOW} events (not years)"
+      "No qualifying event within the last #{QUALIFIED_ATTENDANCE_WINDOW} years"
     end
   end
 
@@ -372,6 +496,10 @@ class ProspectiveApplication < ApplicationRecord
     HELD_STATUSES.include?(status)
   end
 
+  def incomplete?
+    INCOMPLETE_STATUSES.include?(status)
+  end
+
   def processing_callsign?
     status == STATUS_HANDLE_CHECK || status == STATUS_MORE_HANDLES
   end
@@ -381,11 +509,14 @@ class ProspectiveApplication < ApplicationRecord
   end
 
   def status_pending? = status == STATUS_PENDING
+  def status_queued? = status == STATUS_QUEUED
   def status_approved? = status == STATUS_APPROVED
   def status_created? = status == STATUS_CREATED
   def status_duplicate? = status == STATUS_DUPLICATE
   def status_handle_check? = status == STATUS_HANDLE_CHECK
   def status_more_handles? = status == STATUS_MORE_HANDLES
+  def status_hold_email_verify? = status == STATUS_HOLD_EMAIL_VERIFY
+  def status_hold_complete_application? = status == STATUS_HOLD_COMPLETE_APPLICATION
   def status_hold_pii_issue? = status == STATUS_HOLD_PII_ISSUE
   def status_hold_qualification_issue? = status == STATUS_HOLD_QUALIFICATION_ISSUE
   def status_hold_age_issue? = status == STATUS_HOLD_AGE_ISSUE
@@ -398,10 +529,69 @@ class ProspectiveApplication < ApplicationRecord
   # Nothing left to review: finalized, or approved and awaiting account creation.
   def decided? = finalized? || status_approved?
 
+  # -- Email resend cooldown -----------------------------------------------
+
+  def email_verification_resend_available_at
+    return nil if email_verification_sent_at.blank?
+
+    email_verification_sent_at + EMAIL_RESEND_COOLDOWN
+  end
+
+  # The identifier in the email-verification link (/volunteer/confirm/:id):
+  # the row id in base 36, then a truncated HMAC of the id and the address,
+  # about 30 characters where a Rails signed token ran past 150. Nothing is
+  # stored: the link dies when the application leaves email-verify, when its
+  # address changes, or a week after the confirmation email was last sent.
+  def email_verification_token
+    mac = OpenSSL::HMAC.digest("SHA256", self.class.email_verification_key, "#{id}|#{email}")
+    "#{id.to_s(36)}-#{Base64.urlsafe_encode64(mac.first(EMAIL_VERIFICATION_MAC_BYTES), padding: false)}"
+  end
+
+  def can_resend_email_verification?(now: Current.time)
+    available_at = email_verification_resend_available_at
+    available_at.nil? || now >= available_at
+  end
+
+  def last_application_link_sent_at
+    audit_logs
+      .where(action: ProspectiveApplicationLog::ACTION_APPLICATION_LINK_SENT)
+      .order(created_at: :desc, id: :desc)
+      .pick(:created_at)
+  end
+
+  def can_resend_application_link?(now: Current.time)
+    last_sent = last_application_link_sent_at
+    last_sent.nil? || now >= last_sent + EMAIL_RESEND_COOLDOWN
+  end
+
+  # Whole minutes until the link may be emailed again; nil when it may be now.
+  def application_link_wait_minutes(now: Current.time)
+    last_sent = last_application_link_sent_at
+    return nil if last_sent.nil?
+
+    minutes = ((last_sent + EMAIL_RESEND_COOLDOWN - now) / 60).ceil
+    minutes if minutes.positive?
+  end
+
   # -- Associated accounts -------------------------------------------------
 
   def existing_account
-    person || bpguid_person
+    person ||
+      (bpguid_person if bpguid.present?) ||
+      (Person.find_by(email:) if email.present?)
+  end
+
+  def same_bpguid?(other_bpguid)
+    bpguid.present? && other_bpguid.present? && bpguid.casecmp?(other_bpguid)
+  end
+
+  # Whether an account is the applicant's own: the BPGUIDs match, or it is the
+  # account at the application's email (a web application has no BPGUID unless
+  # its account did).
+  def own_account?(person)
+    return false if person.nil?
+
+    same_bpguid?(person.bpguid) || (email.present? && person.email.to_s.casecmp?(email))
   end
 
   def returning_applicant?
@@ -457,6 +647,13 @@ class ProspectiveApplication < ApplicationRecord
       (COUNTRIES_WITH_STATES.include?(country) && state.blank?)
   end
 
+  # Whether a VC can approve the application from the Personal Info stage: a
+  # callsign is already approved, personal information has nothing missing, and
+  # the application is either still on PII hold or back in pending after a fix.
+  def ready_to_approve_after_pii?
+    (status_pending? || status_hold_pii_issue?) && approved_handle.present? && !personal_info_issues?
+  end
+
   # -- Handles ---------------------------------------------------------------
 
   def handles=(value)
@@ -470,6 +667,11 @@ class ProspectiveApplication < ApplicationRecord
 
   def handle_list
     handles.blank? ? [] : handles.split("\n")
+  end
+
+  # All handle strings recorded across every prior rejection round.
+  def rejected_handle_list
+    Array(rejected_handles).flat_map { |entry| Array(entry["handles"]) if entry.is_a?(Hash) }.compact_blank
   end
 
   def handle_list_issues
@@ -500,7 +702,7 @@ class ProspectiveApplication < ApplicationRecord
                .where(callsign_normalized: normalized_handles.values)
                .where(status: HANDLE_CONFLICT_STATUSES).or(
                  Person.where(callsign_normalized: normalized_handles.values, vintage: true))
-               .select(:id, :callsign, :status, :bpguid, :callsign_normalized)
+               .select(:id, :callsign, :status, :bpguid, :email, :callsign_normalized)
                .index_by(&:callsign_normalized)
     reservations = HandleReservation
                      .active
@@ -514,12 +716,16 @@ class ProspectiveApplication < ApplicationRecord
         handle: handle,
         reserved_handles: reservations[normalized] || [],
         existing_person: existing_person,
-        is_applicant: existing_person&.bpguid == bpguid
+        is_applicant: own_account?(existing_person)
       }
     end
   end
 
   private
+
+  def attendance_year
+    year || IntakeCycle.year_for
+  end
 
   # Person's own check: asked only once Rails' pattern passes, so the field
   # says Person::EMAIL_MESSAGE once.

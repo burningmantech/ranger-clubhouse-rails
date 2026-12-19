@@ -1,0 +1,23 @@
+<%# Part 2, step 3: tells the applicant what to look for in their inbox. %>
+<%= ui_section "Check Your Inbox", icon: "envelope-open-text", icon_type: :solid do %>
+  <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid do %>
+    <strong>We sent a confirmation email to <%= @sent_email %>.</strong>
+    Open the link in that email to confirm your address and continue your application.
+  <% end %>
+
+  <div class="mt-4">
+    <dl class="instruction-list">
+      <dt>Who is the email from?</dt>
+      <dd>
+        <strong>Ranger Volunteer Coordinators</strong>
+        (<%= EmailAddresses::VOLUNTEER_COORDINATORS_TEAM %>).
+      </dd>
+      <dt>What is the subject line?</dt>
+      <dd><strong><%= @verification_subject %></strong></dd>
+      <dt>Do not see it?</dt>
+      <dd>Check your spam or junk folder, and allow a few minutes for delivery.</dd>
+      <dt>Can I close this page?</dt>
+      <dd>Yes. You can close this tab now — the confirmation link in your email will bring you back to your application.</dd>
+    </dl>
+  </div>
+<% end %>

@@ -3,7 +3,7 @@
 
 <%= hero_panel icon: "calendar", heading_level: :h1, id: "prospective-application", back_to: ["#{@application.year} Applications", vc_applications_path(year: @application.year)] do |panel| %>
   <% panel.title do %>
-    Application <%= @application.application_id %> &mdash; <%= @application.first_name %> <%= @application.last_name %>
+    Application <%= @application.application_id %> &mdash; <%= @application.display_name %>
   <% end %>
   <% panel.description do %>
     <%= application_assignment_note(@application, current_user) %>

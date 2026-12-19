@@ -1,0 +1,40 @@
+<%# Part 2: an application for this intake year is still awaiting email confirmation. %>
+<% if request.post? %><div data-controller="scroll-to-top" hidden></div><% end %>
+<%= ui_section "Waiting for Email Confirmation", icon: "envelope-open-text", icon_type: :solid do %>
+  <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid do %>
+    <strong>We are still waiting for you to confirm your email address.</strong>
+    Check your inbox and spam or junk folder for the confirmation email.
+  <% end %>
+
+  <div class="my-4">
+    <dl class="instruction-list">
+      <dt>Who is the email from?</dt>
+      <dd>
+        <strong>Ranger Volunteer Coordinators</strong>
+        (<%= EmailAddresses::VOLUNTEER_COORDINATORS_TEAM %>).
+      </dd>
+      <dt>What is the subject line?</dt>
+      <dd><strong><%= @verification_subject %></strong></dd>
+    </dl>
+  </div>
+
+  <% if @can_resend_verification %>
+    <%= form_with url: volunteer_path(step: "email_verify_waiting"), method: :post, builder: AppFormBuilder do |f| %>
+      <%= button_row do %>
+        <%= f.submit "Send a New Confirmation Email", size: "base", full_width: true %>
+        <%= button_link "Use a Different Email Address", :secondary, volunteer_path(step: "email"),
+                        icon: "arrow-left", icon_type: :solid, size: "base", full_width: true %>
+      <% end %>
+    <% end %>
+  <% else %>
+    <p class="mt-4">
+      You can request a new confirmation email starting
+      <strong><%= datetime_format(@resend_available_at) %></strong>.
+    </p>
+
+    <%= button_row do %>
+      <%= button_link "Use a Different Email Address", :secondary, volunteer_path(step: "email"),
+                      icon: "arrow-left", icon_type: :solid, size: "base", full_width: true %>
+    <% end %>
+  <% end %>
+<% end %>

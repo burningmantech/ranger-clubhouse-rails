@@ -1,0 +1,30 @@
+<%# Part 2, step 1: collect the applicant's email address and verify the human sum. %>
+<%= ui_form(@email_form, volunteer_path(step: "email")) do |f| %>
+  <%= ui_section "Confirm Your Email", icon: "envelope", icon_type: :solid do %>
+    <dl class="instruction-list">
+      <dt>Why do we need your email address?</dt>
+      <dd>
+        We will send a confirmation link to this address, and then email you a private link to
+        your <%= @form.intake_year %> Ranger application so you can finish it at your own pace.
+      </dd>
+      <dt>Why the sum question?</dt>
+      <dd>It keeps automated submissions from flooding the Clubhouse.</dd>
+    </dl>
+
+    <div class="mt-4">
+      <%= f.email_field :email, label: "Email Address", width: "w-full sm:w-72",
+                        maxlength: VolunteerEmailForm::EMAIL_MAX_LENGTH, required: true,
+                        autocomplete: "email",
+                        help_text: "Use an email address you check regularly." %>
+
+      <%= f.text_field :human_answer, label: RegisterForm::HUMAN_QUESTION, width: "w-full sm:w-32",
+                       maxlength: 10, required: true, autocomplete: "off",
+                       inputmode: "numeric",
+                       help_text: "Enter the number." %>
+    </div>
+
+    <%= button_row do %>
+      <%= f.submit "Continue", size: "base", full_width: true %>
+    <% end %>
+  <% end %>
+<% end %>

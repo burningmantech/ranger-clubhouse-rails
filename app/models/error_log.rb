@@ -189,16 +189,17 @@ class ErrorLog < ApplicationRecord
     end
 
     # Without the query string: its values are in the parameters, masked, and
-    # in the address they would not be.
+    # in the address they would not be. Secret segments on /volunteer/... are
+    # masked by the same rule RequestLogger uses.
     def stored_url(request)
-      "#{request.base_url}#{request.path}"
+      "#{request.base_url}#{RequestLogger.sanitized_path(request.path)}"
     end
 
     # Nothing is kept from a page a stranger fills in (RequestLogger says
     # which), and a request whose parameters cannot be read -- often the very
     # reason it failed -- still gets its row.
     def stored_parameters(request)
-      return "[NOT STORED]" if RequestLogger::UNFILTERABLE_RESPONSE_PATHS.include?(request.path)
+      return "[NOT STORED]" if RequestLogger.stranger_page?(request.path)
 
       parameter_filter.filter(request.parameters.to_hash)
     rescue ActionController::BadRequest

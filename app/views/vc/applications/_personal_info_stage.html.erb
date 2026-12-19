@@ -3,7 +3,7 @@
   <%= ui_callout_box :warning, icon: "circle-exclamation" do %>
     <strong>On hold: one or more personal info fields are blank.</strong> The applicant has been emailed.
   <% end %>
-<% elsif application.status_hold_pii_issue? %>
+<% elsif application.ready_to_approve_after_pii? %>
   <%= ui_callout_box :success do %>
     <strong>The personal info issues appear resolved.</strong> Approve the application to notify the applicant
     of the approved callsign.
@@ -12,14 +12,16 @@
     <%= hidden_field_tag :status, ProspectiveApplication::STATUS_APPROVED %>
     <%= submit_button "Approve Application" %>
   <% end %>
-<% elsif application.personal_info_issues? %>
+<% elsif !application.incomplete? && application.personal_info_issues? %>
   <%= ui_callout_box :warning, icon: "circle-exclamation" do %>
     One or more personal info fields are blank: <%= application.blank_personal_info.join(", ") %>.
   <% end %>
 <% end %>
 
 <%= ui_label_value label_width: "12rem", size: :base do |list| %>
-  <% list.row "Name", "#{application.first_name} #{application.last_name}" %>
+  <% list.row "Name" do %>
+    <%= application.full_name.presence || none_stated %>
+  <% end %>
   <% list.row "Email" do %>
     <%= mail_to application.email %>
   <% end %>

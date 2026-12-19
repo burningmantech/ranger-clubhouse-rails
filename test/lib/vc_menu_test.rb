@@ -19,6 +19,7 @@ class VcMenuTest < ActiveSupport::TestCase
   UNIFIED_FLAGGING = "Unified Flagging"
   APPLICATION_IMPORT = "Application Import"
   APPLICATIONS = "Applications"
+  QUESTIONNAIRES = "Application Questionnaires"
   MAINTENANCE = "Maintenance"
   BPGUID_LOOKUP = "BPGUID Lookup"
 
@@ -66,6 +67,7 @@ class VcMenuTest < ActiveSupport::TestCase
 
     assert_includes titles, UNIFIED_FLAGGING
     assert_not_includes titles, APPLICATIONS
+    assert_not_includes titles, QUESTIONNAIRES
     assert_not_includes titles, MAINTENANCE
     assert_not_includes titles, BPGUID_LOOKUP
   end
@@ -76,6 +78,7 @@ class VcMenuTest < ActiveSupport::TestCase
     assert_includes titles, RESERVED_HANDLES
     assert_not_includes titles, UNIFIED_FLAGGING
     assert_not_includes titles, APPLICATIONS
+    assert_not_includes titles, QUESTIONNAIRES
     assert_not_includes titles, BPGUID_LOOKUP
   end
 
@@ -85,6 +88,7 @@ class VcMenuTest < ActiveSupport::TestCase
     assert_includes titles, APPLICATION_IMPORT
     assert_includes titles, "Create Prospectives"
     assert_not_includes titles, APPLICATIONS
+    assert_not_includes titles, QUESTIONNAIRES
     assert_not_includes titles, RESERVED_HANDLES
     assert_not_includes titles, BPGUID_LOOKUP
   end
@@ -94,6 +98,7 @@ class VcMenuTest < ActiveSupport::TestCase
     titles = titles_for(Role::VC_INTERFACE, person(:active_ranger))
 
     assert_includes titles, APPLICATIONS
+    assert_includes titles, QUESTIONNAIRES
     assert_includes titles, RESERVED_HANDLES
     assert_includes titles, UNIFIED_FLAGGING
     assert_includes titles, MAINTENANCE
@@ -105,6 +110,7 @@ class VcMenuTest < ActiveSupport::TestCase
     titles = titles_for(Role::ADMIN, person(:auditor_ranger))
 
     assert_includes titles, APPLICATIONS
+    assert_includes titles, QUESTIONNAIRES
     assert_includes titles, APPLICATION_IMPORT
     assert_includes titles, RESERVED_HANDLES
     assert_includes titles, UNIFIED_FLAGGING

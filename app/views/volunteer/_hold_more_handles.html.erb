@@ -1,0 +1,46 @@
+<%# Hold page for more-handles: lists previously turned-down callsigns (with any
+    VC message, escaped as plain text) above five always-blank callsign inputs. %>
+<% rejected_rounds = Array(@application.rejected_handles).select do |entry|
+     entry.is_a?(Hash) && (Array(entry["handles"]).compact_blank.any? || entry["message"].present?)
+   end %>
+
+<% if rejected_rounds.any? %>
+  <%= ui_section "Previously Considered Callsigns", icon: "ban", icon_type: :solid do %>
+    <p class="mb-3">
+      These callsigns could not be approved. Enter five different callsigns below.
+    </p>
+    <div class="space-y-3">
+      <% rejected_rounds.each do |rejection| %>
+        <% handles = Array(rejection["handles"]).compact_blank %>
+        <% message = rejection["message"].presence %>
+        <div>
+          <% if handles.any? %>
+            <ul class="list-bulleted">
+              <% handles.each do |handle| %>
+                <li><%= handle %></li>
+              <% end %>
+            </ul>
+          <% end %>
+          <% if message %>
+            <%= ui_text_box class: "mt-2" do %>
+              <p class="mb-1"><strong>Note from the Volunteer Coordinators</strong></p>
+              <p><%= volunteer_multiline_text(message) %></p>
+            <% end %>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>
+
+<%= ui_form(@application_form,
+            volunteer_application_path(id: @application.uuid),
+            method: :patch) do |f| %>
+  <%= ui_section @hold_spec.heading, icon: @hold_spec.icon, icon_type: :solid do %>
+    <%= render "hold_notice", hold_spec: @hold_spec, application: @application %>
+
+    <%= render "handles_fields", f: %>
+
+    <%= render "hold_submit_button", f: %>
+  <% end %>
+<% end %>

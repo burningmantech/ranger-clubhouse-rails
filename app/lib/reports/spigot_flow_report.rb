@@ -90,11 +90,14 @@ class SpigotFlowReport
     @pnv_imported_at.any?
   end
 
-  # 2025+: every application is stored. 'imported' counts all submissions;
-  # 'created' counts only those that actually became Clubhouse accounts
-  # (rejected, duplicate, or returning applications are filtered out).
+  # 2025+: every application is stored. 'imported' counts all submitted
+  # applications for this intake year (excluding unfinished email-verify and
+  # complete-application rows); 'created' counts only those that actually became
+  # Clubhouse accounts (rejected, duplicate, or returning applications are
+  # filtered out).
   def load_prospectives_from_applications
-    applications = ProspectiveApplication.where(created_at: @year_range)
+    applications = ProspectiveApplication.where(year: @year)
+                                         .where.not(status: ProspectiveApplication::INCOMPLETE_STATUSES)
                                          .order(:created_at)
                                          .pluck(:person_id, :created_at, :status)
 

@@ -93,6 +93,18 @@ class ProspectiveClubhouseAccountFromApplicationTest < ActiveSupport::TestCase
     assert_equal holder.callsign, result.conflicting_person.callsign
   end
 
+  test "the applicant's own account without a BPGUID keeps its callsign" do
+    holder = person(:auditor_ranger)
+    holder.update_columns(bpguid: nil)
+    prospective_application(:approved_ready).update_columns(approved_handle: holder.callsign,
+                                                            email: holder.email, bpguid: nil)
+
+    result = execute.first
+
+    assert_not_equal Creator::STATUS_EXISTING_CALLSIGN, result.status
+    assert_no_match(/Callsign conflict/, result.errors.join(" "))
+  end
+
   test "the applicant's own account does not conflict with itself" do
     holder = person(:auditor_ranger)
     holder.update_columns(bpguid: prospective_application(:approved_ready).bpguid)
@@ -676,6 +688,123 @@ class ProspectiveClubhouseAccountFromApplicationTest < ActiveSupport::TestCase
     assert_equal ProspectiveApplication::STATUS_APPROVED, prospective_application(:approved_ready).reload.status
   end
 
+  # ---- applications without a BPGUID or Salesforce ids ----
+
+  test "a web application with no BPGUID or Salesforce ids creates an account" do
+    assert_nil person(:prospective_ranger).bpguid, "another account with no BPGUID must not collide"
+    application = web_application
+
+    results = nil
+    assert_difference "Person.count", 1 do
+      results = execute(commit: true)
+    end
+
+    result = results.sole
+    assert_equal Creator::STATUS_CREATED, result.status
+    assert_empty result.errors
+
+    created = Person.find(result.person_id)
+    assert_equal "Sunburst", created.callsign
+    assert_equal Person::PROSPECTIVE, created.status
+    assert_nil created.bpguid
+    assert_nil created.sfuid
+    assert_equal ProspectiveApplication::STATUS_CREATED, application.reload.status
+    assert_equal created.id, application.person_id
+  end
+
+  test "callsign and reserved-handle conflicts still fire when neither side has a BPGUID" do
+    application = web_application
+
+    active_holder = person(:active_ranger)
+    active_holder.update_columns(bpguid: nil)
+    application.update_columns(approved_handle: active_holder.callsign)
+    result = execute.sole
+    assert_equal Creator::STATUS_EXISTING_CALLSIGN, result.status
+    assert_equal active_holder.id, result.conflicting_person.id
+
+    vintage_holder = person(:retired_ranger)
+    vintage_holder.update_columns(bpguid: nil, vintage: true)
+    application.update_columns(approved_handle: vintage_holder.callsign)
+    result = execute.sole
+    assert_equal Creator::STATUS_EXISTING_CALLSIGN, result.status
+    assert_match "vintage status", result.errors.first
+
+    vintage_holder.update_columns(vintage: false)
+    deceased = deceased_holder(died_at: 2.years.ago)
+    deceased.update_columns(bpguid: nil)
+    application.update_columns(approved_handle: deceased.callsign)
+    result = execute.sole
+    assert_equal Creator::STATUS_EXISTING_CALLSIGN, result.status
+    assert_match "still in the grieving period", result.errors.first
+
+    reserved_holder = person(:retired_ranger)
+    reserved_holder.update_columns(status: Person::RETIRED, bpguid: nil)
+    handle_reservation(:ranger_term).update_columns(
+      handle: reserved_holder.callsign,
+      normalized_handle: WordUtils.normalize_word(reserved_holder.callsign)
+    )
+    application.update_columns(approved_handle: reserved_holder.callsign)
+    result = execute.sole
+    assert_equal Creator::STATUS_RESERVED_CALLSIGN, result.status
+    assert_match "Is a reserved handle/word", result.errors.first
+  end
+
+  test "converting an existing past prospective from a web application keeps their sfuid and bpguid" do
+    existing = person(:auditor_ranger)
+    existing.update_columns(status: Person::PAST_PROSPECTIVE, bpguid: "EXISTING-BPGUID-42", sfuid: "005EXISTING42")
+    web_application(email: existing.email)
+
+    results = nil
+    assert_no_difference "Person.count" do
+      results = execute(commit: true)
+    end
+
+    result = results.sole
+    assert_equal Creator::STATUS_CREATED, result.status
+    assert_equal existing.id, result.person_id
+
+    existing.reload
+    assert_equal Person::PROSPECTIVE, existing.status
+    assert_equal "Sunburst", existing.callsign
+    assert_equal "EXISTING-BPGUID-42", existing.bpguid
+    assert_equal "005EXISTING42", existing.sfuid
+  end
+
+  test "with writebacks on and only web rows, no Salesforce sign-in is attempted" do
+    enable(Setting::SF_ENABLE_WRITEBACKS)
+    web_application
+
+    fake = FakeSalesforceConnector.new
+    fake.define_singleton_method(:auth) { raise "Salesforce must not be contacted" }
+
+    original = Salesforce.method(:connector)
+    Salesforce.define_singleton_method(:connector) { raise "no connector may be built for a web-only batch" }
+    begin
+      results = execute(commit: true, connector: fake)
+    ensure
+      Salesforce.define_singleton_method(:connector, original)
+    end
+
+    assert_equal [Creator::STATUS_CREATED], results.map(&:status)
+    assert_empty fake.updates
+  end
+
+  test "a mixed batch with writebacks on writes back only the Salesforce rows" do
+    enable(Setting::SF_ENABLE_WRITEBACKS)
+    sf_app = prospective_application(:approved_ready)
+    web_app = duplicate_application(email: "web.mixed@example.com", handle: "Leeward")
+    web_app.update_columns(bpguid: nil, sfuid: "", salesforce_id: "", salesforce_name: "")
+    fake = FakeSalesforceConnector.new
+
+    results = nil
+    assert_difference "Person.count", 2 do
+      results = execute(commit: true, connector: fake)
+    end
+
+    assert_equal [Creator::STATUS_CREATED, Creator::STATUS_CREATED], results.map(&:status)
+    assert_equal [sf_app.salesforce_id], fake.updates.map { |update| update[:objid] }
+  end
+
   private
 
   def execute(commit: false, connector: nil)
@@ -686,6 +815,14 @@ class ProspectiveClubhouseAccountFromApplicationTest < ActiveSupport::TestCase
 
   def enable(setting)
     Setting.create!(name: setting, value: "true")
+  end
+
+  # Convert the approved fixture into a web submission with no Salesforce ids
+  # or BPGUID.
+  def web_application(overrides = {})
+    application = prospective_application(:approved_ready)
+    application.update_columns({ bpguid: nil, sfuid: "", salesforce_id: "", salesforce_name: "" }.merge(overrides))
+    application
   end
 
   # A second approved application, so batch-level behavior can be observed.

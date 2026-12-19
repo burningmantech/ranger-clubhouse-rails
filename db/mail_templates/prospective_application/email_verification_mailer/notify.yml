@@ -1,0 +1,47 @@
+description: "Asks an applicant to confirm their email address before continuing"
+
+subject: "Confirm Your Email for Your Black Rock Ranger Application"
+
+body: |
+  <p>
+    Hello,
+  </p>
+  <p>
+    Please confirm your email address to continue your {{ year }} Black Rock Ranger volunteer application.
+  </p>
+  <div class="btn">
+    <a href="{{ confirm_url }}">Confirm My Email Address</a>
+  </div>
+  <p style="font-size: 14px; color: #666666;">
+    This confirmation link stays valid for 7 days. Once you confirm, we will send you a private link
+    to your application so you can finish it at your own pace.
+  </p>
+  <hr style="border: none; border-top: 1px solid #eeeeee; margin: 16px 0;">
+  <p style="font-size: 14px; color: #666666;">
+    If you did not start a Black Rock Ranger application, you can ignore this email.
+    Questions? Email the Ranger Volunteer Coordinators at
+    <a href="mailto:{{ vc_email }}">{{ vc_email }}</a>.
+  </p>
+  <p style="font-size: 14px; color: #999999;">
+    If you have trouble with the button above, copy and paste this URL into your browser:<br>
+    <a href="{{ confirm_url }}" style="word-break: break-all;">{{ confirm_url }}</a>
+  </p>
+  <p>
+    Your Friendly Black Rock Ranger Volunteer Coordinators
+  </p>
+
+text_body: |
+  Hello,
+
+  Please confirm your email address to continue your {{ year }} Black Rock Ranger volunteer application.
+
+  Open this link to confirm your email address:
+
+  {{ confirm_url }}
+
+  This confirmation link stays valid for 7 days. Once you confirm, we will send you a private link to your application so you can finish it at your own pace.
+
+  If you did not start a Black Rock Ranger application, you can ignore this email.
+  Questions? Email the Ranger Volunteer Coordinators at {{ vc_email }}.
+
+  Your Friendly Black Rock Ranger Volunteer Coordinators

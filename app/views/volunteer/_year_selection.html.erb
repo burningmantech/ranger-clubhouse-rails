@@ -1,0 +1,31 @@
+<%# locals: (f:, form:, show_no_qualifying_callout: false) %>
+<%# Shared year checkboxes body used by Part 1 vetting and Application Received edits. %>
+<%# Ensures submitting with no boxes checked still sends the form scope so
+    the inline message renders rather than a 400 Bad Request. %>
+<%= hidden_field_tag "volunteer_vetting_form[years][]", "", id: nil %>
+
+<p id="volunteer-years-question" class="mb-2 font-medium text-heading">
+  Which official Burning Man events in Black Rock City have you attended?
+</p>
+<p class="mb-3">
+  <strong>Select every year you attended.</strong>
+  At least one must be from <strong><%= form.qualifying_range_text %></strong>.
+  <% if form.qualifying_range_includes_pandemic_years? %>
+    You may select 2020 and 2021, but they do not count toward this requirement.
+  <% end %>
+</p>
+
+<div role="group" aria-labelledby="volunteer-years-question">
+  <%= render "year_checkboxes", years: form.offered_years.reverse, form: form %>
+</div>
+
+<%= f.error_message(:years) %>
+
+<% if show_no_qualifying_callout && form.no_qualifying_years? %>
+  <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid, class: "mt-3" do %>
+    <strong>Have you not attended Burning Man at least once from <%= form.qualifying_range_text %>?</strong>
+    To apply now, you must have attended at least one official Burning Man event in Black Rock City from
+    <%= form.qualifying_range_text %>.
+    <%= link_to "Answer \"No\" and see what to do next", volunteer_path(step: "stop_attended") %>.
+  <% end %>
+<% end %>

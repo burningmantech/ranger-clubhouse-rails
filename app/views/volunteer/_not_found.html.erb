@@ -1,0 +1,10 @@
+<%# Shown with 404 when /volunteer/:uuid does not match any application. %>
+<%= ui_section "Application Not Found", icon: "circle-question", icon_type: :solid do %>
+  <%= ui_empty_state "That application link was not found. Check the full link from your email, or start a new application below.",
+                     icon: "circle-question", icon_type: :solid %>
+
+  <%= button_row do %>
+    <%= button_link "Start Application", :primary, volunteer_path,
+                    icon: "rotate-left", icon_type: :solid, size: "base", full_width: true %>
+  <% end %>
+<% end %>
