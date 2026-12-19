@@ -38,7 +38,10 @@ class TicketAndProvisionsPackage
       when AccessDocument::LSD, AccessDocument::VEHICLE_PASS_LSD
         @lsd_items << ad if ad.available?
       else
-        if ad.type == AccessDocument::STAFF_CREDENTIAL || ad.type == AccessDocument::SPT
+        # Tickets still held for a later event (the off-season list): a claimed
+        # or submitted one is this event's, not banked.
+        if (ad.type == AccessDocument::STAFF_CREDENTIAL || ad.type == AccessDocument::SPT) &&
+           (ad.is_banked? || ad.is_qualified?)
           @tickets << ad
         end
         @access_documents << ad
