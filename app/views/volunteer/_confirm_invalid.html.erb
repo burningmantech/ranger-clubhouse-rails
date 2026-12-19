@@ -1,0 +1,18 @@
+<%# Shown when a confirmation token has been used, expired, or altered. %>
+<% if request.post? %><div data-controller="scroll-to-top" hidden></div><% end %>
+<%= ui_section "Confirmation Link Expired", icon: "clock", icon_type: :solid do %>
+  <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid do %>
+    <strong>This confirmation link is no longer valid.</strong>
+    It may have already been used, expired after seven days, or been copied incompletely.
+  <% end %>
+
+  <p class="mt-4">
+    If you already confirmed your email address, check your inbox for the email with your private
+    application link. Otherwise, you can start again below.
+  </p>
+
+  <%= button_row do %>
+    <%= button_link "Start Again", :primary, volunteer_path,
+                    icon: "rotate-left", icon_type: :solid, size: "base", full_width: true %>
+  <% end %>
+<% end %>

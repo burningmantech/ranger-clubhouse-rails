@@ -1,4 +1,22 @@
 <%# locals: (application:, related_applications:) %>
+<%= ui_section "Application Details", icon: "circle-info", icon_type: :solid do %>
+  <%= ui_label_value label_width: "8rem", size: :base do |list| %>
+    <% list.row "Source", application.source_label %>
+    <% if (questionnaire = application.prospective_questionnaire) %>
+      <% list.row "Questionnaire" do %>
+        <%= link_to questionnaire.title, edit_vc_prospective_questionnaire_path(questionnaire) %>
+      <% end %>
+    <% end %>
+    <% if !application.status_hold_email_verify? && application.uuid.present? %>
+      <% list.row "Applicant Link" do %>
+        <%= clipboard_button volunteer_application_url(id: application.uuid), label: "Copy applicant link" do %>
+          Copy link
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>
+
 <%= ui_section "Known People", icon: "people-group", icon_type: :solid do %>
   <%= ui_label_value label_width: "8rem", size: :base do |list| %>
     <% list.row "Rangers" do %>
@@ -37,15 +55,17 @@
           <%= application_link(related) %>
           <span><%= related.year %></span>
           <%= application_status_badge related.status %>
-          <span class="text-sm text-stone-muted"><%= related.salesforce_name %></span>
+          <% if related.salesforce_name.present? %>
+            <span class="text-sm text-stone-muted"><%= related.salesforce_name %></span>
+          <% end %>
         </li>
       <% end %>
     </ul>
   <% end %>
 <% end %>
 
-<% if application.updated_by_person %>
+<% if application.last_updated_at %>
   <p class="text-sm text-stone-muted">
-    Updated <%= datetime_format application.updated_by_person_at %> by <%= application.updated_by_person.callsign %>
+    Updated <%= datetime_format application.last_updated_at %><% if application.updated_by_person && application.updated_by_person_at %> by <%= application.updated_by_person.callsign %><% end %>
   </p>
 <% end %>

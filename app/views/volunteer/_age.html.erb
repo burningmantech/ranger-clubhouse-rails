@@ -1,0 +1,17 @@
+<%# Vetting question 2: minimum age requirement. %>
+<%= ui_form(@form, volunteer_path(step: "age")) do |f| %>
+  <%= ui_section "Age Requirement", icon: "id-card", icon_type: :solid do %>
+    <%= f.collection_radio_buttons :over_18,
+                                   [
+                                     ["Yes, I will be 18 or older", "yes"],
+                                     ["No, I will be under 18", "no"]
+                                   ],
+                                   :last, :first,
+                                   { label: "Will you be 18 or older by the #{@form.intake_year} Burning Man event?",
+                                     required: true } %>
+
+    <%= button_row do %>
+      <%= f.submit "Continue", size: "base", full_width: true %>
+    <% end %>
+  <% end %>
+<% end %>

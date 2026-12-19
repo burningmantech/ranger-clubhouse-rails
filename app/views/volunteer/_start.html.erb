@@ -1,0 +1,32 @@
+<%# Start page: size of the task and what to have ready, before anything is asked. %>
+<%= ui_section "Before You Begin", icon: "list-check", icon_type: :solid do %>
+  <p>
+    <strong>Applying takes about 10 minutes.</strong>
+    You can stop after confirming your email and come back later using the link we send you.
+  </p>
+
+  <% unless @form.cycle_open? %>
+    <%= ui_callout_box :info, icon: "calendar", icon_type: :solid, class: "my-4" do %>
+      <strong>Applications for the <%= @form.intake_year %> event will be reviewed starting <%= month_day_format(@form.review_start_date) %>, <%= @form.intake_year %>.</strong>
+      You can apply now, and your application will be held in the queue until review begins.
+    <% end %>
+  <% end %>
+
+  <%= ui_subheading "What to Expect" %>
+  <ol class="list-numbered mb-4">
+    <li>Four quick questions to check you qualify.</li>
+    <li>An email confirmation to verify your address.</li>
+    <li>Five application questions about you and your interest in the Rangers.</li>
+  </ol>
+
+  <%= ui_subheading "What to Have Ready" %>
+  <ul class="list-bulleted mb-4">
+    <li>Five callsigns for your Ranger name.</li>
+    <li>Your mailing address.</li>
+  </ul>
+
+  <%= button_row do %>
+    <%= button_link "Start Application", :primary, volunteer_path(step: @first_step),
+                    icon: "arrow-right", icon_type: :solid, size: "base", full_width: true %>
+  <% end %>
+<% end %>

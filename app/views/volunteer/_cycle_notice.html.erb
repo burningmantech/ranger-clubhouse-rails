@@ -1,0 +1,24 @@
+<%# Shown only July 2 through Labor Day: this year's intake cycle has ended,
+    so an application submitted now is for next year's event. %>
+<%= ui_form(@form, volunteer_path(step: "cycle_notice")) do |f| %>
+  <%= ui_section "Application Cycle Notice", icon: "calendar", icon_type: :solid do %>
+    <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid, class: "mb-4" do %>
+      <strong>The application cycle for the <%= @form.intake_year - 1 %> event has ended.</strong>
+      This application is for the <%= @form.intake_year %> Burning Man event, and review begins
+      <%= month_day_format(@form.review_start_date) %>, <%= @form.intake_year %>.
+    <% end %>
+
+    <%= f.collection_radio_buttons :cycle_continue,
+                                   [
+                                     ["Yes, continue applying for the #{@form.intake_year} event", "yes"],
+                                     ["No, I do not want to apply for the #{@form.intake_year} event right now", "no"]
+                                   ],
+                                   :last, :first,
+                                   { label: "Do you want to continue applying for the #{@form.intake_year} event?",
+                                     required: true } %>
+
+    <%= button_row do %>
+      <%= f.submit "Continue", size: "base", full_width: true %>
+    <% end %>
+  <% end %>
+<% end %>

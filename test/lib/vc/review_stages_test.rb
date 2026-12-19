@@ -97,6 +97,16 @@ class Vc::ReviewStagesTest < ActiveSupport::TestCase
     assert_equal :todo, states(resolved)[:personal_info]
     assert_equal :personal_info, resolved.first_actionable.key
     assert_equal :done, states(resolved)[:callsign]
+
+    returned_pending = stages_for(:handle_check, status: ProspectiveApplication::STATUS_PENDING,
+                                                 approved_handle: "Moonbeam")
+    assert_equal :todo, states(returned_pending)[:personal_info]
+    assert_equal :personal_info, returned_pending.first_actionable.key
+    assert_equal :done, states(returned_pending)[:callsign]
+
+    without_handle = stages_for(:handle_check, status: ProspectiveApplication::STATUS_HOLD_PII_ISSUE,
+                                               approved_handle: "")
+    assert_equal :done, states(without_handle)[:personal_info]
   end
 
   test "post-decision states collapse everything" do
@@ -119,5 +129,33 @@ class Vc::ReviewStagesTest < ActiveSupport::TestCase
     assert review.open?(review.stages[1])
     assert_not review.open?(review.stages[0])
     assert_not review.open?(review.stages[4])
+  end
+
+  test "incomplete applications with blank answers wait on the applicant with no actionable stage" do
+    ProspectiveApplication::INCOMPLETE_STATUSES.each do |status|
+      application = ProspectiveApplication.new(email: "blank@example.com", year: 2026, status:)
+      review = Vc::ReviewStages.new(application)
+
+      assert_not review.post_decision?
+      assert_nil review.first_actionable
+      assert_equal({ eligibility: :waiting, paragraph: :waiting, personal_info: :waiting,
+                     callsign: :waiting, decision: :waiting }, states(review))
+      assert review.stages.none? { |stage| review.open?(stage) }
+    end
+  end
+
+  test "incomplete application with vetting answered marks eligibility done and waits on the rest" do
+    application = ProspectiveApplication.new(
+      email: "vetted@example.com",
+      year: 2026,
+      status: ProspectiveApplication::STATUS_HOLD_COMPLETE_APPLICATION,
+      is_over_18: true,
+      events_attended: "2024"
+    )
+    review = Vc::ReviewStages.new(application)
+
+    assert_nil review.first_actionable
+    assert_equal({ eligibility: :done, paragraph: :waiting, personal_info: :waiting,
+                   callsign: :waiting, decision: :waiting }, states(review))
   end
 end

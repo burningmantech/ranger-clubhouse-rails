@@ -1,0 +1,37 @@
+<%# locals: (questionnaire:) %>
+<%= ui_form(questionnaire,
+            questionnaire.persisted? ? vc_prospective_questionnaire_path(questionnaire) : vc_prospective_questionnaires_path) do |f| %>
+  <%= ui_section "Version Details", icon: "clipboard-question", icon_type: :solid do %>
+    <%= f.text_field :title, label: "Title", required: true, width: "w-full sm:w-72",
+                     help_text: "A short name to identify this version, such as \"2027 Intake\"." %>
+  <% end %>
+
+  <% ProspectiveQuestionnaire::QUESTIONS.each do |question| %>
+    <% key = question[:key] %>
+    <% prompt_help = if question[:supports_year]
+                       "Use {{year}} where the intake year should appear. Shown as plain text; HTML tags are not rendered."
+                     else
+                       "Shown as plain text; HTML tags are not rendered."
+                     end %>
+    <%= ui_section question[:title], icon: "comment-dots", icon_type: :solid do %>
+      <%= f.text_area :"#{key}_prompt", label: "Prompt", required: true, rows: 2,
+                      help_text: prompt_help %>
+      <%= f.text_area :"#{key}_help_text", label: "Help Text (optional)", rows: 3,
+                      help_text: "Shown beneath the prompt to guide the applicant. Plain text only." %>
+    <% end %>
+  <% end %>
+
+  <%= button_row sticky: true do %>
+    <%= f.submit "Save Version" %>
+    <%= cancel_link vc_prospective_questionnaires_path %>
+    <% if questionnaire.persisted? && !questionnaire.active? %>
+      <%= delete_button vc_prospective_questionnaire_path(questionnaire), "Delete Version",
+                        confirm_modal: {
+                          title: "Delete Version",
+                          message: "Delete \"#{questionnaire.title}\"? This cannot be undone.",
+                          confirm_label: "Delete Version",
+                          method: :delete
+                        } %>
+    <% end %>
+  <% end %>
+<% end %>

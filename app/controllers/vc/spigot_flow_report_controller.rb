@@ -23,8 +23,11 @@ class Vc::SpigotFlowReportController < ApplicationController
     alpha_signups: "Alpha Sign Up"
   }.freeze
 
+  self.year_floor = 2010
+
   def index
     setup_year
+    @years = EventYearSpan.years(year_floor, year_ceiling).reverse
     @days = SpigotFlowReport.execute(@year)
     @totals = SpigotFlowReport::STAGES.index_with { |stage| @days.sum { |day| day[stage]&.size.to_i } }
 
@@ -35,6 +38,10 @@ class Vc::SpigotFlowReportController < ApplicationController
   end
 
   private
+
+  # Once July 1 passes, next year's applications begin arriving and are filed
+  # under that year, so the report shows it too (ApplicationController#setup_year).
+  def year_ceiling = IntakeCycle.year_for(Current.today)
 
   # Counts only, matching the upstream export — the CSV never includes callsigns.
   def csv_rows

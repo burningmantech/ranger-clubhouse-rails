@@ -13,12 +13,16 @@
   <% list.row "Approved Callsign" do %>
     <% if application.approved_handle.present? %>
       <span class="font-bold"><%= application.approved_handle %></span>
-      <%= edit_link dialog_vc_application_path(application, dialog: "edit_approved_handle"), "Edit Callsign",
-                    data: { turbo_frame: "modal" }, class: "ms-2" %>
+      <% unless application.incomplete? %>
+        <%= edit_link dialog_vc_application_path(application, dialog: "edit_approved_handle"), "Edit Callsign",
+                      data: { turbo_frame: "modal" }, class: "ms-2" %>
+      <% end %>
     <% else %>
       <span class="text-stone-muted">none assigned yet</span>
-      <%= button_link "Assign Callsign", :primary, dialog_vc_application_path(application, dialog: "approve_callsign"),
-                      data: { turbo_frame: "modal" }, class: "ms-2" %>
+      <% unless application.incomplete? %>
+        <%= button_link "Assign Callsign", :primary, dialog_vc_application_path(application, dialog: "approve_callsign"),
+                        data: { turbo_frame: "modal" }, class: "ms-2" %>
+      <% end %>
     <% end %>
   <% end %>
   <% list.row "Submitted Handles" do %>
@@ -65,27 +69,31 @@
                 <%= ui_badge "Reserved: #{reservation.type_label}", :warning %>
               <% end %>
             <% else %>
-              <%= button_link "Assign Callsign", :secondary,
-                              dialog_vc_application_path(application, dialog: "approve_callsign", handle: screened[:handle]),
-                              data: { turbo_frame: "modal" } %>
-              <span class="text-stone-muted" title="The Handle Checker has not been ported to this Clubhouse yet.">
-                check handle (not yet available)
-              </span>
+              <% unless application.incomplete? %>
+                <%= button_link "Assign Callsign", :secondary,
+                                dialog_vc_application_path(application, dialog: "approve_callsign", handle: screened[:handle]),
+                                data: { turbo_frame: "modal" } %>
+                <span class="text-stone-muted" title="The Handle Checker has not been ported to this Clubhouse yet.">
+                  check handle (not yet available)
+                </span>
+              <% end %>
             <% end %>
           </li>
         <% end %>
       </ul>
     <% end %>
-    <%= dropdown_menu "Handle Actions", class: "mt-3 block", menu_class: "w-64" do %>
-      <% if application.handles.present? %>
-        <%= dropdown_item "Reject Handle Submissions…", dialog_vc_application_path(application, dialog: "more_handles"),
+    <% unless application.incomplete? %>
+      <%= dropdown_menu "Handle Actions", class: "mt-3 block", menu_class: "w-64" do %>
+        <% if application.handles.present? %>
+          <%= dropdown_item "Reject Handle Submissions…", dialog_vc_application_path(application, dialog: "more_handles"),
+                            data: { turbo_frame: "modal" } %>
+        <% end %>
+        <%= dropdown_item "Edit Handles List…", dialog_vc_application_path(application, dialog: "edit_handles"),
                           data: { turbo_frame: "modal" } %>
-      <% end %>
-      <%= dropdown_item "Edit Handles List…", dialog_vc_application_path(application, dialog: "edit_handles"),
-                        data: { turbo_frame: "modal" } %>
-      <% if application.handles.present? %>
-        <%= dropdown_item "Extract handles with AI…", extract_handles_vc_application_path(application),
-                          data: { turbo_method: :post, turbo_frame: "modal" } %>
+        <% if application.handles.present? %>
+          <%= dropdown_item "Extract handles with AI…", extract_handles_vc_application_path(application),
+                            data: { turbo_method: :post, turbo_frame: "modal" } %>
+        <% end %>
       <% end %>
     <% end %>
   <% end %>

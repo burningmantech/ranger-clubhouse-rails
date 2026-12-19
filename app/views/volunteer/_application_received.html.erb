@@ -1,0 +1,83 @@
+<%# Shown while status is pending or queued: what happens next, followed by
+    every submitted answer with an Edit link. %>
+<%= ui_section "Application Received", icon: "circle-check", icon_type: :solid do %>
+  <% if @application.status_pending? %>
+    <%= ui_callout_box :success, icon: "circle-check", icon_type: :solid, class: "mb-3" do %>
+      <strong>Your application for the <%= @application.year %> Burning Man event has been received.</strong>
+      The Volunteer Coordinators will be in touch by email.
+    <% end %>
+  <% else %>
+    <%= ui_callout_box :info, icon: "calendar", icon_type: :solid, class: "mb-3" do %>
+      <strong>Your application for the <%= @application.year %> Burning Man event has been received.</strong>
+      Review begins <%= volunteer_review_start_date(@application.year) %>.
+    <% end %>
+  <% end %>
+
+  <p>
+    You can update any answer below while your application is waiting for review.
+    The link in your email brings you back to this page.
+  </p>
+<% end %>
+
+<%= ui_section "Years Attended",
+               icon: "calendar-days",
+               icon_type: :solid,
+               edit_link: volunteer_application_path(id: @application.uuid, step: "events_attended") do %>
+  <p><%= volunteer_events_attended_text(@application) %></p>
+<% end %>
+
+<%= ui_section "Why Become a Ranger",
+               icon: "file-pen",
+               icon_type: :solid,
+               edit_link: volunteer_application_path(id: @application.uuid, step: "why_volunteer") do %>
+  <p><%= volunteer_multiline_text(@application.why_volunteer) %></p>
+<% end %>
+
+<%= ui_section "Callsigns",
+               icon: "id-badge",
+               icon_type: :solid,
+               edit_link: volunteer_application_path(id: @application.uuid, step: "handles") do %>
+  <% handles = @application.handle_list %>
+  <% if handles.any? %>
+    <ol class="list-numbered">
+      <% handles.each do |handle| %>
+        <li><%= handle %></li>
+      <% end %>
+    </ol>
+  <% else %>
+    <p><%= value_or_dash(nil) %></p>
+  <% end %>
+<% end %>
+
+<%= ui_section "Rangers You Know",
+               icon: "users",
+               icon_type: :solid,
+               edit_link: volunteer_application_path(id: @application.uuid, step: "known_rangers") do %>
+  <p><%= value_or_dash(@application.known_rangers) %></p>
+<% end %>
+
+<%= ui_section "Other Applicants You Know",
+               icon: "user-group",
+               icon_type: :solid,
+               edit_link: volunteer_application_path(id: @application.uuid, step: "known_applicants") do %>
+  <p><%= value_or_dash(@application.known_applicants) %></p>
+<% end %>
+
+<%= ui_section "Contact Details",
+               icon: "address-card",
+               icon_type: :solid,
+               edit_link: volunteer_application_path(id: @application.uuid, step: "contact_details") do %>
+  <%= ui_label_value label_width: "9rem" do |list| %>
+    <% list.row "Legal Name", value_or_dash(@application.full_name) %>
+    <% list.row "Email", value_or_dash(@application.email) %>
+    <% list.row "Mailing Address" do %>
+      <% address_lines = volunteer_mailing_address_lines(@application) %>
+      <% if address_lines.any? %>
+        <%= safe_join(address_lines, tag.br) %>
+      <% else %>
+        <%= value_or_dash(nil) %>
+      <% end %>
+    <% end %>
+    <% list.row "Phone", value_or_dash(phone_format(@application.phone)) %>
+  <% end %>
+<% end %>

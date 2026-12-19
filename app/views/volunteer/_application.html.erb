@@ -1,0 +1,57 @@
+<%# Applicant's own page (/volunteer/:uuid). For complete-application, shows one
+    Part 3 question per page; for pending or queued, shows Application Received
+    or an individual question reopened via Edit; for hold pages, shows only the
+    fields that hold is about; every other status stays a plain-word status
+    message with nothing editable. %>
+<% case @link.mode %>
+<% when :complete_application %>
+  <% if request.patch? %><div data-controller="scroll-to-top" hidden></div><% end %>
+
+  <% question_number = VolunteerApplicationForm.step_number(@question_step) %>
+  <% total_questions = VolunteerApplicationForm::STEPS.size %>
+  <% progress_percent = (question_number * 100) / total_questions %>
+
+  <div class="mb-4">
+    <div class="mb-1 font-medium text-heading">
+      Question <%= question_number %> of <%= total_questions %>
+    </div>
+    <%= ui_progress_bar progress_percent, :primary,
+                        aria: { label: "Question #{question_number} of #{total_questions}" } %>
+  </div>
+
+  <% unless request.patch? %>
+    <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid, class: "mb-4" do %>
+      <strong>Each answer is saved when you continue.</strong> The link in your email brings you back here.
+    <% end %>
+  <% end %>
+
+  <%= render "application_#{@question_step}" %>
+<% when :received %>
+  <% if @question_step.present? %>
+    <% if request.patch? %><div data-controller="scroll-to-top" hidden></div><% end %>
+    <%= render "application_#{@question_step}" %>
+  <% else %>
+    <%= render "application_received" %>
+  <% end %>
+<% when :hold %>
+  <% if request.patch? %><div data-controller="scroll-to-top" hidden></div><% end %>
+  <%= render "hold_#{@hold_spec.step}" %>
+<% else %>
+  <%= ui_section "Application Status", icon: "clipboard-check", icon_type: :solid do %>
+    <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid do %>
+      <% lead, rest = volunteer_application_status_message(@application).split(/(?<=\.) /, 2) %>
+      <strong><%= lead %></strong> <%= rest %>
+    <% end %>
+
+    <% if @application.status_created? %>
+      <p class="mt-4">
+        Sign in to the Ranger Secret Clubhouse to check your next steps and sign up for training.
+      </p>
+
+      <%= button_row do %>
+        <%= button_link "Sign In to the Clubhouse", :primary, root_path,
+                        icon: "right-to-bracket", icon_type: :solid, size: "base", full_width: true %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

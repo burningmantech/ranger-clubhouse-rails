@@ -1,0 +1,18 @@
+<%# The whole Volunteer Application page. Which step is shown travels in the
+    address, as on /register, so the browser's back button walks back through
+    each step. The column is capped at the width a form reads well at. %>
+<% content_for :title, "Volunteer Application | Ranger Secret Clubhouse" %>
+<% content_for :head do %>
+  <meta name="robots" content="noindex,nofollow">
+<% end %>
+<%= render layout: "application/form_column" do %>
+  <%= hero_panel icon: "clipboard-user", heading_level: :h1, id: "volunteer-header",
+                 title: "Volunteer Application",
+                 description: "Apply to become a Black Rock Ranger." %>
+
+  <%= volunteer_step_chips(@step) %>
+
+  <%= render partial: @step %>
+
+  <%= render "questions" %>
+<% end %>

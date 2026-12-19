@@ -1,0 +1,10 @@
+<%# Vetting question 4: which Burning Man years the applicant attended. %>
+<%= ui_form(@form, volunteer_path(step: "years")) do |f| %>
+  <%= ui_section "Years Attended", icon: "calendar-days", icon_type: :solid do %>
+    <%= render "year_selection", f:, form: @form, show_no_qualifying_callout: true %>
+
+    <%= button_row do %>
+      <%= f.submit "Continue", size: "base", full_width: true %>
+    <% end %>
+  <% end %>
+<% end %>

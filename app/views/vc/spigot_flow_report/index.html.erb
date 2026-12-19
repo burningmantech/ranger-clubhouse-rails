@@ -1,7 +1,7 @@
 <%= hero_panel icon: "faucet", heading_level: :h1, id: "vc-spigot-flow-report-header",
                title: "#{@year} Spigot Flow",
                description: "Day-by-day counts of applicants moving through the intake pipeline." do |panel| %>
-  <% panel.year_selector year: @year, min_year: 2010, skip_pandemic: true %>
+  <% panel.year_selector year: @year, years: @years %>
 <% end %>
 
 <% if @days.any? %>

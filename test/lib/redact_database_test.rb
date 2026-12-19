@@ -132,4 +132,8 @@ class RedactDatabaseTest < ActiveSupport::TestCase
     assert_equal "", RedactDatabase::DEFAULT_SETTINGS[Setting::BROADCAST_MAIL_TEST_ADDRESS],
                  "a copy is never in test mode, which sends through SES"
   end
+
+  test "a copy keeps the public volunteer application closed" do
+    assert_equal "false", RedactDatabase::DEFAULT_SETTINGS[Setting::VOLUNTEER_APPLICATION_ENABLED]
+  end
 end

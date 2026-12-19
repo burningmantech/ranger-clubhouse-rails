@@ -1,0 +1,12 @@
+<%# Hold page for qualification-issue: confirm Burning Man event years attended. %>
+<%= ui_form(@years_form,
+            volunteer_application_path(id: @application.uuid),
+            method: :patch) do |f| %>
+  <%= ui_section @hold_spec.heading, icon: @hold_spec.icon, icon_type: :solid do %>
+    <%= render "hold_notice", hold_spec: @hold_spec, application: @application %>
+
+    <%= render "year_selection", f:, form: @years_form %>
+
+    <%= render "hold_submit_button", f: %>
+  <% end %>
+<% end %>

@@ -1,0 +1,7 @@
+<%# Shown with 429 when confirm or application rate limits are exceeded. %>
+<%= ui_section "Too Many Attempts", icon: "triangle-exclamation", icon_type: :solid do %>
+  <%= ui_callout_box :warning, icon: "triangle-exclamation", icon_type: :solid do %>
+    <strong>Too many requests from this network in the last minute.</strong>
+    Wait a minute, then try again.
+  <% end %>
+<% end %>

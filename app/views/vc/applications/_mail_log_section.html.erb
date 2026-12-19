@@ -17,8 +17,13 @@
           <%= t.cell log.to_email %>
           <%= t.cell do %>
             <%= ui_disclosure log.subject do %>
-              <iframe sandbox="" srcdoc="<%= mail_body_srcdoc(log) %>" class="w-full min-h-96 border border-line rounded-lg mt-2"
-                      title="Email body: <%= log.subject %>"></iframe>
+              <% if log.body_withheld? %>
+                <%= ui_empty_state "The text of this email isn't kept, so it can't be shown.",
+                                   icon: "eye-slash", icon_type: :solid %>
+              <% else %>
+                <iframe sandbox="" srcdoc="<%= mail_body_srcdoc(log) %>" class="w-full min-h-96 border border-line rounded-lg mt-2"
+                        title="Email body: <%= log.subject %>"></iframe>
+              <% end %>
             <% end %>
           <% end %>
         <% end %>

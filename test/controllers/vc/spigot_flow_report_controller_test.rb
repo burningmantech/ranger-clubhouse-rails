@@ -7,6 +7,7 @@ class Vc::SpigotFlowReportControllerTest < ActionDispatch::IntegrationTest
   include TimesheetAdminTestHelper
   include PersonPhotoTestHelper # create_photo
   include ReportCardTestHelper  # assert_report_card / card_answer / assert_no_card_question
+  include ActiveSupport::Testing::TimeHelpers
 
   setup do
     @admin = person(:auditor_ranger)
@@ -123,5 +124,35 @@ class Vc::SpigotFlowReportControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Date,Imported,Created,First Login,BMID Photo Approved,Online Trained," \
                  "Sign Up For Training,Trained,Dropped,Alpha Sign Up", lines.first
     assert_includes lines, "2025-03-01,1,1,,,,,,,"
+  end
+
+  test "in August 2026 the report admits year 2027 and files next-year applications under 2027 only" do
+    travel_to Time.zone.local(2026, 8, 20, 12, 0, 0)
+    Current.reset
+    sign_in_as(@vc)
+
+    ProspectiveApplication.create!(
+      email: "next.year.spigot@example.com", year: 2027,
+      status: ProspectiveApplication::STATUS_QUEUED,
+      created_at: Time.zone.parse("2026-08-15 10:00")
+    )
+    ProspectiveApplication.create!(
+      email: "unfinished.spigot@example.com", year: 2027,
+      status: ProspectiveApplication::STATUS_HOLD_EMAIL_VERIFY,
+      created_at: Time.zone.parse("2026-08-16 10:00")
+    )
+
+    get vc_spigot_flow_report_path(year: 2027)
+    assert_response :success
+    assert_select "select#year-selector-compact option[value='2027'][selected]"
+    assert_match "2026-08-15", response.body
+    assert_no_match(/2026-08-16/, response.body)
+
+    get vc_spigot_flow_report_path(year: 2026)
+    assert_response :success
+    assert_no_match(/2026-08-15/, response.body)
+  ensure
+    Current.reset
+    travel_back
   end
 end

@@ -17,7 +17,9 @@ class ProspectiveApplicationMailer < ApplicationMailer
     liquid_assigns.merge!(
       application: application_values(application).merge(application_extra),
       status: status,
-      message_to_user: message_to_user.presence && formatted_text(message_to_user)
+      message_to_user: message_to_user.presence && formatted_text(message_to_user),
+      message_to_user_text: message_to_user.presence,
+      vc_email: EmailAddresses::VOLUNTEER_COORDINATORS_TEAM
     )
 
     mail(
@@ -37,11 +39,20 @@ class ProspectiveApplicationMailer < ApplicationMailer
       first_name: application.first_name,
       last_name: application.last_name,
       approved_handle: application.approved_handle,
-      assigned_to: assigned && { id: assigned.id, callsign: assigned.callsign }
+      assigned_to: assigned && { id: assigned.id, callsign: assigned.callsign },
+      url: application_url_for(application)
     }
   end
 
   private
+
+  def application_url_for(application)
+    return nil if application.uuid.blank? || !VolunteerApplicationLink.open?
+
+    volunteer_application_url(id: application.uuid)
+  rescue ActionController::UrlGenerationError
+    nil
+  end
 
   # Determine the recipient - use sandbox if configured, otherwise the applicant
   def envelope_to(application)

@@ -1,7 +1,29 @@
 <%# locals: (application:, related_applications:) %>
-<% unless application.year == current_year %>
+<% if application.year < current_year %>
   <%= ui_callout_box :warning do %>
     <strong>You are viewing an application from a prior year.</strong>
+  <% end %>
+<% end %>
+
+<% if application.incomplete? %>
+  <%= ui_callout_box :info, icon: "hourglass-half", icon_type: :solid do %>
+    <% if application.status_hold_email_verify? %>
+      <strong>Application is incomplete &mdash; waiting on email verification.</strong>
+      <% if application.email_verification_sent_at %>
+        The verification email was sent <%= datetime_format(application.email_verification_sent_at, year: true) %>.
+      <% else %>
+        No verification email timestamp is recorded.
+      <% end %>
+      Review decisions and email controls are unavailable until the applicant finishes.
+    <% else %>
+      <strong>Application is incomplete &mdash; waiting on the applicant to finish the form.</strong>
+      <% if application.email_verification_sent_at %>
+        The email address is verified (verification email sent <%= datetime_format(application.email_verification_sent_at, year: true) %>).
+      <% else %>
+        The email address is verified.
+      <% end %>
+      Review decisions and email controls are unavailable until the applicant submits the form.
+    <% end %>
   <% end %>
 <% end %>
 
@@ -16,7 +38,7 @@
   <%= ui_callout_box :error, icon: "hand", accent: true do %>
     <strong>Application marked as a duplicate.</strong> No further action should take place.
   <% end %>
-<% elsif related_applications.any? { |related| related.year == application.year && !related.status_duplicate? } %>
+<% elsif related_applications.any? { |related| related.year == application.year && !related.stop_status? && !related.status_hold_email_verify? } %>
   <%= ui_callout_box :warning do %>
     <strong>Multiple active applications found for this year.</strong>
     See <%= link_to "Related Applications", "#section-related", class: "underline font-semibold" %> below.

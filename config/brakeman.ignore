@@ -68,36 +68,13 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "7c758e729e46277886b4fbd46f6d9a10fd0262b67b8155ab0312b233bae3cc32",
+      "fingerprint": "85501b90392c751431f22745d955e36f46e5299a5fecbb105cb235625adbb6f7",
       "check_name": "SQL",
       "message": "Possible SQL injection",
       "file": "app/controllers/training/mentoring/assignments_controller.rb",
-      "line": 52,
+      "line": 55,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "ArtMentoring::Shifts.new(Training.find_training_position(params[:slug]), (nil or if params[:year].to_s.match?(/\\A\\d{4}\\z/) and params[:year].to_s.to_i.between?(year_floor, current_year) then\n  params[:year].to_s.to_i\nelse\n  current_year\nend)).group(params[:key].to_s)",
-      "render_path": null,
-      "location": {
-        "type": "method",
-        "class": "Training::Mentoring::AssignmentsController",
-        "method": "load_shift"
-      },
-      "user_input": "params[:key].to_s",
-      "confidence": "Medium",
-      "cwe_id": [
-        89
-      ],
-      "note": "ArtMentoring::Shifts#group is Array#find by key, not SQL GROUP BY."
-    },
-    {
-      "warning_type": "SQL Injection",
-      "warning_code": 0,
-      "fingerprint": "b553090559fa5203fac52e08fbac3c9c3b63b31d9310b01f8d8e9ccde0533aeb",
-      "check_name": "SQL",
-      "message": "Possible SQL injection",
-      "file": "app/controllers/training/mentoring/assignments_controller.rb",
-      "line": 44,
-      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "ArtMentoring::Shifts.new(Training.find_training_position(params[:slug]), (nil or if params[:year].to_s.match?(/\\A\\d{4}\\z/) and params[:year].to_s.to_i.between?(year_floor, current_year) then\n  params[:year].to_s.to_i\nelse\n  current_year\nend)).group(params[:key].to_s)",
+      "code": "ArtMentoring::Shifts.new(Training.find_training_position(params[:slug]), (nil or if params[:year].to_s.match?(/\\A\\d{4}\\z/) and params[:year].to_s.to_i.between?(year_floor, year_ceiling) then\n  params[:year].to_s.to_i\nelse\n  current_year\nend)).group(params[:key].to_s)",
       "render_path": null,
       "location": {
         "type": "method",
@@ -277,6 +254,29 @@
         79
       ],
       "note": "Document bodies are HTML written by admins on the Documents page; rendering them unescaped is the feature."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "fd2b9b041509eb5dd515e14d10d413dab55fa2aaf03444af2b4a9473cfc289f8",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/controllers/training/mentoring/assignments_controller.rb",
+      "line": 112,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "ArtMentoring::Shifts.new(Training.find_training_position(params[:slug]), (nil or if params[:year].to_s.match?(/\\A\\d{4}\\z/) and params[:year].to_s.to_i.between?(year_floor, year_ceiling) then\n  params[:year].to_s.to_i\nelse\n  current_year\nend)).group(params[:key].to_s)",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "Training::Mentoring::AssignmentsController",
+        "method": "load_shift"
+      },
+      "user_input": "params[:key].to_s",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "ArtMentoring::Shifts#group is Array#find by key, not SQL GROUP BY."
     }
   ],
   "updated": "2026-10-25 16:56:17 -0800",

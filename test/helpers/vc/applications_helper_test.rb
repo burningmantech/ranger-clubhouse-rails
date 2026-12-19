@@ -62,4 +62,64 @@ class Vc::ApplicationsHelperTest < ActionView::TestCase
     assert_includes status_url, "filter[status]=all"
     assert_includes status_url, "filter[age]=young"
   end
+
+  test "status_dashboard_groups includes the Incomplete bucket" do
+    groups = status_dashboard_groups(pending: 2, incomplete: 3)
+    incomplete = groups.find { |group| group[:filter] == Vc::ApplicationFilterForm::GROUP_INCOMPLETE }
+
+    assert_not_nil incomplete
+    assert_equal "Incomplete", incomplete[:label]
+    assert_equal 3, incomplete[:count]
+    assert_equal :secondary, incomplete[:variant]
+  end
+
+  test "application_checks treats blank answers on an incomplete application as neutral" do
+    blank = ProspectiveApplication.new(
+      email: "blank@example.com",
+      year: 2026,
+      status: ProspectiveApplication::STATUS_HOLD_EMAIL_VERIFY
+    )
+
+    checks = application_checks(blank)
+    assert_equal [:neutral, :neutral, :neutral, :neutral, :neutral], checks.map { |(state, _icon, _label), _anchor| state }
+    assert_equal 0, application_checks_passed(checks)
+
+    vetted = ProspectiveApplication.new(
+      email: "vetted@example.com",
+      year: 2026,
+      status: ProspectiveApplication::STATUS_HOLD_COMPLETE_APPLICATION,
+      is_over_18: true,
+      events_attended: "2024"
+    )
+
+    vetted_checks = application_checks(vetted)
+    assert_equal [:success, :success, :neutral, :neutral, :neutral], vetted_checks.map { |(state, _icon, _label), _anchor| state }
+    assert_equal 2, application_checks_passed(vetted_checks)
+  end
+
+  test "filter chips label the Incomplete status group" do
+    filter = Vc::ApplicationFilterForm.new(status: Vc::ApplicationFilterForm::GROUP_INCOMPLETE)
+
+    chips = application_filter_chips(filter, [], 2026)
+
+    assert_equal ["Status: Incomplete"], chips.pluck(:label)
+  end
+
+  test "status_dashboard_groups includes the Queued bucket" do
+    groups = status_dashboard_groups(pending: 2, queued: 4)
+    queued = groups.find { |group| group[:filter] == ProspectiveApplication::STATUS_QUEUED }
+
+    assert_not_nil queued
+    assert_equal "Queued", queued[:label]
+    assert_equal 4, queued[:count]
+    assert_equal :secondary, queued[:variant]
+  end
+
+  test "filter chips label the Queued status" do
+    filter = Vc::ApplicationFilterForm.new(status: ProspectiveApplication::STATUS_QUEUED)
+
+    chips = application_filter_chips(filter, [], 2027)
+
+    assert_equal ["Status: Queued"], chips.pluck(:label)
+  end
 end

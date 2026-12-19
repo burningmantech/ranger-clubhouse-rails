@@ -1,0 +1,38 @@
+<%# Vetting question 3: Burning Man attendance in the qualifying window. %>
+<%= ui_form(@form, volunteer_path(step: "attended")) do |f| %>
+  <%= ui_section "Burning Man Attendance", icon: "fire", icon_type: :solid do %>
+    <dl class="instruction-list">
+      <dt>Which events count?</dt>
+      <dd>
+        Official Burning Man events in Black Rock City from
+        <strong><%= @form.qualifying_range_text %></strong>.
+      </dd>
+      <dt>How many do I need?</dt>
+      <dd>
+        <strong>One is enough.</strong> You do not need to have attended every year.
+      </dd>
+      <dt>Do Regional events count?</dt>
+      <dd>No. Regional Burns and other events outside Black Rock City do not count toward this requirement.</dd>
+      <% if @form.qualifying_range_includes_pandemic_years? %>
+        <dt>What about 2020 and 2021?</dt>
+        <dd>2020 and 2021 were not official Burning Man events and do not count.</dd>
+      <% end %>
+    </dl>
+
+    <div class="mt-4">
+      <%= f.collection_radio_buttons :attended,
+                                     [
+                                       ["Yes, I have attended Burning Man at least once from #{@form.qualifying_range_text}", "yes"],
+                                       ["No, I have not attended Burning Man at least once from #{@form.qualifying_range_text}", "no"],
+                                       ["No, I have never attended Burning Man.", "never"]
+                                     ],
+                                     :last, :first,
+                                     { label: "Have you attended Burning Man in Black Rock City at least once from #{@form.qualifying_range_text}?",
+                                       required: true } %>
+    </div>
+
+    <%= button_row do %>
+      <%= f.submit "Continue", size: "base", full_width: true %>
+    <% end %>
+  <% end %>
+<% end %>

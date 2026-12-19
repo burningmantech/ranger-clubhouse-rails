@@ -1,0 +1,29 @@
+<%# Part 3, question 5: legal name, mailing address, and phone. Submitting on
+    complete-application finishes the application; opening from Application
+    Received edits contact details and returns without changing status or year. %>
+<%= ui_form(@application_form,
+            volunteer_application_path(id: @application.uuid, step: "contact_details"),
+            method: :patch,
+            data: country_form_data_attributes(@application_form.state)) do |f| %>
+  <% unless @editing_received %>
+    <%= hidden_field_tag :submit_application, "1" %>
+  <% end %>
+
+  <%= ui_section "Contact Details", icon: "address-card", icon_type: :solid do %>
+    <%= volunteer_question_prompt(@wording) %>
+
+    <% if @wording&.help_text.present? %>
+      <p class="mb-3"><%= @wording.help_text %></p>
+    <% end %>
+
+    <%= render "contact_details_fields", f:, form: @application_form %>
+
+    <%= render "application_question_buttons",
+               f:,
+               application: @application,
+               editing_received: @editing_received,
+               submit_label: "Submit Application",
+               back_label: "Back to Other Applicants You Know",
+               back_url: volunteer_application_path(id: @application.uuid, step: "known_applicants") %>
+  <% end %>
+<% end %>

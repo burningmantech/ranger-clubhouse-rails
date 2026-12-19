@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_17_211336) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_224500) do
   create_table "access_document", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "person_id", null: false
     t.column "type", "enum('gift_ticket','lsd_ticket','special_price_ticket','staff_credential','vehicle_pass_sp','vehicle_pass_gift','vehicle_pass_lsd','work_access_pass','work_access_pass_so')", null: false
@@ -1094,7 +1094,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_211336) do
     t.string "phone", default: "", null: false
     t.integer "year", null: false
     t.string "email", null: false
-    t.string "bpguid", null: false
+    t.string "bpguid"
     t.bigint "person_id"
     t.text "why_volunteer", default: "", null: false
     t.string "why_volunteer_review", default: "unreviewed", null: false
@@ -1116,8 +1116,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_211336) do
     t.timestamp "created_at"
     t.timestamp "updated_at"
     t.text "problem_handles"
+    t.string "uuid", limit: 36
+    t.timestamp "email_verification_sent_at"
+    t.bigint "prospective_questionnaire_id", unsigned: true
     t.index ["created_at"], name: "index_prospective_application_on_created_at"
     t.index ["person_id"], name: "fk_rails_21577f48b2"
+    t.index ["prospective_questionnaire_id"], name: "index_prospective_application_on_prospective_questionnaire_id"
+    t.index ["uuid"], name: "index_prospective_application_on_uuid", unique: true
+    t.index ["year", "email"], name: "index_prospective_application_on_year_and_email"
     t.index ["year", "status"], name: "prospective_application_year_status_index"
   end
 
@@ -1137,6 +1143,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_211336) do
     t.text "note", null: false
     t.datetime "created_at", precision: nil, null: false
     t.index ["prospective_application_id"], name: "prospective_application_note_prospective_application_id_index"
+  end
+
+  create_table "prospective_questionnaire", id: { type: :bigint, unsigned: true }, charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
+    t.string "title", null: false
+    t.boolean "active", default: false, null: false
+    t.text "content", null: false
+    t.bigint "created_by_person_id"
+    t.bigint "updated_by_person_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["active"], name: "index_prospective_questionnaire_on_active"
+    t.index ["created_by_person_id"], name: "index_prospective_questionnaire_on_created_by_person_id"
+    t.index ["updated_by_person_id"], name: "index_prospective_questionnaire_on_updated_by_person_id"
   end
 
   create_table "provision", id: { type: :bigint, unsigned: true }, charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
@@ -1757,8 +1776,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_211336) do
   add_foreign_key "position_role", "position"
   add_foreign_key "position_role", "role"
   add_foreign_key "prospective_application", "person", on_delete: :nullify
+  add_foreign_key "prospective_application", "prospective_questionnaire"
   add_foreign_key "prospective_application_log", "prospective_application"
   add_foreign_key "prospective_application_note", "prospective_application"
+  add_foreign_key "prospective_questionnaire", "person", column: "created_by_person_id", on_delete: :nullify
+  add_foreign_key "prospective_questionnaire", "person", column: "updated_by_person_id", on_delete: :nullify
   add_foreign_key "provision", "asset_group"
   add_foreign_key "provision", "person"
   add_foreign_key "sessions", "person"

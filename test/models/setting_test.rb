@@ -92,4 +92,12 @@ class SettingTest < ActiveSupport::TestCase
     assert_equal "https://docs.google.com/document/d/1o5Fj9ZLW7xim97YqOH3Xk7dtK6Vumg5wLsV3XwPxloQ/edit?usp=sharing",
                  Setting.get_value(name)
   end
+
+  test "VolunteerApplicationEnabled defaults to false when no row is stored" do
+    name = Setting::VOLUNTEER_APPLICATION_ENABLED
+    Setting.where(name:).delete_all
+
+    assert_equal false, Setting.get_value(name)
+    assert_predicate Setting.find!(name).description, :present?
+  end
 end

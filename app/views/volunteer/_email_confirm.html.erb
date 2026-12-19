@@ -1,0 +1,23 @@
+<%# Part 2, step 2: show the address back and ask the applicant to confirm it before creating a row. %>
+<%= form_with url: volunteer_path(step: "email_confirm"), method: :post, builder: AppFormBuilder do |f| %>
+  <%= ui_section "Check Your Email Address", icon: "envelope", icon_type: :solid do %>
+    <p class="mb-3">
+      Is this email address right?
+    </p>
+
+    <%= ui_callout_box :info, icon: "envelope", icon_type: :solid do %>
+      <strong><%= @email %></strong>
+    <% end %>
+
+    <p class="my-4">
+      We will send a confirmation email to this address. Once you confirm it, we will email you a
+      private link to complete your <%= @form.intake_year %> Black Rock Ranger application.
+    </p>
+
+    <%= button_row do %>
+      <%= f.submit "Yes, Send Confirmation Email", size: "base", full_width: true %>
+      <%= button_link "Change Email Address", :secondary, volunteer_path(step: "email"),
+                      icon: "arrow-left", icon_type: :solid, size: "base", full_width: true %>
+    <% end %>
+  <% end %>
+<% end %>

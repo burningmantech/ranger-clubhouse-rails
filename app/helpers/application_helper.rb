@@ -280,6 +280,20 @@ module ApplicationHelper
     back_to "Clubhouse Dashboard", me_root_path
   end
 
+  # Shows how far along a stepped public page a reader is (/register, /volunteer).
+  # Each step is numbered, the ones already done carry a tick, and the one being
+  # read carries a mark of its own and is named to a screen reader, so which step
+  # you are on never rests on colour alone.
+  def step_chips(titles, current:, label:)
+    return if current.nil?
+
+    tag.nav class: "flex flex-row flex-wrap gap-2 my-4", aria: { label: } do
+      safe_join(titles.each_with_index.map { |title, position|
+        step_chip(title, position, current)
+      })
+    end
+  end
+
   # One yes/no answer in a report table. Icon as well as colour: the answer has
   # to survive a greyscale screen and a colour-blind reader. Lived in
   # Ticketing::AccessDocumentsHelper until a fourth namespace wanted it.
@@ -371,6 +385,18 @@ module ApplicationHelper
   end
 
   private
+
+  def step_chip(title, position, current)
+    label = "#{position + 1}. #{title}"
+
+    if position == current
+      ui_badge(label, :primary, size: "base", icon: "circle-dot", aria: { current: "step" })
+    elsif position < current
+      ui_badge(label, :secondary, size: "base", icon: "check")
+    else
+      ui_badge(label, :secondary, size: "base")
+    end
+  end
 
   # One text node of a plain text field, as markup: its web and email
   # addresses linked (auto_link), then, in the text between those links, its

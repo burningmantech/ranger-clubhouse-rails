@@ -82,13 +82,17 @@ class ApplicationController < ActionController::Base
     requested = params[:year].to_s
     @year = if allow_all_years && requested == PageLayoutHelper::ALL_YEARS
               nil
-            elsif requested.match?(/\A\d{4}\z/) && requested.to_i.between?(year_floor, current_year)
+            elsif requested.match?(/\A\d{4}\z/) && requested.to_i.between?(year_floor, year_ceiling)
               requested.to_i
             else
               current_year
             end
     @is_current_year = (@year == current_year)
   end
+
+  # The newest year setup_year honours. The applications pages file a row under
+  # next year once the intake cycle closes, and say so here.
+  def year_ceiling = current_year
 
   # The fields nested under one key: filter[...] or a form's scope. They are a
   # hash only when the page built the request. Anything else -- ?filter=x,

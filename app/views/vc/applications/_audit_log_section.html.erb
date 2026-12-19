@@ -2,46 +2,47 @@
 <% if application.audit_logs.empty? %>
   <%= ui_empty_state "No audit entries recorded yet." %>
 <% else %>
-  <% assigned_callsigns = ProspectiveApplicationLog.assigned_callsign_map(application.audit_logs) %>
-  <%= ui_table do |t| %>
-    <%= t.header do %>
-      <%= t.heading "Timestamp" %>
-      <%= t.heading "Who" %>
-      <%= t.heading "Action" %>
-      <%= t.heading "Changes" %>
-    <% end %>
-    <%= t.body do %>
-      <% application.audit_logs.sort_by(&:created_at).reverse.each do |log| %>
-        <%= t.row do %>
-          <%= t.cell datetime_format(log.created_at, year: true) %>
-          <%= t.cell log.person&.callsign || value_or_dash(nil) %>
-          <%= t.cell content_tag(:strong, log.action) %>
-          <%= t.cell do %>
-            <% if log.data.is_a?(Hash) %>
-              <%# wrap-anywhere: a change can be a long id list with no space in it,
-                  which held the column wider than the page at every width. %>
-              <ul class="space-y-1 wrap-anywhere">
-                <% log.data.each do |column, change| %>
-                  <li>
-                    <strong><%= ProspectiveApplication::COLUMN_LABELS[column] || column %>:</strong>
-                    <% if column == "assigned_person_id" && (meta = log.meta(assigned_callsigns)) %>
-                      <% from, to = meta[:assigned_person] %>
-                      <%= value_or_dash(from) %> &rarr; <%= value_or_dash(to) %>
-                    <% elsif change.is_a?(Array) %>
-                      <% from, to = change %>
-                      <% from = ProspectiveApplication::STATUS_LABELS[from] || from if column == "status" %>
-                      <% to = ProspectiveApplication::STATUS_LABELS[to] || to if column == "status" %>
-                      <%= value_or_dash(from) %> &rarr; <%= value_or_dash(to) %>
-                    <% else %>
-                      <%= change %>
+  <%# A timeline, newest first: a day heading, then what happened at each time
+      in words, with the fields it touched as label and value. An entry no
+      signed-in person made is the applicant's own, from the application link. %>
+  <% callsigns = ProspectiveApplicationLog.callsign_map(application.audit_logs) %>
+  <% days = application.audit_logs.sort_by(&:created_at).reverse.group_by { |log| log.created_at.to_date } %>
+  <div class="max-w-4xl">
+    <% days.each do |day, logs| %>
+      <h4 class="mt-5 first:mt-0 mb-1 pb-1 border-b border-line/30 font-semibold text-heading"><%= wday_month_day_format(day, year: true) %></h4>
+      <ol class="divide-y divide-line/15">
+        <% logs.each do |log| %>
+          <% changes = audit_log_changes(log, callsigns) %>
+          <li class="flex gap-3 py-2.5">
+            <span class="w-13 shrink-0 tabular-nums text-stone-muted"><%= log.created_at.strftime(DateTimeHelper::HOUR_MINS) %></span>
+            <div class="min-w-0">
+              <p>
+                <strong class="text-heading"><%= audit_log_headline(log, changes) %></strong>
+                <span class="text-stone-muted">by <%= log.person&.callsign || "Applicant" %></span>
+              </p>
+              <% if changes.any? %>
+                <%# wrap-anywhere comes with the fitted layout: a value can be a
+                    long id list with no space in it. %>
+                <%= ui_label_value layout: :fitted, class: "mt-1.5" do |list| %>
+                  <% changes.each do |change| %>
+                    <% list.row muted_aside(change[:label]), label_class: { class: "font-normal" } do %>
+                      <% if change[:from].nil? %>
+                        <span class="font-semibold"><%= change[:to] %></span>
+                      <% elsif change[:to].nil? %>
+                        <s class="text-stone-muted"><%= change[:from] %></s> <span class="text-stone-muted">cleared</span>
+                      <% else %>
+                        <span class="text-stone-muted"><%= change[:from] %></span>
+                        <span aria-hidden="true" class="px-1 text-stone-muted">&rarr;</span><span class="sr-only">changed to</span>
+                        <span class="font-semibold"><%= change[:to] %></span>
+                      <% end %>
                     <% end %>
-                  </li>
+                  <% end %>
                 <% end %>
-              </ul>
-            <% end %>
-          <% end %>
+              <% end %>
+            </div>
+          </li>
         <% end %>
-      <% end %>
+      </ol>
     <% end %>
-  <% end %>
+  </div>
 <% end %>

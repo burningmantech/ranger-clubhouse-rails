@@ -127,6 +127,45 @@ class SpigotFlowReportTest < ActiveSupport::TestCase
     assert_equal ["2023-12-31"], report_days(2023)
   end
 
+  test "post-cutover report files applications by their intake year rather than creation date" do
+    ProspectiveApplication.create!(
+      email: "early.2027@example.com", year: 2027,
+      status: ProspectiveApplication::STATUS_QUEUED,
+      created_at: Time.zone.parse("2026-08-15 10:00")
+    )
+
+    days_2027 = SpigotFlowReport.execute(2027).index_by { |day| day[:day] }
+    days_2026 = SpigotFlowReport.execute(2026).index_by { |day| day[:day] }
+
+    assert_equal 1, days_2027.dig("2026-08-15", :imported)&.size
+    assert_nil days_2026["2026-08-15"]
+  end
+
+  test "email-verify and complete-application rows are excluded from Imported" do
+    ProspectiveApplication.create!(
+      email: "verifying@example.com", year: YEAR,
+      status: ProspectiveApplication::STATUS_HOLD_EMAIL_VERIFY,
+      created_at: Time.zone.parse("#{YEAR}-03-01 10:00")
+    )
+    ProspectiveApplication.create!(
+      email: "completing@example.com", year: YEAR,
+      status: ProspectiveApplication::STATUS_HOLD_COMPLETE_APPLICATION,
+      created_at: Time.zone.parse("#{YEAR}-03-02 10:00")
+    )
+
+    assert_empty SpigotFlowReport.execute(YEAR)
+
+    ProspectiveApplication.create!(
+      email: "submitted@example.com", year: YEAR,
+      status: ProspectiveApplication::STATUS_PENDING,
+      created_at: Time.zone.parse("#{YEAR}-03-03 10:00")
+    )
+
+    by_day = SpigotFlowReport.execute(YEAR).index_by { |day| day[:day] }
+    assert_equal ["#{YEAR}-03-03"], by_day.keys
+    assert_equal 1, by_day["#{YEAR}-03-03"][:imported].size
+  end
+
   private
 
   def create_application(person:, status:, created_at:)

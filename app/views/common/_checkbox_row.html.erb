@@ -1,4 +1,4 @@
-<%# locals: (name:, value:, checked:, id:, data: nil) %>
+<%# locals: (name:, value:, checked:, id:, data: nil, disabled: false) %>
 <%# One checkbox in a list of them, posting into an array parameter. The whole
     row is the label, so the 36px tap target is the hit area -- a min-height on
     a bare div is not clickable. select-none so a row tapped twice on a phone
@@ -12,7 +12,7 @@
     Rendered with `render layout:`: the caller's block is the label text. The
     <span> keeps it one flex item, so the flex gap never splits a title from
     its note. data: goes on the checkbox, for a Stimulus picker's hooks. %>
-<label for="<%= id %>" class="flex items-center gap-2 min-h-9 px-1 cursor-pointer select-none text-base text-body break-inside-avoid">
-  <%= check_box_tag name, value, checked, id:, class: AppFormBuilder::CHECKBOX_CLASSES, data: %>
+<label for="<%= id %>" class="<%= class_names("flex items-center gap-2 min-h-9 px-1 select-none text-base break-inside-avoid", disabled ? "cursor-not-allowed text-stone-muted" : "cursor-pointer text-body") %>">
+  <%= check_box_tag name, value, checked, id:, disabled:, class: AppFormBuilder::CHECKBOX_CLASSES, data: %>
   <span><%= yield %></span>
 </label>

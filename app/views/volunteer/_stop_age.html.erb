@@ -1,0 +1,15 @@
+<%# Stop page when an applicant will be under 18 by the next Burning Man event. %>
+<%= ui_section "Minimum Age Requirement", icon: "id-card", icon_type: :solid do %>
+  <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid do %>
+    <strong>You must be 18 or older by the <%= @form.intake_year %> event to become a Black Rock Ranger.</strong>
+    We cannot accept your application right now. Please apply again once you meet the age requirement.
+  <% end %>
+
+  <%= render "other_opportunities" %>
+
+  <%= button_row do %>
+    <%= button_link "Learn About Becoming a Ranger", :primary, "https://rangers.burningman.org",
+                    icon: "arrow-up-right-from-square", icon_type: :solid, size: "base",
+                    full_width: true, target: "_blank", rel: "noopener noreferrer" %>
+  <% end %>
+<% end %>

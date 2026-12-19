@@ -1,0 +1,20 @@
+# Volunteer application questionnaire versions.
+# One version is active by default so web application tests always find an active version.
+
+active_default:
+  title: "Default Volunteer Application"
+  active: true
+  content: '{"why_volunteer":{"prompt":"Why do you wish to become a Ranger?","help_text":"Please provide at least one to two sentences (minimum 20 characters)."},"handles":{"prompt":"Provide five callsigns for your possible Ranger handle.","help_text":"Rangers frequently deal with delicate and sensitive situations, so please avoid sexually suggestive or offensive callsigns. Enter only the handle itself without explanations. Each handle must contain at least four letters or numbers, must not include the word \"Ranger\", and all five must be unique."},"known_rangers":{"prompt":"What Burning Man Rangers do you know, if any?","help_text":"List their Ranger handles separated by commas. You may leave this blank if you do not know any Rangers."},"known_applicants":{"prompt":"Do you know anyone else applying to the Rangers for the {{year}} application year, if any?","help_text":"List their names separated by commas. You may leave this blank if you do not know any other applicants."},"contact_details":{"prompt":"Provide your legal first and last name, mailing address, and phone number.","help_text":"All fields are required. Your legal name and contact information are used for ticketing, mailings, and account setup."}}'
+  created_by_person: active_ranger
+  updated_by_person: active_ranger
+  created_at: 2026-01-10 10:00:00
+  updated_at: 2026-01-10 10:00:00
+
+inactive_draft:
+  title: "2027 Draft Wording"
+  active: false
+  content: '{"why_volunteer":{"prompt":"Tell us why you want to become a Black Rock Ranger.","help_text":"Write at least two sentences."},"handles":{"prompt":"Enter five callsigns.","help_text":"No explanations; four or more alphanumeric characters each."},"known_rangers":{"prompt":"Which Rangers do you know?","help_text":"Optional. Separate callsigns with commas."},"known_applicants":{"prompt":"Who else do you know applying for {{year}}?","help_text":"Optional. Separate names with commas."},"contact_details":{"prompt":"Enter your legal name, mailing address, and phone.","help_text":"Every field is required."}}'
+  created_by_person: echelon_ranger
+  updated_by_person: echelon_ranger
+  created_at: 2026-02-01 12:00:00
+  updated_at: 2026-02-01 12:00:00

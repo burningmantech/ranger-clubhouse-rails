@@ -1,0 +1,13 @@
+<%# Vetting question 1: why the applicant is here. %>
+<%= ui_form(@form, volunteer_path(step: "reason")) do |f| %>
+  <%= ui_section "Your Reason for Applying", icon: "circle-question", icon_type: :solid do %>
+    <%= f.collection_radio_buttons :reason,
+                                   VolunteerVettingForm::REASON_OPTIONS,
+                                   :last, :first,
+                                   { label: "Why are you applying?", required: true } %>
+
+    <%= button_row do %>
+      <%= f.submit "Continue", size: "base", full_width: true %>
+    <% end %>
+  <% end %>
+<% end %>

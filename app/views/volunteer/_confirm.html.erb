@@ -1,0 +1,19 @@
+<%# Confirm page opened from the verification email link. Only the POST button confirms. %>
+<%= form_with url: volunteer_confirm_path(id: @confirm_token), method: :post, builder: AppFormBuilder do |f| %>
+  <%= ui_section "Confirm Your Email", icon: "envelope-open-text", icon_type: :solid do %>
+    <p class="mb-3">
+      <strong>One quick click to confirm your email address.</strong>
+      Press the button below to confirm <strong><%= @confirm_email %></strong> and open your Black
+      Rock Ranger application.
+    </p>
+
+    <p class="mb-4">
+      We will also email you a private link to your application so you can stop and come back
+      anytime.
+    </p>
+
+    <%= button_row do %>
+      <%= f.submit "Confirm My Email Address", size: "base", full_width: true %>
+    <% end %>
+  <% end %>
+<% end %>

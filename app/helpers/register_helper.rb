@@ -18,32 +18,9 @@ module RegisterHelper
     "form" => 2
   }.freeze
 
-  # Shows how far along the page a reader is. Each step is numbered, the ones
-  # already done carry a tick, and the one being read carries a mark of its own
-  # and is named to a screen reader, so which step you are on never rests on
-  # colour alone.
+  # Shows how far along the page a reader is. Delegates to the shared step_chips
+  # helper so /register and /volunteer share the same markup.
   def register_step_chips(step)
-    current = REGISTER_STEP_POSITIONS[step]
-    return if current.nil?
-
-    tag.nav class: "flex flex-row flex-wrap gap-2 my-4", aria: { label: "Registration progress" } do
-      safe_join(REGISTER_STEP_TITLES.each_with_index.map { |title, position|
-        register_step_chip(title, position, current)
-      })
-    end
-  end
-
-  private
-
-  def register_step_chip(title, position, current)
-    label = "#{position + 1}. #{title}"
-
-    if position == current
-      ui_badge(label, :primary, size: "base", icon: "circle-dot", aria: { current: "step" })
-    elsif position < current
-      ui_badge(label, :secondary, size: "base", icon: "check")
-    else
-      ui_badge(label, :secondary, size: "base")
-    end
+    step_chips(REGISTER_STEP_TITLES, current: REGISTER_STEP_POSITIONS[step], label: "Registration progress")
   end
 end

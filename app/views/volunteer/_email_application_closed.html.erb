@@ -1,0 +1,22 @@
+<%# Part 2: apologetic message for a non-advancing application in this intake year. %>
+<%= ui_section "Application Status", icon: "envelope", icon_type: :solid do %>
+  <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid do %>
+    <strong>We are sorry, but we are not able to move forward with your application for this cycle.</strong>
+    We encourage you to apply again once you meet the qualifications for becoming a Black Rock Ranger.
+  <% end %>
+
+  <p class="mt-4">
+    Thank you for your interest in volunteering with the Black Rock Rangers. If you have questions,
+    contact the Ranger Volunteer Coordinators below.
+  </p>
+
+  <%= render "other_opportunities" %>
+
+  <%= button_row do %>
+    <%= button_link "Learn About Becoming a Ranger", :primary, "https://rangers.burningman.org",
+                    icon: "arrow-up-right-from-square", icon_type: :solid, size: "base",
+                    full_width: true, target: "_blank", rel: "noopener noreferrer" %>
+    <%= button_link "Use a Different Email Address", :secondary, volunteer_path(step: "email"),
+                    icon: "arrow-left", icon_type: :solid, size: "base", full_width: true %>
+  <% end %>
+<% end %>

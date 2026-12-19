@@ -1,12 +1,12 @@
 <%= hero_panel icon: "clipboard-user", heading_level: :h1, id: "vc-applications-header",
-               title: "Prospective Applications" do |panel| %>
+               title: "#{@year} Prospective Applications" do |panel| %>
   <% panel.description do %>
     Review and process volunteer applications.
   <% end %>
   <% panel.year_selector year: @year, years: @years %>
 <% end %>
 
-<% unless @is_current_year %>
+<% if @year < current_year %>
   <%= ui_callout_box :warning do %>
     <strong>You are viewing a prior year.</strong> Application changes should only happen for the current year.
   <% end %>
@@ -31,7 +31,7 @@
               data: { turbo_frame: "_top" }, class: "mb-4" do |f| %>
   <%= form_row do %>
     <%= f.search_field :query, label: "Search All Years", width: "w-full sm:w-96",
-                       placeholder: "A-nnnn, R-nnnn, name, email, or BPGUID" %>
+                       placeholder: "A-nnnn, R-nnnn, name, email, BPGUID, or UUID" %>
     <div class="lg:mt-6">
       <%= f.submit "Search Applications",  variant: :secondary %>
     </div>
@@ -46,12 +46,32 @@
       <%= ui_stat_link vc_applications_path(year: @year,
                                             Vc::ApplicationFilterForm::PARAM_SCOPE => @filter.filter_values.merge("status" => active ? "all" : group[:filter])),
                        active:, aria_label: "Filter by #{group[:label]}, #{group[:count]} applications" do %>
-        <%= ui_stat_box group[:count], group[:label], variant: group[:variant], class: "w-20" %>
+        <%= ui_stat_box group[:count], group[:label], variant: group[:variant], class: "w-24" %>
       <% end %>
     <% end %>
   <% end %>
 
   <%= about_card %>
+
+  <% if @can_release_queued %>
+    <%= ui_callout_box :info, title: "Queued Applications Ready for Review", heading_level: :h2,
+                       icon: "paper-plane", icon_type: :solid, class: "print:hidden" do %>
+      <p class="mb-2">
+        <%= pluralize(@status_counts[:queued], "application is", "applications are") %> queued for <%= @year %>.
+        The <%= @year %> intake cycle is open &mdash; release them to <%= ProspectiveApplication::STATUS_LABELS[ProspectiveApplication::STATUS_PENDING] %> when ready.
+      </p>
+      <%= button_link "Release Queued Applications", :primary,
+                      release_queued_vc_applications_path(year: @year),
+                      icon: "paper-plane", icon_type: :solid,
+                      data: confirm_modal(
+                        method: :post,
+                        title: "Release Queued Applications",
+                        message: "Release #{pluralize(@status_counts[:queued], "queued application")} to Pending? " \
+                                 "Each application will move to #{ProspectiveApplication::STATUS_LABELS[ProspectiveApplication::STATUS_PENDING]} and no applicants will be emailed.",
+                        confirm_label: "Release Queued Applications"
+                      ) %>
+    <% end %>
+  <% end %>
 
   <%# Workflow presets. The active one says so in words to a screen reader
       (aria-current) and with a check icon, not by its colour alone. %>
@@ -71,7 +91,7 @@
   <%# The export carries the filters, so the file holds exactly the rows the bar counts. %>
   <%= filter_bar id: "vc-application-filters",
                  chips: application_filter_chips(@filter, @vcs, @year),
-                 clear_url: vc_applications_path(year: @year, Vc::ApplicationFilterForm::PARAM_SCOPE => { status: UiComponents::FilterBarHelper::ALL_FILTER }),
+                 clear_url: vc_applications_path(year: @year),
                  count: "Showing #{pluralize(@filtered_applications.size, "application")}",
                  actions: (export_csv_link(vc_applications_path(year: @year, format: :csv, **@filter.query_params)) if @filtered_applications.any?),
                  url: vc_applications_path do |f| %>
@@ -100,6 +120,6 @@
   <% end %>
 <% else %>
   <%= about_card %>
-  <%= ui_empty_state "No applications have been imported for #{@year}.",
+  <%= ui_empty_state "No applications were found for #{@year}.",
                      icon: "inbox", icon_type: :solid %>
 <% end %>

@@ -98,6 +98,12 @@ class ProspectiveApplicationImportTest < ActiveSupport::TestCase
 
     row = import.new_applications.first
     assert row.persisted?
+    assert_match(/\A\h{8}-\h{4}-7\h{3}-[89ab]\h{3}-\h{12}\z/, row.reload.uuid)
+
+    action_log = ActionLog.where(event: "prospective-application-create").order(:id).last
+    assert action_log
+    assert_not action_log.data.key?("uuid")
+    assert_no_match row.uuid, action_log.data.to_json
 
     log = ProspectiveApplicationLog.where(prospective_application_id: row.id).last
     assert_equal ProspectiveApplicationLog::ACTION_IMPORTED, log.action

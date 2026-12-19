@@ -125,7 +125,8 @@ class RedactDatabase
     Setting::ONLINE_COURSE_ENABLED => "false",
     Setting::RADIO_INFO_AVAILABLE => "true",
     Setting::TICKETING_PERIOD => "offseason",
-    Setting::TIMESHEET_CORRECTION_ENABLE => "true"
+    Setting::TIMESHEET_CORRECTION_ENABLE => "true",
+    Setting::VOLUNTEER_APPLICATION_ENABLED => "false"
   }.freeze
 
   # Two accounts the training material walks people through, given back the

@@ -1,0 +1,11 @@
+<%# locals: (questionnaire:, locked:) %>
+<div class="flex-center-gap-2 flex-wrap">
+  <% if questionnaire.active? %>
+    <%= ui_badge "Active", :success, icon: "circle-check", icon_type: :solid %>
+  <% else %>
+    <%= ui_badge "Inactive", :secondary %>
+  <% end %>
+  <% if locked %>
+    <%= ui_badge "Locked", :warning, icon: "lock", icon_type: :solid %>
+  <% end %>
+</div>

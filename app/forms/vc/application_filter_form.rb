@@ -10,6 +10,7 @@ class Vc::ApplicationFilterForm
   ALL_FILTER_OPTION = UiComponents::FilterBarHelper::ALL_FILTER_OPTION
 
   # Pseudo status groups combining several statuses.
+  GROUP_INCOMPLETE = "_incomplete"
   GROUP_CALLSIGN = "_callsign"
   GROUP_HELD = "_held"
   GROUP_REJECTED = "_rejected"
@@ -33,7 +34,7 @@ class Vc::ApplicationFilterForm
     "ready-for-callsign" => { label: "Ready for Callsign", icon: "id-badge" }
   }.freeze
 
-  attribute :status, :string, default: ProspectiveApplication::STATUS_PENDING
+  attribute :status, :string, default: "all"
   attribute :assigned_to, :string, default: "all"
   attribute :age, :string, default: "all"
   attribute :experience, :string, default: "all"
@@ -91,13 +92,14 @@ class Vc::ApplicationFilterForm
     apps = apps.select { |a| last_name_letter(a) == name } if name != "all"
 
     # Staleness sort: oldest-updated first, never-updated first of all.
-    apps.sort_by { |a| [a.updated_by_person_at ? 1 : 0, a.updated_by_person_at || Time.zone.at(0)] }
+    apps.sort_by { |a| [a.last_updated_at ? 1 : 0, a.last_updated_at || Time.zone.at(0)] }
   end
 
   def status_options
     [
       ALL_FILTER_OPTION,
       ["Dashboard Groups", [
+        ["Incomplete", GROUP_INCOMPLETE],
         ["Callsign Processing", GROUP_CALLSIGN],
         ["On Hold", GROUP_HELD],
         ["Rejected", GROUP_REJECTED]
@@ -161,6 +163,8 @@ class Vc::ApplicationFilterForm
     case status
     when "all"
       applications
+    when GROUP_INCOMPLETE
+      applications.select(&:incomplete?)
     when GROUP_CALLSIGN
       applications.select(&:processing_callsign?)
     when GROUP_HELD
@@ -175,6 +179,7 @@ class Vc::ApplicationFilterForm
   def status_description
     case status
     when "all" then "all statuses"
+    when GROUP_INCOMPLETE then "incomplete"
     when GROUP_HELD then "on hold"
     when GROUP_REJECTED then "rejected"
     when GROUP_CALLSIGN then "callsign processing"

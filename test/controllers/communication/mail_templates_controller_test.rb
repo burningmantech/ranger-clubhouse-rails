@@ -178,6 +178,22 @@ class Communication::MailTemplatesControllerTest < ActionDispatch::IntegrationTe
     assert_response :success
   end
 
+  test "email verification template is Admin-only to edit while application link template is editable by VCs" do
+    verify_template = MailTemplate.find_by!(tag: "prospective_application/email_verification_mailer/notify")
+    link_template = MailTemplate.find_by!(tag: "prospective_application/application_link_mailer/notify")
+
+    sign_in_as(@vc)
+    get edit_communication_mail_template_path(verify_template)
+    assert_redirected_to communication_mail_templates_path
+
+    get edit_communication_mail_template_path(link_template)
+    assert_response :success
+
+    sign_in_as(@admin)
+    get edit_communication_mail_template_path(verify_template)
+    assert_response :success
+  end
+
   test "the list gives a Volunteer Coordinator no edit link for an Admins-only message" do
     sign_in_as(@vc)
 

@@ -14,19 +14,30 @@ class Vc::ApplicationsController < ApplicationController
     edit_handles more_handles send_email problem_review note_form note_delete
   ].freeze
 
+  INCOMPLETE_BLOCKED_DIALOGS = %w[
+    status_message approve_callsign edit_approved_handle more_handles send_email problem_review
+  ].freeze
+
   EDIT_SECTIONS = %w[details personal_info].freeze
 
-  before_action :set_application, except: %i[index search]
+  self.year_floor = 2015
+
+  before_action :set_application, except: %i[index search release_queued]
+  before_action :refuse_incomplete_action, only: %i[status problem_review preview_email send_email]
 
   def index
     setup_year
-    @years = EventYearSpan.years(2015, current_year).reverse
+    # With no year asked for, the page opens on the most recent intake cycle:
+    # after July 1 that is next year's, where new applications are filed.
+    @year = year_ceiling unless params[:year].to_s == @year.to_s
+    @years = EventYearSpan.years(year_floor, year_ceiling).reverse
     @applications = ProspectiveApplication.find_for_query(year: @year).to_a
     @vcs = volunteer_coordinators
     @filter = Vc::ApplicationFilterForm.from_params(params, user_id: current_user.id)
     @filtered_applications = @filter.apply(@applications)
     @status_counts = status_counts(@applications)
     @active_preset = @filter.active_preset(user_id: current_user.id)
+    @can_release_queued = release_queued_allowed?(@year) && @status_counts[:queued].positive?
 
     respond_to do |format|
       format.html
@@ -49,6 +60,7 @@ class Vc::ApplicationsController < ApplicationController
   # Modal dialogs rendered into the "modal" turbo frame.
   def dialog
     raise ActionController::RoutingError, "Unknown dialog" unless DIALOGS.include?(params[:dialog])
+    return refuse_incomplete_action if @application.incomplete? && INCOMPLETE_BLOCKED_DIALOGS.include?(params[:dialog])
 
     @vcs = volunteer_coordinators if params[:dialog] == "assign"
     if params[:dialog].in?(%w[note_form note_delete]) && params[:note_id].present?
@@ -167,7 +179,68 @@ class Vc::ApplicationsController < ApplicationController
     @results = ProspectiveApplication.search_for_applications(@query)
   end
 
+  # Move every queued application for the open intake cycle's year to pending,
+  # saving one row at a time so each writes its own audit log row with the VC
+  # as author. No applicants are emailed.
+  def release_queued
+    requested = params[:year].to_s
+    year = requested.match?(/\A\d{4}\z/) ? requested.to_i : nil
+    open_year = IntakeCycle.year_for(Current.today)
+
+    unless IntakeCycle.open?(Current.today) && year == open_year
+      redirect_year = year&.between?(year_floor, year_ceiling) ? year : year_ceiling
+      redirect_to vc_applications_path(year: redirect_year),
+                  error: release_queued_refusal_message(open_year)
+      return
+    end
+
+    queued = ProspectiveApplication.where(year:, status: ProspectiveApplication::STATUS_QUEUED).order(:id)
+    if queued.empty?
+      redirect_to vc_applications_path(year:), info: "No queued applications to release for #{year}."
+      return
+    end
+
+    released = 0
+    failed = []
+    queued.each do |application|
+      application.status = ProspectiveApplication::STATUS_PENDING
+      if application.save
+        released += 1
+      else
+        failed << "#{application.application_id}: #{application.errors.full_messages.join(" ")}"
+      end
+    end
+
+    if failed.empty?
+      redirect_to vc_applications_path(year:),
+                  success: "#{helpers.pluralize(released, "application")} released to Pending."
+    elsif released.zero?
+      redirect_to vc_applications_path(year:),
+                  error: "Could not release queued applications. #{failed.join(" ")}"
+    else
+      redirect_to vc_applications_path(year:),
+                  error: "#{helpers.pluralize(released, "application")} released to Pending. " \
+                         "#{helpers.pluralize(failed.size, "application")} could not be released. #{failed.join(" ")}"
+    end
+  end
+
   private
+
+  # Once July 1 passes, next year's applications begin arriving as queued, so
+  # these pages show that year too (ApplicationController#setup_year).
+  def year_ceiling = IntakeCycle.year_for(Current.today)
+
+  def release_queued_allowed?(year)
+    IntakeCycle.open?(Current.today) && year == IntakeCycle.year_for(Current.today)
+  end
+
+  def release_queued_refusal_message(open_year)
+    if IntakeCycle.open?(Current.today)
+      "Queued applications can only be released for the #{open_year} intake cycle."
+    else
+      "Queued applications can only be released while the intake cycle is open (March 1 through July 1)."
+    end
+  end
 
   def set_application
     @application = ProspectiveApplication
@@ -231,19 +304,26 @@ class Vc::ApplicationsController < ApplicationController
     end
   end
 
+  def refuse_incomplete_action
+    return unless @application.incomplete?
+
+    redirect_to vc_application_path(@application),
+                error: "This application is incomplete. Review decisions and emails are unavailable until the applicant finishes."
+  end
+
   # The applications the page is showing, in its order, so the file and the
   # screen say the same thing. The name is split and the event years spelled
   # out, which the table folds into one cell and a check mark.
   def csv_rows
-    rows = [["Application", "Status", "First Name", "Last Name", "Email", "Assigned To",
+    rows = [["Application", "Status", "Source", "First Name", "Last Name", "Email", "Assigned To",
              "18 or Older", "BRC Events", "BRC Qualified", "Last Updated"]]
 
     @filtered_applications.each do |application|
-      rows << [application.application_id, application.status_label,
+      rows << [application.application_id, application.status_label, application.source_label,
                application.first_name, application.last_name, application.email,
                application.assigned_person&.callsign || "Unassigned",
                csv_yes_no(application.is_over_18), application.all_events.join(", "),
-               csv_yes_no(application.brc_experience_okay?), application.updated_by_person_at&.iso8601]
+               csv_yes_no(application.brc_experience_okay?), application.last_updated_at&.iso8601]
     end
 
     rows
@@ -257,6 +337,8 @@ class Vc::ApplicationsController < ApplicationController
     counts = Hash.new(0)
     applications.each do |application|
       case
+      when application.incomplete? then counts[:incomplete] += 1
+      when application.status_queued? then counts[:queued] += 1
       when application.status_pending? then counts[:pending] += 1
       when application.processing_callsign? then counts[:callsign] += 1
       when application.held_status? then counts[:held] += 1

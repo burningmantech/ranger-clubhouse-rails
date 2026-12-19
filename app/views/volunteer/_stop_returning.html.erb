@@ -1,0 +1,19 @@
+<%# Stop page when a returning Black Rock Ranger starts a new application. %>
+<%= ui_section "Returning Black Rock Rangers", icon: "user-check", icon_type: :solid do %>
+  <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid do %>
+    <strong>You do not need to reapply.</strong>
+    Returning Black Rock Rangers already have a Ranger Secret Clubhouse account.
+  <% end %>
+
+  <p class="mt-4">
+    Sign in with your existing account to check your status and sign up for training. If you cannot
+    sign in or are returning after time away, contact the Ranger Volunteer Coordinators below.
+  </p>
+
+  <%= render "other_opportunities" %>
+
+  <%= button_row do %>
+    <%= button_link "Sign In to the Clubhouse", :primary, root_path,
+                    icon: "right-to-bracket", icon_type: :solid, size: "base", full_width: true %>
+  <% end %>
+<% end %>

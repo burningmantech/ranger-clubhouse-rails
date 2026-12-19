@@ -118,6 +118,7 @@ class Setting < ApplicationRecord
   TWILIO_MESSAGING_SERVICE_ID = "TwilioMessagingServiceId"
   TWILIO_SERVICE_ID = "TwilioServiceId"
   VEHICLE_PENDING_EMAIL = "VehiclePendingEmail"
+  VOLUNTEER_APPLICATION_ENABLED = "VolunteerApplicationEnabled"
   EVENT_MANAGEMENT_ON_PLAYA_ENABLED = "EventManagementOnPlayaEnabled"
 
   # Setting descriptions and metadata
@@ -574,6 +575,11 @@ class Setting < ApplicationRecord
     VEHICLE_PENDING_EMAIL => {
       description: "Email(s) to notify when vehicle requests are queued up for review. (nightly mail)",
       type: TYPE_EMAIL
+    },
+    VOLUNTEER_APPLICATION_ENABLED => {
+      description: "Open the public Volunteer Application at /volunteer. Leave off until ready to accept applications; always closed on the training server.",
+      type: TYPE_BOOL,
+      default: false
     },
     EVENT_MANAGEMENT_ON_PLAYA_ENABLED => {
       description: "Enables the Event Management (E.M.) On Playa, Megaphone Team/Emergency On Playa and Mentor Interface Event roles AND allows E.M. Year Round to view Emergency Contact Info plus read Clubhouse Messages",

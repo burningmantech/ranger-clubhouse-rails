@@ -1,0 +1,32 @@
+<%# Part 2: an application already exists for this intake year; link emailed (at most once an hour). %>
+<%= ui_section "Application Link Emailed", icon: "envelope-open-text", icon_type: :solid do %>
+  <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid do %>
+    <% if @link_wait_minutes %>
+      <strong>We already emailed your application link.</strong>
+      No new email was sent. Check your inbox and spam or junk folder for the earlier email, or ask for
+      a new link in about <%= pluralize(@link_wait_minutes, "minute") %>.
+    <% else %>
+      <strong>We emailed your application link.</strong>
+      Check your inbox and spam or junk folder for the email with your private link.
+    <% end %>
+  <% end %>
+
+  <div class="my-4">
+    <dl class="instruction-list">
+      <dt>Who is the email from?</dt>
+      <dd>
+        <strong>Ranger Volunteer Coordinators</strong>
+        (<%= EmailAddresses::VOLUNTEER_COORDINATORS_TEAM %>).
+      </dd>
+      <dt>Do not see it?</dt>
+      <dd>Check your spam or junk folder, and allow a few minutes for delivery.</dd>
+      <dt>Can I close this page?</dt>
+      <dd>Yes. You can close this tab now — the link in your email will open your application.</dd>
+    </dl>
+  </div>
+
+  <%= button_row do %>
+    <%= button_link "Use a Different Email Address", :secondary, volunteer_path(step: "email"),
+                    icon: "arrow-left", icon_type: :solid, size: "base", full_width: true %>
+  <% end %>
+<% end %>

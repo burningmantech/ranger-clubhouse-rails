@@ -5,7 +5,7 @@
   <% end %>
   <% panel.description do %>
     Correct the event attendance, age flag, and review paragraphs for
-    <%= @application.first_name %> <%= @application.last_name %>.
+    <%= @application.display_name %>.
   <% end %>
 <% end %>
 
@@ -15,7 +15,7 @@
   <%= ui_section "Event Attendance", icon: "calendar", icon_type: :solid do %>
     <dl class="instruction-list mb-3">
       <dt>Why does this matter?</dt>
-      <dd>Applicants must have attended an event within the last 10 events. The pandemic years 2020 and 2021 do not count.</dd>
+      <dd>Applicants must have attended an event within the last 10 calendar years. The pandemic years 2020 and 2021 do not count.</dd>
     </dl>
     <%= f.fieldset "Events Attended" do %>
       <div class="grid grid-cols-3 lg:grid-cols-6 gap-x-4">

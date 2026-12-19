@@ -77,6 +77,11 @@ en:
       phone_invalid: "%{attribute} must be only a phone number, with its country code, like +1 775 555 0199."
       email_invalid: "%{attribute} must be a full address that mail can reach, like name@example.com."
 
+  activemodel:
+    attributes:
+      volunteer_email_form:
+        email: "Email address"
+
   activerecord:
     attributes:
       # The names the forms give these fields, for the messages above.

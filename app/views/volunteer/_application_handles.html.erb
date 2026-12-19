@@ -1,0 +1,21 @@
+<%# Part 3, question 2: five callsigns, one per single-line box. %>
+<%= ui_form(@application_form,
+            volunteer_application_path(id: @application.uuid, step: "handles"),
+            method: :patch) do |f| %>
+  <%= ui_section "Callsigns", icon: "id-badge", icon_type: :solid do %>
+    <%= volunteer_question_prompt(@wording) %>
+
+    <% if @wording&.help_text.present? %>
+      <p class="mb-3"><%= @wording.help_text %></p>
+    <% end %>
+
+    <%= render "handles_fields", f: %>
+
+    <%= render "application_question_buttons",
+               f:,
+               application: @application,
+               editing_received: @editing_received,
+               back_label: "Back to Why Become a Ranger",
+               back_url: volunteer_application_path(id: @application.uuid, step: "why_volunteer") %>
+  <% end %>
+<% end %>

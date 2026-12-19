@@ -1,0 +1,13 @@
+<%# Editing Years Attended from Application Received under the same rules as Part 1. %>
+<%= ui_form(@years_form,
+            volunteer_application_path(id: @application.uuid, step: "events_attended"),
+            method: :patch) do |f| %>
+  <%= ui_section "Years Attended", icon: "calendar-days", icon_type: :solid do %>
+    <%= render "year_selection", f:, form: @years_form %>
+
+    <%= render "application_question_buttons",
+               f:,
+               application: @application,
+               editing_received: true %>
+  <% end %>
+<% end %>

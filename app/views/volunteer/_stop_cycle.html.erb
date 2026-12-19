@@ -1,0 +1,17 @@
+<%# Stop page when an applicant declines to apply for next year's event during
+    the July 2 through Labor Day notice window. %>
+<%= ui_section "Next Year's Application Cycle", icon: "calendar", icon_type: :solid do %>
+  <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid do %>
+    <strong>Applications for the <%= @form.intake_year - 1 %> event have closed.</strong>
+    You can come back any time to apply for the <%= @form.intake_year %> event. Review begins
+    <%= month_day_format(@form.review_start_date) %>, <%= @form.intake_year %>.
+  <% end %>
+
+  <%= render "other_opportunities" %>
+
+  <%= button_row do %>
+    <%= button_link "Learn About Becoming a Ranger", :primary, "https://rangers.burningman.org",
+                    icon: "arrow-up-right-from-square", icon_type: :solid, size: "base",
+                    full_width: true, target: "_blank", rel: "noopener noreferrer" %>
+  <% end %>
+<% end %>

@@ -1,0 +1,25 @@
+<%# locals: (f:) %>
+<%# Shared five-callsign guidance and inputs used by Part 3, Application Received edits, and more-handles holds. %>
+<dl class="instruction-list">
+  <dt>Why five callsigns?</dt>
+  <dd>
+    Many callsigns are already taken or reserved, so five choices let the Volunteer Coordinators
+    find an available one right away.
+  </dd>
+  <dt>What characters are allowed?</dt>
+  <dd>
+    Use letters, numbers, and spaces; a hyphen, apostrophe, or period inside a handle stays, and
+    other punctuation is removed.
+  </dd>
+</dl>
+
+<div class="mt-4">
+  <% VolunteerApplicationForm::HANDLE_ATTRIBUTES.each_with_index do |attribute, index| %>
+    <%= f.text_field attribute,
+                     label: "Callsign #{index + 1}",
+                     width: "w-full sm:w-64",
+                     maxlength: VolunteerApplicationForm::HANDLE_MAX_LENGTH,
+                     required: true,
+                     autocomplete: "off" %>
+  <% end %>
+</div>

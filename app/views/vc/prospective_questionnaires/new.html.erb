@@ -1,0 +1,8 @@
+<% content_for :title, "Add Questionnaire Version" %>
+
+<%= hero_panel icon: "clipboard-question", heading_level: :h1, id: "vc-prospective-questionnaire-form-header",
+               title: "Add Questionnaire Version",
+               description: "Create a new version of the volunteer application wording, pre-filled from the active version.",
+               back_to: ["Application Questionnaires", vc_prospective_questionnaires_path] %>
+
+<%= render "form", questionnaire: @questionnaire %>

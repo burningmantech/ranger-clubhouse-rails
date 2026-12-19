@@ -4,7 +4,9 @@ class ProspectiveApplicationLog < ApplicationRecord
   self.table_name = "prospective_application_log"
 
   # Application was imported from Salesforce
+  ACTION_APPLICATION_LINK_SENT = "application-link-sent"
   ACTION_CREATED = "created"
+  ACTION_EMAIL_VERIFICATION_SENT = "email-verification-sent"
   ACTION_EMAILED = "emailed"
   ACTION_IMPORTED = "imported"
   ACTION_UPDATED = "updated"
@@ -23,30 +25,19 @@ class ProspectiveApplicationLog < ApplicationRecord
     )
   end
 
-  # Resolve every assigned-person id appearing in the given logs to a
-  # callsign, in one query. Pass the result to #meta when rendering a list.
-  def self.assigned_callsign_map(logs)
-    ids = logs.flat_map { |log| Array(log.data&.dig("assigned_person_id")) }.compact.uniq
-    Person.where(id: ids).pluck(:id, :callsign).to_h
-  end
+  # Columns whose logged values are person ids.
+  PERSON_COLUMNS = %w[assigned_person_id review_person_id].freeze
 
-  # Resolve assigned-person id transitions to callsigns for display.
-  def meta(callsigns = nil)
-    return nil unless action == ACTION_UPDATED
+  # Resolve every person id appearing in the given logs (who an application
+  # was assigned to, who reviewed it, who rejected its handles) to a callsign,
+  # in one query, for the audit log's display.
+  def self.callsign_map(logs)
+    ids = logs.flat_map do |log|
+      next [] unless log.data.is_a?(Hash)
 
-    assigned = data&.dig("assigned_person_id")
-    return nil unless assigned
-
-    from_id, to_id = assigned
-    { assigned_person: [callsign_for(from_id, callsigns), callsign_for(to_id, callsigns)] }
-  end
-
-  private
-
-  def callsign_for(person_id, callsigns)
-    return nil unless person_id
-    return callsigns[person_id] if callsigns
-
-    Person.where(id: person_id).pick(:callsign)
+      rejections = Array(log.data["rejected_handles"]).flatten.grep(Hash)
+      log.data.values_at(*PERSON_COLUMNS).flatten + rejections.pluck("rejected_by_id")
+    end
+    Person.where(id: ids.compact.uniq).pluck(:id, :callsign).to_h
   end
 end
