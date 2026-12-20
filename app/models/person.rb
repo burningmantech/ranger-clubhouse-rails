@@ -304,12 +304,15 @@ class Person < ApplicationRecord
   before_save :handle_past_prospective_status
   before_save :clear_callsign_pronunciation
   before_save :update_callsign_fka
+  before_save :mark_geocoding_pending, if: :geocoding_address_changed?
   before_update :clear_sms_flags
 
   after_save :log_status_change
   after_save :log_email_change
   after_save :log_password_change
   after_save :log_on_site_change
+  after_commit :enqueue_geocoding, on: [:create, :update]
+  after_rollback :clear_geocoding_job_owed, on: [:create, :update]
 
   # Scopes
   scope :active, -> { where(status: ACTIVE_STATUSES) }
@@ -947,5 +950,36 @@ class Person < ApplicationRecord
     self.sms_code = "" unless sms_code_changed?
     self.sms_stopped = false unless sms_stopped_changed?
     self.sms_verified = false unless sms_verified_changed?
+  end
+
+  def geocoding_address_changed?
+    (changed & GEOCODING_ADDRESS_FIELDS).any?
+  end
+
+  def mark_geocoding_pending
+    self.latitude = nil
+    self.longitude = nil
+    if geocoding_address.present?
+      self.geocoding_status = GEOCODING_PENDING
+      @geocoding_job_owed = true
+    else
+      self.geocoding_status = GEOCODING_NONE
+      @geocoding_job_owed = false
+    end
+  end
+
+  def enqueue_geocoding
+    return unless @geocoding_job_owed
+
+    @geocoding_job_owed = false
+    GeocodePersonJob.perform_later(id)
+  rescue => e
+    # The save is already committed, so a queue that cannot be reached must not
+    # fail it. The person stays pending and GeocodePendingJob picks them up.
+    Rails.logger.error("Could not queue geocoding for person #{id}: #{e.message}")
+  end
+
+  def clear_geocoding_job_owed
+    @geocoding_job_owed = false
   end
 end

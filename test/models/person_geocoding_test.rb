@@ -3,6 +3,17 @@
 require "test_helper"
 
 class PersonGeocodingTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+  include PersonTestFactory
+
+  setup do
+    Current.reset
+  end
+
+  teardown do
+    Current.reset
+  end
+
   test "a new person defaults to geocoding_status none and nil coordinates" do
     subject = Person.new
 
@@ -119,5 +130,204 @@ class PersonGeocodingTest < ActiveSupport::TestCase
     )
 
     assert_equal "", subject.geocoding_address
+  end
+
+  test "changing city clears coordinates, marks pending, and enqueues GeocodePersonJob" do
+    subject = person(:active_ranger)
+    subject.update_columns(
+      latitude: 37.7749,
+      longitude: -122.4194,
+      geocoding_status: Person::GEOCODING_SUCCESS
+    )
+
+    assert_enqueued_jobs 1, only: GeocodePersonJob do
+      assert_enqueued_with(job: GeocodePersonJob, args: [subject.id]) do
+        subject.city = "Oakland"
+        subject.save!
+      end
+    end
+
+    subject.reload
+    assert_equal Person::GEOCODING_PENDING, subject.geocoding_status
+    assert_nil subject.latitude
+    assert_nil subject.longitude
+  end
+
+  test "each of the seven address fields alone triggers pending and enqueues a job" do
+    changes = {
+      street1: "456 Oak Ave",
+      street2: "Suite 200",
+      apt: "Apt 4C",
+      city: "Oakland",
+      state: "Nevada",
+      zip: "94607",
+      country: "Canada"
+    }
+    assert_equal Person::GEOCODING_ADDRESS_FIELDS.sort, changes.keys.map(&:to_s).sort
+
+    changes.each do |field, value|
+      subject = person(:active_ranger)
+      subject.update_columns(
+        street1: "123 Main St",
+        street2: "",
+        apt: "",
+        city: "San Francisco",
+        state: "California",
+        zip: "94102",
+        country: "United States",
+        latitude: 37.7749,
+        longitude: -122.4194,
+        geocoding_status: Person::GEOCODING_SUCCESS
+      )
+      subject.reload
+
+      clear_enqueued_jobs
+      assert_enqueued_jobs 1, only: GeocodePersonJob do
+        assert_enqueued_with(job: GeocodePersonJob, args: [subject.id]) do
+          subject.public_send(:"#{field}=", value)
+          subject.save!
+        end
+      end
+
+      subject.reload
+      assert_equal Person::GEOCODING_PENDING, subject.geocoding_status, "expected #{field} change to mark pending"
+      assert_nil subject.latitude, "expected #{field} change to clear latitude"
+      assert_nil subject.longitude, "expected #{field} change to clear longitude"
+    end
+  end
+
+  test "changing coordinates, geocoding_status, or an unrelated column does not reset or enqueue" do
+    subject = person(:active_ranger)
+    subject.update_columns(
+      latitude: 37.7749,
+      longitude: -122.4194,
+      geocoding_status: Person::GEOCODING_SUCCESS
+    )
+    subject.reload
+
+    assert_no_enqueued_jobs only: GeocodePersonJob do
+      subject.update!(camp_location: "New Camp, 4:30 & B")
+    end
+    subject.reload
+    assert_equal Person::GEOCODING_SUCCESS, subject.geocoding_status
+    assert_in_delta 37.7749, subject.latitude.to_f, 1e-4
+    assert_in_delta(-122.4194, subject.longitude.to_f, 1e-4)
+
+    assert_no_enqueued_jobs only: GeocodePersonJob do
+      subject.update!(latitude: 40.7864, longitude: -119.2065, geocoding_status: Person::GEOCODING_FAILED)
+    end
+    subject.reload
+    assert_equal Person::GEOCODING_FAILED, subject.geocoding_status
+    assert_in_delta 40.7864, subject.latitude.to_f, 1e-4
+    assert_in_delta(-119.2065, subject.longitude.to_f, 1e-4)
+  end
+
+  test "blanking street1, city and zip marks none, clears coordinates, and enqueues nothing" do
+    subject = person(:retired_ranger)
+    subject.update_columns(
+      street1: "123 Main St",
+      city: "San Francisco",
+      zip: "94102",
+      country: "United States",
+      latitude: 37.7749,
+      longitude: -122.4194,
+      geocoding_status: Person::GEOCODING_SUCCESS
+    )
+    subject.reload
+
+    assert_no_enqueued_jobs only: GeocodePersonJob do
+      subject.update!(street1: "", city: "", zip: "")
+    end
+
+    subject.reload
+    assert_equal Person::GEOCODING_NONE, subject.geocoding_status
+    assert_nil subject.latitude
+    assert_nil subject.longitude
+  end
+
+  test "creating a person with no address sets status none and enqueues nothing" do
+    created = nil
+    assert_no_enqueued_jobs only: GeocodePersonJob do
+      created = create_person(
+        "NoAddressPerson",
+        status: Person::RETIRED,
+        street1: "",
+        city: "",
+        state: "",
+        zip: "",
+        country: ""
+      )
+    end
+
+    created.reload
+    assert_equal Person::GEOCODING_NONE, created.geocoding_status
+    assert_nil created.latitude
+    assert_nil created.longitude
+  end
+
+  test "creating a person with an address marks pending and enqueues GeocodePersonJob" do
+    created = nil
+    assert_enqueued_jobs 1, only: GeocodePersonJob do
+      created = create_person("NewAddressPerson")
+    end
+
+    created.reload
+    assert_equal Person::GEOCODING_PENDING, created.geocoding_status
+    assert_enqueued_with(job: GeocodePersonJob, args: [created.id])
+  end
+
+  test "two address saves inside one transaction enqueue GeocodePersonJob after commit" do
+    subject = person(:active_ranger)
+    subject.update_columns(
+      latitude: 37.7749,
+      longitude: -122.4194,
+      geocoding_status: Person::GEOCODING_SUCCESS
+    )
+    subject.reload
+
+    Person.transaction do
+      subject.update!(city: "Oakland")
+      subject.update!(state: "Oregon")
+    end
+
+    enqueued = enqueued_jobs.select { |job| job["job_class"] == "GeocodePersonJob" }
+    assert_operator enqueued.size, :>=, 1
+    assert_equal [subject.id], enqueued.first["arguments"]
+  end
+
+  test "an address save followed by a non-address save inside one transaction still enqueues" do
+    subject = person(:active_ranger)
+    subject.update_columns(
+      latitude: 37.7749,
+      longitude: -122.4194,
+      geocoding_status: Person::GEOCODING_SUCCESS
+    )
+    subject.reload
+
+    assert_enqueued_with(job: GeocodePersonJob, args: [subject.id]) do
+      Person.transaction do
+        subject.update!(city: "Oakland")
+        subject.update!(camp_location: "New Camp, 9:00 & C")
+      end
+    end
+  end
+
+  # Stands in for a queue that cannot be written to.
+  class UnreachableQueue
+    def enqueue(*) = raise(ActiveRecord::StatementInvalid, "the queue is unreachable")
+    def enqueue_at(*) = raise(ActiveRecord::StatementInvalid, "the queue is unreachable")
+  end
+
+  test "an address save stands, and stays pending, when the job cannot be queued" do
+    subject = person(:active_ranger)
+    previous = ActiveJob::Base.queue_adapter
+    begin
+      ActiveJob::Base.queue_adapter = UnreachableQueue.new
+      subject.update!(city: "Gerlach")
+    ensure
+      ActiveJob::Base.queue_adapter = previous
+    end
+
+    assert_equal ["Gerlach", Person::GEOCODING_PENDING], subject.reload.values_at(:city, :geocoding_status)
   end
 end
