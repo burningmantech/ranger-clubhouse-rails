@@ -136,4 +136,23 @@ class RedactDatabaseTest < ActiveSupport::TestCase
   test "a copy keeps the public volunteer application closed" do
     assert_equal "false", RedactDatabase::DEFAULT_SETTINGS[Setting::VOLUNTEER_APPLICATION_ENABLED]
   end
+
+  test "redaction clears geocoded coordinates, resets geocoding status, and blanks the geocoding API key" do
+    ranger = person(:active_ranger)
+    ranger.update_columns(
+      latitude: 37.7749295,
+      longitude: -122.4194155,
+      geocoding_status: Person::GEOCODING_SUCCESS
+    )
+    Setting.find!(Setting::GOOGLE_GEOCODING_API).update!(value: "test-geocoding-secret")
+
+    RedactDatabase.send(:redact_people, false)
+    RedactDatabase.send(:clear_credentials)
+
+    ranger.reload
+    assert_nil ranger.latitude
+    assert_nil ranger.longitude
+    assert_equal Person::GEOCODING_NONE, ranger.geocoding_status
+    assert_equal "", Setting.find!(Setting::GOOGLE_GEOCODING_API).value
+  end
 end

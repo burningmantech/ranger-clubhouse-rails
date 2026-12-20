@@ -34,6 +34,7 @@ class Setting < ApplicationRecord
   GEMINI_API_KEY = "GeminiAPIKey"
   GEMINI_MODEL = "GeminiModel"
   GOOGLE_ANALYTICS_ID = "GoogleAnalyticsID"
+  GOOGLE_GEOCODING_API = "GoogleGeocodingAPI"
   HQ_WINDOW_INTERFACE_ENABLED = "HQWindowInterfaceEnabled"
   JOINING_RANGER_SPECIAL_TEAMS_URL = "JoiningRangerSpecialTeamsUrl"
   MAILING_LIST_UPDATE_REQUEST_EMAIL = "MailingListUpdateRequestEmail"
@@ -203,6 +204,11 @@ class Setting < ApplicationRecord
     GOOGLE_ANALYTICS_ID => {
       description: "The Google Analytics property ID",
       type: TYPE_STRING
+    },
+    GOOGLE_GEOCODING_API => {
+      description: "Google Maps Platform API key used to geocode mailing addresses (Geocoding API)",
+      type: TYPE_STRING,
+      is_credential: true
     },
     HQ_WINDOW_INTERFACE_ENABLED => {
       description: "Enable the HQ Window Interface (normally enabled during the event)",

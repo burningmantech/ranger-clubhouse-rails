@@ -152,6 +152,13 @@ class Person < ApplicationRecord
   SMS_VERIFIED = "sms_verified"
   SMS_STOPPED = "sms_stopped"
 
+  # Mailing-address geocoding statuses (not an enum: "none" collides with Person.none)
+  GEOCODING_NONE = "none"
+  GEOCODING_PENDING = "pending"
+  GEOCODING_SUCCESS = "success"
+  GEOCODING_FAILED = "failed"
+  GEOCODING_STATUSES = [GEOCODING_NONE, GEOCODING_PENDING, GEOCODING_SUCCESS, GEOCODING_FAILED].freeze
+
   # Said in place of Rails' "is invalid": "Primary phone must be only a phone
   # number, ...". A key in config/locales/en.yml, not a string, so the message
   # names its field like every other; a page that calls the field something
@@ -282,6 +289,10 @@ class Person < ApplicationRecord
   validates :emergency_contact, length: { maximum: 2000 }
 
   validates :callsign_pronounce, length: { maximum: 20 }
+
+  validates :geocoding_status, inclusion: { in: GEOCODING_STATUSES }
+  validates :latitude, numericality: { greater_than_or_equal_to: -90, less_than_or_equal_to: 90 }, allow_nil: true
+  validates :longitude, numericality: { greater_than_or_equal_to: -180, less_than_or_equal_to: 180 }, allow_nil: true
 
   # Callbacks
   before_validation :clear_custom_fields
