@@ -158,6 +158,7 @@ class Person < ApplicationRecord
   GEOCODING_SUCCESS = "success"
   GEOCODING_FAILED = "failed"
   GEOCODING_STATUSES = [GEOCODING_NONE, GEOCODING_PENDING, GEOCODING_SUCCESS, GEOCODING_FAILED].freeze
+  GEOCODING_ADDRESS_FIELDS = %w[street1 street2 apt city state zip country].freeze
 
   # Said in place of Rails' "is invalid": "Primary phone must be only a phone
   # number, ...". A key in config/locales/en.yml, not a string, so the message
@@ -782,6 +783,18 @@ class Person < ApplicationRecord
   # Countries outside the US, Canada, and Australia have no state to give.
   def state_required?
     !only_basic_pii_required? && COUNTRIES_REQUIRING_STATE.include?(country)
+  end
+
+  # One line for the geocoder: "street1 apt, street2, city, state, zip, country",
+  # blank parts left out. "" when street1, city and zip are all blank (a country
+  # alone is not an address).
+  def geocoding_address
+    return "" if street1.blank? && city.blank? && zip.blank?
+
+    street_line = [street1, apt].filter_map { |part| part.to_s.strip.presence }.join(" ")
+    [street_line, street2, city, state, zip, country]
+      .filter_map { |part| part.to_s.strip.presence }
+      .join(", ")
   end
 
   private

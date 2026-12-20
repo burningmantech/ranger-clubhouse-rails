@@ -78,4 +78,46 @@ class PersonGeocodingTest < ActiveSupport::TestCase
                        "expected an error on longitude for #{lng.inspect}"
     end
   end
+
+  test "geocoding_address formats a full address with street1 and apt joined by a space" do
+    subject = Person.new(
+      street1: "456 Oak Ave",
+      apt: "Apt 2B",
+      street2: "Suite 100",
+      city: "Portland",
+      state: "Oregon",
+      zip: "97201",
+      country: "United States"
+    )
+
+    assert_equal "456 Oak Ave Apt 2B, Suite 100, Portland, Oregon, 97201, United States", subject.geocoding_address
+  end
+
+  test "geocoding_address leaves out blank apt and street2" do
+    subject = Person.new(
+      street1: "123 Main St",
+      apt: "",
+      street2: "   ",
+      city: "San Francisco",
+      state: "California",
+      zip: "94102",
+      country: "United States"
+    )
+
+    assert_equal "123 Main St, San Francisco, California, 94102, United States", subject.geocoding_address
+  end
+
+  test "geocoding_address returns empty string when street1, city and zip are all blank" do
+    subject = Person.new(
+      street1: "",
+      apt: "",
+      street2: "",
+      city: "",
+      state: "",
+      zip: "",
+      country: "United States"
+    )
+
+    assert_equal "", subject.geocoding_address
+  end
 end
