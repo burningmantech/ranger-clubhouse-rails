@@ -2544,6 +2544,19 @@ Touches: `person`
 Verify: `test/controllers/people/people_by_status_controller_test.rb`, `test/lib/reports/people_by_status_report_test.rb`, `test/lib/people_menu_test.rb`
 Trap: The `:status` segment is `PeopleByStatusReport.slug(status)` (`past-prospective`), not the stored value — a raw `"past prospective"` link redirects to the index with "That is not a status the Clubhouse assigns."
 
+### People Location Map
+Reach it: `GET /people/location-map` → People › People Menu › People Location Map (filters as `filter[...]`; CSV is the same GET as `.csv`)
+Gate: `ADMIN`, `MENTOR`, `TRAINER`, `VC`
+Controller: `app/controllers/people/location_map_controller.rb` (`index` html + csv via `CsvExportConcern`; `layout "people"`)
+Owner: `PeopleLocationMapReport` (`app/lib/reports/people_location_map_report.rb`), `People::LocationMapHelper` (`app/helpers/people/location_map_helper.rb`)
+Touches: `person`
+Verify: `test/lib/reports/people_location_map_report_test.rb`, `test/controllers/people/location_map_controller_test.rb`, `test/lib/people_menu_test.rb`
+Trap: Region and state filters need a valid country on file (`WA` is Washington and Western Australia; `NT` is Northwest Territories and Northern Territory) — without a country both are ignored in `PeopleLocationMapReport.filters`.
+Trap: A valid state wins over a region: `PeopleLocationMapReport.filters` drops the region before querying or building chips and links, so no chip claims a filter the query did not apply.
+Trap: An empty, scalar, or all-unknown `filter[statuses]` selection falls back to `PeopleLocationMapReport::DEFAULT_STATUSES` (`Person::TRAINING_STATUSES` in `Person::ALL_STATUSES` order) rather than mapping every status including deceased accounts.
+Trap: Each `Area`'s `latitude` and `longitude` are its seed cell's 0.1-degree centre, never an average and never a person's coordinate, keeping exact home addresses off the page.
+Trap: The CSV exports `Area,People` only, with no coordinates, so exported data cannot be plotted on a non-Google map.
+
 ### People Search
 Reach it: `GET /people/search` → People › People Menu › People Search (criteria as `filter[...]`; CSV is the same GET as `.csv`; no status checked runs only with `confirmed=1`)
 Gate: `ADMIN`, `VC`

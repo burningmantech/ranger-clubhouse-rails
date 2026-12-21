@@ -1,0 +1,62 @@
+<%# People clustered into geographic areas from their geocoded coordinates. %>
+<% content_for :title, "People Location Map" %>
+
+<%= hero_panel icon: "location-dot", heading_level: :h1,
+               id: "people-location-map-header",
+               title: "People Location Map",
+               description: "Where people live, grouped into nearby areas." %>
+
+<%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <dl class="instruction-list">
+    <dt>Which statuses are counted?</dt>
+    <dd>By default this report counts <%= PeopleLocationMapReport::DEFAULT_STATUSES.to_sentence %> accounts. Open Filters to pick a different set of statuses; clearing every box returns to the default.</dd>
+
+    <dt>How are areas formed and named?</dt>
+    <dd>People who live near each other are counted as one area: the busiest spot first, then everyone within the distance chosen under Group People. An area is named for the city most of its people live in.</dd>
+
+    <dt>Why does someone have no map position yet?</dt>
+    <dd>Their address has not been matched to a position yet, or could not be matched from the address on file.</dd>
+
+    <dt>Why can a state or region filter miss people?</dt>
+    <dd>Region and state filters follow the address as typed on each person's record, so a blank or spelled-out state is left out.</dd>
+
+    <dt>Where can I see the people themselves?</dt>
+    <dd>Open <%= link_to "People by Location", people_by_location_path %> to see individual people and their addresses.</dd>
+  </dl>
+<% end %>
+
+<%= filter_bar id: "people-location-map-filters",
+               chips: location_map_chips(@filters),
+               clear_url: people_location_map_path,
+               count: location_map_count_line(@result),
+               actions: (export_csv_link(people_location_map_path(**location_map_query(@filters), format: :csv)) if @result.areas.any?),
+               url: people_location_map_path,
+               scope: :filter do |f| %>
+  <%= render "filter_fields", f: %>
+  <%= button_row do %>
+    <%= f.submit "Apply Filters" %>
+  <% end %>
+<% end %>
+
+<% if @result.areas.any? %>
+  <%= ui_table full_width: true, striped: true do |t| %>
+    <%= t.header do %>
+      <%= t.heading "Area" %>
+      <%= t.heading "People", right: true %>
+    <% end %>
+    <%= t.body do %>
+      <% @result.areas.each do |area| %>
+        <%= t.row do %>
+          <%= t.row_header area.label %>
+          <%= t.cell number_with_delimiter(area.count), right: true %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% elsif @result.unmapped.positive? %>
+  <%= ui_empty_state "No one here has a map position yet.",
+                     icon: "location-dot", icon_type: :solid %>
+<% else %>
+  <%= ui_empty_state "No one matches these filters.",
+                     icon: "filter-circle-xmark", icon_type: :solid %>
+<% end %>

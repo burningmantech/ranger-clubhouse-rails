@@ -1,0 +1,111 @@
+# frozen_string_literal: true
+
+# Helper names are one shared pool across the whole app, so everything here is
+# prefixed with location_map_.
+module People::LocationMapHelper
+  def location_map_country_options(countries)
+    countries
+      .map { |code| [PeopleLocationMapReport.country_label(code), code] }
+      .sort_by { |label, _code| ActiveSupport::Inflector.transliterate(label).downcase }
+  end
+
+  def location_map_has_regions?(country)
+    country.present? && PeopleLocationMapReport::REGIONS.key?(country)
+  end
+
+  def location_map_region_options(country)
+    return [] unless location_map_has_regions?(country)
+
+    PeopleLocationMapReport::REGIONS[country].keys.map { |name| [name, name] }
+  end
+
+  def location_map_has_states?(country)
+    country.present? && CountryStateHelper::STATES_BY_COUNTRY.key?(country.to_sym)
+  end
+
+  def location_map_state_options(country)
+    return [] unless location_map_has_states?(country)
+
+    CountryStateHelper::STATES_BY_COUNTRY[country.to_sym]
+  end
+
+  def location_map_state_heading(country)
+    CountryStateHelper::STATE_LABELS[country.to_sym] || "State"
+  end
+
+  def location_map_state_name(country, state)
+    options = CountryStateHelper::STATES_BY_COUNTRY[country.to_sym]
+    options&.find { |_name, code| code == state }&.first || state
+  end
+
+  def location_map_within_options
+    PeopleLocationMapReport::WITHIN_OPTIONS.map { |miles| ["Within #{miles} Miles", miles] }
+  end
+
+  # The query for a link on the page: the filters in force, less the ones at
+  # their default, so a link never spells out what the page does anyway.
+  # Filters is already consistent (no region without a country, none beside a
+  # state), so an override only has to name what it takes away.
+  def location_map_query(filters, **overrides)
+    values = filters.to_h.merge(overrides)
+    values[:within] = nil if values[:within] == PeopleLocationMapReport::DEFAULT_WITHIN
+    values[:statuses] = nil if values[:statuses] == PeopleLocationMapReport::DEFAULT_STATUSES
+
+    params = values.compact_blank
+    params.empty? ? {} : { filter: params }
+  end
+
+  # Removable chips for each active non-default filter. Statuses collapse into
+  # one chip rather than one per status, and removing Country drops Region and
+  # State too since neither applies without a country.
+  def location_map_chips(filters)
+    chips = []
+
+    if filters.country
+      chips << {
+        label: "Country: #{PeopleLocationMapReport.country_label(filters.country)}",
+        url: people_location_map_path(**location_map_query(filters, country: nil, region: nil, state: nil))
+      }
+    end
+
+    if filters.region
+      chips << {
+        label: "Region: #{filters.region}",
+        url: people_location_map_path(**location_map_query(filters, region: nil))
+      }
+    end
+
+    if filters.state
+      chips << {
+        label: "#{location_map_state_heading(filters.country)}: #{location_map_state_name(filters.country, filters.state)}",
+        url: people_location_map_path(**location_map_query(filters, state: nil))
+      }
+    end
+
+    if filters.within != PeopleLocationMapReport::DEFAULT_WITHIN
+      chips << {
+        label: "Within #{filters.within} Miles",
+        url: people_location_map_path(**location_map_query(filters, within: PeopleLocationMapReport::DEFAULT_WITHIN))
+      }
+    end
+
+    unless filters.statuses == PeopleLocationMapReport::DEFAULT_STATUSES
+      chips << {
+        label: "Statuses: #{filters.statuses.to_sentence}",
+        url: people_location_map_path(**location_map_query(filters, statuses: PeopleLocationMapReport::DEFAULT_STATUSES))
+      }
+    end
+
+    chips
+  end
+
+  def location_map_count_line(result)
+    mapped = pluralize(number_with_delimiter(result.mapped), "mapped person")
+    areas = pluralize(number_with_delimiter(result.areas.size), "area")
+    line = "#{mapped} in #{areas}"
+    return line unless result.unmapped.positive?
+
+    verb = result.unmapped == 1 ? "has" : "have"
+    "#{line} (#{number_with_delimiter(result.unmapped)} more #{verb} no map position yet)"
+  end
+end

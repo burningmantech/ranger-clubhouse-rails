@@ -484,6 +484,13 @@ Rails.application.routes.draw do
       get "country/:country", action: :country, as: :by_location_country
     end
 
+    # Where people live, grouped into nearby areas from the positions their
+    # addresses were matched to. Not year-scoped: addresses are today's. Filters
+    # ride the query string, and .csv exports the same table.
+    scope path: "location-map", controller: :location_map do
+      get "/", action: :index, as: :location_map
+    end
+
     # Who speaks what, for everyone on site. The index drills into one
     # language's speakers.
     #

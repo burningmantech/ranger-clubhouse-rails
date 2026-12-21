@@ -1,0 +1,357 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
+  include AuthenticationTestHelper
+  include ReportCardTestHelper
+  include TimesheetAdminTestHelper # ensure_role / grant_role
+
+  setup do
+    Rails.cache.clear
+    Current.reset
+    Person.update_all(latitude: nil, longitude: nil, geocoding_status: Person::GEOCODING_NONE)
+
+    ensure_role(Role::ADMIN, "Admin")
+    ensure_role(Role::TRAINING_INTERFACE, "Trainer")
+    ensure_role(Role::VC_INTERFACE, "VC")
+    ensure_role(Role::MENTOR_INTERFACE, "Mentor")
+
+    @admin = person(:active_ranger)
+    @trainer = person(:echelon_ranger)
+    @vc = person(:auditor_ranger)
+    @mentor = person(:bonked_ranger)
+    @outsider = person(:inactive_ranger)
+
+    grant_role(@admin, Role::ADMIN)
+    grant_role(@trainer, Role::TRAINING_INTERFACE)
+    grant_role(@vc, Role::VC_INTERFACE)
+    grant_role(@mentor, Role::MENTOR_INTERFACE)
+
+    @second = person(:ranger_with_custom_gender)
+    @third = person(:plate_collision_ranger)
+    @retired = person(:retired_ranger)
+
+    place(@admin, country: "US", state: "NV", city: "Reno", lat: 39.529633, lng: -119.813803)
+    place(@second, country: "US", state: "CA", city: "San Francisco", lat: 37.774929, lng: -122.419416)
+    place(@third, country: "US", state: "CA", city: "Oakland", lat: 37.804364, lng: -122.271114)
+    place(@retired, country: "CA", state: "BC", city: "Vancouver", lat: 49.282729, lng: -123.120738)
+
+    sign_in_as(@admin)
+  end
+
+  teardown do
+    Current.reset
+    Rails.cache.clear
+  end
+
+  def place(subject, country:, state: "", city: "", lat: nil, lng: nil)
+    subject.update!(country:, state:, city:)
+    if lat && lng
+      subject.update_columns(latitude: lat, longitude: lng,
+                             geocoding_status: Person::GEOCODING_SUCCESS)
+    end
+  end
+
+  # ---------------------------------------------------------------- access
+
+  test "a reader with none of the four roles is turned away" do
+    sign_in_as(@outsider)
+    get people_location_map_path
+
+    assert_redirected_to me_root_path
+  end
+
+  test "admin, mentor, trainer, and VC can each reach the report" do
+    [@admin, @mentor, @trainer, @vc].each do |reader|
+      sign_in_as(reader)
+      get people_location_map_path
+
+      assert_response :success
+    end
+  end
+
+  # ---------------------------------------------------------------- default page
+
+  test "default page shows table rows, count line with unmapped clause, card, and no chips" do
+    get people_location_map_path
+
+    assert_response :success
+    assert_select "h1", text: "People Location Map"
+    assert_select "table thead th", text: "Area"
+    assert_select "table thead th", text: "People"
+    assert_select "table tbody tr", count: 3
+    assert_select "table tbody th", text: "Oakland, CA, United States"
+    assert_select "table tbody th", text: "Reno, NV, United States"
+    assert_select "table tbody th", text: "Vancouver, BC, Canada"
+
+    unmapped = Person.where(status: PeopleLocationMapReport::DEFAULT_STATUSES, latitude: nil).count
+    assert_includes response.body, "4 mapped people in 3 areas (#{unmapped} more have no map position yet)"
+
+    assert_select "a[aria-label^='Remove filter:']", count: 0
+    assert_select "a", text: "Clear All Filters", count: 0
+    assert_select "a[href*='.csv']", count: 1
+
+    # No privacy notice: this page shows no contact information.
+    assert_not_includes response.body, "home addresses"
+
+    assert_report_card
+    statuses_answer = card_answer("Which statuses are counted?")
+    PeopleLocationMapReport::DEFAULT_STATUSES.each do |status|
+      assert_includes statuses_answer, status
+    end
+    assert_includes card_answer("How are areas formed and named?"), "the city most of its people live in"
+    assert_includes card_answer("Why does someone have no map position yet?"), "matched"
+    assert_includes card_answer("Why can a state or region filter miss people?"), "as typed"
+    assert_select "details dd a[href='#{people_by_location_path}']", text: "People by Location"
+  end
+
+  test "count line omits unmapped clause when everyone in scope is mapped and uses singulars" do
+    get people_location_map_path(filter: { country: "CA" })
+
+    assert_response :success
+    assert_includes response.body, "1 mapped person in 1 area"
+    assert_not_includes response.body, "no map position yet)"
+
+    # Adding one unmapped person in Canada exercises singular "1 more has".
+    place(@outsider, country: "CA", state: "ON", city: "Toronto", lat: nil, lng: nil)
+    get people_location_map_path(filter: { country: "CA" })
+
+    assert_response :success
+    assert_includes response.body, "1 mapped person in 1 area (1 more has no map position yet)"
+  end
+
+  test "HTML page holds no coordinate with more than one decimal" do
+    get people_location_map_path
+
+    assert_response :success
+    assert_not_includes response.body, "39.52"
+    assert_not_includes response.body, "-119.81"
+    assert_not_includes response.body, "37.77"
+    assert_not_includes response.body, "-122.41"
+    assert_not_includes response.body, "49.28"
+    assert_not_includes response.body, "-123.12"
+  end
+
+  # ---------------------------------------------------------------- invalid inputs
+
+  test "malformed top-level filter shapes render the default page cleanly" do
+    ["?filter=x", "?filter[]=x", "?filter"].each do |query|
+      get "#{people_location_map_path}#{query}"
+
+      assert_response :success
+      assert_select "a[aria-label^='Remove filter:']", count: 0
+      assert_select "table tbody tr", count: 3
+    end
+  end
+
+  test "unknown, blank, or hash country yields no country filter" do
+    [
+      "#{people_location_map_path}?filter[country]=ZZ",
+      "#{people_location_map_path}?filter[country]=",
+      "#{people_location_map_path}?filter[country][a]=b"
+    ].each do |url|
+      get url
+
+      assert_response :success
+      assert_select "a[aria-label^='Remove filter: Country:']", count: 0
+      assert_select "table tbody tr", count: 3
+    end
+  end
+
+  test "region or state without a valid country is ignored" do
+    get people_location_map_path(filter: { region: "Pacific" })
+    assert_response :success
+    assert_select "a[aria-label^='Remove filter:']", count: 0
+    assert_select "table tbody tr", count: 3
+
+    get people_location_map_path(filter: { state: "WA" })
+    assert_response :success
+    assert_select "a[aria-label^='Remove filter:']", count: 0
+    assert_select "table tbody tr", count: 3
+  end
+
+  test "unknown region or state for a valid country is ignored" do
+    get people_location_map_path(filter: { country: "US", region: "Atlantis" })
+    assert_response :success
+    assert_select "a[aria-label='Remove filter: Country: United States']", count: 1
+    assert_select "a[aria-label^='Remove filter: Region:']", count: 0
+
+    get people_location_map_path(filter: { country: "US", state: "XX" })
+    assert_response :success
+    assert_select "a[aria-label='Remove filter: Country: United States']", count: 1
+    assert_select "a[aria-label^='Remove filter: State:']", count: 0
+  end
+
+  test "valid state together with region drops region from chips and links" do
+    get people_location_map_path(filter: { country: "US", region: "Pacific", state: "NV" })
+
+    assert_response :success
+    assert_select "a[aria-label='Remove filter: State: Nevada']", count: 1
+    assert_select "a[aria-label^='Remove filter: Region:']", count: 0
+    assert_select "a[href*='region']", count: 0
+    assert_select "table tbody tr", count: 1
+    assert_select "table tbody th", text: "Reno, NV"
+  end
+
+  test "scalar, empty, or all-unknown statuses fall back to default with no Statuses chip" do
+    [
+      "#{people_location_map_path}?filter[statuses]=active",
+      "#{people_location_map_path}?filter[statuses][]=",
+      "#{people_location_map_path}?filter[statuses][]=bogus",
+      "#{people_location_map_path}?filter[statuses][a]=b"
+    ].each do |url|
+      get url
+
+      assert_response :success
+      assert_select "a[aria-label^='Remove filter: Statuses:']", count: 0
+      assert_select "table tbody tr", count: 3
+    end
+  end
+
+  test "unknown statuses among valid ones are dropped and rendered in ALL_STATUSES order" do
+    get "#{people_location_map_path}?filter[statuses][]=retired&filter[statuses][]=bogus&filter[statuses][]=active"
+
+    assert_response :success
+    assert_select "a[aria-label='Remove filter: Statuses: active and retired']", count: 1
+    assert_select "a[aria-label^='Remove filter: Statuses:']", count: 1
+  end
+
+  test "invalid within value falls back to 50 with no Within chip" do
+    [
+      "#{people_location_map_path}?filter[within]=999",
+      "#{people_location_map_path}?filter[within]=abc",
+      "#{people_location_map_path}?filter[within][a]=10"
+    ].each do |url|
+      get url
+
+      assert_response :success
+      assert_select "a[aria-label^='Remove filter: Within']", count: 0
+    end
+  end
+
+  # ---------------------------------------------------------------- chips
+
+  test "chips remove only their own filter, country drops region and state, and statuses stay one chip" do
+    get people_location_map_path(filter: {
+      country: "US",
+      region: "Pacific",
+      within: "25",
+      statuses: ["retired", "active"]
+    })
+
+    assert_response :success
+
+    country_chip = assert_select("a[aria-label='Remove filter: Country: United States']").first
+    region_chip = assert_select("a[aria-label='Remove filter: Region: Pacific']").first
+    within_chip = assert_select("a[aria-label='Remove filter: Within 25 Miles']").first
+    statuses_chip = assert_select("a[aria-label='Remove filter: Statuses: active and retired']").first
+
+    # Removing Country drops country and region while keeping within and statuses.
+    assert_not_includes country_chip["href"], "country"
+    assert_not_includes country_chip["href"], "region"
+    assert_includes country_chip["href"], "within"
+    assert_includes country_chip["href"], "statuses"
+
+    # Removing Region keeps country, within, and statuses.
+    assert_includes region_chip["href"], "country"
+    assert_not_includes region_chip["href"], "region"
+    assert_includes region_chip["href"], "within"
+    assert_includes region_chip["href"], "statuses"
+
+    # Removing Within keeps country, region, and statuses.
+    assert_includes within_chip["href"], "country"
+    assert_includes within_chip["href"], "region"
+    assert_not_includes within_chip["href"], "within"
+    assert_includes within_chip["href"], "statuses"
+
+    # Removing Statuses keeps country, region, and within.
+    assert_includes statuses_chip["href"], "country"
+    assert_includes statuses_chip["href"], "region"
+    assert_includes statuses_chip["href"], "within"
+    assert_not_includes statuses_chip["href"], "statuses"
+  end
+
+  test "state chip uses the country's state heading and name" do
+    get people_location_map_path(filter: { country: "CA", state: "BC" })
+
+    assert_response :success
+    assert_select "a[aria-label='Remove filter: Province: British Columbia']", count: 1
+  end
+
+  # ---------------------------------------------------------------- selects
+
+  test "region and state selects appear only for countries that have them" do
+    place(@outsider, country: "AU", state: "WA", city: "Perth", lat: -31.95, lng: 115.86)
+    place(@vc, country: "GB", state: "", city: "London", lat: 51.51, lng: -0.13)
+
+    # No country: neither region nor state select.
+    get people_location_map_path
+    assert_select "select[name='filter[country]']", count: 1
+    assert_select "select[name='filter[region]']", count: 0
+    assert_select "select[name='filter[state]']", count: 0
+
+    # US: both region and state selects.
+    get people_location_map_path(filter: { country: "US" })
+    assert_select "select[name='filter[region]']", count: 1
+    assert_select "select[name='filter[state]']", count: 1
+    assert_select "label", text: "State"
+
+    # CA: both region and province selects.
+    get people_location_map_path(filter: { country: "CA" })
+    assert_select "select[name='filter[region]']", count: 1
+    assert_select "select[name='filter[state]']", count: 1
+    assert_select "label", text: "Province"
+
+    # AU: state select only, no region select.
+    get people_location_map_path(filter: { country: "AU" })
+    assert_select "select[name='filter[region]']", count: 0
+    assert_select "select[name='filter[state]']", count: 1
+    assert_select "label", text: "State/Territory"
+
+    # GB: neither region nor state select.
+    get people_location_map_path(filter: { country: "GB" })
+    assert_select "select[name='filter[region]']", count: 0
+    assert_select "select[name='filter[state]']", count: 0
+  end
+
+  # ---------------------------------------------------------------- empty states
+
+  test "empty state when nobody matches the filters has no table and no export link" do
+    get people_location_map_path(filter: { country: "US", state: "ME" })
+
+    assert_response :success
+    assert_includes response.body, "No one matches these filters."
+    assert_select "table", count: 0
+    assert_select "a[href*='.csv']", count: 0
+  end
+
+  test "empty state when people match but none have a map position has no table and no export link" do
+    place(@outsider, country: "GB", state: "", city: "London", lat: nil, lng: nil)
+
+    get people_location_map_path(filter: { country: "GB" })
+
+    assert_response :success
+    assert_includes response.body, "No one here has a map position yet."
+    assert_select "table", count: 0
+    assert_select "a[href*='.csv']", count: 0
+  end
+
+  # ---------------------------------------------------------------- CSV
+
+  test "CSV exports header and filtered rows in page order with no coordinates" do
+    get people_location_map_path(filter: { country: "US" }, format: :csv)
+
+    assert_response :success
+    assert_equal "text/csv; charset=utf-8", response.content_type
+    assert_includes response.headers["Content-Disposition"], "people-location-map.csv"
+
+    lines = response.body.lines.map(&:chomp)
+    assert_equal "Area,People", lines.first
+    assert_equal ['"Oakland, CA",2', '"Reno, NV",1'], lines[1..]
+    assert_not_includes response.body, "37.8"
+    assert_not_includes response.body, "-122.4"
+    assert_not_includes response.body, "39.5"
+    assert_not_includes response.body, "-119.8"
+  end
+end
