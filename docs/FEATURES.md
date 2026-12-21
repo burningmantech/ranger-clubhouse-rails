@@ -2558,7 +2558,7 @@ Trap: A valid state wins over a region: `PeopleLocationMapReport.filters` drops 
 Trap: An empty, scalar, or all-unknown `filter[statuses]` selection falls back to `PeopleLocationMapReport::DEFAULT_STATUSES` (`Person::TRAINING_STATUSES` in `Person::ALL_STATUSES` order) rather than mapping every status including deceased accounts.
 Trap: Each `Area`'s `latitude` and `longitude` are its seed cell's 0.1-degree centre, never an average and never a person's coordinate, keeping exact home addresses off the page.
 Trap: The CSV exports `Area,People` only, with no coordinates, so exported data cannot be plotted on a non-Google map.
-Trap: The map renders only when both `GoogleMapsBrowserKey` and `GoogleMapsMapId` are set and `GoogleMapsBrowserKey` differs from `GoogleGeocodingAPI` — if an Admin pastes the geocoding key into the browser setting, the page treats the map as not configured rather than print that credential.
+Trap: The map renders only when `GoogleMapsBrowserKey`, `GoogleMapsMapId` and `GoogleGeocodingAPI` are all set (`People::LocationMapController#configured_map_settings`). The browser key may be the same key as `GoogleGeocodingAPI` (owner's ruling 2026-12-21): the page then prints that key in its HTML to every reader of the report, and a key shared with server-side geocoding cannot carry an HTTP-referrer restriction.
 Trap: Area labels come from what people typed as their city and are untrusted — they must reach the map's titles and `InfoWindow` as plain text (`textContent`), never as an HTML string.
 Trap: Google's Geocoding terms allow plotting these coordinates on a Google map only (never Leaflet, OpenStreetMap, or a custom SVG map).
 

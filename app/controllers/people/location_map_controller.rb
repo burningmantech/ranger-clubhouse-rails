@@ -41,10 +41,9 @@ class People::LocationMapController < ApplicationController
     [["Area", "People"]] + areas.map { |area| [area.label, area.count] }
   end
 
-  # Returns [browser_key, map_id] when both settings are set and the browser key
-  # does not duplicate the server-side geocoding credential. If an Admin pastes
-  # the geocoding key into the browser setting, treat the map as unconfigured
-  # rather than print that credential into the page.
+  # Returns [browser_key, map_id] when the browser key, the Map ID and the
+  # geocoding key are all set. The browser key may be the same key as the
+  # geocoding key (owner's ruling 2026-12-21); the page then prints that key.
   def configured_map_settings
     values = Setting.get_value([
       Setting::GOOGLE_MAPS_BROWSER_KEY,
@@ -56,8 +55,7 @@ class People::LocationMapController < ApplicationController
     map_id = values[Setting::GOOGLE_MAPS_MAP_ID].to_s.strip
     geocoding_key = values[Setting::GOOGLE_GEOCODING_API].to_s.strip
 
-    return [nil, nil] if key.blank? || map_id.blank?
-    return [nil, nil] if geocoding_key.present? && key == geocoding_key
+    return [nil, nil] if key.blank? || map_id.blank? || geocoding_key.blank?
 
     [key, map_id]
   end

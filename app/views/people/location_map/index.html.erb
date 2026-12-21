@@ -44,7 +44,7 @@
 <% if @result.areas.any? %>
   <%= render "map", areas: @result.areas, api_key: @map_key, map_id: @map_id %>
 
-  <%= ui_table full_width: true, striped: true do |t| %>
+  <%= ui_table  striped: true do |t| %>
     <%= t.header do %>
       <%= t.heading "Area" %>
       <%= t.heading "People", right: true %>

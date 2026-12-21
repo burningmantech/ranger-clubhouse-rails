@@ -213,7 +213,7 @@ class Setting < ApplicationRecord
       is_credential: true
     },
     GOOGLE_MAPS_BROWSER_KEY => {
-      description: "Google Maps Platform API key for the People Location Map (Maps JavaScript API). Visible in the page, so restrict it by HTTP referrer and never paste the GoogleGeocodingAPI key here.",
+      description: "Google Maps Platform API key for the People Location Map (Maps JavaScript API). Visible in the page to everyone who can open the report. It may be the same key as GoogleGeocodingAPI; restrict it by HTTP referrer only when it is a separate key, because a referrer restriction stops geocoding.",
       type: TYPE_STRING
     },
     GOOGLE_MAPS_MAP_ID => {

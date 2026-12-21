@@ -434,17 +434,25 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "blank or missing map settings show the info notice and no map element" do
+    # The map needs all three settings, so each case leaves exactly one out.
     [
-      [nil, nil],
-      ["", ""],
-      ["browser-key-only", ""],
-      ["", "map-id-only"],
-      ["   ", "map-id-only"],
-      ["browser-key-only", "   "]
-    ].each do |key, map_id|
-      Setting.where(name: [Setting::GOOGLE_MAPS_BROWSER_KEY, Setting::GOOGLE_MAPS_MAP_ID]).delete_all
+      [nil, nil, "geocoding-key"],
+      ["", "", "geocoding-key"],
+      ["browser-key-only", "", "geocoding-key"],
+      ["", "map-id-only", "geocoding-key"],
+      ["   ", "map-id-only", "geocoding-key"],
+      ["browser-key-only", "   ", "geocoding-key"],
+      ["browser-key", "map-id", nil],
+      ["browser-key", "map-id", "   "]
+    ].each do |key, map_id, geocoding_key|
+      Setting.where(name: [
+        Setting::GOOGLE_MAPS_BROWSER_KEY,
+        Setting::GOOGLE_MAPS_MAP_ID,
+        Setting::GOOGLE_GEOCODING_API
+      ]).delete_all
       set_setting(Setting::GOOGLE_MAPS_BROWSER_KEY, key) unless key.nil?
       set_setting(Setting::GOOGLE_MAPS_MAP_ID, map_id) unless map_id.nil?
+      set_setting(Setting::GOOGLE_GEOCODING_API, geocoding_key) unless geocoding_key.nil?
       Rails.cache.clear
 
       get people_location_map_path
@@ -455,23 +463,24 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a browser key equal to the geocoding key is treated as not configured and never printed" do
-    shared_secret = "never-print-this-geocoding-key"
-    set_setting(Setting::GOOGLE_GEOCODING_API, shared_secret)
-    set_setting(Setting::GOOGLE_MAPS_BROWSER_KEY, shared_secret)
+  # Owner's ruling 2026-12-21: one Google key may serve the map and geocoding.
+  test "a browser key equal to the geocoding key turns the map on" do
+    set_setting(Setting::GOOGLE_GEOCODING_API, "one-shared-key")
+    set_setting(Setting::GOOGLE_MAPS_BROWSER_KEY, "one-shared-key")
     set_setting(Setting::GOOGLE_MAPS_MAP_ID, "map-id-456")
 
     get people_location_map_path
 
     assert_response :success
-    assert_includes response.body, "The map is not turned on."
-    assert_select "[data-controller='location-map']", count: 0
-    assert_not_includes response.body, shared_secret
+    wrapper = assert_select("[data-controller='location-map']").sole
+    assert_equal "one-shared-key", wrapper["data-location-map-key-value"]
+    assert_not_includes response.body, "The map is not turned on."
   end
 
   test "area labels with markup characters are escaped in the response body and preserved as text in data" do
     set_setting(Setting::GOOGLE_MAPS_BROWSER_KEY, "browser-maps-key-123")
     set_setting(Setting::GOOGLE_MAPS_MAP_ID, "map-id-456")
+    set_setting(Setting::GOOGLE_GEOCODING_API, "secret-geocoding-key-999")
     place(@admin, country: "US", state: "NV", city: '<b>Elko</b> & "East"', lat: 40.83, lng: -115.76)
 
     get people_location_map_path(filter: { country: "US", state: "NV" })
@@ -491,6 +500,7 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
   test "empty state when nobody matches the filters has no table, no map, no notice, and no export link" do
     set_setting(Setting::GOOGLE_MAPS_BROWSER_KEY, "browser-maps-key-123")
     set_setting(Setting::GOOGLE_MAPS_MAP_ID, "map-id-456")
+    set_setting(Setting::GOOGLE_GEOCODING_API, "secret-geocoding-key-999")
 
     get people_location_map_path(filter: { country: "US", state: "ME" })
 
