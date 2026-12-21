@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "socket"
 require "test_helper"
 
 class PersonGeocoderTest < ActiveSupport::TestCase
@@ -368,7 +369,72 @@ class PersonGeocoderTest < ActiveSupport::TestCase
     assert_in_delta(-122.4194, reloaded.longitude.to_f, 1e-4)
   end
 
+  test "DEFAULT_FETCHER returns the body for HTTP 200 with a JSON body" do
+    body = { "status" => "OK", "results" => [] }.to_json
+
+    with_canned_http_response("200 OK", body) do |uri|
+      assert_equal body, PersonGeocoder::DEFAULT_FETCHER.call(uri)
+    end
+  end
+
+  test "DEFAULT_FETCHER returns the body for HTTP 400 with INVALID_REQUEST JSON" do
+    body = { "status" => "INVALID_REQUEST", "error_message" => "Missing address.", "results" => [] }.to_json
+
+    [body, "  \n#{body}"].each do |response_body|
+      with_canned_http_response("400 Bad Request", response_body) do |uri|
+        assert_equal response_body, PersonGeocoder::DEFAULT_FETCHER.call(uri)
+      end
+    end
+  end
+
+  test "DEFAULT_FETCHER raises ServiceError naming HTTP 400 for 400 with an HTML or empty body" do
+    ["<html>Bad Request</html>", ""].each do |body|
+      with_canned_http_response("400 Bad Request", body) do |uri|
+        error = assert_raises(PersonGeocoder::ServiceError) { PersonGeocoder::DEFAULT_FETCHER.call(uri) }
+        assert_includes error.message, "HTTP 400"
+      end
+    end
+  end
+
+  test "DEFAULT_FETCHER raises ServiceError naming HTTP 500 for 500 with a JSON body" do
+    body = { "status" => "UNKNOWN_ERROR", "error_message" => "Server error." }.to_json
+
+    with_canned_http_response("500 Internal Server Error", body) do |uri|
+      error = assert_raises(PersonGeocoder::ServiceError) { PersonGeocoder::DEFAULT_FETCHER.call(uri) }
+      assert_includes error.message, "HTTP 500"
+    end
+  end
+
   private
+
+  def with_canned_http_response(status_line, body)
+    server = TCPServer.new("127.0.0.1", 0)
+    port = server.addr[1]
+    thread = Thread.new do
+      socket = server.accept
+      begin
+        while (line = socket.gets)
+          break if line == "\r\n" || line == "\n"
+        end
+        socket.write(
+          "HTTP/1.1 #{status_line}\r\n" \
+          "Content-Length: #{body.bytesize}\r\n" \
+          "Connection: close\r\n" \
+          "\r\n" \
+          "#{body}"
+        )
+      ensure
+        socket.close
+      end
+    rescue IOError
+      nil
+    end
+
+    yield URI("http://127.0.0.1:#{port}/maps/api/geocode/json?address=x&key=k")
+  ensure
+    server&.close
+    thread&.join(5)
+  end
 
   def ok_answer(lat: 37.7749295, lng: -122.4194155, location_type: "ROOFTOP", partial_match: nil)
     first_result = {

@@ -212,6 +212,56 @@ class Person::GeocodingControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "admin PATCH rejects a lone coordinate or pending with coordinates with 422 and leaves DB unchanged" do
+    viewer("Admin", Role::ADMIN)
+    untouched = @target.attributes.slice("geocoding_status", "latitude", "longitude")
+
+    [
+      [{ geocoding_status: Person::GEOCODING_SUCCESS, latitude: "40.5", longitude: "" }, "person_longitude"],
+      [{ geocoding_status: Person::GEOCODING_SUCCESS, latitude: "", longitude: "-119.2" }, "person_latitude"],
+      [{ geocoding_status: Person::GEOCODING_PENDING, latitude: "40.5", longitude: "-119.2" }, "person_geocoding_status"]
+    ].each do |attrs, field_id|
+      patch person_geocoding_path(@target), params: { person: attrs }
+
+      assert_response :unprocessable_entity, "expected 422 for #{attrs.inspect}"
+      assert_select "##{field_id}[aria-invalid='true']", count: 1
+      assert_select "[role='alert']", minimum: 1
+      assert_equal untouched, @target.reload.attributes.slice("geocoding_status", "latitude", "longitude")
+    end
+  end
+
+  test "admin PATCH saves coordinates with success, failed, or none status" do
+    viewer("Admin", Role::ADMIN)
+
+    [Person::GEOCODING_SUCCESS, Person::GEOCODING_FAILED, Person::GEOCODING_NONE].each do |status|
+      patch person_geocoding_path(@target), params: {
+        person: { geocoding_status: status, latitude: "40.5", longitude: "-119.2" }
+      }
+
+      assert_redirected_to person_geocoding_path(@target)
+      @target.reload
+      assert_equal status, @target.geocoding_status
+      assert_in_delta 40.5, @target.latitude.to_f, 1e-4
+      assert_in_delta(-119.2, @target.longitude.to_f, 1e-4)
+    end
+  end
+
+  test "admin PATCH saves blank coordinates with every status" do
+    viewer("Admin", Role::ADMIN)
+
+    Person::GEOCODING_STATUSES.each do |status|
+      patch person_geocoding_path(@target), params: {
+        person: { geocoding_status: status, latitude: "", longitude: "" }
+      }
+
+      assert_redirected_to person_geocoding_path(@target)
+      @target.reload
+      assert_equal status, @target.geocoding_status
+      assert_nil @target.latitude
+      assert_nil @target.longitude
+    end
+  end
+
   test "admin PATCH ignores extra person fields" do
     viewer("Admin", Role::ADMIN)
     original_callsign = @target.callsign
@@ -222,8 +272,8 @@ class Person::GeocodingControllerTest < ActionDispatch::IntegrationTest
       patch person_geocoding_path(@target), params: {
         person: {
           geocoding_status: Person::GEOCODING_PENDING,
-          latitude: "37.7749",
-          longitude: "-122.4194",
+          latitude: "",
+          longitude: "",
           callsign: "HackedCallsign",
           street1: "999 Hacker Way",
           status: Person::RETIRED
@@ -234,6 +284,8 @@ class Person::GeocodingControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to person_geocoding_path(@target)
     @target.reload
     assert_equal Person::GEOCODING_PENDING, @target.geocoding_status
+    assert_nil @target.latitude
+    assert_nil @target.longitude
     assert_equal original_callsign, @target.callsign
     assert_equal original_street1, @target.street1
     assert_equal original_status, @target.status

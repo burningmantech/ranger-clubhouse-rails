@@ -90,6 +90,67 @@ class PersonGeocodingTest < ActiveSupport::TestCase
     end
   end
 
+  test "rejects latitude without longitude with an error on longitude" do
+    subject = person(:active_ranger)
+    subject.geocoding_status = Person::GEOCODING_SUCCESS
+    subject.latitude = 40.5
+    subject.longitude = nil
+
+    assert_not subject.valid?
+    assert_predicate subject.errors[:longitude], :any?
+    assert_empty subject.errors[:latitude]
+    assert_empty subject.errors[:geocoding_status]
+  end
+
+  test "rejects longitude without latitude with an error on latitude" do
+    subject = person(:active_ranger)
+    subject.geocoding_status = Person::GEOCODING_SUCCESS
+    subject.latitude = nil
+    subject.longitude = -119.2
+
+    assert_not subject.valid?
+    assert_predicate subject.errors[:latitude], :any?
+    assert_empty subject.errors[:longitude]
+    assert_empty subject.errors[:geocoding_status]
+  end
+
+  test "rejects coordinates when geocoding_status is pending with an error explaining why" do
+    subject = person(:active_ranger)
+    subject.geocoding_status = Person::GEOCODING_PENDING
+    subject.latitude = 40.5
+    subject.longitude = -119.2
+
+    assert_not subject.valid?
+    assert_predicate subject.errors[:geocoding_status], :any?
+    assert_match(/replace/i, subject.errors[:geocoding_status].first)
+    assert_empty subject.errors[:latitude]
+    assert_empty subject.errors[:longitude]
+  end
+
+  test "accepts coordinates with success, failed, or none status" do
+    subject = person(:active_ranger)
+    subject.latitude = 40.5
+    subject.longitude = -119.2
+
+    [Person::GEOCODING_SUCCESS, Person::GEOCODING_FAILED, Person::GEOCODING_NONE].each do |status|
+      subject.geocoding_status = status
+
+      assert subject.valid?, "coordinates with #{status.inspect} should be valid: #{subject.errors.full_messages.join(" ")}"
+    end
+  end
+
+  test "accepts blank coordinates with every status" do
+    subject = person(:active_ranger)
+    subject.latitude = nil
+    subject.longitude = nil
+
+    Person::GEOCODING_STATUSES.each do |status|
+      subject.geocoding_status = status
+
+      assert subject.valid?, "blank coordinates with #{status.inspect} should be valid: #{subject.errors.full_messages.join(" ")}"
+    end
+  end
+
   test "geocoding_address formats a full address with street1 and apt joined by a space" do
     subject = Person.new(
       street1: "456 Oak Ave",

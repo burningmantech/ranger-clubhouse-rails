@@ -27,17 +27,20 @@ class PersonGeocoder
                                                        open_timeout: 5, read_timeout: 5) do |http|
       http.get(uri.request_uri)
     end
-    unless response.is_a?(Net::HTTPSuccess)
-      raise ServiceError, "Geocoding request failed (HTTP #{response.code})"
-    end
+    body = response.body.to_s
+    return body if response.is_a?(Net::HTTPSuccess)
+    # Google answers refused requests (e.g. INVALID_REQUEST) with HTTP 400 and a JSON body;
+    # let handle_payload read the status so the person is marked failed instead of stuck pending.
+    return body if response.is_a?(Net::HTTPClientError) && body.lstrip.start_with?("{")
 
-    response.body.to_s
+    raise ServiceError, "Geocoding request failed (HTTP #{response.code})"
   rescue *NETWORK_ERRORS => e
     raise ServiceError, "Geocoding request failed (#{e.class}): #{e.message}"
   end
 
-  # Callable taking a URI and answering the response body String; raises ServiceError for a
-  # non-2xx answer or a network failure. Tests replace it; nothing else does.
+  # Callable taking a URI and answering the response body String; returns the body for 2xx
+  # answers and 4xx answers with a JSON object body, and raises ServiceError for anything else
+  # or a network failure. Tests replace it; nothing else does.
   class_attribute :fetcher, instance_accessor: false, default: DEFAULT_FETCHER
 
   class << self

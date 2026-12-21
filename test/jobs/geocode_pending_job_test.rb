@@ -69,13 +69,13 @@ class GeocodePendingJobTest < ActiveSupport::TestCase
     assert_equal Person::GEOCODING_FAILED, failed_person.reload.geocoding_status
   end
 
-  test "asks about at most BATCH_SIZE people per run, lowest id first" do
+  test "asks about at most limit people per run" do
     pending_people = mark_pending(
       person(:active_ranger),
       person(:ranger_with_custom_gender),
       person(:prospective_ranger),
       person(:auditor_ranger)
-    ).sort_by(&:id)
+    )
 
     requests = nil
     with_fake_geocoder(ok_answer) do |captured|
@@ -84,13 +84,12 @@ class GeocodePendingJobTest < ActiveSupport::TestCase
     end
 
     assert_equal 2, requests.size
-    assert_equal Person::GEOCODING_SUCCESS, pending_people[0].reload.geocoding_status
-    assert_equal Person::GEOCODING_SUCCESS, pending_people[1].reload.geocoding_status
-    assert_equal Person::GEOCODING_PENDING, pending_people[2].reload.geocoding_status
-    assert_equal Person::GEOCODING_PENDING, pending_people[3].reload.geocoding_status
+    statuses = pending_people.map { |subject| subject.reload.geocoding_status }
+    assert_equal 2, statuses.count(Person::GEOCODING_SUCCESS)
+    assert_equal 2, statuses.count(Person::GEOCODING_PENDING)
   end
 
-  test "stops after MAX_SERVICE_ERRORS without raising and leaves all pending" do
+  test "stops after MAX_SERVICE_ERRORS consecutive errors without raising and leaves all pending" do
     pending_people = mark_pending(
       person(:active_ranger),
       person(:ranger_with_custom_gender),
@@ -114,17 +113,18 @@ class GeocodePendingJobTest < ActiveSupport::TestCase
     end
   end
 
-  test "continues past a single ServiceError and geocodes the remaining pending people" do
-    pending_people = mark_pending(
+  test "one person answering REQUEST_DENIED does not stop the other four from succeeding" do
+    failing, *healthy = mark_pending(
       person(:active_ranger),
       person(:ranger_with_custom_gender),
-      person(:prospective_ranger)
-    ).sort_by(&:id)
+      person(:prospective_ranger),
+      person(:auditor_ranger),
+      person(:echelon_ranger)
+    )
+    failing_address = failing.geocoding_address
 
-    call_count = 0
-    fake = lambda do |_uri|
-      call_count += 1
-      if call_count == 1
+    fake = lambda do |uri|
+      if request_address(uri) == failing_address
         { "status" => "REQUEST_DENIED", "error_message" => "Transient error" }
       else
         ok_answer
@@ -139,20 +139,96 @@ class GeocodePendingJobTest < ActiveSupport::TestCase
       requests = captured
     end
 
-    assert_equal 3, requests.size
-    assert_equal Person::GEOCODING_PENDING, pending_people[0].reload.geocoding_status
-    assert_equal Person::GEOCODING_SUCCESS, pending_people[1].reload.geocoding_status
-    assert_equal Person::GEOCODING_SUCCESS, pending_people[2].reload.geocoding_status
+    assert_equal 5, requests.size
+    assert_equal Person::GEOCODING_PENDING, failing.reload.geocoding_status
+    healthy.each do |subject|
+      assert_equal Person::GEOCODING_SUCCESS, subject.reload.geocoding_status
+    end
+  end
+
+  test "scattered ServiceErrors reset the consecutive counter instead of stopping the run" do
+    pending_people = mark_pending(
+      person(:active_ranger),
+      person(:ranger_with_custom_gender),
+      person(:prospective_ranger),
+      person(:auditor_ranger),
+      person(:echelon_ranger),
+      person(:past_prospective_ranger)
+    )
+
+    call_count = 0
+    fake = lambda do |_uri|
+      call_count += 1
+      if call_count.odd?
+        { "status" => "REQUEST_DENIED", "error_message" => "Scattered error" }
+      else
+        ok_answer
+      end
+    end
+
+    requests = nil
+    with_fake_geocoder(fake) do |captured|
+      assert_nothing_raised do
+        GeocodePendingJob.perform_now
+      end
+      requests = captured
+    end
+
+    assert_equal 6, requests.size
+    statuses = pending_people.map { |subject| subject.reload.geocoding_status }
+    assert_equal 3, statuses.count(Person::GEOCODING_SUCCESS)
+    assert_equal 3, statuses.count(Person::GEOCODING_PENDING)
+  end
+
+  test "three stuck lowest-id people do not block the rest of the queue across runs" do
+    # Under the old lowest-id-first order this never happens: the three stuck
+    # people always run first, hit MAX_SERVICE_ERRORS, and stop every run before
+    # anyone behind them is reached.
+    pending_people = mark_pending(
+      person(:active_ranger),
+      person(:ranger_with_custom_gender),
+      person(:prospective_ranger),
+      person(:auditor_ranger),
+      person(:echelon_ranger),
+      person(:past_prospective_ranger)
+    ).sort_by(&:id)
+
+    stuck = pending_people.first(3)
+    healthy = pending_people.last(3)
+    stuck_addresses = stuck.map(&:geocoding_address)
+
+    fake = lambda do |uri|
+      if stuck_addresses.include?(request_address(uri))
+        { "status" => "REQUEST_DENIED", "error_message" => "Stuck person" }
+      else
+        ok_answer
+      end
+    end
+
+    random = Random.new(42)
+    with_fake_geocoder(fake) do
+      10.times { GeocodePendingJob.perform_now(random:) }
+    end
+
+    healthy.each do |subject|
+      assert_equal Person::GEOCODING_SUCCESS, subject.reload.geocoding_status
+    end
+    stuck.each do |subject|
+      assert_equal Person::GEOCODING_PENDING, subject.reload.geocoding_status
+    end
   end
 
   test "skips a person who stops being pending between the id read and their turn" do
-    first, second = mark_pending(
+    people = mark_pending(
       person(:active_ranger),
       person(:ranger_with_custom_gender)
-    ).sort_by(&:id)
+    )
+    other = nil
 
-    fake = lambda do |_uri|
-      second.update_columns(
+    fake = lambda do |uri|
+      address = request_address(uri)
+      other = people.find { |subject| subject.geocoding_address != address }
+      other.update_columns(
         latitude: 40.7864,
         longitude: -119.2065,
         geocoding_status: Person::GEOCODING_SUCCESS
@@ -167,12 +243,17 @@ class GeocodePendingJobTest < ActiveSupport::TestCase
     end
 
     assert_equal 1, requests.size
-    assert_equal Person::GEOCODING_SUCCESS, first.reload.geocoding_status
-    assert_equal Person::GEOCODING_SUCCESS, second.reload.geocoding_status
-    assert_in_delta 40.7864, second.latitude.to_f, 1e-4
+    people.each do |subject|
+      assert_equal Person::GEOCODING_SUCCESS, subject.reload.geocoding_status
+    end
+    assert_in_delta 40.7864, other.reload.latitude.to_f, 1e-4
   end
 
   private
+
+  def request_address(uri)
+    URI.decode_www_form(uri.query).to_h["address"]
+  end
 
   def mark_pending(*people)
     people.each_with_index do |subject, index|

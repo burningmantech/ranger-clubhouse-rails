@@ -294,6 +294,7 @@ class Person < ApplicationRecord
   validates :geocoding_status, inclusion: { in: GEOCODING_STATUSES }
   validates :latitude, numericality: { greater_than_or_equal_to: -90, less_than_or_equal_to: 90 }, allow_nil: true
   validates :longitude, numericality: { greater_than_or_equal_to: -180, less_than_or_equal_to: 180 }, allow_nil: true
+  validate :geocoding_coordinates_consistent
 
   # Callbacks
   before_validation :clear_custom_fields
@@ -950,6 +951,24 @@ class Person < ApplicationRecord
     self.sms_code = "" unless sms_code_changed?
     self.sms_stopped = false unless sms_stopped_changed?
     self.sms_verified = false unless sms_verified_changed?
+  end
+
+  def geocoding_coordinates_consistent
+    has_lat = latitude.present?
+    has_lng = longitude.present?
+
+    if has_lat && !has_lng
+      errors.add(:longitude, "Longitude is required when latitude is set.")
+    elsif has_lng && !has_lat
+      errors.add(:latitude, "Latitude is required when longitude is set.")
+    end
+
+    if (has_lat || has_lng) && geocoding_status == GEOCODING_PENDING
+      errors.add(
+        :geocoding_status,
+        "Geocoding status cannot be pending when coordinates are set. The next geocoding run would replace them."
+      )
+    end
   end
 
   def geocoding_address_changed?
