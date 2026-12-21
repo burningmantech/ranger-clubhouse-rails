@@ -11,6 +11,11 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     Rails.cache.clear
     Current.reset
     Person.update_all(latitude: nil, longitude: nil, geocoding_status: Person::GEOCODING_NONE)
+    Setting.where(name: [
+      Setting::GOOGLE_MAPS_BROWSER_KEY,
+      Setting::GOOGLE_MAPS_MAP_ID,
+      Setting::GOOGLE_GEOCODING_API
+    ]).delete_all
 
     ensure_role(Role::ADMIN, "Admin")
     ensure_role(Role::TRAINING_INTERFACE, "Trainer")
@@ -51,6 +56,16 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
       subject.update_columns(latitude: lat, longitude: lng,
                              geocoding_status: Person::GEOCODING_SUCCESS)
     end
+  end
+
+  def set_setting(name, value)
+    row = Setting.find_by(name:)
+    if row
+      row.update!(value:)
+    else
+      Setting.create!(name:, value:)
+    end
+    Rails.cache.clear
   end
 
   # ---------------------------------------------------------------- access
@@ -101,6 +116,8 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
       assert_includes statuses_answer, status
     end
     assert_includes card_answer("How are areas formed and named?"), "the city most of its people live in"
+    assert_includes card_answer("How exact is the map?"), "nearest few miles"
+    assert_includes card_answer("How exact is the map?"), "never on anyone's address"
     assert_includes card_answer("Why does someone have no map position yet?"), "matched"
     assert_includes card_answer("Why can a state or region filter miss people?"), "as typed"
     assert_select "details dd a[href='#{people_by_location_path}']", text: "People by Location"
@@ -315,18 +332,106 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='filter[state]']", count: 0
   end
 
+  # ---------------------------------------------------------------- map
+
+  test "configured map renders the Stimulus wrapper with key, map ID, and one-decimal areas only" do
+    set_setting(Setting::GOOGLE_MAPS_BROWSER_KEY, "browser-maps-key-123")
+    set_setting(Setting::GOOGLE_MAPS_MAP_ID, "map-id-456")
+    set_setting(Setting::GOOGLE_GEOCODING_API, "secret-geocoding-key-999")
+
+    get people_location_map_path
+
+    assert_response :success
+    assert_not_includes response.body, "The map is not turned on."
+    assert_not_includes response.body, "secret-geocoding-key-999"
+
+    wrapper = assert_select("[data-controller='location-map'][data-morph-skip]").sole
+    assert_equal "browser-maps-key-123", wrapper["data-location-map-key-value"]
+    assert_equal "map-id-456", wrapper["data-location-map-map-id-value"]
+
+    areas = JSON.parse(wrapper["data-location-map-areas-value"])
+    assert_equal [
+      { "label" => "Oakland, CA, United States", "count" => 2, "lat" => 37.8, "lng" => -122.4 },
+      { "label" => "Reno, NV, United States", "count" => 1, "lat" => 39.5, "lng" => -119.8 },
+      { "label" => "Vancouver, BC, Canada", "count" => 1, "lat" => 49.3, "lng" => -123.1 }
+    ], areas
+
+    assert_select "[data-location-map-target='canvas'][role='region'][aria-label='Map of areas']", count: 1
+    assert_select "[data-location-map-target='error'].hidden",
+                  text: /The map could not be loaded\. The table lists the same areas\./
+    assert_includes card_answer("How exact is the map?"), "busiest spot"
+  end
+
+  test "blank or missing map settings show the info notice and no map element" do
+    [
+      [nil, nil],
+      ["", ""],
+      ["browser-key-only", ""],
+      ["", "map-id-only"],
+      ["   ", "map-id-only"],
+      ["browser-key-only", "   "]
+    ].each do |key, map_id|
+      Setting.where(name: [Setting::GOOGLE_MAPS_BROWSER_KEY, Setting::GOOGLE_MAPS_MAP_ID]).delete_all
+      set_setting(Setting::GOOGLE_MAPS_BROWSER_KEY, key) unless key.nil?
+      set_setting(Setting::GOOGLE_MAPS_MAP_ID, map_id) unless map_id.nil?
+      Rails.cache.clear
+
+      get people_location_map_path
+
+      assert_response :success
+      assert_includes response.body, "The map is not turned on."
+      assert_select "[data-controller='location-map']", count: 0
+    end
+  end
+
+  test "a browser key equal to the geocoding key is treated as not configured and never printed" do
+    shared_secret = "never-print-this-geocoding-key"
+    set_setting(Setting::GOOGLE_GEOCODING_API, shared_secret)
+    set_setting(Setting::GOOGLE_MAPS_BROWSER_KEY, shared_secret)
+    set_setting(Setting::GOOGLE_MAPS_MAP_ID, "map-id-456")
+
+    get people_location_map_path
+
+    assert_response :success
+    assert_includes response.body, "The map is not turned on."
+    assert_select "[data-controller='location-map']", count: 0
+    assert_not_includes response.body, shared_secret
+  end
+
+  test "area labels with markup characters are escaped in the response body and preserved as text in data" do
+    set_setting(Setting::GOOGLE_MAPS_BROWSER_KEY, "browser-maps-key-123")
+    set_setting(Setting::GOOGLE_MAPS_MAP_ID, "map-id-456")
+    place(@admin, country: "US", state: "NV", city: '<b>Elko</b> & "East"', lat: 40.83, lng: -115.76)
+
+    get people_location_map_path(filter: { country: "US", state: "NV" })
+
+    assert_response :success
+    assert_not_includes response.body, "<b>Elko</b>"
+    assert_select "table tbody th b", count: 0
+    assert_select "table tbody th", text: '<b>Elko</b> & "East", NV'
+
+    wrapper = assert_select("[data-controller='location-map']").sole
+    areas = JSON.parse(wrapper["data-location-map-areas-value"])
+    assert_equal ['<b>Elko</b> & "East", NV'], areas.map { |area| area["label"] }
+  end
+
   # ---------------------------------------------------------------- empty states
 
-  test "empty state when nobody matches the filters has no table and no export link" do
+  test "empty state when nobody matches the filters has no table, no map, no notice, and no export link" do
+    set_setting(Setting::GOOGLE_MAPS_BROWSER_KEY, "browser-maps-key-123")
+    set_setting(Setting::GOOGLE_MAPS_MAP_ID, "map-id-456")
+
     get people_location_map_path(filter: { country: "US", state: "ME" })
 
     assert_response :success
     assert_includes response.body, "No one matches these filters."
     assert_select "table", count: 0
+    assert_select "[data-controller='location-map']", count: 0
+    assert_not_includes response.body, "The map is not turned on."
     assert_select "a[href*='.csv']", count: 0
   end
 
-  test "empty state when people match but none have a map position has no table and no export link" do
+  test "empty state when people match but none have a map position has no table, no map, no notice, and no export link" do
     place(@outsider, country: "GB", state: "", city: "London", lat: nil, lng: nil)
 
     get people_location_map_path(filter: { country: "GB" })
@@ -334,12 +439,18 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_includes response.body, "No one here has a map position yet."
     assert_select "table", count: 0
+    assert_select "[data-controller='location-map']", count: 0
+    assert_not_includes response.body, "The map is not turned on."
     assert_select "a[href*='.csv']", count: 0
   end
 
   # ---------------------------------------------------------------- CSV
 
-  test "CSV exports header and filtered rows in page order with no coordinates" do
+  test "CSV exports header and filtered rows in page order with no coordinates and no map settings" do
+    set_setting(Setting::GOOGLE_MAPS_BROWSER_KEY, "browser-maps-key-123")
+    set_setting(Setting::GOOGLE_MAPS_MAP_ID, "map-id-456")
+    set_setting(Setting::GOOGLE_GEOCODING_API, "secret-geocoding-key-999")
+
     get people_location_map_path(filter: { country: "US" }, format: :csv)
 
     assert_response :success
@@ -353,5 +464,8 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "-122.4"
     assert_not_includes response.body, "39.5"
     assert_not_includes response.body, "-119.8"
+    assert_not_includes response.body, "browser-maps-key-123"
+    assert_not_includes response.body, "map-id-456"
+    assert_not_includes response.body, "secret-geocoding-key-999"
   end
 end

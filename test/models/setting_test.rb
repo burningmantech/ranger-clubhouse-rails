@@ -111,4 +111,23 @@ class SettingTest < ActiveSupport::TestCase
     assert_equal Setting::TYPE_STRING, setting.type
     assert_predicate setting.description, :present?
   end
+
+  test "GoogleMapsBrowserKey and GoogleMapsMapId are known non-credential string settings" do
+    [Setting::GOOGLE_MAPS_BROWSER_KEY, Setting::GOOGLE_MAPS_MAP_ID].each do |name|
+      Setting.where(name:).delete_all
+
+      assert_nil Setting.get_value(name)
+      setting = Setting.find!(name)
+      assert_not setting.is_credential
+      assert_equal Setting::TYPE_STRING, setting.type
+      assert_predicate setting.description, :present?
+    end
+
+    browser_key = Setting.find!(Setting::GOOGLE_MAPS_BROWSER_KEY)
+    assert_includes browser_key.description, "HTTP referrer"
+    assert_includes browser_key.description, Setting::GOOGLE_GEOCODING_API
+
+    map_id = Setting.find!(Setting::GOOGLE_MAPS_MAP_ID)
+    assert_includes map_id.description, "Map ID"
+  end
 end

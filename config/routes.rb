@@ -1910,6 +1910,7 @@ Rails.application.routes.draw do
   if Rails.env.test?
     get "test_harness/autocomplete", to: "test_harness#autocomplete_fixture"
     get "test_harness/search_bar", to: "test_harness#search_bar_fixture"
+    get "test_harness/location_map", to: "test_harness#location_map_fixture"
   end
 
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.

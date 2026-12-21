@@ -108,4 +108,17 @@ module People::LocationMapHelper
     verb = result.unmapped == 1 ? "has" : "have"
     "#{line} (#{number_with_delimiter(result.unmapped)} more #{verb} no map position yet)"
   end
+
+  # Serializes clustered areas for the Stimulus map controller. Keeps only the
+  # label, count, and rounded cell centre so nothing else reaches the DOM.
+  def location_map_areas_data(areas)
+    areas.map do |area|
+      {
+        label: area.label,
+        count: area.count,
+        lat: area.latitude,
+        lng: area.longitude
+      }
+    end
+  end
 end

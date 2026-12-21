@@ -35,6 +35,8 @@ class Setting < ApplicationRecord
   GEMINI_MODEL = "GeminiModel"
   GOOGLE_ANALYTICS_ID = "GoogleAnalyticsID"
   GOOGLE_GEOCODING_API = "GoogleGeocodingAPI"
+  GOOGLE_MAPS_BROWSER_KEY = "GoogleMapsBrowserKey"
+  GOOGLE_MAPS_MAP_ID = "GoogleMapsMapId"
   HQ_WINDOW_INTERFACE_ENABLED = "HQWindowInterfaceEnabled"
   JOINING_RANGER_SPECIAL_TEAMS_URL = "JoiningRangerSpecialTeamsUrl"
   MAILING_LIST_UPDATE_REQUEST_EMAIL = "MailingListUpdateRequestEmail"
@@ -209,6 +211,14 @@ class Setting < ApplicationRecord
       description: "Google Maps Platform API key used to geocode mailing addresses (Geocoding API)",
       type: TYPE_STRING,
       is_credential: true
+    },
+    GOOGLE_MAPS_BROWSER_KEY => {
+      description: "Google Maps Platform API key for the People Location Map (Maps JavaScript API). Visible in the page, so restrict it by HTTP referrer and never paste the GoogleGeocodingAPI key here.",
+      type: TYPE_STRING
+    },
+    GOOGLE_MAPS_MAP_ID => {
+      description: "Google Maps Map ID for the People Location Map (JavaScript, default style).",
+      type: TYPE_STRING
     },
     HQ_WINDOW_INTERFACE_ENABLED => {
       description: "Enable the HQ Window Interface (normally enabled during the event)",

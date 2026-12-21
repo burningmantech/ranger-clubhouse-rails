@@ -14,6 +14,9 @@
     <dt>How are areas formed and named?</dt>
     <dd>People who live near each other are counted as one area: the busiest spot first, then everyone within the distance chosen under Group People. An area is named for the city most of its people live in.</dd>
 
+    <dt>How exact is the map?</dt>
+    <dd>Each bubble sits on the busiest spot in its area, placed to the nearest few miles and never on anyone's address, and its number is the people counted in that area.</dd>
+
     <dt>Why does someone have no map position yet?</dt>
     <dd>Their address has not been matched to a position yet, or could not be matched from the address on file.</dd>
 
@@ -39,6 +42,8 @@
 <% end %>
 
 <% if @result.areas.any? %>
+  <%= render "map", areas: @result.areas, api_key: @map_key, map_id: @map_id %>
+
   <%= ui_table full_width: true, striped: true do |t| %>
     <%= t.header do %>
       <%= t.heading "Area" %>

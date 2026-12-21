@@ -24,7 +24,10 @@ class People::LocationMapController < ApplicationController
     @result = PeopleLocationMapReport.execute(@filters)
 
     respond_to do |format|
-      format.html { @countries = PeopleLocationMapReport.countries }
+      format.html do
+        @countries = PeopleLocationMapReport.countries
+        @map_key, @map_id = configured_map_settings
+      end
       format.csv { send_csv(csv_rows(@result.areas), filename: "people-location-map.csv") }
     end
   end
@@ -35,5 +38,26 @@ class People::LocationMapController < ApplicationController
   # non-Google map.
   def csv_rows(areas)
     [["Area", "People"]] + areas.map { |area| [area.label, area.count] }
+  end
+
+  # Returns [browser_key, map_id] when both settings are set and the browser key
+  # does not duplicate the server-side geocoding credential. If an Admin pastes
+  # the geocoding key into the browser setting, treat the map as unconfigured
+  # rather than print that credential into the page.
+  def configured_map_settings
+    values = Setting.get_value([
+      Setting::GOOGLE_MAPS_BROWSER_KEY,
+      Setting::GOOGLE_MAPS_MAP_ID,
+      Setting::GOOGLE_GEOCODING_API
+    ])
+
+    key = values[Setting::GOOGLE_MAPS_BROWSER_KEY].to_s.strip
+    map_id = values[Setting::GOOGLE_MAPS_MAP_ID].to_s.strip
+    geocoding_key = values[Setting::GOOGLE_GEOCODING_API].to_s.strip
+
+    return [nil, nil] if key.blank? || map_id.blank?
+    return [nil, nil] if geocoding_key.present? && key == geocoding_key
+
+    [key, map_id]
   end
 end

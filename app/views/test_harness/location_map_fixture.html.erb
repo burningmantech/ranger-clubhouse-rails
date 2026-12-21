@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <%= csrf_meta_tags %>
+  <%= stylesheet_link_tag "tailwind", "data-turbo-track": "reload" %>
+  <script>
+    (() => {
+      const params = new URLSearchParams(window.location.search)
+
+      if (params.get("preview") === "1") {
+        document.documentElement.setAttribute("data-turbo-preview", "")
+      }
+
+      if (params.get("intercept_script") === "1") {
+        const originalAppend = HTMLHeadElement.prototype.appendChild
+        HTMLHeadElement.prototype.appendChild = function(node) {
+          if (node && node.tagName === "SCRIPT" && typeof node.src === "string" &&
+              node.src.startsWith("https://maps.googleapis.com/")) {
+            document.documentElement.dataset.scriptSrc = node.src
+            queueMicrotask(() => {
+              if (typeof node.onerror === "function") node.onerror(new Event("error"))
+            })
+            return node
+          }
+          return originalAppend.call(this, node)
+        }
+        return
+      }
+
+      const shouldFail = params.get("fail") === "1"
+      const ColorScheme = Object.freeze({ LIGHT: "LIGHT", DARK: "DARK" })
+
+      class LatLngBounds {
+        constructor() {
+          this.points = []
+        }
+
+        extend(position) {
+          this.points.push(position)
+        }
+      }
+
+      class Map {
+        constructor(element, options) {
+          this.element = element
+          this.options = options
+          this.center = { lat: 0, lng: 0 }
+          this.zoom = 4
+          element.dataset.mapId = options.mapId || ""
+          element.dataset.colorScheme = options.colorScheme || ""
+          element.dataset.maxZoom = String(options.maxZoom ?? "")
+          element.dataset.buildCount = String((Number(element.dataset.buildCount) || 0) + 1)
+          window.__testLastMap = this
+        }
+
+        fitBounds(bounds) {
+          if (bounds.points.length > 0) {
+            this.center = { ...bounds.points[0] }
+          }
+          this.zoom = 6
+          this.element.dataset.center = `${this.center.lat},${this.center.lng}`
+          this.element.dataset.zoom = String(this.zoom)
+        }
+
+        getCenter() {
+          return this.center
+        }
+
+        getZoom() {
+          return this.zoom
+        }
+
+        setCenter(center) {
+          this.center = center
+          this.element.dataset.center = `${center.lat},${center.lng}`
+        }
+
+        setZoom(zoom) {
+          this.zoom = zoom
+          this.element.dataset.zoom = String(zoom)
+        }
+      }
+
+      class AdvancedMarkerElement extends EventTarget {
+        constructor({ map, position, title, gmpClickable, content }) {
+          super()
+          this._map = map
+          this.position = position
+          this.title = title
+          this.gmpClickable = gmpClickable
+          this.content = content
+
+          this.host = document.createElement("div")
+          this.host.dataset.testid = "map-marker"
+          if (title) this.host.title = title
+          if (gmpClickable) {
+            this.host.tabIndex = 0
+            this.host.setAttribute("role", "button")
+            this.host.addEventListener("click", () => {
+              this.dispatchEvent(new Event("gmp-click"))
+            })
+            this.host.addEventListener("keydown", (event) => {
+              if (event.key === "Enter") {
+                event.preventDefault()
+                this.dispatchEvent(new Event("gmp-click"))
+              }
+            })
+          }
+          if (content) this.host.appendChild(content)
+          if (map) map.element.appendChild(this.host)
+        }
+
+        set map(value) {
+          this._map = value
+          if (value === null) this.host.remove()
+        }
+
+        get map() {
+          return this._map
+        }
+      }
+
+      class InfoWindow {
+        constructor() {
+          this.node = null
+          this.container = null
+        }
+
+        setContent(content) {
+          this.node = content
+        }
+
+        open({ anchor, map }) {
+          this.close()
+          if (map == null) return
+
+          const box = document.createElement("div")
+          box.dataset.testid = "map-info-window"
+          if (this.node instanceof Node) {
+            box.appendChild(this.node)
+          } else if (typeof this.node === "string") {
+            box.innerHTML = this.node
+          }
+          map.element.appendChild(box)
+          this.container = box
+        }
+
+        close() {
+          if (this.container) {
+            this.container.remove()
+            this.container = null
+          }
+        }
+      }
+
+      const libraries = {
+        maps: { Map, InfoWindow },
+        marker: { AdvancedMarkerElement },
+        core: { LatLngBounds, ColorScheme }
+      }
+
+      window.google = {
+        maps: {
+          importLibrary(name) {
+            if (shouldFail) {
+              return Promise.reject(new Error("Simulated Google Maps load failure"))
+            }
+            return Promise.resolve(libraries[name])
+          }
+        }
+      }
+    })()
+  </script>
+  <%= javascript_importmap_tags %>
+</head>
+<body class="bg-base-100">
+  <div class="p-8" id="fixture-root">
+    <h1 class="heading-section">Location Map Test Fixture</h1>
+    <%= render "people/location_map/map", areas: @areas, api_key: @api_key, map_id: @map_id %>
+  </div>
+</body>
+</html>

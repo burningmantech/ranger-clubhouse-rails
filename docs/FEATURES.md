@@ -2548,14 +2548,17 @@ Trap: The `:status` segment is `PeopleByStatusReport.slug(status)` (`past-prospe
 Reach it: `GET /people/location-map` → People › People Menu › People Location Map (filters as `filter[...]`; CSV is the same GET as `.csv`)
 Gate: `ADMIN`, `MENTOR`, `TRAINER`, `VC`
 Controller: `app/controllers/people/location_map_controller.rb` (`index` html + csv via `CsvExportConcern`; `layout "people"`)
-Owner: `PeopleLocationMapReport` (`app/lib/reports/people_location_map_report.rb`), `People::LocationMapHelper` (`app/helpers/people/location_map_helper.rb`)
-Touches: `person`
-Verify: `test/lib/reports/people_location_map_report_test.rb`, `test/controllers/people/location_map_controller_test.rb`, `test/lib/people_menu_test.rb`
+Owner: `PeopleLocationMapReport` (`app/lib/reports/people_location_map_report.rb`), `People::LocationMapHelper` (`app/helpers/people/location_map_helper.rb`), `location_map_controller.js` (`app/javascript/controllers/location_map_controller.js`)
+Touches: `person`, `setting` (`Setting::GOOGLE_MAPS_BROWSER_KEY`, `Setting::GOOGLE_MAPS_MAP_ID`, `Setting::GOOGLE_GEOCODING_API`)
+Verify: `test/lib/reports/people_location_map_report_test.rb`, `test/controllers/people/location_map_controller_test.rb`, `test/system/people/location_map_test.rb`, `test/lib/people_menu_test.rb`
 Trap: Region and state filters need a valid country on file (`WA` is Washington and Western Australia; `NT` is Northwest Territories and Northern Territory) — without a country both are ignored in `PeopleLocationMapReport.filters`.
 Trap: A valid state wins over a region: `PeopleLocationMapReport.filters` drops the region before querying or building chips and links, so no chip claims a filter the query did not apply.
 Trap: An empty, scalar, or all-unknown `filter[statuses]` selection falls back to `PeopleLocationMapReport::DEFAULT_STATUSES` (`Person::TRAINING_STATUSES` in `Person::ALL_STATUSES` order) rather than mapping every status including deceased accounts.
 Trap: Each `Area`'s `latitude` and `longitude` are its seed cell's 0.1-degree centre, never an average and never a person's coordinate, keeping exact home addresses off the page.
 Trap: The CSV exports `Area,People` only, with no coordinates, so exported data cannot be plotted on a non-Google map.
+Trap: The map renders only when both `GoogleMapsBrowserKey` and `GoogleMapsMapId` are set and `GoogleMapsBrowserKey` differs from `GoogleGeocodingAPI` — if an Admin pastes the geocoding key into the browser setting, the page treats the map as not configured rather than print that credential.
+Trap: Area labels come from what people typed as their city and are untrusted — they must reach the map's titles and `InfoWindow` as plain text (`textContent`), never as an HTML string.
+Trap: Google's Geocoding terms allow plotting these coordinates on a Google map only (never Leaflet, OpenStreetMap, or a custom SVG map).
 
 ### People Search
 Reach it: `GET /people/search` → People › People Menu › People Search (criteria as `filter[...]`; CSV is the same GET as `.csv`; no status checked runs only with `confirmed=1`)

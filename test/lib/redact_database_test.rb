@@ -51,6 +51,11 @@ class RedactDatabaseTest < ActiveSupport::TestCase
     assert_equal "", RedactDatabase::DEFAULT_SETTINGS[Setting::GOOGLE_ANALYTICS_ID]
   end
 
+  test "a copy blanks the Google Maps browser key and Map ID" do
+    assert_equal "", RedactDatabase::DEFAULT_SETTINGS[Setting::GOOGLE_MAPS_BROWSER_KEY]
+    assert_equal "", RedactDatabase::DEFAULT_SETTINGS[Setting::GOOGLE_MAPS_MAP_ID]
+  end
+
   # The Clubhouse now reaches a Ranger on one number, kept in a column of its
   # own. A copy that left it behind would carry every real phone number in it.
   test "the number a Ranger is texted on is replaced" do
