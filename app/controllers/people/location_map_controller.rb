@@ -13,13 +13,14 @@ class People::LocationMapController < ApplicationController
                  message: "Admin, Mentor, Trainer, or VC role required to view the people location map."
 
   def index
-    raw = scoped_params(:filter, :country, :region, :state, :within, statuses: [])
+    raw = scoped_params(:filter, :country, :region, :state, :within, :for_country, statuses: [])
     @filters = PeopleLocationMapReport.filters(
       country: raw[:country],
       region: raw[:region],
       state: raw[:state],
       statuses: raw[:statuses],
-      within: raw[:within]
+      within: raw[:within],
+      for_country: raw[:for_country]
     )
     @result = PeopleLocationMapReport.execute(@filters)
 

@@ -66,12 +66,19 @@ class PeopleLocationMapReport
   # The single place raw filter parameters are normalized. Every caller — the
   # query, the form, the chips, and the CSV link — reads the returned Filters so
   # nothing can claim a filter the query did not apply.
-  def self.filters(country: nil, region: nil, state: nil, statuses: nil, within: nil)
+  #
+  # +for_country+ names the country the form's Region and State selects were
+  # drawn for. When the user changes Country, those selects still submit the
+  # previous country's choice; drop both so shared codes like WA (US/AU) or NT
+  # (CA/AU) never carry across countries.
+  def self.filters(country: nil, region: nil, state: nil, statuses: nil, within: nil, for_country: nil)
     normalized_country = normalize_country(country)
+    country_changed = for_country.is_a?(String) && for_country.present? && for_country != normalized_country
+
     # A valid state wins over a region so no chip or link carries a region that
     # the state filter already replaced.
-    normalized_state = normalize_state(state, normalized_country)
-    normalized_region = normalized_state ? nil : normalize_region(region, normalized_country)
+    normalized_state = country_changed ? nil : normalize_state(state, normalized_country)
+    normalized_region = country_changed || normalized_state ? nil : normalize_region(region, normalized_country)
 
     Filters.new(
       country: normalized_country,

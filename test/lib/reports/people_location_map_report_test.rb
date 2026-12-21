@@ -131,6 +131,64 @@ class PeopleLocationMapReportTest < ActiveSupport::TestCase
     assert_equal ["Darwin, NT"], au_nt.areas.map(&:label)
   end
 
+  test "changing country drops state and region carried over from for_country" do
+    place(@active, country: "US", state: "WA", city: "Seattle", lat: 47.61, lng: -122.33)
+    place(@second_active, country: "AU", state: "WA", city: "Perth", lat: -31.95, lng: 115.86)
+    place(@third_active, country: "AU", state: "NSW", city: "Sydney", lat: -33.87, lng: 151.21)
+    place(@prospective, country: "CA", state: "NT", city: "Yellowknife", lat: 62.45, lng: -114.37)
+    place(@retired, country: "AU", state: "NT", city: "Darwin", lat: -12.46, lng: 130.84)
+
+    assert_not_includes PeopleLocationMapReport::Filters.members, :for_country
+
+    # WA shared by US and AU: switching US -> AU drops WA so all of Australia is returned.
+    switched_wa = PeopleLocationMapReport.filters(country: "AU", state: "WA", for_country: "US")
+    assert_equal "AU", switched_wa.country
+    assert_nil switched_wa.state
+    assert_equal ["Darwin, NT", "Perth, WA", "Sydney, NSW"],
+                 PeopleLocationMapReport.execute(switched_wa).areas.map(&:label)
+
+    # Same country or absent for_country keeps WA.
+    assert_equal "WA", PeopleLocationMapReport.filters(country: "AU", state: "WA", for_country: "AU").state
+    assert_equal "WA", PeopleLocationMapReport.filters(country: "AU", state: "WA").state
+
+    # NT shared by CA and AU: switching either way drops NT; matching or absent keeps NT.
+    assert_nil PeopleLocationMapReport.filters(country: "AU", state: "NT", for_country: "CA").state
+    assert_nil PeopleLocationMapReport.filters(country: "CA", state: "NT", for_country: "AU").state
+    assert_equal "NT", PeopleLocationMapReport.filters(country: "AU", state: "NT", for_country: "AU").state
+    assert_equal "NT", PeopleLocationMapReport.filters(country: "CA", state: "NT", for_country: "CA").state
+    assert_equal "NT", PeopleLocationMapReport.filters(country: "AU", state: "NT").state
+
+    # Region is dropped when for_country differs, kept when equal or absent.
+    switched_region = PeopleLocationMapReport.filters(country: "US", region: "Pacific", for_country: "CA")
+    assert_equal "US", switched_region.country
+    assert_nil switched_region.region
+    assert_equal "Pacific", PeopleLocationMapReport.filters(country: "US", region: "Pacific", for_country: "US").region
+    assert_equal "Pacific", PeopleLocationMapReport.filters(country: "US", region: "Pacific").region
+
+    # Blank or unknown submitted country with for_country set still drops region and state.
+    ["", "ZZ", nil].each do |submitted_country|
+      cleared = PeopleLocationMapReport.filters(
+        country: submitted_country, region: "Pacific", state: "WA", for_country: "US"
+      )
+      assert_nil cleared.country
+      assert_nil cleared.region
+      assert_nil cleared.state
+    end
+  end
+
+  test "blank or non-String for_country is ignored and keeps state and region" do
+    place(@active, country: "US", state: "CA", city: "San Francisco", lat: 37.77, lng: -122.42)
+    place(@second_active, country: "AU", state: "WA", city: "Perth", lat: -31.95, lng: 115.86)
+
+    [nil, "", "   ", ["US"], { a: "US" }].each do |ignored|
+      au_filters = PeopleLocationMapReport.filters(country: "AU", state: "WA", for_country: ignored)
+      assert_equal "WA", au_filters.state
+
+      us_filters = PeopleLocationMapReport.filters(country: "US", region: "Pacific", for_country: ignored)
+      assert_equal "Pacific", us_filters.region
+    end
+  end
+
   test "a valid state wins over a region and drops the region from Filters" do
     place(@active, country: "US", state: "NV", city: "Reno", lat: 39.53, lng: -119.81)
     place(@second_active, country: "US", state: "CA", city: "San Francisco", lat: 37.77, lng: -122.42)

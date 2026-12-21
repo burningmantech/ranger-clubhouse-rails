@@ -1,5 +1,9 @@
 <%# Filter fields for the People Location Map report.
     Locals: f (form builder scoped to :filter). %>
+<% if @filters.country %>
+  <%= f.hidden_field :for_country, value: @filters.country %>
+<% end %>
+
 <%= form_row do %>
   <%= f.select :country, location_map_country_options(@countries),
                { label: "Country", include_blank: "All Countries",

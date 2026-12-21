@@ -12,6 +12,13 @@ class PersonGeocoder
   class ServiceError < StandardError; end      # nothing wrong with this address: key, quota, network
   class NotConfigured < ServiceError; end      # the setting is blank
 
+  # Result types too broad to place a person: Google answers with the centre of
+  # the state or country when it cannot resolve the street or city.
+  COARSE_RESULT_TYPES = {
+    "country" => "country",
+    "administrative_area_level_1" => "state"
+  }.freeze
+
   NETWORK_ERRORS = [
     Timeout::Error,
     SocketError,
@@ -117,6 +124,15 @@ class PersonGeocoder
         raise ServiceError, "Geocoding returned OK without usable coordinates"
       end
 
+      if (coarse_label = coarse_result_label(result))
+        return handle_address_failure(
+          person,
+          address_snapshot,
+          status:,
+          error_message: "OK response matched only a #{coarse_label}"
+        )
+      end
+
       updated = guarded_update(
         person,
         address_snapshot,
@@ -161,6 +177,14 @@ class PersonGeocoder
         "geocoding-failed",
         data: { person_id: person.id, status:, error_message: }
       )
+    end
+
+    def coarse_result_label(result)
+      types = result["types"]
+      return nil unless types.is_a?(Array)
+
+      matched = types.find { |type| COARSE_RESULT_TYPES.key?(type) }
+      COARSE_RESULT_TYPES[matched]
     end
 
     def valid_coordinate?(value, range)

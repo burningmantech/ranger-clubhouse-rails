@@ -332,6 +332,77 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='filter[state]']", count: 0
   end
 
+  test "changing country via for_country drops carried-over state and region, and links never carry for_country" do
+    place(@outsider, country: "AU", state: "WA", city: "Perth", lat: -31.95, lng: 115.86)
+    place(person(:prospective_ranger), country: "AU", state: "NSW", city: "Sydney", lat: -33.87, lng: 151.21)
+
+    # Submitting AU with WA still selected from US drops WA and shows all of Australia.
+    get people_location_map_path(filter: { country: "AU", state: "WA", for_country: "US" })
+
+    assert_response :success
+    assert_select "a[aria-label='Remove filter: Country: Australia']", count: 1
+    assert_select "a[aria-label^='Remove filter: State']", count: 0
+    assert_select "table tbody th", text: "Perth, WA"
+    assert_select "table tbody th", text: "Sydney, NSW"
+    assert_select "form input[type='hidden'][name='filter[for_country]'][value='AU']", count: 1
+
+    # No chip href and no CSV href carries for_country.
+    assert_select "a[aria-label^='Remove filter:'][href*='for_country']", count: 0
+    assert_select "a[href*='.csv']", count: 1
+    assert_select "a[href*='.csv'][href*='for_country']", count: 0
+
+    # Submitting US with Pacific still selected from CA drops region and shows all US areas.
+    get people_location_map_path(filter: { country: "US", region: "Pacific", for_country: "CA" })
+
+    assert_response :success
+    assert_select "a[aria-label='Remove filter: Country: United States']", count: 1
+    assert_select "a[aria-label^='Remove filter: Region:']", count: 0
+    assert_select "table tbody th", text: "Reno, NV"
+    assert_select "table tbody th", text: "Oakland, CA"
+
+    # When for_country matches country, or is blank/non-scalar, state is kept.
+    [
+      people_location_map_path(filter: { country: "AU", state: "WA", for_country: "AU" }),
+      "#{people_location_map_path}?filter[country]=AU&filter[state]=WA&filter[for_country]=",
+      "#{people_location_map_path}?filter[country]=AU&filter[state]=WA&filter[for_country][]=US",
+      "#{people_location_map_path}?filter[country]=AU&filter[state]=WA&filter[for_country][a]=US"
+    ].each do |url|
+      get url
+
+      assert_response :success
+      assert_select "a[aria-label='Remove filter: State/Territory: Western Australia']", count: 1
+      assert_select "table tbody tr", count: 1
+      assert_select "table tbody th", text: "Perth, WA"
+      assert_select "a[aria-label^='Remove filter:'][href*='for_country']", count: 0
+      assert_select "a[href*='.csv'][href*='for_country']", count: 0
+    end
+
+    # When no country is in force (or country is unknown), the form omits filter[for_country].
+    [
+      people_location_map_path,
+      people_location_map_path(filter: { country: "", state: "WA", for_country: "US" }),
+      people_location_map_path(filter: { country: "ZZ", state: "WA", for_country: "US" })
+    ].each do |url|
+      get url
+
+      assert_response :success
+      assert_select "input[name='filter[for_country]']", count: 0
+      assert_select "a[aria-label^='Remove filter:']", count: 0
+    end
+  end
+
+  test "CSV request with changed for_country exports all rows for the new country" do
+    place(@outsider, country: "AU", state: "WA", city: "Perth", lat: -31.95, lng: 115.86)
+    place(person(:prospective_ranger), country: "AU", state: "NSW", city: "Sydney", lat: -33.87, lng: 151.21)
+
+    get people_location_map_path(filter: { country: "AU", state: "WA", for_country: "US" }, format: :csv)
+
+    assert_response :success
+    lines = response.body.lines.map(&:chomp)
+    assert_equal "Area,People", lines.first
+    assert_equal ['"Perth, WA",1', '"Sydney, NSW",1'], lines[1..]
+  end
+
   # ---------------------------------------------------------------- map
 
   test "configured map renders the Stimulus wrapper with key, map ID, and one-decimal areas only" do
