@@ -26,7 +26,7 @@ Paths are relative to the repository root. To find a feature, grep this file for
 - [My Clubhouse: dashboard & profile](#my-clubhouse-dashboard--profile) (11)
 - [My Clubhouse: messages, announcements & info](#my-clubhouse-messages-announcements--info) (9)
 - [My Clubhouse: schedule, tickets, timesheet & vehicles](#my-clubhouse-schedule-tickets-timesheet--vehicles) (9)
-- [Person Manage: account & identity](#person-manage-account--identity) (15)
+- [Person Manage: account & identity](#person-manage-account--identity) (16)
 - [Person Manage: communication, membership & training](#person-manage-communication-membership--training) (14)
 - [Person Manage: event records](#person-manage-event-records) (16)
 - [HQ Window](#hq-window) (12)
@@ -1034,7 +1034,7 @@ Trap: `Me::PersonalVehiclesController` skips `authorize_status` and builds no `V
 Every controller includes `PersonConcern`: `set_person` loads `params[:person_id] || params[:id]`; `authorize_role VIEW_ROLES` admits Person › Overview's Gate roles. `authorize_role` is last-call-wins: a controller's own call *replaces* VIEW_ROLES, while `before_action` checks stack on top. No page has a year selector (present year); only `layout "person"` controllers (or `PersonController`) show the Person sidebar (`Menus::PERSON`).
 
 ### Person › Overview
-Reach it: `GET /person/:id` → Person sidebar › Essentials › Overview, and callsign links passing `can_view_person_page?`; Switch to HQ Interface `GET /person/:person_id/redirect_to_hq`; Teams & Positions › View History `GET /person/:person_id/membership/history`; the Overview's rail › Resend Welcome Message `POST /person/:person_id/resend_welcome`, Reset Onboarding Tour `POST /person/:person_id/reset_onboarding`; email banner › Clear Bounce Report / Clear Spam Report `POST /person/:person_id/email-suppression/clear` (also in the HQ shell)
+Reach it: `GET /person/:id` → Person sidebar › Essentials › Overview, and callsign links passing `can_view_person_page?`; Switch to HQ Interface `GET /person/:person_id/redirect_to_hq`; Teams & Positions › View History `GET /person/:person_id/membership/history`; the Overview's rail › Resend Welcome Message `POST /person/:person_id/resend_welcome`, Reset Onboarding Tour `POST /person/:person_id/reset_onboarding`; email banner › Clear Bounce Report / Clear Spam Report `POST /person/:person_id/email-suppression/clear` (also in the HQ shell); Contact Details › Geocoding › Edit Geocoding `GET /person/:person_id/geocoding` (Admin only, via `Person::GeocodingController`)
 Gate: `ADMIN`, `EVENT_MANAGEMENT`, `EVENT_MANAGEMENT_ON_PLAYA`, `MENTOR`, `TRAINER`, `VC`, `SHIFT_MANAGEMENT` (PersonConcern::VIEW_ROLES); redirect_to_hq also needs setting HQ_WINDOW_INTERFACE_ENABLED; resend_welcome also needs `ADMIN` or `VC` (`authorize_ability :resend_welcome`, as Clubhouse 2's `PersonPolicy#sendWelcomeEmail`; the rail's link asks `can?(:resend_welcome)`, the same gate; denied → `person_path`), then status prospective; reset_onboarding the same, with its own `authorize_ability` and `can?`, offered only once `person.on_boarded_at` is set; the email clear `ADMIN`, `TECH_NINJA` (its own `authorize_role`, replacing VIEW_ROLES)
 Controller: `app/controllers/person_controller.rb` (`show`, `redirect_to_hq`, `resend_welcome`, `reset_onboarding`), `app/controllers/concerns/person_concern.rb`, `app/controllers/person/email_suppressions_controller.rb` (`clear`)
 Owner: `PersonPermissionPresenter#overview_rows` (`app/presenters/person_permission_presenter.rb`), `RoleManager` (`app/lib/role_manager.rb`), `Membership.retrieve_for_person` (`app/lib/membership.rb`), `EmailSuppression` (`app/models/email_suppression.rb`)
@@ -1164,6 +1164,19 @@ Touches: `person` (w), `action_logs` (w)
 Verify: none — no test exercises this feature
 Trap: `ShiftOperations::PayrollMissingIdHelper#payroll_missing_id_callsign` reads `Person::ExternalIdsController.authorized_roles` to decide who gets a link here — change the gate in this controller only.
 Trap: VC can also set `bpguid`, from a Salesforce contact a search returned (a signed row link), on VC › BPGUID Lookup; only this page clears or hand-types it.
+
+### Person › Geocoding
+Reach it: `GET /person/:person_id/geocoding` → Person sidebar › Account & Admin › Geocoding, Person › Overview › Contact Details › Edit Geocoding; save `PATCH /person/:person_id/geocoding`; geocode now `POST /person/:person_id/geocoding/geocode`
+Gate: `ADMIN` (replaces VIEW_ROLES); Contact Details' Geocoding row (status, coordinates, and Edit Geocoding link in `app/views/person/_contact_details.html.erb`) also requires `ADMIN` inside `can_view_pii?`
+Controller: `app/controllers/person/geocoding_controller.rb` (`show`, `update`, `geocode`)
+Owner: `PersonGeocoder` (`app/lib/person_geocoder.rb`), `GeocodePersonJob` (`app/jobs/geocode_person_job.rb`), `GeocodePendingJob` (`app/jobs/geocode_pending_job.rb` — recurring in `config/recurring.yml`, Production only, every 10 minutes, 500 per run, stops after 3 `PersonGeocoder::ServiceError` failures), `Person` columns `latitude`, `longitude`, `geocoding_status` and address-change callbacks (`app/models/person.rb`), setting `GoogleGeocodingAPI` (`Setting::GOOGLE_GEOCODING_API`)
+Touches: `person` (w), `setting`, `action_logs` (w: `geocoding-success` from `PersonGeocoder`, `person-update` from `update`), `error_logs` (w: `geocoding-failed`)
+Verify: `test/controllers/person/geocoding_controller_test.rb`, `test/controllers/person_controller_test.rb`, `test/lib/person_geocoder_test.rb`, `test/jobs/geocode_person_job_test.rb`, `test/jobs/geocode_pending_job_test.rb`, `test/models/person_geocoding_test.rb`
+Trap: the automatic geocode trigger is a `Person` callback (`before_save :mark_geocoding_pending` on `GEOCODING_ADDRESS_FIELDS` changes + `after_commit :enqueue_geocoding`), so `update_columns`/`update_all` never mark a person pending or enqueue `GeocodePersonJob`.
+Trap: `PersonGeocoder` (used by both jobs and the geocode-now button) writes coordinates and status with `update_all` (and `update_columns` for `:none`), so a geocode writes no `person-update` audit row (it writes `action_logs` `geocoding-success` on success and `error_logs` `geocoding-failed` on failure), while an Admin's edit on this page goes through `@person.update` and is audited as `person-update` (without re-triggering geocoding, since no address column is permitted).
+Trap: `geocoding_status` `pending` does not mean an API key is configured: address saves always mark `pending`, `GeocodePersonJob` rescues `ServiceError` (including `NotConfigured`), and `GeocodePendingJob` returns early when `GoogleGeocodingAPI` is blank, so people stay `pending` until the setting is set.
+Trap: the development database is a copy of the real one and may hold a live `GoogleGeocodingAPI` key; because Solid Queue runs inside Puma in development, saving an address change on a dev server (or clicking Geocode Address) calls Google's Geocoding API for real.
+Trap: Google Maps Platform's terms of service forbid displaying coordinates obtained from Google's Geocoding API on a non-Google map.
 
 ### Person › Site Log
 Reach it: `GET /person/:person_id/site-log` → Person sidebar › Account & Admin › Site Log

@@ -60,6 +60,27 @@
           <div><%= area %></div>
         <% end %>
       <% end %>
+      <% if has_role?(Role::ADMIN) %>
+        <% list.row "Geocoding" do %>
+          <%
+            geocoding_badge = {
+              Person::GEOCODING_SUCCESS => :success,
+              Person::GEOCODING_PENDING => :warning,
+              Person::GEOCODING_FAILED => :error,
+              Person::GEOCODING_NONE => :secondary
+            }.fetch(person.geocoding_status, :secondary)
+          %>
+          <div class="flex-center-gap-2">
+            <%= ui_badge person.geocoding_status, geocoding_badge %>
+            <% if person.latitude.present? && person.longitude.present? %>
+              <span class="tabular-nums"><%= person.latitude %>, <%= person.longitude %></span>
+            <% end %>
+          </div>
+          <div class="mt-2">
+            <%= edit_link person_geocoding_path(person), "Edit Geocoding" %>
+          </div>
+        <% end %>
+      <% end %>
     <% end %>
   <% end %>
 <% end %>

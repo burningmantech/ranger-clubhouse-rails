@@ -555,6 +555,36 @@ class PersonControllerTest < ActionDispatch::IntegrationTest
     assert_nil @target.reload.on_boarded_at
   end
 
+  # =========================================================================
+  # Contact Details › Geocoding (Admin only)
+  # =========================================================================
+
+  test "an admin sees the Geocoding row with status, coordinates, and edit link in Contact Details" do
+    @target.update_columns(latitude: 37.7749, longitude: -122.4194, geocoding_status: Person::GEOCODING_SUCCESS)
+    sign_in_as(@pii_viewer) # holds Admin
+
+    get person_path(@target)
+
+    assert_response :success
+    assert_select "dt", text: "Geocoding", count: 1
+    assert_select "dd", text: /success/
+    assert_select "dd", text: /37\.7749, -122\.4194/
+    assert_select "a[href=?]", person_geocoding_path(@target), text: /Edit Geocoding/, count: 1
+  end
+
+  test "a VC who can see Contact Details sees neither the Geocoding row nor the edit link" do
+    @target.update_columns(latitude: 37.7749, longitude: -122.4194, geocoding_status: Person::GEOCODING_SUCCESS)
+    sign_in_as(create_vc)
+
+    get person_path(@target)
+
+    assert_response :success
+    assert_select "[role='heading']", text: /Contact Details/, count: 1
+    assert_select "dt", text: "Address", count: 1
+    assert_select "dt", text: "Geocoding", count: 0
+    assert_select "a[href=?]", person_geocoding_path(@target), count: 0
+  end
+
   private
 
   # Creating the document writes an audit row, which needs someone acting.

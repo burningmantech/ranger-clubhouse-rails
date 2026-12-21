@@ -1687,6 +1687,9 @@ Rails.application.routes.draw do
         post :release
       end
       resource :external_ids, path: "external-ids", only: [:show, :update]
+      resource :geocoding, only: [:show, :update], controller: "geocoding" do
+        post :geocode
+      end
       resources :sessions, only: [:index, :destroy], path: "login-sessions"
       # The passkeys on someone's account, for an Admin to see, remove, and add
       # a hardware key to. Not behind Passkeys.enabled? like the person's own

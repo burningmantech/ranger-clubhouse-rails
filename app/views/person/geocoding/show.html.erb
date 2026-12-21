@@ -1,0 +1,56 @@
+<%= hero_panel icon: "location-dot", heading_level: :h1, id: "geocoding-header",
+               back_to: [@person.callsign, person_path(@person)] do |panel| %>
+  <% panel.title do %>
+    Geocoding &mdash; <%= @person.callsign %>
+  <% end %>
+  <% panel.description do %>
+    Mailing-address coordinates and geocoding status for this account.
+  <% end %>
+<% end %>
+
+<%= ui_section "Mailing Address", icon: "location-dot", icon_type: :solid do %>
+  <% if @person.geocoding_address.present? %>
+    <%= ui_label_value label_width: "9rem", class: "space-y-1" do |list| %>
+      <% list.row "Street Line 1", value_or_dash(@person.street1) %>
+      <% list.row "Apt / Unit", value_or_dash(@person.apt) %>
+      <% list.row "Street Line 2", value_or_dash(@person.street2) %>
+      <% list.row "City", value_or_dash(@person.city) %>
+      <% list.row "State", value_or_dash(@person.state) %>
+      <% list.row "Postal Code", value_or_dash(@person.zip) %>
+      <% country = @person.country.presence && (CountryStateHelper::COUNTRY_LABELS[@person.country] || @person.country) %>
+      <% list.row "Country", value_or_dash(country) %>
+    <% end %>
+
+    <%= button_row class: "mt-4" do %>
+      <%= button_link "Geocode Address", :secondary, geocode_person_geocoding_path(@person),
+                      method: :post, icon: "location-crosshairs", icon_type: :solid %>
+    <% end %>
+  <% else %>
+    <%= ui_empty_state "No mailing address on file." %>
+  <% end %>
+<% end %>
+
+<%= ui_section "Geocoding Status & Coordinates", icon: "globe", icon_type: :solid do %>
+  <%= ui_form(@person, person_geocoding_path(@person), method: :patch) do |f| %>
+    <%= f.select :geocoding_status, Person::GEOCODING_STATUSES,
+                 label: "Geocoding Status",
+                 width: "w-full sm:w-44" %>
+
+    <%= form_row do %>
+      <%= f.text_field :latitude,
+                       label: "Latitude",
+                       width: "w-full sm:w-48",
+                       help_text: "Decimal degrees (-90 to 90). May be left blank." %>
+
+      <%= f.text_field :longitude,
+                       label: "Longitude",
+                       width: "w-full sm:w-48",
+                       help_text: "Decimal degrees (-180 to 180). May be left blank." %>
+    <% end %>
+
+    <%= button_row do %>
+      <%= f.submit "Save Geocoding" %>
+      <%= cancel_link person_path(@person) %>
+    <% end %>
+  <% end %>
+<% end %>
