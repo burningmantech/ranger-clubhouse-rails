@@ -100,4 +100,15 @@ class SettingTest < ActiveSupport::TestCase
     assert_equal false, Setting.get_value(name)
     assert_predicate Setting.find!(name).description, :present?
   end
+
+  test "GoogleGeocodingAPI is a known credential setting" do
+    name = Setting::GOOGLE_GEOCODING_API
+    Setting.where(name:).delete_all
+
+    assert_nil Setting.get_value(name)
+    setting = Setting.find!(name)
+    assert setting.is_credential
+    assert_equal Setting::TYPE_STRING, setting.type
+    assert_predicate setting.description, :present?
+  end
 end

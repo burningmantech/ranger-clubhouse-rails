@@ -2095,7 +2095,9 @@ class RbsTest < ActiveSupport::TestCase
     send_email
     Rbs.retry_broadcast(broadcast, @sender.id)
 
-    assert_equal [["live"], ["live"]], enqueued_jobs.map { |job| job[:args].last(1) }
+    # Making the listener queues a geocoding job for their address.
+    rbs_jobs = enqueued_jobs.reject { |job| job[:job] == GeocodePersonJob }
+    assert_equal [["live"], ["live"]], rbs_jobs.map { |job| job[:args].last(1) }
     send_job = enqueued_jobs.find { |job| job[:job] == RbsTransmitEmailJob }
     clear_enqueued_jobs
 

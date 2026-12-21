@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_224500) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_20_000002) do
   create_table "access_document", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "person_id", null: false
     t.column "type", "enum('gift_ticket','lsd_ticket','special_price_ticket','staff_credential','vehicle_pass_sp','vehicle_pass_gift','vehicle_pass_lsd','work_access_pass','work_access_pass_so')", null: false
@@ -539,6 +539,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_224500) do
     t.boolean "sms_verified", default: false, null: false
     t.datetime "on_boarded_at"
     t.string "uuid", limit: 36
+    t.decimal "latitude", precision: 10, scale: 7
+    t.decimal "longitude", precision: 10, scale: 7
+    t.string "geocoding_status", limit: 16, default: "none", null: false
     t.index ["callsign"], name: "callsign", unique: true
     t.index ["callsign_normalized"], name: "person_callsign_normalized_index"
     t.index ["callsign_soundex"], name: "person_callsign_soundex_index"

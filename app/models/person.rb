@@ -152,6 +152,14 @@ class Person < ApplicationRecord
   SMS_VERIFIED = "sms_verified"
   SMS_STOPPED = "sms_stopped"
 
+  # Mailing-address geocoding statuses (not an enum: "none" collides with Person.none)
+  GEOCODING_NONE = "none"
+  GEOCODING_PENDING = "pending"
+  GEOCODING_SUCCESS = "success"
+  GEOCODING_FAILED = "failed"
+  GEOCODING_STATUSES = [GEOCODING_NONE, GEOCODING_PENDING, GEOCODING_SUCCESS, GEOCODING_FAILED].freeze
+  GEOCODING_ADDRESS_FIELDS = %w[street1 street2 apt city state zip country].freeze
+
   # Said in place of Rails' "is invalid": "Primary phone must be only a phone
   # number, ...". A key in config/locales/en.yml, not a string, so the message
   # names its field like every other; a page that calls the field something
@@ -283,6 +291,11 @@ class Person < ApplicationRecord
 
   validates :callsign_pronounce, length: { maximum: 20 }
 
+  validates :geocoding_status, inclusion: { in: GEOCODING_STATUSES }
+  validates :latitude, numericality: { greater_than_or_equal_to: -90, less_than_or_equal_to: 90 }, allow_nil: true
+  validates :longitude, numericality: { greater_than_or_equal_to: -180, less_than_or_equal_to: 180 }, allow_nil: true
+  validate :geocoding_coordinates_consistent
+
   # Callbacks
   before_validation :clear_custom_fields
   before_validation :store_phones_as_e164
@@ -292,12 +305,15 @@ class Person < ApplicationRecord
   before_save :handle_past_prospective_status
   before_save :clear_callsign_pronunciation
   before_save :update_callsign_fka
+  before_save :mark_geocoding_pending, if: :geocoding_address_changed?
   before_update :clear_sms_flags
 
   after_save :log_status_change
   after_save :log_email_change
   after_save :log_password_change
   after_save :log_on_site_change
+  after_commit :enqueue_geocoding, on: [:create, :update]
+  after_rollback :clear_geocoding_job_owed, on: [:create, :update]
 
   # Scopes
   scope :active, -> { where(status: ACTIVE_STATUSES) }
@@ -773,6 +789,18 @@ class Person < ApplicationRecord
     !only_basic_pii_required? && COUNTRIES_REQUIRING_STATE.include?(country)
   end
 
+  # One line for the geocoder: "street1 apt, street2, city, state, zip, country",
+  # blank parts left out. "" when street1, city and zip are all blank (a country
+  # alone is not an address).
+  def geocoding_address
+    return "" if street1.blank? && city.blank? && zip.blank?
+
+    street_line = [street1, apt].filter_map { |part| part.to_s.strip.presence }.join(" ")
+    [street_line, street2, city, state, zip, country]
+      .filter_map { |part| part.to_s.strip.presence }
+      .join(", ")
+  end
+
   private
 
   def only_basic_pii_required?
@@ -923,5 +951,54 @@ class Person < ApplicationRecord
     self.sms_code = "" unless sms_code_changed?
     self.sms_stopped = false unless sms_stopped_changed?
     self.sms_verified = false unless sms_verified_changed?
+  end
+
+  def geocoding_coordinates_consistent
+    has_lat = latitude.present?
+    has_lng = longitude.present?
+
+    if has_lat && !has_lng
+      errors.add(:longitude, "Longitude is required when latitude is set.")
+    elsif has_lng && !has_lat
+      errors.add(:latitude, "Latitude is required when longitude is set.")
+    end
+
+    if (has_lat || has_lng) && geocoding_status == GEOCODING_PENDING
+      errors.add(
+        :geocoding_status,
+        "Geocoding status cannot be pending when coordinates are set. The next geocoding run would replace them."
+      )
+    end
+  end
+
+  def geocoding_address_changed?
+    (changed & GEOCODING_ADDRESS_FIELDS).any?
+  end
+
+  def mark_geocoding_pending
+    self.latitude = nil
+    self.longitude = nil
+    if geocoding_address.present?
+      self.geocoding_status = GEOCODING_PENDING
+      @geocoding_job_owed = true
+    else
+      self.geocoding_status = GEOCODING_NONE
+      @geocoding_job_owed = false
+    end
+  end
+
+  def enqueue_geocoding
+    return unless @geocoding_job_owed
+
+    @geocoding_job_owed = false
+    GeocodePersonJob.perform_later(id)
+  rescue => e
+    # The save is already committed, so a queue that cannot be reached must not
+    # fail it. The person stays pending and GeocodePendingJob picks them up.
+    Rails.logger.error("Could not queue geocoding for person #{id}: #{e.message}")
+  end
+
+  def clear_geocoding_job_owed
+    @geocoding_job_owed = false
   end
 end

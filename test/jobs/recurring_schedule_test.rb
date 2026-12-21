@@ -26,6 +26,18 @@ class RecurringScheduleTest < ActiveSupport::TestCase
     end
   end
 
+  test "geocode_pending is scheduled only in Production" do
+    production_tasks = tasks(environment: "Production")
+    assert_equal "GeocodePendingJob", production_tasks.dig("geocode_pending", "class")
+    assert_equal "every 10 minutes", production_tasks.dig("geocode_pending", "schedule")
+
+    assert_not_includes recurring_schedule(environment: "Production").fetch("development").keys, "geocode_pending"
+    [nil, "Staging"].each do |label|
+      assert_not_includes tasks(environment: label).keys, "geocode_pending", label.inspect
+    end
+    assert_not_includes tasks(environment: "Production", ghd: "2026-08-25 12:00").keys, "geocode_pending"
+  end
+
   private
 
   def tasks(**deployment)
