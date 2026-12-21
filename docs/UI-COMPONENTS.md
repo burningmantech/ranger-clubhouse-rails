@@ -446,8 +446,8 @@ filter_bar(chips: [], clear_url: nil, count: nil, id: "filter-bar",
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `chips:` | Array | `[]` | One `{ label:, url: }` hash per active filter; the URL is a plain GET link that drops that one filter |
-| `clear_url:` | String | `nil` | Target for "Clear all filters"; rendered only while chips exist |
+| `chips:` | Array | `[]` | One `{ label:, url: }` hash per active filter; the URL is a plain GET link that drops that one filter. A chip without a `url:` states a setting at its default (People Location Map's "Within 50 Miles"): no ✕, and neither the badge nor "Clear all filters" counts it |
+| `clear_url:` | String | `nil` | Target for "Clear all filters"; rendered only while removable chips exist |
 | `count:` | String | `nil` | Result summary shown at the end of the bar (e.g., `"Showing 9 of 27 slots"`) |
 | `id:` | String | `"filter-bar"` | DOM id; panel id is derived as `"#{id}-panel"` |
 | `url:` | String | `nil` | When given, the panel opens the standard filter GET form itself — `ui_form(model, url, scope:, method: :get, local: true, no_error_summary: true)` — and the block receives the form builder |

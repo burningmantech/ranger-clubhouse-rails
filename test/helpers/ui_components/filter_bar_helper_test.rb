@@ -48,6 +48,20 @@ class FilterBarHelperTest < ActionView::TestCase
     end
   end
 
+  test "a chip with no url is plain text that the badge and clear link do not count" do
+    render inline: <<~ERB
+      <%= filter_bar chips: [{ label: "Within 50 Miles", url: nil }], clear_url: "/map" do %>
+        <p>Panel form</p>
+      <% end %>
+    ERB
+
+    assert_select "div#filter-bar" do
+      assert_select "span.rounded-full", text: "Within 50 Miles", count: 1
+      assert_select "a", count: 0
+      assert_select "span.badge", count: 0
+    end
+  end
+
   test "requires a block" do
     assert_raises(ArgumentError) { filter_bar }
   end

@@ -29,7 +29,7 @@
 
 <%= f.fieldset "Statuses", aria: { describedby: "location-map-status-help" } do %>
   <p id="location-map-status-help" class="<%= AppFormBuilder::HELP_TEXT_CLASSES %>">
-    Clearing every status returns to the default selection.
+    Unchecking every box goes back to <%= PeopleLocationMapReport::DEFAULT_STATUSES.to_sentence %>. Removing every status chip shows all statuses.
   </p>
   <%= render "common/checkbox_grid",
              name: "filter[statuses][]",

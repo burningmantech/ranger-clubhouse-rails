@@ -50,8 +50,11 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     Rails.cache.clear
   end
 
-  def place(subject, country:, state: "", city: "", lat: nil, lng: nil)
+  # Everyone placed is active, the page's default filter, unless a test names
+  # another status.
+  def place(subject, country:, state: "", city: "", lat: nil, lng: nil, status: Person::ACTIVE)
     subject.update!(country:, state:, city:)
+    subject.update_column(:status, status)
     if lat && lng
       subject.update_columns(latitude: lat, longitude: lng,
                              geocoding_status: Person::GEOCODING_SUCCESS)
@@ -66,6 +69,22 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
       Setting.create!(name:, value:)
     end
     Rails.cache.clear
+  end
+
+  # The filter[...] parameters a chip's link carries.
+  def chip_filter(chip)
+    Rack::Utils.parse_nested_query(URI(chip["href"]).query)["filter"]
+  end
+
+  def chip_labels
+    css_select("a[aria-label^='Remove filter:']").map { |chip| chip["aria-label"] }
+  end
+
+  # Active is the one filter to remove, and the distance is stated without a
+  # remove link.
+  def assert_only_default_chip
+    assert_equal ["Remove filter: Status: active"], chip_labels
+    assert_select "#people-location-map-filters span", text: "Within 50 Miles", count: 1
   end
 
   # ---------------------------------------------------------------- access
@@ -88,7 +107,10 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
 
   # ---------------------------------------------------------------- default page
 
-  test "default page shows table rows, count line with unmapped clause, card, and no chips" do
+  test "default page counts active people only, with a count line, card, and the active chip" do
+    place(@outsider, country: "GB", city: "London", lat: 51.51, lng: -0.13, status: Person::INACTIVE)
+    [@vc, @mentor].each { |unmapped| place(unmapped, country: "US", state: "NV", city: "Elko") }
+
     get people_location_map_path
 
     assert_response :success
@@ -100,11 +122,10 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     assert_select "table tbody th", text: "Reno, NV, United States"
     assert_select "table tbody th", text: "Vancouver, BC, Canada"
 
-    unmapped = Person.where(status: PeopleLocationMapReport::DEFAULT_STATUSES, latitude: nil).count
-    assert_includes response.body, "4 mapped people in 3 areas (#{unmapped} more have no map position yet)"
+    assert_includes response.body, "4 mapped people in 3 areas (2 more have no map position yet)"
 
-    assert_select "a[aria-label^='Remove filter:']", count: 0
-    assert_select "a", text: "Clear All Filters", count: 0
+    assert_only_default_chip
+    assert_equal ["active"], css_select("input[name='filter[statuses][]'][checked]").map { |box| box["value"] }
     assert_select "a[href*='.csv']", count: 1
 
     # No privacy notice: this page shows no contact information.
@@ -112,9 +133,10 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
 
     assert_report_card
     statuses_answer = card_answer("Which statuses are counted?")
-    PeopleLocationMapReport::DEFAULT_STATUSES.each do |status|
-      assert_includes statuses_answer, status
-    end
+    assert_includes statuses_answer, "counts active accounts"
+    assert_includes statuses_answer, "Removing every status chip, or choosing Clear All Filters, counts every status."
+    assert_select "#location-map-status-help",
+                  text: "Unchecking every box goes back to active. Removing every status chip shows all statuses."
     assert_includes card_answer("How are areas formed and named?"), "the city most of its people live in"
     assert_includes card_answer("How exact is the map?"), "nearest few miles"
     assert_includes card_answer("How exact is the map?"), "never on anyone's address"
@@ -157,7 +179,7 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
       get "#{people_location_map_path}#{query}"
 
       assert_response :success
-      assert_select "a[aria-label^='Remove filter:']", count: 0
+      assert_only_default_chip
       assert_select "table tbody tr", count: 3
     end
   end
@@ -179,12 +201,12 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
   test "region or state without a valid country is ignored" do
     get people_location_map_path(filter: { region: "Pacific" })
     assert_response :success
-    assert_select "a[aria-label^='Remove filter:']", count: 0
+    assert_only_default_chip
     assert_select "table tbody tr", count: 3
 
     get people_location_map_path(filter: { state: "WA" })
     assert_response :success
-    assert_select "a[aria-label^='Remove filter:']", count: 0
+    assert_only_default_chip
     assert_select "table tbody tr", count: 3
   end
 
@@ -211,9 +233,9 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     assert_select "table tbody th", text: "Reno, NV"
   end
 
-  test "scalar, empty, or all-unknown statuses fall back to default with no Statuses chip" do
+  test "scalar, empty, or all-unknown statuses fall back to active" do
     [
-      "#{people_location_map_path}?filter[statuses]=active",
+      "#{people_location_map_path}?filter[statuses]=retired",
       "#{people_location_map_path}?filter[statuses][]=",
       "#{people_location_map_path}?filter[statuses][]=bogus",
       "#{people_location_map_path}?filter[statuses][a]=b"
@@ -221,7 +243,7 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
       get url
 
       assert_response :success
-      assert_select "a[aria-label^='Remove filter: Statuses:']", count: 0
+      assert_only_default_chip
       assert_select "table tbody tr", count: 3
     end
   end
@@ -230,11 +252,10 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     get "#{people_location_map_path}?filter[statuses][]=retired&filter[statuses][]=bogus&filter[statuses][]=active"
 
     assert_response :success
-    assert_select "a[aria-label='Remove filter: Statuses: active and retired']", count: 1
-    assert_select "a[aria-label^='Remove filter: Statuses:']", count: 1
+    assert_equal ["Remove filter: Status: active", "Remove filter: Status: retired"], chip_labels
   end
 
-  test "invalid within value falls back to 50 with no Within chip" do
+  test "invalid within value falls back to 50, stated with no remove link" do
     [
       "#{people_location_map_path}?filter[within]=999",
       "#{people_location_map_path}?filter[within]=abc",
@@ -243,13 +264,13 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
       get url
 
       assert_response :success
-      assert_select "a[aria-label^='Remove filter: Within']", count: 0
+      assert_only_default_chip
     end
   end
 
   # ---------------------------------------------------------------- chips
 
-  test "chips remove only their own filter, country drops region and state, and statuses stay one chip" do
+  test "chips remove only their own filter, and country drops region and state" do
     get people_location_map_path(filter: {
       country: "US",
       region: "Pacific",
@@ -262,7 +283,8 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     country_chip = assert_select("a[aria-label='Remove filter: Country: United States']").first
     region_chip = assert_select("a[aria-label='Remove filter: Region: Pacific']").first
     within_chip = assert_select("a[aria-label='Remove filter: Within 25 Miles']").first
-    statuses_chip = assert_select("a[aria-label='Remove filter: Statuses: active and retired']").first
+    active_chip = assert_select("a[aria-label='Remove filter: Status: active']").first
+    retired_chip = assert_select("a[aria-label='Remove filter: Status: retired']").first
 
     # Removing Country drops country and region while keeping within and statuses.
     assert_not_includes country_chip["href"], "country"
@@ -282,11 +304,27 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes within_chip["href"], "within"
     assert_includes within_chip["href"], "statuses"
 
-    # Removing Statuses keeps country, region, and within.
-    assert_includes statuses_chip["href"], "country"
-    assert_includes statuses_chip["href"], "region"
-    assert_includes statuses_chip["href"], "within"
-    assert_not_includes statuses_chip["href"], "statuses"
+    # Removing one status keeps the other, and country, region, and within.
+    others = { "country" => "US", "region" => "Pacific", "within" => "25" }
+    assert_equal others.merge("statuses" => ["retired"]), chip_filter(active_chip)
+    # Active alone is the default, so the link leaves statuses out.
+    assert_equal others, chip_filter(retired_chip)
+  end
+
+  test "removing the last status chip or clearing all filters shows every status with no chips" do
+    place(@outsider, country: "GB", city: "London", lat: 51.51, lng: -0.13, status: Person::DECEASED)
+    get people_location_map_path
+
+    links = [assert_select("a[aria-label='Remove filter: Status: active']").first["href"],
+             assert_select("a", text: "Clear All Filters").first["href"]]
+    links.each do |href|
+      get href
+
+      assert_response :success
+      assert_empty chip_labels
+      assert_select "a", text: "Clear All Filters", count: 0
+      assert_select "table tbody th", text: "London, United Kingdom"
+    end
   end
 
   test "state chip uses the country's state heading and name" do
@@ -387,7 +425,7 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_select "input[name='filter[for_country]']", count: 0
-      assert_select "a[aria-label^='Remove filter:']", count: 0
+      assert_only_default_chip
     end
   end
 
