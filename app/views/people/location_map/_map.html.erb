@@ -1,0 +1,27 @@
+<%# locals: (areas:, api_key:, map_id:) %>
+<%# Google map showing one numbered bubble per clustered area, or a notice when
+    the Maps settings are not configured. Rendered only when there are areas. %>
+<% if api_key.present? && map_id.present? %>
+  <%= tag.div class: "print:hidden",
+              data: {
+                controller: "location-map",
+                morph_skip: true,
+                location_map_key_value: api_key,
+                location_map_map_id_value: map_id,
+                location_map_areas_value: location_map_areas_data(areas)
+              } do %>
+    <div data-location-map-target="canvas"
+         role="region"
+         aria-label="Map of areas"
+         class="w-full h-96 lg:h-128 mb-4 rounded-base border border-line bg-base-200 overflow-hidden"></div>
+    <div class="hidden" data-location-map-target="error">
+      <%= ui_callout_box :warning do %>
+        The map could not be loaded. The table lists the same areas.
+      <% end %>
+    </div>
+  <% end %>
+<% else %>
+  <%= ui_callout_box :info, class: "mb-4" do %>
+    The map is not turned on. An Admin can add the Google Maps browser key, Map ID and geocoding key in Settings.
+  <% end %>
+<% end %>

@@ -1,0 +1,39 @@
+<%# Filter fields for the People Location Map report.
+    Locals: f (form builder scoped to :filter). %>
+<% if @filters.country %>
+  <%= f.hidden_field :for_country, value: @filters.country %>
+<% end %>
+
+<%= form_row do %>
+  <%= f.select :country, location_map_country_options(@countries),
+               { label: "Country", include_blank: "All Countries",
+                 selected: @filters.country, width: "w-full", wrapper_class: "flex-1" },
+               { data: { action: "change->form#submit" } } %>
+
+  <% if location_map_has_regions?(@filters.country) %>
+    <%= f.select :region, location_map_region_options(@filters.country),
+                 { label: "Region", include_blank: "All Regions",
+                   selected: @filters.region, width: "w-full", wrapper_class: "flex-1" } %>
+  <% end %>
+
+  <% if location_map_has_states?(@filters.country) %>
+    <%= f.select :state, location_map_state_options(@filters.country),
+                 { label: location_map_state_heading(@filters.country), include_blank: "All",
+                   selected: @filters.state, width: "w-full", wrapper_class: "flex-1" } %>
+  <% end %>
+
+  <%= f.select :within, location_map_within_options,
+               { label: "Group People", selected: @filters.within,
+                 width: "w-full", wrapper_class: "flex-1" } %>
+<% end %>
+
+<%= f.fieldset "Statuses", aria: { describedby: "location-map-status-help" } do %>
+  <p id="location-map-status-help" class="<%= AppFormBuilder::HELP_TEXT_CLASSES %>">
+    Clearing every status returns to the default selection.
+  </p>
+  <%= render "common/checkbox_grid",
+             name: "filter[statuses][]",
+             options: Person::ALL_STATUSES.map { |status| [status, status] },
+             selected: @filters.statuses,
+             id_prefix: "location-map-status" %>
+<% end %>

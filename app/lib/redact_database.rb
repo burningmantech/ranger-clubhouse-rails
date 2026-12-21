@@ -122,6 +122,10 @@ class RedactDatabase
     Setting::BROADCAST_SMS_SANDBOX => "true",
     # A copy is not the real Clubhouse, and its page views are not the real one's.
     Setting::GOOGLE_ANALYTICS_ID => "",
+    # Browser-visible, not credentials, so clear_credentials leaves them alone; a
+    # copy must not carry production's Maps key or Map ID.
+    Setting::GOOGLE_MAPS_BROWSER_KEY => "",
+    Setting::GOOGLE_MAPS_MAP_ID => "",
     Setting::HQ_WINDOW_INTERFACE_ENABLED => "true",
     Setting::MEAL_INFO_AVAILABLE => "true",
     Setting::ONLINE_COURSE_DISABLED_ALLOW_SIGNUPS => "true",

@@ -484,6 +484,13 @@ Rails.application.routes.draw do
       get "country/:country", action: :country, as: :by_location_country
     end
 
+    # Where people live, grouped into nearby areas from the positions their
+    # addresses were matched to. Not year-scoped: addresses are today's. Filters
+    # ride the query string, and .csv exports the same table.
+    scope path: "location-map", controller: :location_map do
+      get "/", action: :index, as: :location_map
+    end
+
     # Who speaks what, for everyone on site. The index drills into one
     # language's speakers.
     #
@@ -1903,6 +1910,7 @@ Rails.application.routes.draw do
   if Rails.env.test?
     get "test_harness/autocomplete", to: "test_harness#autocomplete_fixture"
     get "test_harness/search_bar", to: "test_harness#search_bar_fixture"
+    get "test_harness/location_map", to: "test_harness#location_map_fixture"
   end
 
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.

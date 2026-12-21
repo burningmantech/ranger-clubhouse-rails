@@ -93,6 +93,99 @@ class PersonGeocoderTest < ActiveSupport::TestCase
     assert_equal "APPROXIMATE", log.data["location_type"]
   end
 
+  test "OK with state-level or country-level types fails, clears coordinates, and logs ErrorLog" do
+    [
+      [["administrative_area_level_1", "political"], "state"],
+      [["country", "political"], "country"],
+      [["political", "country"], "country"]
+    ].each do |types, expected_word|
+      @person.update_columns(latitude: 37.7749, longitude: -122.4194, geocoding_status: Person::GEOCODING_SUCCESS)
+      answer = ok_answer(lat: 39.8283, lng: -98.5795, location_type: "APPROXIMATE", partial_match: true, types:)
+
+      result = nil
+      assert_difference -> { ErrorLog.where(error_type: "geocoding-failed").count }, 1 do
+        assert_no_difference -> { ActionLog.count } do
+          with_fake_geocoder(answer) do
+            result = PersonGeocoder.call(@person)
+          end
+        end
+      end
+
+      assert_equal :failed, result
+      assert_equal Person::GEOCODING_FAILED, @person.geocoding_status
+      assert_nil @person.latitude
+      assert_nil @person.longitude
+
+      reloaded = Person.find(@person.id)
+      assert_equal Person::GEOCODING_FAILED, reloaded.geocoding_status
+      assert_nil reloaded.latitude
+      assert_nil reloaded.longitude
+
+      error_log = ErrorLog.where(error_type: "geocoding-failed").order(:id).last
+      assert_equal @person.id, error_log.data["person_id"]
+      assert_equal "OK", error_log.data["status"]
+      assert_includes error_log.data["error_message"].downcase, expected_word
+      assert_not_includes error_log.data.to_json, API_KEY
+    end
+  end
+
+  test "stale address during coarse-type OK skips write, skips logs, and returns :stale" do
+    @person.update_columns(latitude: 37.7749, longitude: -122.4194, geocoding_status: Person::GEOCODING_SUCCESS)
+
+    fake = lambda do |_uri|
+      Person.where(id: @person.id).update_all(city: "Oakland")
+      ok_answer(lat: 39.8283, lng: -98.5795, types: ["administrative_area_level_1", "political"])
+    end
+
+    result = nil
+    assert_no_difference -> { ErrorLog.count } do
+      assert_no_difference -> { ActionLog.count } do
+        with_fake_geocoder(fake) do
+          result = PersonGeocoder.call(@person)
+        end
+      end
+    end
+
+    assert_equal :stale, result
+    reloaded = Person.find(@person.id)
+    assert_equal "Oakland", reloaded.city
+    assert_equal Person::GEOCODING_SUCCESS, reloaded.geocoding_status
+    assert_in_delta 37.7749, reloaded.latitude.to_f, 1e-4
+    assert_in_delta(-122.4194, reloaded.longitude.to_f, 1e-4)
+  end
+
+  test "OK with locality, postal, county, street, missing, empty, or non-Array types succeeds" do
+    [
+      { types: ["locality", "political"], partial_match: true },
+      { types: ["postal_code"], partial_match: false },
+      { types: ["administrative_area_level_2", "political"], partial_match: nil },
+      { types: ["street_address"], partial_match: nil },
+      { types: :omit, partial_match: nil },
+      { types: nil, partial_match: nil },
+      { types: [], partial_match: nil },
+      { types: "country", partial_match: nil },
+      { types: { "country" => true }, partial_match: nil }
+    ].each do |case_opts|
+      @person.update_columns(latitude: nil, longitude: nil, geocoding_status: Person::GEOCODING_PENDING)
+      answer = ok_answer(lat: 37.7749, lng: -122.4194, location_type: "APPROXIMATE", **case_opts)
+
+      result = nil
+      assert_difference -> { ActionLog.where(event: "geocoding-success").count }, 1 do
+        assert_no_difference -> { ErrorLog.count } do
+          with_fake_geocoder(answer) do
+            result = PersonGeocoder.call(@person)
+          end
+        end
+      end
+
+      assert_equal :success, result
+      reloaded = Person.find(@person.id)
+      assert_equal Person::GEOCODING_SUCCESS, reloaded.geocoding_status
+      assert_in_delta 37.7749, reloaded.latitude.to_f, 1e-4
+      assert_in_delta(-122.4194, reloaded.longitude.to_f, 1e-4)
+    end
+  end
+
   test "ZERO_RESULTS marks person failed, clears coordinates, and logs ErrorLog" do
     @person.update_columns(latitude: 37.7749, longitude: -122.4194, geocoding_status: Person::GEOCODING_SUCCESS)
 
@@ -436,7 +529,7 @@ class PersonGeocoderTest < ActiveSupport::TestCase
     thread&.join(5)
   end
 
-  def ok_answer(lat: 37.7749295, lng: -122.4194155, location_type: "ROOFTOP", partial_match: nil)
+  def ok_answer(lat: 37.7749295, lng: -122.4194155, location_type: "ROOFTOP", partial_match: nil, types: :omit)
     first_result = {
       "geometry" => {
         "location" => { "lat" => lat, "lng" => lng },
@@ -444,6 +537,7 @@ class PersonGeocoderTest < ActiveSupport::TestCase
       }
     }
     first_result["partial_match"] = partial_match unless partial_match.nil?
+    first_result["types"] = types unless types == :omit
 
     { "status" => "OK", "results" => [first_result] }
   end

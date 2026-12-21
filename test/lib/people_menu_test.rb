@@ -14,6 +14,7 @@ class PeopleMenuTest < ActiveSupport::TestCase
   BULK_STATUS = "Bulk Change Status"
   BULK_LOOKUP = "Bulk Lookup"
   BY_LOCATION = "People by Location"
+  LOCATION_MAP = "People Location Map"
   LEADERSHIP_LEDGER = "Leadership Ledger"
   UNIFIED_FLAGGING = "Unified Flagging"
 
@@ -40,6 +41,13 @@ class PeopleMenuTest < ActiveSupport::TestCase
 
     assert_equal "/people/people-by-location",
                  linkable.find { |_path, item| item[:title] == BY_LOCATION }&.first
+  end
+
+  test "the location map menu item leads to the report" do
+    linkable = MegaMenu.linkable_items(Menus::MEGA_CATEGORIES)
+
+    assert_equal "/people/location-map",
+                 linkable.find { |_path, item| item[:title] == LOCATION_MAP }&.first
   end
 
   test "the bulk lookup menu item leads to the lookup page" do
@@ -83,6 +91,7 @@ class PeopleMenuTest < ActiveSupport::TestCase
     titles = titles_for(Role::TRAINING_INTERFACE, person(:echelon_ranger))
 
     assert_includes titles, BY_LOCATION
+    assert_includes titles, LOCATION_MAP
     assert_not_includes titles, BULK_STATUS
     assert_not_includes titles, BULK_LOOKUP
     assert_not_includes titles, UNIFIED_FLAGGING
@@ -112,6 +121,7 @@ class PeopleMenuTest < ActiveSupport::TestCase
     assert_includes titles, LEADERSHIP_LEDGER
     assert_not_includes titles, BULK_STATUS
     assert_not_includes titles, BY_LOCATION
+    assert_not_includes titles, LOCATION_MAP
   end
 
   test "event management on playa sees Leadership Ledger when on-playa roles are enabled" do
