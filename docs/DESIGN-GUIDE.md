@@ -1648,8 +1648,10 @@ It renders a slim always-visible row (a "Filters" disclosure button with an
 active-count badge, one removable chip per applied filter, a clear-all link, an
 optional result count, and the page's trailing actions) plus a collapsed panel
 holding the page's filter form with batch Apply semantics. Chips are plain GET
-links whose URLs drop that one filter. In use on Action Logs, Slots by Position,
-and Asset Management.
+links whose URLs drop that one filter. A setting that is always in force and
+cannot be removed is a chip with no `url:`, plain text with no ✕ (People Location
+Map's "Within 50 Miles", owner-approved 2026-12-21). In use on Action Logs, Slots
+by Position, and Asset Management.
 
 **The page's CSV export belongs in `actions:`**, at the far end of that row —
 not in a `button_row` above or below it. The export is scoped by the filters,

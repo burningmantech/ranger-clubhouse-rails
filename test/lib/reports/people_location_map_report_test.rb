@@ -21,10 +21,11 @@ class PeopleLocationMapReportTest < ActiveSupport::TestCase
   end
 
   # Sets address through update! (which resets geocoding fields) and then writes
-  # coordinates directly, matching how GeocodePersonJob populates them.
-  def place(subject, country:, state: "", city: "", lat: nil, lng: nil, status: nil)
+  # coordinates directly, matching how GeocodePersonJob populates them. Everyone
+  # placed is active, the default filter, unless a test names another status.
+  def place(subject, country:, state: "", city: "", lat: nil, lng: nil, status: Person::ACTIVE)
     subject.update!(country:, state:, city:)
-    subject.update_column(:status, status) if status
+    subject.update_column(:status, status)
     if lat && lng
       subject.update_columns(latitude: lat, longitude: lng,
                              geocoding_status: Person::GEOCODING_SUCCESS)
@@ -86,9 +87,10 @@ class PeopleLocationMapReportTest < ActiveSupport::TestCase
     assert_equal ["Reno, NV"], result.areas.map(&:label)
   end
 
-  test "default statuses leave out deceased people and custom statuses override" do
+  test "the default counts active people only and custom statuses override" do
     place(@active, country: "US", state: "CA", city: "San Francisco", lat: 37.77, lng: -122.42)
-    place(@deceased, country: "US", state: "NV", city: "Reno", lat: 39.53, lng: -119.81)
+    place(@inactive, country: "US", state: "WA", city: "Seattle", lat: 47.61, lng: -122.33, status: Person::INACTIVE)
+    place(@deceased, country: "US", state: "NV", city: "Reno", lat: 39.53, lng: -119.81, status: Person::DECEASED)
 
     default_result = PeopleLocationMapReport.execute(PeopleLocationMapReport.filters(country: "US"))
 
@@ -202,12 +204,12 @@ class PeopleLocationMapReportTest < ActiveSupport::TestCase
     assert_equal ["Reno, NV"], result.areas.map(&:label)
   end
 
-  test "empty, scalar, or all-unknown statuses fall back to the default in ALL_STATUSES order" do
-    expected = Person::ALL_STATUSES & Person::TRAINING_STATUSES
+  test "empty, scalar, or all-unknown statuses fall back to active, and known ones keep ALL_STATUSES order" do
+    expected = [Person::ACTIVE]
 
     assert_equal expected, PeopleLocationMapReport.filters(statuses: nil).statuses
     assert_equal expected, PeopleLocationMapReport.filters(statuses: []).statuses
-    assert_equal expected, PeopleLocationMapReport.filters(statuses: "active").statuses
+    assert_equal expected, PeopleLocationMapReport.filters(statuses: "retired").statuses
     assert_equal expected, PeopleLocationMapReport.filters(statuses: ["bogus"]).statuses
 
     mixed = PeopleLocationMapReport.filters(statuses: ["retired", "bogus", "active"]).statuses

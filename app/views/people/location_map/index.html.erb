@@ -9,7 +9,7 @@
 <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
   <dl class="instruction-list">
     <dt>Which statuses are counted?</dt>
-    <dd>By default this report counts <%= PeopleLocationMapReport::DEFAULT_STATUSES.to_sentence %> accounts. Open Filters to pick a different set of statuses; clearing every box returns to the default.</dd>
+    <dd>By default this report counts <%= PeopleLocationMapReport::DEFAULT_STATUSES.to_sentence %> accounts. Open Filters to pick a different set of statuses; unchecking every box goes back to the default. Removing every status chip, or choosing Clear All Filters, counts every status.</dd>
 
     <dt>How are areas formed and named?</dt>
     <dd>People who live near each other are counted as one area: the busiest spot first, then everyone within the distance chosen under Group People. An area is named for the city most of its people live in.</dd>
@@ -30,7 +30,7 @@
 
 <%= filter_bar id: "people-location-map-filters",
                chips: location_map_chips(@filters),
-               clear_url: people_location_map_path,
+               clear_url: people_location_map_path(filter: { statuses: Person::ALL_STATUSES }),
                count: location_map_count_line(@result),
                actions: (export_csv_link(people_location_map_path(**location_map_query(@filters), format: :csv)) if @result.areas.any?),
                url: people_location_map_path,

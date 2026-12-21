@@ -10,9 +10,7 @@
 class PeopleLocationMapReport
   WITHIN_OPTIONS = [10, 25, 50, 100].freeze   # miles
   DEFAULT_WITHIN = 50
-  # Ordered to match Person::ALL_STATUSES so submitting the default checkboxes
-  # produces the exact same array as omitting the status filter.
-  DEFAULT_STATUSES = (Person::ALL_STATUSES & Person::TRAINING_STATUSES).freeze
+  DEFAULT_STATUSES = [Person::ACTIVE].freeze
   # A cell is 0.1 degree on a side: coordinates rounded to this many decimals.
   CELL_PRECISION = 1
   EARTH_RADIUS_MILES = 3958.8

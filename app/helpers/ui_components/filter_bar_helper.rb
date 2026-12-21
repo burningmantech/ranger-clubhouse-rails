@@ -7,8 +7,9 @@ module UiComponents
   # panel holding the page's existing filter form (batch Apply semantics).
   # Chips are plain GET links whose URLs drop that one filter.
   module FilterBarHelper
-    CHIP_CLASSES = "no-decoration inline-flex min-h-9 items-center gap-2 rounded-full " \
-      "border border-line px-3 text-sm text-body transition-colors " \
+    CHIP_CLASSES = "inline-flex min-h-9 items-center gap-2 rounded-full " \
+      "border border-line px-3 text-sm text-body"
+    CHIP_LINK_CLASSES = "no-decoration transition-colors " \
       "duration-200 hover:bg-default-strong focus-visible:outline-none focus-visible:ring-2 " \
       "focus-visible:ring-primary focus-visible:ring-offset-2"
     PANEL_CLASSES = "mt-2 rounded-base border border-line p-4"
@@ -21,8 +22,11 @@ module UiComponents
     # The "show everything" choice offered by filter selects.
     ALL_FILTER_OPTION = ["All", ALL_FILTER].freeze
 
-    # chips:     [{ label: "Status: Active", url: "..." }, ...]
-    # clear_url: target for "Clear all filters"; rendered only while chips exist
+    # chips:     [{ label: "Status: Active", url: "..." }, ...]. A chip with no
+    #            url states a setting at its default: it has no remove link, and
+    #            neither the badge nor "Clear all filters" counts it
+    # clear_url: target for "Clear all filters"; rendered only while removable
+    #            chips exist
     # count:     result summary shown at the end of the bar ("Showing 9 of 27 slots")
     # url:       when given, the panel opens the standard filter GET form itself
     #            — ui_form(model, url, scope:, method: :get, local: true,
@@ -187,9 +191,10 @@ module UiComponents
 
     def filter_bar_row(chips, clear_url, count, panel_id, open, toggle_label, toggle_icon, actions)
       tag.div(class: "flex flex-wrap items-center gap-2") do
-        parts = [filter_bar_toggle(chips.size, panel_id, open, toggle_label, toggle_icon)]
+        removable = chips.count { |chip| chip[:url] }
+        parts = [filter_bar_toggle(removable, panel_id, open, toggle_label, toggle_icon)]
         parts.concat(chips.map { |chip| filter_bar_chip(chip) })
-        if clear_url && chips.any?
+        if clear_url && removable.positive?
           parts << button_link("Clear All Filters", :ghost, clear_url)
         end
         parts << tag.span(count, class: "ms-2 text-lg text-stone-muted") if count
@@ -222,7 +227,9 @@ module UiComponents
     end
 
     def filter_bar_chip(chip)
-      link_to chip[:url], class: CHIP_CLASSES,
+      return tag.span(chip[:label], class: CHIP_CLASSES) unless chip[:url]
+
+      link_to chip[:url], class: class_names(CHIP_CLASSES, CHIP_LINK_CLASSES),
               aria: { label: "Remove filter: #{chip[:label]}" } do
         safe_join([tag.span(chip[:label]), fa_icon("xmark", :solid)])
       end

@@ -55,9 +55,10 @@ module People::LocationMapHelper
     params.empty? ? {} : { filter: params }
   end
 
-  # Removable chips for each active non-default filter. Statuses collapse into
-  # one chip rather than one per status, and removing Country drops Region and
-  # State too since neither applies without a country.
+  # One removable chip per filter in force, and one per checked status, the
+  # default included. The distance always shows, but at its default there is
+  # nothing to remove it to, so that chip has no url. Removing Country drops
+  # Region and State too since neither applies without a country.
   def location_map_chips(filters)
     chips = []
 
@@ -82,18 +83,23 @@ module People::LocationMapHelper
       }
     end
 
-    if filters.within != PeopleLocationMapReport::DEFAULT_WITHIN
-      chips << {
-        label: "Within #{filters.within} Miles",
-        url: people_location_map_path(**location_map_query(filters, within: PeopleLocationMapReport::DEFAULT_WITHIN))
-      }
-    end
+    default_within = PeopleLocationMapReport::DEFAULT_WITHIN
+    chips << {
+      label: "Within #{filters.within} Miles",
+      url: (people_location_map_path(**location_map_query(filters, within: default_within)) if filters.within != default_within)
+    }
 
-    unless filters.statuses == PeopleLocationMapReport::DEFAULT_STATUSES
-      chips << {
-        label: "Statuses: #{filters.statuses.to_sentence}",
-        url: people_location_map_path(**location_map_query(filters, statuses: PeopleLocationMapReport::DEFAULT_STATUSES))
-      }
+    # Every status checked narrows nothing, so it draws no chip. Removing the
+    # last chip asks for them all: no statuses in the URL means the default,
+    # which would put the chip straight back.
+    unless filters.statuses == Person::ALL_STATUSES
+      filters.statuses.each do |status|
+        remaining = (filters.statuses - [status]).presence || Person::ALL_STATUSES
+        chips << {
+          label: "Status: #{status}",
+          url: people_location_map_path(**location_map_query(filters, statuses: remaining))
+        }
+      end
     end
 
     chips
