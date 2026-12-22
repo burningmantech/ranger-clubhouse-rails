@@ -27,6 +27,27 @@
                  width: "w-full", wrapper_class: "flex-1" } %>
 <% end %>
 
+<%= f.select :years, location_map_years_options,
+             { label: "Years of Rangering", include_blank: "Any",
+               selected: @filters.years, width: "w-full sm:w-44", wrapper_class: "my-3" } %>
+
+<%= f.fieldset "Training Sign-Ups", aria: { describedby: "location-map-training-help" } do %>
+  <p id="location-map-training-help" class="<%= AppFormBuilder::HELP_TEXT_CLASSES %>">
+    Year and Result apply only when a training is chosen.
+  </p>
+  <%= form_row do %>
+    <%= f.select :training, @trainings,
+                 { label: "Training", include_blank: "Any",
+                   selected: @filters.training, width: "w-full", wrapper_class: "flex-1" } %>
+    <%= f.select :training_year, PeopleLocationMapReport.training_years,
+                 { label: "Year", selected: @filters.training_year || current_year,
+                   width: "w-full", wrapper_class: "flex-1" } %>
+    <%= f.select :training_result, PeopleLocationMapReport::TRAINING_RESULTS.invert,
+                 { label: "Result", include_blank: "Any",
+                   selected: @filters.training_result, width: "w-full", wrapper_class: "flex-1" } %>
+  <% end %>
+<% end %>
+
 <%= f.fieldset "Statuses", aria: { describedby: "location-map-status-help" } do %>
   <p id="location-map-status-help" class="<%= AppFormBuilder::HELP_TEXT_CLASSES %>">
     Unchecking every box goes back to <%= PeopleLocationMapReport::DEFAULT_STATUSES.to_sentence %>. Removing every status chip shows all statuses.

@@ -327,6 +327,47 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "years, training, and result each draw a chip, and removing training drops its year and result" do
+    position = Position.create!(id: Position::TRAINING, title: "Training", type: Position::TYPE_TRAINING, active: true)
+    slot = Slot.create!(position:, max: 10, active: true, description: "Bright Eyes",
+                        begins: Time.zone.local(Current.year, 5, 10, 9), ends: Time.zone.local(Current.year, 5, 10, 17))
+    PersonSlot.create!(person: @second, slot:)
+    TraineeStatus.create!(person: @second, slot:, status: TraineeStatus::STATUS_PASSED)
+    @second.update_column(:years_as_ranger, (2008..2019).to_a)
+
+    get people_location_map_path(filter: { years: "10", training: position.id, training_result: "completed" })
+
+    assert_response :success
+    assert_equal ["San Francisco, CA, United States"], css_select("table tbody th").map { |cell| cell.text.strip }
+
+    year = Current.year.to_s
+    training = { "training" => position.id.to_s, "training_year" => year }
+    links = css_select("a[aria-label^='Remove filter:']").to_h { |chip| [chip["aria-label"], chip_filter(chip)] }
+    assert_equal training.merge("training_result" => "completed"), links["Remove filter: Years of Rangering: 10+"]
+    assert_equal({ "years" => "10" }, links["Remove filter: Training: In-Person Training (#{year})"])
+    assert_equal training.merge("years" => "10"), links["Remove filter: Training Result: Completed"]
+
+    csv = css_select("a[href*='.csv']").first
+    assert_equal training.merge("years" => "10", "training_result" => "completed"), chip_filter(csv)
+
+    assert_select "select[name='filter[years]'] option[selected]", text: "10+"
+    assert_select "select[name='filter[training]'] option[selected]", text: "In-Person Training"
+    assert_select "select[name='filter[training_year]'] option[selected]", text: year
+    assert_select "select[name='filter[training_result]'] option[selected]", text: "Completed"
+  end
+
+  test "zero years of rangering is a filter, not a blank" do
+    @second.update_column(:years_as_ranger, [])
+    [@admin, @third, @retired].each { |ranger| ranger.update_column(:years_as_ranger, [2024]) }
+
+    get people_location_map_path(filter: { years: "0" })
+
+    assert_equal ["San Francisco, CA, United States"], css_select("table tbody th").map { |cell| cell.text.strip }
+    assert_equal ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10+"],
+                 css_select("select[name='filter[years]'] option").map(&:text).drop(1)
+    assert_equal({ "years" => "0" }, chip_filter(css_select("a[href*='.csv']").first))
+  end
+
   test "state chip uses the country's state heading and name" do
     get people_location_map_path(filter: { country: "CA", state: "BC" })
 

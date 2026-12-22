@@ -42,6 +42,14 @@ module People::LocationMapHelper
     PeopleLocationMapReport::WITHIN_OPTIONS.map { |miles| ["Within #{miles} Miles", miles] }
   end
 
+  def location_map_years_label(years)
+    years == PeopleLocationMapReport::MAX_YEARS ? "#{years}+" : years.to_s
+  end
+
+  def location_map_years_options
+    PeopleLocationMapReport::YEARS_OPTIONS.map { |years| [location_map_years_label(years), years] }
+  end
+
   # The query for a link on the page: the filters in force, less the ones at
   # their default, so a link never spells out what the page does anyway.
   # Filters is already consistent (no region without a country, none beside a
@@ -58,8 +66,9 @@ module People::LocationMapHelper
   # One removable chip per filter in force, and one per checked status, the
   # default included. The distance always shows, but at its default there is
   # nothing to remove it to, so that chip has no url. Removing Country drops
-  # Region and State too since neither applies without a country.
-  def location_map_chips(filters)
+  # Region and State too since neither applies without a country, and removing
+  # Training drops its year and result for the same reason.
+  def location_map_chips(filters, trainings)
     chips = []
 
     if filters.country
@@ -88,6 +97,27 @@ module People::LocationMapHelper
       label: "Within #{filters.within} Miles",
       url: (people_location_map_path(**location_map_query(filters, within: default_within)) if filters.within != default_within)
     }
+
+    if filters.years
+      chips << {
+        label: "Years of Rangering: #{location_map_years_label(filters.years)}",
+        url: people_location_map_path(**location_map_query(filters, years: nil))
+      }
+    end
+
+    if filters.training
+      chips << {
+        label: "Training: #{trainings.rassoc(filters.training).first} (#{filters.training_year})",
+        url: people_location_map_path(**location_map_query(filters, training: nil, training_year: nil, training_result: nil))
+      }
+    end
+
+    if filters.training_result
+      chips << {
+        label: "Training Result: #{PeopleLocationMapReport::TRAINING_RESULTS[filters.training_result]}",
+        url: people_location_map_path(**location_map_query(filters, training_result: nil))
+      }
+    end
 
     # Every status checked narrows nothing, so it draws no chip. Removing the
     # last chip asks for them all: no statuses in the URL means the default,
