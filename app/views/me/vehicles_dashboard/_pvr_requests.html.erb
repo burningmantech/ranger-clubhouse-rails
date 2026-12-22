@@ -40,22 +40,13 @@
           <% end %>
 
           <div class="grid grid-cols-2 gap-y-2 gap-x-4 me-muted mt-1">
-            <div class="flex flex-col">
-              <span class="uppercase tracking-wider font-semibold">Permit</span>
-              <span class="font-medium text-heading"><%= vehicle.driving_sticker_label %></span>
-            </div>
-            <div class="flex flex-col">
-              <span class="uppercase tracking-wider font-semibold">Logo</span>
-              <span class="font-medium text-heading"><%= vehicle.ranger_logo_label %></span>
-            </div>
-            <div class="flex flex-col">
-              <span class="uppercase tracking-wider font-semibold">Fuel</span>
-              <span class="font-medium text-heading"><%= vehicle.fuel_chit_label %></span>
-            </div>
-            <div class="flex flex-col">
-              <span class="uppercase tracking-wider font-semibold">Amber</span>
-              <span class="font-medium text-heading"><%= vehicle.amber_light_label %></span>
-            </div>
+            <% { "Permit" => vehicle.driving_sticker_label, "Logo" => vehicle.ranger_logo_label,
+                 "Fuel" => vehicle.fuel_chit_label, "Amber" => vehicle.amber_light_label }.each do |label, value| %>
+              <div class="flex flex-col">
+                <span class="uppercase tracking-wider font-semibold"><%= label %></span>
+                <span class="font-medium text-heading"><%= value %></span>
+              </div>
+            <% end %>
           </div>
 
           <% if vehicle.status == Vehicle::PENDING || vehicle.status == Vehicle::REJECTED %>
