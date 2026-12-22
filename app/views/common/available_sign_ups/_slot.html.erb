@@ -107,19 +107,21 @@
                         toggle_turbo_src_value: schedule_signups_path_builder.call(slot, year: slot.begins_year)
                       } %>
 
-    <% unless slot.has_started || slot.has_ended %>
-      <% if signed_up %>
+    <% closed = slot.has_started || slot.has_ended %>
+    <% if signed_up %>
+      <% if !closed || can_force_signup?(slot) %>
         <%= button_link "Remove from Schedule", :secondary,
                         sign_up_slot_path_builder.call(entry.position.id, slot.id, year: slot.begins_year),
                         icon: "calendar-xmark", icon_type: :solid,
                         data: confirm_modal(title: "Confirm Shift Removal", message: render(partial: "common/scheduling/confirm_signup_removal", locals: { slot: }), method: :delete, variant: :error) %>
-      <%# @signups_blocked: a blocked applicant may drop a shift but not add one (AvailableSignUpsConcern). %>
-      <% elsif spots_available.positive? && !@signups_blocked %>
-        <%= button_link "Add to Schedule", :secondary,
-                        sign_up_slot_path_builder.call(entry.position.id, slot.id, year: slot.begins_year),
-                        icon: "calendar-plus", icon_type: :solid,
-                        method: :post %>
       <% end %>
+    <%# @signups_blocked: a blocked applicant may drop a shift but not add one (AvailableSignUpsConcern).
+        Whoever can force gets the button on every shift; the refusal's dialog asks them to confirm. %>
+    <% elsif (!closed && spots_available.positive? && !@signups_blocked) || can_force_signup?(slot) %>
+      <%= button_link "Add to Schedule", :secondary,
+                      sign_up_slot_path_builder.call(entry.position.id, slot.id, year: slot.begins_year),
+                      icon: "calendar-plus", icon_type: :solid,
+                      method: :post %>
     <% end %>
   </div>
   <%= turbo_frame_tag "signups-#{slot.id}" %>

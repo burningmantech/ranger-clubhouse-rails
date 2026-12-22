@@ -62,6 +62,20 @@ class Scheduling::EmailNotificationTest < ActiveSupport::TestCase
     assert_no_enqueued_jobs(only: TrainerRosterChangeJob) { notify(@trainer_slot, @trainer) }
   end
 
+  test "the last person leaving a shift alerts its team, unless the shift has ended" do
+    slot = create_slot(positions(:ood_position), begins: 1.hour.ago, description: "Day")
+    slot.position.update_columns(alert_when_becomes_empty: true)
+    Setting.find_or_create_by(name: Setting::EVENT_MANAGEMENT_ON_PLAYA_ENABLED).update!(value: "true")
+
+    assert_enqueued_jobs(1, only: AlertWhenSignUpsEmptyJob) do
+      Scheduling::EmailNotification.handle_empty_signups_alerts(slot, @lead.id)
+    end
+    travel 3.days
+    assert_no_enqueued_jobs(only: AlertWhenSignUpsEmptyJob) do
+      Scheduling::EmailNotification.handle_empty_signups_alerts(slot, @lead.id)
+    end
+  end
+
   test "a trainer removed through Scheduling::Signup queues the email" do
     sign_up(@trainer, @trainer_slot)
     @trainer_slot.update!(signed_up: 2)

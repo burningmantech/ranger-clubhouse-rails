@@ -184,6 +184,17 @@ class Scheduling::SignupCharacterizationTest < ActiveSupport::TestCase
     assert_equal false, verdict.may_force
   end
 
+  test "(i) an unforced refusal tells an admin it may be forced" do
+    grant_role(Role::ADMIN)
+    started = slot(
+      begins: Time.zone.local(@year, 4, 16, 8, 0, 0),
+      ends: Time.zone.local(@year, 4, 16, 16, 0, 0)
+    )
+
+    assert add(started).verdict.may_force
+    assert add(slot(max: 5, signed_up: 5)).verdict.may_force
+  end
+
   test "(i) force path: an admin forces a started, at-capacity slot to Accepted" do
     grant_role(Role::ADMIN)
     started_full = slot(

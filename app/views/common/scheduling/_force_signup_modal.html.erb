@@ -1,0 +1,38 @@
+<%# locals: (result:, person:, force_path:, **) %>
+<%# A refused sign-up the viewer may override (Scheduling::Signup.can_force?): the
+    reason, then the same request again with force. %>
+<%
+  verdict = result.verdict
+  reason, details =
+    case verdict
+    when Scheduling::Verdict::Full
+      "The shift is full."
+    when Scheduling::Verdict::OutsideWindow
+      "The shift has #{verdict.ended ? "ended" : "started"}."
+    when Scheduling::Verdict::MultipleEnrollment
+      ["#{person.callsign} is already signed up for:",
+       verdict.slots.map { safe_join([it.position.title, it.description, slot_shift_time(it)].compact_blank, " - ") }]
+    when Scheduling::Verdict::MissingRequirements
+      # An empty list means only the Online Course is missing (Scheduling::Permission).
+      ["#{person.callsign} has unmet requirements:",
+       (verdict.requirements.presence || [Scheduling::OC_IS_NOT_COMPLETED]).map { Scheduling::REQUIREMENT_LABELS[it].html_safe }]
+    end
+%>
+<%= modal_dialog title: "Could Not Add #{person.callsign}", frame: false do %>
+  <%= ui_callout_box :warning do %>
+    <p><%= reason %></p>
+    <% if details %>
+      <ul class="list-bulleted">
+        <% details.each do |detail| %>
+          <li><%= detail %></li>
+        <% end %>
+      </ul>
+    <% end %>
+  <% end %>
+  <p class="mb-3">Add Anyway overrides every sign-up rule, including any not listed here.</p>
+  <%# _top: a before_action's redirect must load the page, or its error is lost in the "modal" frame. %>
+  <%= form_with url: force_path, method: :post, builder: AppFormBuilder, data: { turbo_frame: "_top" } do %>
+    <%= hidden_field_tag :force, "1", id: nil %>
+    <%= modal_form_footer submit: "Add Anyway", variant: :warning %>
+  <% end %>
+<% end %>

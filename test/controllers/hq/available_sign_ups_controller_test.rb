@@ -206,6 +206,7 @@ class Hq::AvailableSignUpsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_not PersonSlot.have_slot?(@subject.id, @slot.id)
+    assert_select "turbo-stream[action=remove][target=slot_#{@slot.id}]", 0, "an active shift stays listed"
   end
 
   # A trainee shift's capacity is its max times the trainer slot's sign-ups
@@ -322,6 +323,188 @@ class Hq::AvailableSignUpsControllerTest < ActionDispatch::IntegrationTest
     assert_includes @response.body, "Alpha Shift One"
     assert_includes @response.body, "alpha-mentors@example.org"
     assert_not PersonSlot.have_slot?(@subject.id, refused.id)
+  end
+
+  test "an admin forces a sign-up onto a full, started or ended shift through the dialog" do
+    ensure_role(Role::ADMIN, "Admin")
+    grant_role(@viewer, Role::ADMIN)
+
+    {
+      "The shift is full." => create_slot(@position, begins: 3.days.from_now, signed_up: 10),
+      "The shift has started." => create_slot(@position, begins: 1.hour.ago),
+      "The shift has ended." => create_slot(@position, begins: 2.days.ago)
+    }.each do |reason, slot|
+      get hq_scheduling_sign_ups_position_path(@subject, @position.id)
+      assert_select slot_card(slot), "a", { text: /Add to Schedule/ }, reason
+
+      path = hq_scheduling_sign_ups_slot_path(@subject, position_id: @position.id, slot_id: slot.id)
+      post path, as: :turbo_stream
+      assert_includes @response.body, reason
+      assert_includes @response.body, "Add Anyway"
+      assert_select "form[action='#{path}'][data-turbo-frame=_top]", 1, "a redirect must reach the page, not the frame"
+      assert_not PersonSlot.have_slot?(@subject.id, slot.id), "nothing is added before the operator confirms"
+
+      post path, params: { force: "1" }, as: :turbo_stream
+      assert_includes @response.body, "Shift added."
+      assert_select "turbo-stream[action=update][target=modal]", 1, "the dialog closes"
+      assert PersonSlot.have_slot?(@subject.id, slot.id), reason
+    end
+  end
+
+  test "a started or ended sign-up is removed only by an operator who can force it" do
+    { "started" => 1.hour.ago, "ended" => 2.days.ago }.each do |state, begins|
+      slot = create_slot(@position, begins:)
+      PersonSlot.create!(person: @subject, slot:)
+      path = hq_scheduling_sign_ups_slot_path(@subject, position_id: @position.id, slot_id: slot.id)
+
+      get hq_scheduling_sign_ups_position_path(@subject, @position.id)
+      assert_select slot_card(slot), "a", { text: /Remove from Schedule/, count: 0 }, state
+      delete path, as: :turbo_stream
+      assert_includes @response.body, "The shift has #{state} and cannot be removed"
+      assert PersonSlot.have_slot?(@subject.id, slot.id), state
+
+      ensure_role(Role::ADMIN, "Admin")
+      grant_role(@viewer, Role::ADMIN)
+      get hq_scheduling_sign_ups_position_path(@subject, @position.id)
+      assert_select slot_card(slot), "a", { text: /Remove from Schedule/ }, state
+      assert_includes slot_card(slot).to_s, "The shift has #{state}, so only someone who can force a sign-up"
+      delete path, as: :turbo_stream
+      assert_includes @response.body, "Shift removed."
+      assert_not PersonSlot.have_slot?(@subject.id, slot.id), state
+
+      PersonRole.where(person_id: @viewer.id, role_id: Role::ADMIN).delete_all
+      RoleManager.purge_person(@viewer.id)
+    end
+  end
+
+  test "the force dialog lists the sign-up already held" do
+    ensure_role(Role::ADMIN, "Admin")
+    grant_role(@viewer, Role::ADMIN)
+    alpha = Position.find_or_initialize_by(id: Position::ALPHA)
+    alpha.update!(title: "Alpha", prevent_multiple_enrollments: true)
+    PersonPosition.find_or_create_by!(person: @subject, position: alpha)
+    PersonSlot.create!(person: @subject, slot: create_slot(alpha, begins: 2.days.from_now, description: "Alpha Shift One"))
+    refused = create_slot(alpha, begins: 3.days.from_now)
+
+    post hq_scheduling_sign_ups_slot_path(@subject, position_id: alpha.id, slot_id: refused.id), as: :turbo_stream
+
+    assert_includes @response.body, "Alpha - Alpha Shift One - <span"
+    assert_includes @response.body, "Add Anyway"
+    assert_not PersonSlot.have_slot?(@subject.id, refused.id)
+
+    post hq_scheduling_sign_ups_slot_path(@subject, position_id: alpha.id, slot_id: refused.id),
+         params: { force: "1" }, as: :turbo_stream
+    assert PersonSlot.have_slot?(@subject.id, refused.id)
+  end
+
+  test "the force dialog names the Online Course when nothing else is missing" do
+    ensure_role(Role::ADMIN, "Admin")
+    grant_role(@viewer, Role::ADMIN)
+    training = Position.find(Position::TRAINING)
+    PersonPosition.find_or_create_by!(person: @subject, position: training)
+    slot = create_slot(training, begins: 3.days.from_now)
+
+    post hq_scheduling_sign_ups_slot_path(@subject, position_id: training.id, slot_id: slot.id), as: :turbo_stream
+
+    assert_includes @response.body, Scheduling::REQUIREMENT_LABELS[Scheduling::OC_IS_NOT_COMPLETED]
+    assert_includes @response.body, "Add Anyway"
+  end
+
+  test "a forced sign-up closes the dialog before it opens the shift's additional information" do
+    ensure_role(Role::ADMIN, "Admin")
+    grant_role(@viewer, Role::ADMIN)
+    full = create_slot(@position, begins: 3.days.from_now, signed_up: 10, url: "https://example.com/info")
+
+    post hq_scheduling_sign_ups_slot_path(@subject, position_id: @position.id, slot_id: full.id),
+         params: { force: "1" }, as: :turbo_stream
+
+    assert_equal %w[update append], css_select("turbo-stream[target=modal]").map { it["action"] }
+    assert_includes @response.body, "Additional Shift Information"
+  end
+
+  test "an operator who is a mentor forces Alpha shifts and no others" do
+    ensure_role(Role::MENTOR_INTERFACE, "Mentor")
+    grant_role(@viewer, Role::MENTOR_INTERFACE)
+    alpha = Position.find_or_initialize_by(id: Position::ALPHA)
+    alpha.update!(title: "Alpha", active: true)
+    PersonPosition.find_or_create_by!(person: @subject, position: alpha)
+
+    { alpha => true, @position => false }.each do |position, forced|
+      full = create_slot(position, begins: 3.days.from_now, signed_up: 10)
+
+      get hq_scheduling_sign_ups_position_path(@subject, position.id)
+      assert_select slot_card(full), "a", { text: /Add to Schedule/, count: forced ? 1 : 0 }
+
+      post hq_scheduling_sign_ups_slot_path(@subject, position_id: position.id, slot_id: full.id),
+           params: { force: "1" }, as: :turbo_stream
+      assert_equal forced, PersonSlot.have_slot?(@subject.id, full.id), position.title
+    end
+  end
+
+  test "a shift that has not been activated is not listed, even to an admin" do
+    ensure_role(Role::ADMIN, "Admin")
+    grant_role(@viewer, Role::ADMIN)
+    inactive = create_slot(@position, begins: 3.days.from_now, active: false)
+
+    get hq_scheduling_sign_ups_position_path(@subject, @position.id)
+
+    assert_select "turbo-frame#slot_#{@slot.id}"
+    assert_select "turbo-frame#slot_#{inactive.id}", count: 0
+  end
+
+  test "a sign-up on a shift since deactivated can be removed but not added back" do
+    PersonSlot.create!(person: @subject, slot: @slot)
+    @slot.update_columns(active: false)
+    path = hq_scheduling_sign_ups_slot_path(@subject, position_id: @position.id, slot_id: @slot.id)
+
+    get hq_scheduling_sign_ups_position_path(@subject, @position.id)
+    assert_select slot_card(@slot), "a", text: /Remove from Schedule/
+    assert_includes slot_card(@slot).to_s, "cannot be added back unless it is activated again"
+
+    delete path, as: :turbo_stream
+    assert_response :success
+    assert_not PersonSlot.have_slot?(@subject.id, @slot.id)
+    assert_select "turbo-stream[action=remove][target=slot_#{@slot.id}]", 1, "the page no longer lists the shift"
+
+    post path, as: :turbo_stream
+    assert_redirected_to hq_scheduling_sign_ups_position_path(@subject, @position.id)
+    assert_not PersonSlot.have_slot?(@subject.id, @slot.id)
+  end
+
+  test "an admin forces a sign-up past unmet requirements" do
+    ensure_role(Role::ADMIN, "Admin")
+    grant_role(@viewer, Role::ADMIN)
+    @subject.update_columns(bpguid: nil)
+
+    get hq_scheduling_sign_ups_path(@subject, position_id: "0") # index asks about every position held
+    assert_response :success
+
+    get hq_scheduling_sign_ups_position_path(@subject, @position.id)
+    assert_response :success
+    assert_select "[role=alert]", text: /Sign-Ups Blocked/
+    assert_select slot_card(@slot), "a", { text: /Add to Schedule/ }
+
+    path = hq_scheduling_sign_ups_slot_path(@subject, position_id: @position.id, slot_id: @slot.id)
+    post path, as: :turbo_stream
+    assert_includes @response.body, Scheduling::REQUIREMENT_LABELS[Scheduling::MISSING_BPGUID]
+    assert_includes @response.body, "Add Anyway"
+
+    post path, params: { force: "1" }, as: :turbo_stream
+    assert PersonSlot.have_slot?(@subject.id, @slot.id)
+  end
+
+  test "an operator who may not force is refused, whatever the request says" do
+    full = create_slot(@position, begins: 3.days.from_now, signed_up: 10)
+
+    post hq_scheduling_sign_ups_slot_path(@subject, position_id: @position.id, slot_id: full.id),
+         params: { force: "1" }, as: :turbo_stream
+    assert_includes @response.body, "Sorry, the shift has become full."
+    assert_not_includes @response.body, "Add Anyway"
+    assert_not PersonSlot.have_slot?(@subject.id, full.id)
+
+    @subject.update_columns(bpguid: nil)
+    get hq_scheduling_sign_ups_position_path(@subject, @position.id)
+    assert_redirected_to hq_scheduling_path(@subject, year: Current.year)
   end
 
   test "no hq available sign-ups page links out of the hq namespace" do

@@ -33,7 +33,8 @@ module Scheduling::Query
   # what slots the person is already signed up for.
   #
   # NOTE: A slot may be returned where the person no longer holds the position
-  # yet still has the shift signup.
+  # yet still has the shift signup. A slot that has not been activated is
+  # returned only to someone signed up for it.
   #
   # @param person_id [Integer]
   # @param year [Integer]
@@ -319,7 +320,7 @@ module Scheduling::Query
              .select("IF(person_slot.person_id IS NULL, FALSE, TRUE) as person_assigned")
 
     if person_positions.any?
-      sql.where("person_slot.person_id IS NOT NULL OR slot.position_id IN (?)", person_positions)
+      sql.where("person_slot.person_id IS NOT NULL OR (slot.active AND slot.position_id IN (?))", person_positions)
     else
       sql.where("person_slot.person_id IS NOT NULL")
     end

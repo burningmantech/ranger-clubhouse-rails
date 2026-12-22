@@ -200,6 +200,81 @@ class Person::SchedulingControllerTest < ActionDispatch::IntegrationTest
     assert_includes @response.body, "You Can Now Submit an MVR Request"
   end
 
+  # The applicant has unmet requirements, so the pages open read-only for everyone else.
+  test "a mentor forces an Alpha sign-up, and no other position's" do
+    mentor = person(:ranger_with_custom_gender)
+    ensure_role(Role::MENTOR_INTERFACE, "Mentor")
+    grant_role(mentor, Role::MENTOR_INTERFACE)
+    alpha = Position.find_or_initialize_by(id: Position::ALPHA)
+    alpha.update!(title: "Alpha", active: true)
+    applicant = person(:alpha_ranger)
+    travel_to Time.zone.local(Current.year, 6, 15, 12)
+    alpha_slot, other_slot = [alpha, @position].map do |position|
+      PersonPosition.find_or_create_by!(person: applicant, position:)
+      create_slot(position, begins: 1.hour.from_now)
+    end
+    sign_in_as(mentor)
+
+    get person_scheduling_sign_ups_position_path(applicant, position_id: alpha.id)
+    assert_select "turbo-frame#slot_#{alpha_slot.id} a", text: /Add to Schedule/
+    get person_scheduling_sign_ups_position_path(applicant, position_id: @position.id)
+    assert_select "turbo-frame#slot_#{other_slot.id}"
+    assert_select "a", text: /Add to Schedule/, count: 0
+
+    post person_scheduling_sign_ups_slot_path(applicant, position_id: alpha.id, slot_id: alpha_slot.id),
+         as: :turbo_stream
+    assert_includes @response.body, "Add Anyway"
+
+    [alpha_slot, other_slot].each do |slot|
+      post person_scheduling_sign_ups_slot_path(applicant, position_id: slot.position_id, slot_id: slot.id),
+           params: { force: "1" }, as: :turbo_stream
+    end
+    assert PersonSlot.have_slot?(applicant.id, alpha_slot.id)
+    assert_not PersonSlot.have_slot?(applicant.id, other_slot.id)
+  end
+
+  test "a mentor removes an ended Alpha sign-up, and no other position's" do
+    mentor = person(:ranger_with_custom_gender)
+    ensure_role(Role::MENTOR_INTERFACE, "Mentor")
+    grant_role(mentor, Role::MENTOR_INTERFACE)
+    alpha = Position.find_or_initialize_by(id: Position::ALPHA)
+    alpha.update!(title: "Alpha", active: true)
+    applicant = person(:alpha_ranger)
+    travel_to Time.zone.local(Current.year, 6, 15, 12)
+    sign_in_as(mentor)
+
+    { alpha => true, @position => false }.each do |position, removable|
+      PersonPosition.find_or_create_by!(person: applicant, position:)
+      slot = create_slot(position, begins: 2.days.ago)
+      PersonSlot.create!(person: applicant, slot:)
+
+      get person_scheduling_sign_ups_position_path(applicant, position_id: position.id)
+      assert_select "turbo-frame#slot_#{slot.id}"
+      assert_select "a", { text: /Remove from Schedule/, count: removable ? 1 : 0 }, position.title
+
+      delete person_scheduling_sign_ups_slot_path(applicant, position_id: position.id, slot_id: slot.id), as: :turbo_stream
+      assert_equal removable, !PersonSlot.have_slot?(applicant.id, slot.id), position.title
+    end
+  end
+
+  test "a past year's shifts offer no forced sign-up or removal" do
+    PersonPosition.find_or_create_by!(person: @target, position: @position)
+    slot, held = [8, 16].map { create_slot(@position, begins: Time.zone.local(@past_year, 8, 25, it)) }
+    PersonSlot.create!(person: @target, slot: held)
+    sign_in_as(@viewer)
+
+    get person_scheduling_sign_ups_position_path(@target, position_id: @position.id, year: @past_year)
+
+    assert_select "turbo-frame#slot_#{slot.id}"
+    assert_select "turbo-frame#slot_#{held.id}"
+    assert_select "a", text: /Add to Schedule|Remove from Schedule/, count: 0
+
+    post person_scheduling_sign_ups_slot_path(@target, position_id: @position.id, slot_id: slot.id, year: @past_year),
+         params: { force: "1" }, as: :turbo_stream
+    assert_response :success
+    assert_not PersonSlot.have_slot?(@target.id, slot.id)
+  end
+
   private
 
   def ensure_role(id, title)
