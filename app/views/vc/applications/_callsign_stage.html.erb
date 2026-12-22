@@ -63,7 +63,7 @@
             <% elsif taken_by_other %>
               <%= ui_badge "Taken by existing account", :error %>
               <%= link_to "#{screened[:existing_person].callsign} (#{screened[:existing_person].status})",
-                          person_path(screened[:existing_person]), class: "underline" %>
+                          person_path(screened[:existing_person]) %>
             <% elsif screened[:reserved_handles].present? %>
               <% screened[:reserved_handles].each do |reservation| %>
                 <%= ui_badge "Reserved: #{reservation.type_label}", :warning %>

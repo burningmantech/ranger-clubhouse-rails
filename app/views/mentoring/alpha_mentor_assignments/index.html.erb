@@ -52,7 +52,7 @@
     <%= ui_callout_box :warning, accent: true, title: "That Shift Has No Pods Yet" do %>
       No pods have been formed for <%= alpha_mentor_slot_label(@prefill_slot) %>, so there was nothing to
       copy. Build them on the
-      <%= link_to "Alpha Pods", mentoring_alpha_pods_path(year: @year), class: "underline font-semibold" %>
+      <%= link_to "Alpha Pods", mentoring_alpha_pods_path(year: @year), class: "font-semibold" %>
       page first, or pick the mentors here by hand.
     <% end %>
   <% elsif @prefill %>
@@ -101,7 +101,7 @@
   <%= ui_callout_box :info, icon: "lightbulb", icon_type: :solid, accent: true, class: "my-4" do %>
     <strong>Recording a pass or a bonk here does not change anyone's account status.</strong>
     Use
-    <%= link_to "Convert Prospectives", mentoring_convert_prospectives_path, class: "underline font-semibold" %>
+    <%= link_to "Convert Prospectives", mentoring_convert_prospectives_path, class: "font-semibold" %>
     and the Alpha Status page for that.
   <% end %>
 

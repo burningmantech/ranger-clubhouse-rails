@@ -363,8 +363,7 @@ module Communication
     def rbs_broadcast_link(message)
       return tag.span("—", class: "text-stone-subtle") unless message.broadcast_id
 
-      link_to "##{message.broadcast_id}", communication_rbs_history_broadcast_path(message.broadcast_id),
-              class: "underline"
+      link_to "##{message.broadcast_id}", communication_rbs_history_broadcast_path(message.broadcast_id)
     end
 
     # Whether a message carries text worth opening: what a phone sent in, and

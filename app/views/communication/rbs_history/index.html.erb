@@ -73,7 +73,7 @@
       <% @broadcasts.each do |broadcast| %>
         <%= t.row do %>
           <%= t.row_header class: "whitespace-nowrap" do %>
-            <%= link_to communication_rbs_history_broadcast_path(broadcast), class: "underline" do %>
+            <%= link_to communication_rbs_history_broadcast_path(broadcast) do %>
               <%= datetime_format(broadcast.created_at, year: true) %>
             <% end %>
           <% end %>

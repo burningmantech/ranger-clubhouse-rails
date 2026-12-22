@@ -22,7 +22,7 @@
     </strong>
     Texts, emails and Clubhouse messages are queued and go out over the next few minutes.
     <% if history_path %>
-      What became of each is on <%= link_to "this broadcast's page", history_path, class: "underline font-semibold" %>.
+      What became of each is on <%= link_to "this broadcast's page", history_path, class: "font-semibold" %>.
     <% end %>
     <%= rbs_unreachable_sentence(unreached) if unreached.any? %>
   <% end %>

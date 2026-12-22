@@ -109,7 +109,7 @@ module Vc::CreateProspectivesHelper
   def prospective_person_link(person)
     return value_or_dash(nil) if person.nil?
 
-    link_to "#{person.callsign} (#{person.status})", person_path(person.id), class: "underline font-semibold"
+    link_to "#{person.callsign} (#{person.status})", person_path(person.id), class: "font-semibold"
   end
 
   def application_salesforce_link(application)

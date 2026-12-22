@@ -14,7 +14,7 @@
 <% end %>
 
 <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid do %>
-  Questions about this page? See <%= link_to "How This Page Behaves", "#create-help", class: "underline font-semibold" %> below.
+  Questions about this page? See <%= link_to "How This Page Behaves", "#create-help", class: "font-semibold" %> below.
 <% end %>
 
 <% if @auth_error %>
@@ -98,12 +98,12 @@
     <dt>Which applications show up here?</dt>
     <dd>
       Approved applications for <%= Current.year %> that are awaiting account creation.
-      Approve applications on the <%= link_to "Applications", vc_applications_path, class: "underline" %>
+      Approve applications on the <%= link_to "Applications", vc_applications_path %>
       page first.
     </dd>
     <dt>Where do the applications come from?</dt>
     <dd>
-      The <%= link_to "Salesforce Application Import", vc_application_import_path, class: "underline" %>
+      The <%= link_to "Salesforce Application Import", vc_application_import_path %>
       page pulls them out of Salesforce and into the Clubhouse.
     </dd>
     <dt>Is it safe to run this twice?</dt>

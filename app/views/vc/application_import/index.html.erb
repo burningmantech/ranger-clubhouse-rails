@@ -14,7 +14,7 @@
 <% end %>
 
 <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid do %>
-  Questions about this page? See <%= link_to "How the Import Behaves", "#import-help", class: "underline font-semibold" %> below.
+  Questions about this page? See <%= link_to "How the Import Behaves", "#import-help", class: "font-semibold" %> below.
 <% end %>
 
 <% if @auth_error %>
@@ -81,7 +81,7 @@
     <dd>
       It never creates Clubhouse accounts, sends email, or changes anything in Salesforce.
       Creating accounts from approved applications is a separate, later step &mdash; see
-      <%= link_to "Create Prospectives", vc_create_prospectives_path, class: "underline" %>.
+      <%= link_to "Create Prospectives", vc_create_prospectives_path %>.
     </dd>
   </dl>
 <% end %>

@@ -41,13 +41,13 @@
 <% elsif related_applications.any? { |related| related.year == application.year && !related.stop_status? && !related.status_hold_email_verify? } %>
   <%= ui_callout_box :warning do %>
     <strong>Multiple active applications found for this year.</strong>
-    See <%= link_to "Related Applications", "#section-related", class: "underline font-semibold" %> below.
+    See <%= link_to "Related Applications", "#section-related", class: "font-semibold" %> below.
   <% end %>
 <% end %>
 
 <% if application.existing_account %>
   <% account = application.existing_account %>
-  <% account_link = link_to("#{account.callsign} (#{account.status})", person_path(account), class: "underline font-semibold") %>
+  <% account_link = link_to("#{account.callsign} (#{account.status})", person_path(account), class: "font-semibold") %>
   <% if application.status_created? %>
     <%= ui_callout_box :success do %>
       <strong>Application was approved, and an account created:</strong> <%= account_link %>
