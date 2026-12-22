@@ -8,10 +8,7 @@ class People::LocationMapController < ApplicationController
 
   layout "people"
 
-  # The four roles that plan, train, and recruit — the same audience as People
-  # by Location.
-  authorize_role [Role::ADMIN, Role::MENTOR_INTERFACE, Role::TRAINING_INTERFACE, Role::VC_INTERFACE],
-                 message: "Admin, Mentor, Trainer, or VC role required to view the people location map."
+  before_action :authorize_location_map
 
   def index
     raw = scoped_params(:filter, :country, :region, :state, :within, :for_country,
@@ -41,6 +38,12 @@ class People::LocationMapController < ApplicationController
   end
 
   private
+
+  def authorize_location_map
+    return if PeopleLocationMapReport.viewable_by?(Current.person)
+
+    not_authorized_redirect("Admin, Mentor, Trainer, ART Trainer, or VC role required to view the people location map.")
+  end
 
   # Coordinates stay out of the CSV so exported data cannot be plotted on a
   # non-Google map.

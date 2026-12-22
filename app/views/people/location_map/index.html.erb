@@ -32,8 +32,11 @@
     <dt>Why can a state or region filter miss people?</dt>
     <dd>Region and state filters follow the address as typed on each person's record, so a blank or spelled-out state is left out.</dd>
 
-    <dt>Where can I see the people themselves?</dt>
-    <dd>Open <%= link_to "People by Location", people_by_location_path %> to see individual people and their addresses.</dd>
+    <%# ART trainers reach this page but not that one. %>
+    <% if has_role?(People::PeopleByLocationController.authorized_roles) %>
+      <dt>Where can I see the people themselves?</dt>
+      <dd>Open <%= link_to "People by Location", people_by_location_path %> to see individual people and their addresses.</dd>
+    <% end %>
   </dl>
 <% end %>
 

@@ -2548,7 +2548,7 @@ Trap: The `:status` segment is `PeopleByStatusReport.slug(status)` (`past-prospe
 
 ### People Location Map
 Reach it: `GET /people/location-map` → People › People Menu › People Location Map (filters as `filter[...]`; CSV is the same GET as `.csv`)
-Gate: `ADMIN`, `MENTOR`, `TRAINER`, `VC`
+Gate: `PeopleLocationMapReport.viewable_by?` (`ADMIN`, `MENTOR`, `TRAINER`, `VC`, or any role composed on `ART_TRAINER_BASE`), asked by the controller and the menu item
 Controller: `app/controllers/people/location_map_controller.rb` (`index` html + csv via `CsvExportConcern`; `layout "people"`)
 Owner: `PeopleLocationMapReport` (`app/lib/reports/people_location_map_report.rb`), `People::LocationMapHelper` (`app/helpers/people/location_map_helper.rb`), `location_map_controller.js` (`app/javascript/controllers/location_map_controller.js`)
 Touches: `person`, `position`, `slot`, `person_slot`, `trainee_status`, `setting` (`Setting::GOOGLE_MAPS_BROWSER_KEY`, `Setting::GOOGLE_MAPS_MAP_ID`, `Setting::GOOGLE_GEOCODING_API`)

@@ -68,6 +68,14 @@ class PeopleLocationMapReport
   end
   private_constant :Cell
 
+  # Who may open the page: the audience of People by Location, plus the trainers
+  # of any ART. An ART Interface permission is composed per training, so no list
+  # of role ids can name them all. The controller and the menu item both ask this.
+  def self.viewable_by?(person)
+    person.has_role?([Role::ADMIN, Role::MENTOR_INTERFACE, Role::TRAINING_INTERFACE, Role::VC_INTERFACE]) ||
+      person.has_role_base?(Role::ART_TRAINER_BASE)
+  end
+
   # Distinct non-blank country codes currently stored on person records.
   def self.countries
     Person.where.not(country: [nil, ""]).distinct.pluck(:country).compact_blank.sort

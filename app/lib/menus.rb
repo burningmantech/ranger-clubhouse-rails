@@ -321,7 +321,7 @@ module Menus
           { title: "People Location Map", path: :people_location_map_path,
             active_prefix: true,
             description: "Where people live, grouped into nearby areas",
-            visible_if: { roles: [Role::ADMIN, Role::MENTOR_INTERFACE, Role::TRAINING_INTERFACE, Role::VC_INTERFACE] } },
+            visible_if: { proc: ->(context) { PeopleLocationMapReport.viewable_by?(context[:person]) } } },
           { title: "People Search", path: :people_search_path,
             active_prefix: true,
             description: "Find accounts by status, history, training, photo, and ticketing progress",
