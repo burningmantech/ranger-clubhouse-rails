@@ -70,8 +70,6 @@
     <% end %>
     <%= t.body do %>
       <% @change.entries.each_with_index do |entry, index| %>
-        <%# The striped background wins on nth-child, so the problem tint needs
-            the important flag to show through it. %>
         <%= t.row id: "preview-entry-#{index}", state: (:error if entry.category == :problem) do %>
           <%= t.row_header do %>
             <% if entry.person %>

@@ -12,7 +12,7 @@ require Rails.root.join("lib/css_matchers")
 #
 # bin/css_lint.rb counts them by reading source, and a pattern cannot read every
 # place a class name gets written: a lone token in a hash
-# (`row: "!bg-error/10"`), a string with a quote or an interpolation in it.
+# (`row: "bg-error/10"`), a string with a quote or an interpolation in it.
 # However a utility class was spelled on its way to Tailwind, its rule is in the
 # build, so that is where the lists are held.
 #
@@ -44,10 +44,6 @@ class CompiledStylesheetTest < ActiveSupport::TestCase
   }.freeze
 
   IMPORTANT = {
-    "!bg-error/10" => "SeverityStyleHelper row tint: the odd:/even: stripe is :nth-child and outranks a plain background",
-    "!bg-warning/10" => "SeverityStyleHelper, against the same stripe",
-    "!bg-success/10" => "TableHelper::ROW_STATES, against the same stripe",
-    "!bg-base-300" => "TableHelper::ROW_STATES, against the same stripe",
     "hidden!" => "toggle_controller.js: has to outweigh a display utility on the element it closes"
   }.freeze
 
@@ -100,6 +96,14 @@ class CompiledStylesheetTest < ActiveSupport::TestCase
   test "every arbitrary value in the build is on the list" do
     assert_listed ARBITRARY, :arbitrary?, "arbitrary value",
                   "It is usually a scale step or a theme token: use that."
+  end
+
+  test "the table row fills weigh nothing, so a tint on the row beats the stripe and the hover" do
+    fills = []
+    CssMatchers.each_rule(self.class.css) { |selector, _| fills << selector if selector.match?(/\.table-row-(?:base|hover|striped)/) }
+
+    assert_equal 4, fills.size, fills.inspect
+    assert_empty fills.grep_v(/\A:where\([^,]*\)\z/), "Not wholly inside :where(): a t.row state: would lose its tint"
   end
 
   test "every class the app writes has a rule in the build" do

@@ -48,12 +48,10 @@ module TableHelper
   # "fine" has to stop before `state:` -- see Scheduling::ShiftSignupsHelper.
   #
   # base-300 for a total because base-200 is already the stripe colour, and a
-  # sum tinted the same as every even row is not marked at all. The "!" is
-  # load-bearing throughout for the reason SeverityStyleHelper gives:
-  # `odd:`/`even:` is :nth-child and outranks a plain background utility.
+  # sum tinted the same as every even row is not marked at all.
   ROW_STATES = {
-    success: "!bg-success/10",
-    total: "!bg-base-300 font-semibold"
+    success: "bg-success/10",
+    total: "bg-base-300 font-semibold"
   }.freeze
 
   # Renders a DaisyUI-styled table.
@@ -283,12 +281,8 @@ module TableHelper
     #
     # `state:` is how a row says what it is. Before it existed every report
     # spelled its own tint, and eleven of them had arrived at four different
-    # spellings of two meanings -- `!bg-error/10`, a bare `bg-error/10` that
-    # only survives because its table happens not to be striped, a page-local
-    # helper, and a `font-semibold bg-base-200` totals row whose tint loses to
-    # the stripe on every odd row. Each one carried its own comment
-    # rediscovering why the "!" is needed. Naming the state instead of the
-    # paint is what stops that: the tint is decided once, here.
+    # spellings of two meanings. Naming the state instead of the paint is what
+    # stops that: the tint is decided once, here.
     #
     # A tint is never the only signal -- the tinted row also has to say why in
     # words, a badge, or an icon. Colour alone fails a colourblind reader and a

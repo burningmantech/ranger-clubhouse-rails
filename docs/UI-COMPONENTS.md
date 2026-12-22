@@ -385,7 +385,7 @@ a `button_action ... controller: "toggle"` control pointing at the same id.
   "Callsign: Teams…" on a phone.
 
 **Pass `striped: false` on any table using detail rows.** `table-row-striped` is
-`odd:`/`even:`, which is `:nth-child` — a hidden detail row still counts, so with
+`:nth-child(even)` — a hidden detail row still counts, so with
 two rows per record every summary row lands on the same parity and the stripes
 stop telling records apart.
 
