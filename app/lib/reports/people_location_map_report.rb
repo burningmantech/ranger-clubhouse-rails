@@ -11,6 +11,17 @@ class PeopleLocationMapReport
   WITHIN_OPTIONS = [10, 25, 50, 100].freeze   # miles
   DEFAULT_WITHIN = 50
   DEFAULT_STATUSES = [Person::ACTIVE].freeze
+  # The last Years of Rangering choice, which stands for itself and everything above.
+  MAX_YEARS = 10
+  YEARS_OPTIONS = (0..MAX_YEARS).to_a.freeze
+  TRAINING_COMPLETED = "completed"
+  TRAINING_PENDING = "pending"
+  TRAINING_NOT_COMPLETED = "not-completed"
+  TRAINING_RESULTS = {
+    TRAINING_COMPLETED => "Completed",
+    TRAINING_PENDING => "Pending",
+    TRAINING_NOT_COMPLETED => "Not Completed"
+  }.freeze
   # A cell is 0.1 degree on a side: coordinates rounded to this many decimals.
   CELL_PRECISION = 1
   EARTH_RADIUS_MILES = 3958.8
@@ -48,7 +59,8 @@ class PeopleLocationMapReport
   NO_PLACE_LABEL = "Place not on file"
 
   Area    = Data.define(:label, :count, :latitude, :longitude)
-  Filters = Data.define(:country, :region, :state, :statuses, :within)
+  Filters = Data.define(:country, :region, :state, :statuses, :within,
+                        :years, :training, :training_year, :training_result)
   Result  = Data.define(:areas, :mapped, :unmapped)
 
   Cell = Data.define(:latitude, :longitude, :people) do
@@ -61,6 +73,17 @@ class PeopleLocationMapReport
     Person.where.not(country: [nil, ""]).distinct.pluck(:country).compact_blank.sort
   end
 
+  # [label, position id] for every active training position, In-Person Training first.
+  def self.trainings
+    others = Position.active.by_type(Position::TYPE_TRAINING).where.not(id: Position::TRAINING)
+    [["In-Person Training", Position::TRAINING]] + others.ordered_by_title.pluck(:title, :id)
+  end
+
+  # Newest first. The current year is offered even before it has any slots.
+  def self.training_years
+    (Slot.find_years | [Current.year]).sort.reverse
+  end
+
   # The single place raw filter parameters are normalized. Every caller — the
   # query, the form, the chips, and the CSV link — reads the returned Filters so
   # nothing can claim a filter the query did not apply.
@@ -69,7 +92,11 @@ class PeopleLocationMapReport
   # drawn for. When the user changes Country, those selects still submit the
   # previous country's choice; drop both so shared codes like WA (US/AU) or NT
   # (CA/AU) never carry across countries.
-  def self.filters(country: nil, region: nil, state: nil, statuses: nil, within: nil, for_country: nil)
+  #
+  # The training year and result mean nothing without a training, so both are
+  # nil unless one is chosen.
+  def self.filters(country: nil, region: nil, state: nil, statuses: nil, within: nil, for_country: nil,
+                   years: nil, training: nil, training_year: nil, training_result: nil)
     normalized_country = normalize_country(country)
     country_changed = for_country.is_a?(String) && for_country.present? && for_country != normalized_country
 
@@ -78,12 +105,18 @@ class PeopleLocationMapReport
     normalized_state = country_changed ? nil : normalize_state(state, normalized_country)
     normalized_region = country_changed || normalized_state ? nil : normalize_region(region, normalized_country)
 
+    normalized_training = normalize_training(training)
+
     Filters.new(
       country: normalized_country,
       region: normalized_region,
       state: normalized_state,
       statuses: normalize_statuses(statuses),
-      within: normalize_within(within)
+      within: normalize_within(within),
+      years: YEARS_OPTIONS.find { |count| count.to_s == years.to_s },
+      training: normalized_training,
+      training_year: (normalize_training_year(training_year) if normalized_training),
+      training_result: (training_result if normalized_training && TRAINING_RESULTS.key?(training_result))
     )
   end
 
@@ -137,6 +170,18 @@ class PeopleLocationMapReport
   end
   private_class_method :normalize_within
 
+  def self.normalize_training(training)
+    return nil if training.blank?
+
+    trainings.map(&:last).find { |id| id.to_s == training.to_s }
+  end
+  private_class_method :normalize_training
+
+  def self.normalize_training_year(year)
+    training_years.find { |option| option.to_s == year.to_s } || Current.year
+  end
+  private_class_method :normalize_training_year
+
   def self.scoped_people(filters)
     scope = Person.where(status: filters.statuses)
     scope = scope.where(country: filters.country) if filters.country
@@ -148,9 +193,41 @@ class PeopleLocationMapReport
       scope = scope.where(state: states) if states
     end
 
-    scope
+    if filters.years
+      # Anything but a JSON array, NULL included, is no years.
+      scope = scope.where("LEAST(IF(JSON_TYPE(years_as_ranger) = 'ARRAY', JSON_LENGTH(years_as_ranger), 0), ?) = ?",
+                          MAX_YEARS, filters.years)
+    end
+
+    filters.training ? signed_up_for_training(scope, filters) : scope
   end
   private_class_method :scoped_people
+
+  # The three results never overlap: one passed session completes the training
+  # whatever the others say, then any session without a verdict leaves it
+  # pending. A sign-up with no trainee_status row is pending too.
+  def self.signed_up_for_training(scope, filters)
+    sign_ups = PersonSlot.joins(:slot).where(slot: {
+      position_id: Training.session_position_ids(filters.training),
+      begins_year: filters.training_year,
+      active: true
+    })
+    scope = scope.where(id: sign_ups.select(:person_id))
+    return scope unless filters.training_result
+
+    verdict = TraineeStatus.where("trainee_status.person_id = person_slot.person_id")
+                           .where("trainee_status.slot_id = person_slot.slot_id")
+    passed = sign_ups.where(verdict.passed.arel.exists).select(:person_id)
+    unscored = sign_ups.where.not(verdict.where.not(status: TraineeStatus::STATUS_PENDING).arel.exists)
+                       .select(:person_id)
+
+    case filters.training_result
+    when TRAINING_COMPLETED then scope.where(id: passed)
+    when TRAINING_PENDING then scope.where(id: unscored).where.not(id: passed)
+    when TRAINING_NOT_COMPLETED then scope.where.not(id: unscored).where.not(id: passed)
+    end
+  end
+  private_class_method :signed_up_for_training
 
   def self.build_cells(rows)
     buckets = Hash.new { |hash, key| hash[key] = [] }

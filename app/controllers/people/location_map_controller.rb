@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 # Geographic clustering of people by area, built from geocoded coordinates.
-# Not year-scoped: addresses are today's.
+# Not year-scoped: addresses are today's. The one year on the page belongs to
+# the training filter.
 class People::LocationMapController < ApplicationController
   include CsvExportConcern
 
@@ -13,20 +14,26 @@ class People::LocationMapController < ApplicationController
                  message: "Admin, Mentor, Trainer, or VC role required to view the people location map."
 
   def index
-    raw = scoped_params(:filter, :country, :region, :state, :within, :for_country, statuses: [])
+    raw = scoped_params(:filter, :country, :region, :state, :within, :for_country,
+                        :years, :training, :training_year, :training_result, statuses: [])
     @filters = PeopleLocationMapReport.filters(
       country: raw[:country],
       region: raw[:region],
       state: raw[:state],
       statuses: raw[:statuses],
       within: raw[:within],
-      for_country: raw[:for_country]
+      for_country: raw[:for_country],
+      years: raw[:years],
+      training: raw[:training],
+      training_year: raw[:training_year],
+      training_result: raw[:training_result]
     )
     @result = PeopleLocationMapReport.execute(@filters)
 
     respond_to do |format|
       format.html do
         @countries = PeopleLocationMapReport.countries
+        @trainings = PeopleLocationMapReport.trainings
         @map_key, @map_id = configured_map_settings
       end
       format.csv { send_csv(csv_rows(@result.areas), filename: "people-location-map.csv") }

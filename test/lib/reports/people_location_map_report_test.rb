@@ -33,6 +33,23 @@ class PeopleLocationMapReportTest < ActiveSupport::TestCase
     subject
   end
 
+  # The people a filter leaves on the map, each placed in a city of their own.
+  def mapped_cities(**filters)
+    PeopleLocationMapReport.execute(PeopleLocationMapReport.filters(within: 10, **filters))
+                           .areas.map { |area| area.label.split(",").first }.sort
+  end
+
+  def create_training(title, id: nil, active: true, type: Position::TYPE_TRAINING)
+    Position.create!(id:, title:, type:, active:)
+  end
+
+  def sign_up(person, position, verdict: nil, year: Current.year, active: true)
+    slot = Slot.create!(position:, max: 10, active:, description: "#{position.title} session",
+                        begins: Time.zone.local(year, 5, 10, 9), ends: Time.zone.local(year, 5, 10, 17))
+    PersonSlot.create!(person:, slot:)
+    TraineeStatus.create!(person:, slot:, status: verdict) if verdict
+  end
+
   # ---------------------------------------------------------------- regions
 
   test "every US state code is in exactly one US region" do
@@ -224,6 +241,105 @@ class PeopleLocationMapReportTest < ActiveSupport::TestCase
     assert_equal 100, PeopleLocationMapReport.filters(within: 100).within
   end
 
+  # ---------------------------------------------------------------- years of rangering
+
+  test "years of rangering counts the array, 10 takes everyone above it, and anything but an array is zero" do
+    place(@active, country: "US", state: "CA", city: "One", lat: 37.0, lng: -122.0)
+    place(@second_active, country: "US", state: "CA", city: "Ten", lat: 38.0, lng: -122.0)
+    place(@third_active, country: "US", state: "CA", city: "Twelve", lat: 39.0, lng: -122.0)
+    place(@prospective, country: "US", state: "CA", city: "Empty", lat: 40.0, lng: -122.0)
+    place(@alpha, country: "US", state: "CA", city: "Null", lat: 41.0, lng: -122.0)
+    @active.update_column(:years_as_ranger, [2024])
+    @second_active.update_column(:years_as_ranger, (2010..2019).to_a)
+    @third_active.update_column(:years_as_ranger, (2008..2019).to_a)
+    @prospective.update_column(:years_as_ranger, [])
+    Person.where(id: @alpha.id).update_all("years_as_ranger = NULL")
+
+    assert_equal ["Empty", "Null"], mapped_cities(years: "0")
+    assert_equal ["One"], mapped_cities(years: "1")
+    assert_empty mapped_cities(years: "9")
+    assert_equal ["Ten", "Twelve"], mapped_cities(years: "10")
+    assert_equal 5, mapped_cities.size
+  end
+
+  test "years outside the choices are no filter" do
+    [nil, "", "11", "-1", "1abc", ["1"]].each do |years|
+      assert_nil PeopleLocationMapReport.filters(years:).years, years.inspect
+    end
+  end
+
+  # ---------------------------------------------------------------- training
+
+  test "the training choices are In-Person Training, then the other active training positions by title" do
+    create_training("Training", id: Position::TRAINING)
+    create_training("Sandman Training")
+    create_training("Green Dot Training")
+    create_training("Retired Training", active: false)
+    create_training("Dirt", type: Position::TYPE_FRONTLINE)
+
+    choices = PeopleLocationMapReport.trainings
+
+    assert_equal ["In-Person Training", Position::TRAINING], choices.first
+    assert_equal ["Green Dot Training", "Sandman Training"], choices.drop(1).map(&:first)
+  end
+
+  test "training keeps people signed up for an active session of it in the year" do
+    in_person = create_training("Training", id: Position::TRAINING)
+    green_dot = create_training("Green Dot Training")
+    place(@active, country: "US", state: "CA", city: "This Year", lat: 37.0, lng: -122.0)
+    place(@second_active, country: "US", state: "CA", city: "Last Year", lat: 38.0, lng: -122.0)
+    place(@third_active, country: "US", state: "CA", city: "Other Training", lat: 39.0, lng: -122.0)
+    place(@prospective, country: "US", state: "CA", city: "Cancelled", lat: 40.0, lng: -122.0)
+    place(@alpha, country: "US", state: "CA", city: "No Sign-Up", lat: 41.0, lng: -122.0)
+    sign_up(@active, in_person)
+    sign_up(@second_active, in_person, year: Current.year - 1)
+    sign_up(@third_active, green_dot)
+    sign_up(@prospective, in_person, active: false)
+
+    training = in_person.id.to_s
+    assert_equal ["This Year"], mapped_cities(training:)
+    assert_equal ["Last Year"], mapped_cities(training:, training_year: (Current.year - 1).to_s)
+    assert_equal ["Other Training"], mapped_cities(training: green_dot.id.to_s)
+  end
+
+  test "each signed-up person has exactly one training result" do
+    in_person = create_training("Training", id: Position::TRAINING)
+    place(@active, country: "US", state: "CA", city: "No Show Then Passed", lat: 36.0, lng: -122.0)
+    sign_up(@active, in_person, verdict: TraineeStatus::STATUS_NO_SHOW)
+    sign_up(@active, in_person, verdict: TraineeStatus::STATUS_PASSED)
+    place(@second_active, country: "US", state: "CA", city: "No Row", lat: 37.0, lng: -122.0)
+    sign_up(@second_active, in_person)
+    place(@third_active, country: "US", state: "CA", city: "Pending Row", lat: 38.0, lng: -122.0)
+    sign_up(@third_active, in_person, verdict: TraineeStatus::STATUS_PENDING)
+    place(@prospective, country: "US", state: "CA", city: "No Show Then Unscored", lat: 39.0, lng: -122.0)
+    sign_up(@prospective, in_person, verdict: TraineeStatus::STATUS_NO_SHOW)
+    sign_up(@prospective, in_person)
+    place(@alpha, country: "US", state: "CA", city: "No Show", lat: 40.0, lng: -122.0)
+    sign_up(@alpha, in_person, verdict: TraineeStatus::STATUS_NO_SHOW)
+    place(@inactive, country: "US", state: "CA", city: "Not Passed", lat: 41.0, lng: -122.0)
+    sign_up(@inactive, in_person, verdict: TraineeStatus::STATUS_NOT_PASSED)
+    # A pass from another year is not this year's result.
+    sign_up(@inactive, in_person, verdict: TraineeStatus::STATUS_PASSED, year: Current.year - 1)
+    place(@echelon, country: "US", state: "CA", city: "No Sign-Up", lat: 42.0, lng: -122.0)
+
+    training = in_person.id.to_s
+    assert_equal ["No Show Then Passed"], mapped_cities(training:, training_result: "completed")
+    assert_equal ["No Row", "No Show Then Unscored", "Pending Row"], mapped_cities(training:, training_result: "pending")
+    assert_equal ["No Show", "Not Passed"], mapped_cities(training:, training_result: "not-completed")
+  end
+
+  test "a year or result without a valid training is dropped, and unknown ones fall back" do
+    inactive = create_training("Retired Training", active: false)
+    [nil, "", "0", "abc", inactive.id.to_s].each do |training|
+      filters = PeopleLocationMapReport.filters(training:, training_year: Current.year.to_s, training_result: "completed")
+      assert_equal [nil, nil, nil], [filters.training, filters.training_year, filters.training_result], training.inspect
+    end
+
+    filters = PeopleLocationMapReport.filters(training: Position::TRAINING.to_s, training_year: "1900", training_result: "bogus")
+    assert_equal [Position::TRAINING, Current.year, nil],
+                 [filters.training, filters.training_year, filters.training_result]
+  end
+
   # ---------------------------------------------------------------- clustering
 
   test "neighbouring cells merge at 50 miles while a person 200 miles away stays separate until within covers them" do
@@ -239,10 +355,7 @@ class PeopleLocationMapReportTest < ActiveSupport::TestCase
     assert_equal [["Palo Alto, CA", 2], ["Bakersfield, CA", 1]],
                  at_50.areas.map { |area| [area.label, area.count] }
 
-    wider = PeopleLocationMapReport::Filters.new(
-      country: "US", region: nil, state: nil,
-      statuses: PeopleLocationMapReport::DEFAULT_STATUSES, within: 250
-    )
+    wider = PeopleLocationMapReport.filters(country: "US").with(within: 250)
     at_250 = PeopleLocationMapReport.execute(wider)
 
     assert_equal 1, at_250.areas.size
