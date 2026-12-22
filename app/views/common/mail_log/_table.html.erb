@@ -44,8 +44,7 @@
           <% end %>
         <% end %>
         <%= t.cell do %>
-          <%= t.detail_row_toggle subject, id: body_dom_id, describing: "message",
-                                  class: "justify-start px-1 text-left normal-case" %>
+          <%= t.detail_row_toggle subject, id: body_dom_id, describing: "message", left: true %>
         <% end %>
       <% end %>
       <%# Below the fold each row becomes its own card, so the opened message

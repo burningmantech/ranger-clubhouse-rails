@@ -29,8 +29,7 @@
           <% timestamp = log_time_format(row.created_at) %>
           <%= t.row class: "align-middle" do %>
             <%= t.cell class: "align-top whitespace-nowrap" do %>
-              <%= t.detail_row_toggle timestamp, id: detail_dom_id, describing: "the whole report",
-                                      class: "justify-start px-1 text-left normal-case" %>
+              <%= t.detail_row_toggle timestamp, id: detail_dom_id, describing: "the whole report", left: true %>
             <% end %>
             <%= t.cell class: log_text_class("align-middle") do %>
               <%= person_display_link(row.person, row.person_id) %>

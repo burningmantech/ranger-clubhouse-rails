@@ -366,10 +366,12 @@ module TableHelper
     #   visible label to form the accessible name
     # @param name [String, nil] the whole accessible name, for a label built
     #   from markup that cannot be read into one
+    # @param left [Boolean] line the label up with the column's text, for a label
+    #   that is the cell's value (a time, a mail subject) rather than a button's name
     # @param options [Hash] additional attributes for the button
-    def detail_row_toggle(label, id:, describing: nil, name: nil, **options)
+    def detail_row_toggle(label, id:, describing: nil, name: nil, left: false, **options)
       accessible_name = name || [label, describing].compact.join(" — ").presence
-      options[:class] = class_names("min-h-9 h-auto py-1.5", options[:class])
+      options[:class] = class_names("min-h-9 h-auto py-1.5", { "justify-start px-1 text-left" => left }, options[:class])
       options[:aria] = { controls: id, expanded: "false", label: accessible_name }
                        .compact.merge(options[:aria] || {})
       options[:data] = { toggle_dom_id_value: id }.merge(options[:data] || {})
