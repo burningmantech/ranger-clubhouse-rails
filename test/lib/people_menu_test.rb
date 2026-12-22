@@ -74,9 +74,12 @@ class PeopleMenuTest < ActiveSupport::TestCase
   # lists, which are what gate the page each item links to: an item gated more
   # tightly than its page hides it from its readers, and one gated more loosely
   # -- or not at all -- links to a redirect. The People sidebar builds from the
-  # same items, so this covers it too.
+  # same items, so this covers it too. The location map has no such list: its
+  # item and its page both ask PeopleLocationMapReport.viewable_by?.
   test "every item carries the gate its controller enforces" do
     MegaMenu.each_item(Menus::PEOPLE[:sections]) do |item|
+      next if item[:title] == LOCATION_MAP
+
       route = Rails.application.routes.recognize_path(MegaMenu.resolve_path(item[:path]))
       controller = "#{route[:controller]}_controller".camelize.constantize
 
@@ -95,6 +98,24 @@ class PeopleMenuTest < ActiveSupport::TestCase
     assert_not_includes titles, BULK_STATUS
     assert_not_includes titles, BULK_LOOKUP
     assert_not_includes titles, UNIFIED_FLAGGING
+  end
+
+  test "every role that reaches the location map sees its item" do
+    { Role::ADMIN => person(:active_ranger),
+      Role::MENTOR_INTERFACE => person(:retired_ranger),
+      Role::TRAINING_INTERFACE => person(:echelon_ranger),
+      Role::VC_INTERFACE => person(:auditor_ranger) }.each do |role_id, holder|
+      Current.reset
+
+      assert_includes titles_for(role_id, holder), LOCATION_MAP, "role #{role_id} cannot see the menu item"
+    end
+  end
+
+  test "an ART trainer sees the location map and nothing else here" do
+    role_id = Role::ART_TRAINER_BASE | Position::GREEN_DOT_TRAINING
+    ensure_role(role_id, "ART Green Dot Interface")
+
+    assert_equal [LOCATION_MAP], titles_for(role_id, person(:inactive_ranger))
   end
 
   # An Event Management gate on the category used to hide all of these from an

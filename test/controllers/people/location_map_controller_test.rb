@@ -89,10 +89,36 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
 
   # ---------------------------------------------------------------- access
 
-  test "a reader with none of the four roles is turned away" do
+  test "a reader with none of the roles is turned away" do
     sign_in_as(@outsider)
     get people_location_map_path
 
+    assert_redirected_to me_root_path
+  end
+
+  # They cannot open People by Location, so the page must not send them there.
+  test "an ART trainer reaches the report and its CSV without the link to People by Location" do
+    role_id = Role::ART_TRAINER_BASE | Position::GREEN_DOT_TRAINING
+    ensure_role(role_id, "ART Green Dot Interface")
+    grant_role(@outsider, role_id)
+    sign_in_as(@outsider)
+
+    get people_location_map_path
+    assert_response :success
+    assert_report_card
+    assert_select "a[href='#{people_by_location_path}']", count: 0
+
+    get people_location_map_path(format: :csv)
+    assert_response :success
+  end
+
+  test "another permission composed from an ART does not open the report" do
+    role_id = Role::SURVEY_MANAGEMENT_BASE | Position::GREEN_DOT_TRAINING
+    ensure_role(role_id, "ART Green Dot Survey Mgmt")
+    grant_role(@outsider, role_id)
+    sign_in_as(@outsider)
+
+    get people_location_map_path
     assert_redirected_to me_root_path
   end
 
