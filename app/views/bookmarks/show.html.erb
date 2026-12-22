@@ -12,7 +12,7 @@
     The measure is capped at the design system's page width. These machines are
     sometimes wide monitors, and a document left to run the full width of one
     sets a line of instructions two hundred characters long. %>
-<main class="bookmark-page mx-auto w-full max-w-[90rem]"
+<main class="bookmark-page mx-auto w-full max-w-8xl"
       data-controller="bookmark"
       data-bookmark-source-value="<%= bookmark_document_path(params[:tag]) %>"
       data-bookmark-refresh-seconds-value="<%= @document.refresh_time.to_i * 60 %>">

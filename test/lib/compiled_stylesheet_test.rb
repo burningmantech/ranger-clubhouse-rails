@@ -57,10 +57,6 @@ class CompiledStylesheetTest < ActiveSupport::TestCase
     "before:content-['']" => "ClipboardHelper: the empty ::before that widens the copy control's press target",
     "max-w-[30ch]" => "ACTION_LOG_EVENT_MAX_WIDTH: a measure in characters",
     "min-h-[90vh]" => "test_harness/autocomplete_fixture: pushes a field to the foot of the viewport",
-    "max-w-[90rem]" => "bookmarks/show: the page width, which --spacing-8xl also names",
-    "h-[140px]" => "SidebarHelper's logo, no reason on record",
-    "w-[140px]" => "SidebarHelper's logo, no reason on record",
-    "max-w-[900px]" => "common/available_sign_ups/show, no reason on record",
     "shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]" => "ButtonHelper's sticky row, a raw shadow not yet a theme token",
     "dark:shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.3)]" => "its dark twin"
   }.freeze
