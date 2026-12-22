@@ -53,10 +53,9 @@
         display: none;
     }
 
-    /* The copy control's bounce and the icon's zoom-fade (components/buttons.css).
-       The "Copied" tip still says the copy landed. */
-    .btn-copy-success,
-    .btn-copy-success .fa {
+    /* The copy icon's bounce (components/buttons.css). The "Copied" tip still
+       says the copy landed. */
+    .btn-copy-success {
         animation: none;
     }
 }

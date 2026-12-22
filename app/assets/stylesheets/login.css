@@ -88,24 +88,6 @@
     @apply mt-2 text-body-subtle;
 }
 
-/* The beta notice, a ui_disclosure card tinted the door's amber. Its summary
-   is one line and the chevron is the only control; the questions wait inside.
-   The card helper's utilities (border-line, px-4 py-3) lose to these plain
-   rules on layer order, which is the point: nothing is restated there. */
-.login-beta {
-    background: color-mix(in oklch, var(--color-warning) 10%, transparent);
-    border-color: color-mix(in oklch, var(--color-warning) 26%, transparent);
-}
-
-.login-beta-summary {
-    padding: 0.5rem 0.75rem;
-}
-
-.login-beta-body {
-    padding: 0.5rem 0.75rem 0.75rem;
-    border-top-color: color-mix(in oklch, var(--color-warning) 26%, transparent);
-}
-
 /* The Rangers' mark, drawn once across the page behind the door. The SVG is
    black, so it is a mask filled with a wash of the page's amber rather than an
    <img>, and it follows the theme. Its box is the area below the bar, whatever
@@ -303,11 +285,6 @@ main:has(.login-backdrop) {
     }
 }
 
-/* The development sign-in shortcuts under both panels. */
-.login-foot {
-    @apply mt-6 text-center;
-}
-
 .login-doors {
     @apply relative isolate text-left bg-base-200;
     border-radius: 1rem;
@@ -335,10 +312,6 @@ main:has(.login-backdrop) {
     line-height: 1.2;
     letter-spacing: -0.01em;
     margin-bottom: 0.25rem;
-}
-
-.login-doors-lede {
-    @apply mb-3 text-base text-body-subtle;
 }
 
 .login-doors-list {
