@@ -1,7 +1,7 @@
 <%# locals: (result:, slot:, person:, **) %>
 <%# Clubhouse 2's modal-multiple-enrollment: the position allows one sign-up and the person
     already holds one. slot is the shift being added, result.verdict.slots the ones already held.
-    Its force variant (modal-confirm-multiple-enrollment) has no caller here: the concern never forces. %>
+    Whoever may force the sign-up gets _force_signup_modal instead. %>
 <%
   position = slot.position
   who = person.id == current_user.id ? "You are" : "#{person.callsign} is"

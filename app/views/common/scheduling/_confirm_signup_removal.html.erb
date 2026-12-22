@@ -1,5 +1,15 @@
+<%
+  add_back =
+    if !slot.active
+      "The shift is no longer active, so it cannot be added back unless it is activated again."
+    elsif slot.has_started
+      "The shift has #{slot.has_ended ? "ended" : "started"}, so only someone who can force a sign-up can add it back."
+    else
+      "It can be added back while it has open spots and has not started."
+    end
+%>
 <p class="text-body mb-3">
-  Remove this shift from the schedule? It can be added back while it has open spots and has not started.
+  Remove this shift from the schedule? <%= add_back %>
 </p>
 <div class="space-y-2">
   <div class="flex-center-gap-2 items-baseline">

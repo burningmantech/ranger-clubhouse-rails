@@ -18,8 +18,9 @@
     <% end %>
   <% end %>
 
-  <%# A blocked applicant reads the page under their blockers. The banner names
-      the real ones, so the Online Course callout below stays off for them. %>
+  <%# A blocked applicant, or a viewer who can force, reads the page under the
+      person's blockers. The banner names the real ones, so the Online Course
+      callout below stays off. %>
   <% if @signups_blocked %>
     <%= render partial: "common/scheduling/signup_blockers", locals: { permission: @signup_permission } %>
   <% end %>

@@ -9,6 +9,8 @@
                } %>
   <% end %>
 <% end %>
+<%# A shift that has not been activated is listed only to whoever holds it. %>
+<%= turbo_stream.remove(@slot) if @entries.none? { it.slot.id == @slot.id } %>
 <% if @message %>
   <%= ui_toast_stream @message, @status %>
 <% end %>

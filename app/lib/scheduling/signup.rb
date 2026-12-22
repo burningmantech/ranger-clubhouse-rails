@@ -6,6 +6,7 @@ module Scheduling
   # The deep module that owns the scheduling-WRITE intake. Its public surface is two
   # intention-revealing calls -- +add+ and +remove+ -- each returning exactly one closed
   # Scheduling::Verdict (wrapped in a SignupResult carrier the controller dispatches on).
+  # A page asks +can_force?+ before it offers to override a refusal.
   #
   # Everything else -- the ~9 ordered gates, the ~11 Current reads, the capacity preview,
   # the locked store insert/delete and its post-success orchestration -- is hidden behind
@@ -69,6 +70,9 @@ module Scheduling
     def remove(person, slot, want_to_force = false)
       SignupResult.from(decide_remove(person, slot, want_to_force))
     end
+
+    # May the signed-in person force a sign-up onto +slot+?
+    def can_force?(slot) = can_force_schedule_change(slot).first
 
     # Decides the outcome of adding +person+ to +slot+, returning exactly one
     # Scheduling::Verdict carrying only that branch's fields. Side effects
@@ -165,13 +169,13 @@ module Scheduling
 
       is_forcing = confirm_force && can_force
       if slot.has_started && !is_forcing
-        return Scheduling::Verdict::OutsideWindow.new(ended: slot.has_ended, may_force: false)
+        return Scheduling::Verdict::OutsideWindow.new(ended: slot.has_ended, may_force: can_force)
       end
 
       preview = compute_signups(slot, SignupResult.new, is_forcing)
       unless preview.status == Scheduling::STATUS_SUCCESS
         # The only non-success preview status today is STATUS_FULL.
-        return Scheduling::Verdict::Full.new(may_force: nil)
+        return Scheduling::Verdict::Full.new(may_force: can_force)
       end
 
       # Go try to add the person to the slot/session

@@ -14,7 +14,7 @@ module AvailableSignUpsConcern
     before_action :setup_position, only: [:show, :create, :destroy]
     before_action :setup_slot, only: [:create, :destroy]
 
-    helper_method :prevent_training_signup?
+    helper_method :prevent_training_signup?, :can_force_signup?
   end
 
   def index
@@ -57,7 +57,7 @@ module AvailableSignUpsConcern
   end
 
   def create
-    @result = Scheduling::Signup.add(@person, @slot, false)
+    @result = Scheduling::Signup.add(@person, @slot, params[:force] == "1" && can_force_signup?(@slot))
     @entries, _ = Scheduling::Query.find_for_query(@person.id, @year, position_id: @position.id)
 
     case (verdict = @result.verdict)
@@ -85,6 +85,11 @@ module AvailableSignUpsConcern
     else
       @message = "Unknown status [#{@result.status}]"
       @status = :error
+    end
+
+    if verdict.try(:may_force) && can_force_signup?(@slot)
+      @message = nil
+      @modal = "common/scheduling/force_signup_modal"
     end
 
     respond_to do |format|
@@ -130,13 +135,28 @@ module AvailableSignUpsConcern
       @signup_permission = Scheduling::Permission.new(@person, @year)
       # A blocked applicant may look, and drop a shift they hold, but not sign
       # up: index and show render without the Add button, and create redirects.
-      @signups_blocked = @signup_permission.requirements.any? && @person.is_applicant? && action_name.in?(%w[index show destroy])
+      # Whoever can force the sign-up is let through for anyone.
+      @signups_blocked = @signup_permission.requirements.any? &&
+                         ((@person.is_applicant? && action_name.in?(%w[index show destroy])) || can_force_position?)
       if @signup_permission.requirements.any? && !@signups_blocked
         redirect_to schedule_redirect_path(year: @year), error: "One or more sign-up requirements have not been met."
         return false
       end
     end
     true
+  end
+
+  # May the viewer force a sign-up onto this shift here, or remove one once it
+  # has started? Me says no. A past year's pages only show what was.
+  def can_force_signup?(slot)
+    @is_current_year && Scheduling::Signup.can_force?(slot)
+  end
+
+  # The same for the page's position or, on index, any the person holds.
+  def can_force_position?
+    positions = @person.position
+    positions = positions.where(id: params[:position_id]) unless action_name == "index"
+    positions.any? { can_force_signup?(Slot.new(position: it)) }
   end
 
   def setup_position
@@ -165,7 +185,8 @@ module AvailableSignUpsConcern
       return false
     end
 
-    unless @slot.active
+    # A sign-up outlives its shift's deactivation, and may still be dropped.
+    unless @slot.active || action_name == "destroy"
       redirect_to sign_ups_position_redirect_path(@position.id), error: "The slot ##{slot_id} has not been activated."
       return false
     end

@@ -16,6 +16,9 @@ class Me::AvailableSignUpsController < ApplicationController
     @person = current_user
   end
 
+  # Forcing is for the Person and HQ pages.
+  def can_force_signup?(_slot) = false
+
   def schedule_redirect_path(**options)
     me_schedule_path(**options)
   end

@@ -12,8 +12,11 @@
 <% if @message %>
   <%= ui_toast_stream @message, @status %>
 <% end %>
+<%# A forced add comes from the refusal's dialog, still open. %>
+<%= modal_close_dialog if params[:force] %>
 <% if @modal %>
   <%= turbo_stream.append "modal" do %>
-    <%= render partial: @modal, locals: { result: @result, slot: @slot, person: @person } %>
+    <%= render partial: @modal, locals: { result: @result, slot: @slot, person: @person,
+                                          force_path: sign_up_slot_path_builder.call(@position.id, @slot.id, year: @slot.begins_year) } %>
   <% end %>
 <% end %>

@@ -183,6 +183,23 @@ class Scheduling::QueryTest < ActiveSupport::TestCase
     assert entry_b.overlapping_slots.present?, "slot_b should have overlapping_slots"
   end
 
+  test "a slot that has not been activated is listed only to someone signed up for it" do
+    open, held, hidden = [8, 10, 12].map { create_slot(@position_a, hour: it, duration: 1) }
+    only_inactive = create_slot(@position_b, hour: 14, duration: 1)
+    PersonSlot.create!(person: @person, slot: held)
+    [held, hidden, only_inactive].each { it.update_columns(active: false) }
+
+    slots, positions = Scheduling::Query.find_for_query(@person.id, @year)
+    assert_equal [open.id, held.id], slots.map { it.slot.id }
+    assert_equal [@position_a.id], positions.map(&:id)
+
+    slots, = Scheduling::Query.find_for_query(@person.id, @year, position_id: @position_a.id)
+    assert_equal [open.id, held.id], slots.map { it.slot.id }
+
+    slots, = Scheduling::Query.find_for_query(@person.id, @year, only_signups: true)
+    assert_equal [held.id], slots.map { it.slot.id }, "their schedule still shows it"
+  end
+
   # --- partition_by_time: intentional cutoff divergence ---
 
   # Lightweight doubles: partition_by_time reads one clock and each slot's

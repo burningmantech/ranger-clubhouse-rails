@@ -25,7 +25,7 @@
                             badges: (if position.sign_ups.positive?
                                        ui_badge pluralize(position.sign_ups, "sign-up"), :success, size: "base"
                                      end) do %>
-        <%# A blocked applicant reads their real blockers in the banner above. %>
+        <%# @signups_blocked: the banner above names the real blockers. %>
         <% if no_signups_allowed && !@signups_blocked %>
           <div class="text-error">
             <%= fa_icon "circle-exclamation", :solid, end: 1 %>

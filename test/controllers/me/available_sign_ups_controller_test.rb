@@ -183,6 +183,34 @@ class Me::AvailableSignUpsControllerTest < ActionDispatch::IntegrationTest
     assert_match "toast-error", response.body
   end
 
+  # Forcing is for the Person and HQ pages: an admin is refused here like anyone else.
+  test "an admin cannot force their own sign-up" do
+    Role.find_or_create_by!(id: Role::ADMIN) { it.title = "Admin" }
+    PersonRole.find_or_create_by!(person_id: @person.id, role_id: Role::ADMIN)
+    RoleManager.purge_person(@person.id)
+    @slot.update_columns(signed_up: @slot.max)
+
+    post me_available_sign_up_slot_path(position_id: @position.id, slot_id: @slot.id),
+         params: { force: "1" }, as: :turbo_stream
+
+    assert_not PersonSlot.have_slot?(@person.id, @slot.id)
+    assert_no_match "Add Anyway", response.body
+    assert_match(/The shift has|Sorry, the shift has become full/, response.body)
+  end
+
+  test "an admin is offered no removal of their own shift under way" do
+    Role.find_or_create_by!(id: Role::ADMIN) { it.title = "Admin" }
+    PersonRole.find_or_create_by!(person_id: @person.id, role_id: Role::ADMIN)
+    stub_training_entries(allowed: true, signed_up: true)
+    RoleManager.purge_person(@person.id)
+
+    get me_available_sign_up_position_path(@position.id)
+
+    assert_select "#slot_#{@upcoming_slot.id} a", text: /Remove from Schedule/
+    assert_select "#slot_#{@past_slot.id}"
+    assert_select "#slot_#{@past_slot.id} a", text: /Remove from Schedule/, count: 0
+  end
+
   # --- destroy dispatch ---------------------------------------------------
 
   test "Removed shows the success toast" do
@@ -374,7 +402,7 @@ class Me::AvailableSignUpsControllerTest < ActionDispatch::IntegrationTest
   # upcoming and two past Training sessions, 40 days either side of today so the
   # two months always differ. The upcoming pair arrives out of alphabetical
   # order; the past pair shares one description.
-  def stub_training_entries(allowed:)
+  def stub_training_entries(allowed:, signed_up: false)
     @position = Position.find_or_create_by!(id: Position::TRAINING) do |position|
       position.title = "In-Person Training"
       position.type = Position::TYPE_TRAINING
@@ -391,7 +419,7 @@ class Me::AvailableSignUpsControllerTest < ActionDispatch::IntegrationTest
         entry.slot = slot
         entry.position = @position
         entry.position_id = @position.id
-        entry.person_assigned = false
+        entry.person_assigned = signed_up
         entry.credits = 0
         entry.max_base = entry.max_effective = slot.max
       end
