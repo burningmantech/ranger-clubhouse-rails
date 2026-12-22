@@ -18,7 +18,7 @@
                      icon: "calendar-xmark", icon_type: :solid %>
 <% else %>
   <% alpha_schedule_days(@shifts).each do |day, shifts| %>
-    <h2 class="heading-section text-heading mt-6 mb-2"><%= mdy_format(day, full: true) %></h2>
+    <%= alpha_schedule_day_heading(day) %>
 
     <div class="two-column-lg">
       <% shifts.each do |shift| %>
