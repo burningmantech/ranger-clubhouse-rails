@@ -35,13 +35,9 @@
            hint: "Use your browser's print command, with landscape orientation." %>
 
 <section class="alpha-sheet alpha-sheet--wide alpha-pod-sheet">
-  <div class="alpha-masthead">
-    <div class="alpha-doc-label">Alpha pods</div>
-    <div class="flex flex-row justify-between items-center w-full mt-2">
-      <h1 class="alpha-shift"><%= shift_title %></h1>
-      <div class="alpha-when"><%= datetime_format(@slot.begins, @slot.ends, tz: @slot.timezone) %>, <%= @slot.begins_year %></div>
-    </div>
-  </div>
+  <%= render "mentoring/alpha_schedule/sheet_masthead", doc_label: "Alpha pods", shift_title:,
+             shift_when: safe_join([datetime_format(@slot.begins, @slot.ends, tz: @slot.timezone), @slot.begins_year], ", "),
+             first: true %>
 
   <% if @board.any? %>
     <div class="alpha-subline">
