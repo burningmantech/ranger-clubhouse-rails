@@ -10,10 +10,7 @@
       <%= turbo_frame_tag HqHelper::TICKETS_PROVISIONS_FRAME,
                           src: hq_tickets_provisions_path(@person, progress: 1),
                           loading: "lazy" do %>
-        <div class="flex-center gap-2 p-8" role="status">
-          <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-          <span class="sr-only">Loading progress&hellip;</span>
-        </div>
+        <%= render "shared/frame_spinner", label: "Loading progress…" %>
       <% end %>
     <% end %>
   <% end %>

@@ -39,9 +39,6 @@
 
   <%= turbo_frame_tag "mega-menu", src: me_menu_path, loading: :lazy, target: "_top", class: "mega-menu-frame",
                       data: { mega_menu_target: "frame" } do %>
-    <div class="flex-center gap-2 p-8" role="status">
-      <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-      <span class="sr-only">Loading menu…</span>
-    </div>
+    <%= render "shared/frame_spinner", label: "Loading menu…" %>
   <% end %>
 </dialog>
