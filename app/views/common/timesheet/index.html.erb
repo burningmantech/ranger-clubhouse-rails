@@ -54,7 +54,7 @@
                     timesheet_missing_requests_path,
                     icon: "file-circle-question",
                     icon_type: :solid,
-                    full_width: true, class: "text-base py-3" %>
+                    full_width: true, class: "text-base" %>
   <% end %>
 
   <%= button_link "Hours & Credits",
@@ -62,7 +62,7 @@
                   timesheet_event_summary_path,
                   icon: "chart-bar",
                   icon_type: :solid,
-                  full_width: true, class: "text-base py-3" %>
+                  full_width: true, class: "text-base" %>
 
   <% if timesheet_self_serve? %>
     <% if @is_current_year %>
@@ -71,7 +71,7 @@
                       me_timesheet_dashboard_qualifications_path(year: @year),
                       icon: "trophy",
                       icon_type: :solid,
-                      full_width: true, class: "text-base py-3" %>
+                      full_width: true, class: "text-base" %>
     <% end %>
 
     <%= button_link "Work History",
@@ -79,7 +79,7 @@
                     me_work_history_path,
                     icon: "clock-rotate-left",
                     icon_type: :solid,
-                    full_width: true, class: "text-base py-3" %>
+                    full_width: true, class: "text-base" %>
   <% end %>
 </div>
 

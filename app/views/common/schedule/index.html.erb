@@ -26,7 +26,7 @@
     for free -- and the toggle hides itself once open, the way upstream drops
     its View Schedule button. Unblocked schedules render open, toggle hidden. %>
 <%= ui_disclosure "View Schedule", id: "schedule-gate", class: "group", open: !blocked,
-                  summary_class: "#{button_classes({ full_width: true }, :primary)} group-open:hidden list-none [&::-webkit-details-marker]:hidden text-base py-3 my-4" do %>
+                  summary_class: "#{button_classes({ full_width: true }, :primary)} group-open:hidden list-none [&::-webkit-details-marker]:hidden text-base my-4" do %>
   <% if @is_current_year && @recommend_burn_shift %>
     <%= render partial: "common/scheduling/burn_weekend_shift_recommendation" %>
   <% end %>
@@ -37,7 +37,7 @@
                     available_sign_ups_path_builder.call(year: @year),
                     icon: "calendar-plus",
                     icon_type: :solid,
-                    full_width: true, class: "text-base py-3" %>
+                    full_width: true, class: "text-base" %>
 
     <% if show_actions %>
       <% if @is_current_year %>
@@ -46,7 +46,7 @@
                         schedule_qualifications_path_builder.call(year: @year),
                         icon: "ticket",
                         icon_type: :solid,
-                        full_width: true, class: "text-base py-3" %>
+                        full_width: true, class: "text-base" %>
       <% end %>
 
       <%= button_link "Hours & Credits",
@@ -54,22 +54,21 @@
                       schedule_signup_summary_path_builder.call(year: @year),
                       icon: "clock",
                       icon_type: :solid,
-                      full_width: true, class: "text-base py-3" %>
+                      full_width: true, class: "text-base" %>
     <% end %>
   </div>
   <div class="<%= token_list "my-4", { "lg:hidden": sidebar_actions } %>">
     <%= button_link "Export to Calendar", :secondary, schedule_export_path_builder.call(format: :ics),
                     icon: "download",
                     icon_type: :solid,
-                    full_width: true, class: "text-base py-3",
+                    full_width: true, class: "text-base",
                     data: confirm_modal(
                       message: render(partial: "common/schedule/export_warning"),
                       confirm_label: "Download Schedule",
                       title: "Calendar Export Warning",
                       method: :get
                     ) %>
-    <%# Inside the export button's wrapper, so it follows the same phone fold.
-        text-base alone: py-3 on its siblings changes nothing, .btn's height is fixed. %>
+    <%# Inside the export button's wrapper, so it follows the same phone fold. %>
     <% if schedule_log_path_builder %>
       <div class="mt-3">
         <%= button_link "Audit Log", :secondary, schedule_log_path_builder.call(year: @year),

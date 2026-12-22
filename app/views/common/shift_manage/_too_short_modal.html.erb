@@ -18,7 +18,7 @@
       <%= button_link "Correct Position & Remain on Shift", :secondary,
                       shift_correct_position_path,
                       icon: "pen-to-square", data: { turbo_stream: true },
-                      full_width: true, class: "text-base py-3" %>
+                      full_width: true, class: "text-base" %>
     <% end %>
 
     <%= ui_accent_card "The Shift Was Started by Mistake", variant: :secondary, heading_level: :h4 do %>
@@ -31,7 +31,7 @@
       <%= delete_button shift_delete_mistake_path(entry_id: entry.id),
                         "Accidental Shift Start — Delete Entry",
                         icon: "trash", icon_type: :solid,
-                        full_width: true, class: "text-base py-3",
+                        full_width: true, class: "text-base",
                         data: { turbo_frame: "_top" },
                         confirm_modal: {
                           title: "Confirm Timesheet Entry Deletion",
@@ -54,7 +54,7 @@
                                      submit_correction: params[:submit_correction].presence),
                       method: :post, icon: "check", icon_type: :solid,
                       data: { turbo_frame: "_top" },
-                      full_width: true, class: "text-base py-3" %>
+                      full_width: true, class: "text-base" %>
     <% end %>
   <% end %>
   <%= m.footer do %>
