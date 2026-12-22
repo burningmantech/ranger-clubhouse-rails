@@ -13,6 +13,11 @@ module Mentoring::AlphaScheduleHelper
     shifts.group_by { |shift| shift.slot.begins.to_date }
   end
 
+  # The heading over one day's shifts, on every page that groups by alpha_schedule_days.
+  def alpha_schedule_day_heading(day)
+    tag.h2(mdy_format(day, full: true), class: "heading-section text-heading mt-6 mb-2")
+  end
+
   # A shift's own name. Deliberately the slot description verbatim rather than
   # a shortened form: descriptions are hand-entered ("Alpha Mentor Walk -
   # Sunday Swing"), so any prefix-stripping rule would mangle the first one

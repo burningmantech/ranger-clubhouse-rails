@@ -21,7 +21,7 @@
     <dd class="text-body">
       <% if @person_certification.recorder_id %>
         <%= link_to @person_certification.recorder.callsign,
-                    person_path(@person_certification.recorder), class: "underline" %>
+                    person_path(@person_certification.recorder) %>
         at <%= datetime_format(@person_certification.created_at, year: true) %>
       <% else %>
         <span class="me-muted">Imported</span>

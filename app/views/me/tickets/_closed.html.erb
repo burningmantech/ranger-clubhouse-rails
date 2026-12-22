@@ -9,15 +9,15 @@
   %>
   <%= ui_section "Setup Access Pass", icon: "passport", icon_type: :solid do %>
     <% if sap_eligible %>
-      <p class="text-body mb-3">
+      <p class="mb-3">
         <strong>You get a Setup Access Pass (SAP).</strong>
         You <%= training.status == Training::PASS ? "completed" : "signed up for" %> In-Person Training, so you can enter early for your Alpha shift.
       </p>
-      <p class="text-body mb-3">
+      <p class="mb-3">
         <strong>Earliest entry: <%= mdy_format @ticketing_info.sap_alpha_default_date, full: true %> at 00:01.</strong>
         Arrive earlier and you will be turned away.
       </p>
-      <ul class="space-y-1 text-body">
+      <ul class="space-y-1">
         <li><strong>A SAP is not a ticket.</strong> Bring your own event ticket.</li>
         <li><strong>A SAP is not a Vehicle Pass.</strong></li>
         <li><strong>A SAP covers only you.</strong> Not a partner, not a passenger.</li>

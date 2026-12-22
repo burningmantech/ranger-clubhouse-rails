@@ -53,4 +53,16 @@ class NavigationHelperTest < ActionView::TestCase
     assert_select "summary[aria-label='User menu'] .fa-chevron-down", count: 0
     assert_select "summary:not([aria-label]) .fa-chevron-down", count: 1
   end
+
+  test "dropdown_menu full_width fills the row below lg and keeps the caller's own classes" do
+    render inline: <<~ERB
+      <%= dropdown_menu "Reject", full_width: true, class: "order-last" do %>
+        <%= dropdown_item "Duplicate", "/duplicate" %>
+      <% end %>
+    ERB
+
+    assert_select "details.dropdown.w-full.lg\\:w-auto.order-last"
+    assert_select "details > summary.btn.w-full.lg\\:w-auto.justify-between"
+    assert_select "details > ul.dropdown-content.w-full.lg\\:w-64"
+  end
 end

@@ -27,9 +27,7 @@
               <%= t.row do %>
                 <%= t.cell do %>
                   <%= datetime_format(entry.on_duty, entry.off_duty || Current.time) %>
-                  <% if entry.is_echelon %>
-                    <div class="text-stone-muted text-sm">(as Echelon volunteer)</div>
-                  <% end %>
+                  <%= echelon_entry_note(entry) %>
                 <% end %>
                 <%= t.cell hour_format(entry.duration), right: true %>
                 <%= t.cell "%.2f" % entry.credits, right: true %>

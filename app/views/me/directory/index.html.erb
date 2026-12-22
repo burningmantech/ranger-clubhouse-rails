@@ -18,7 +18,7 @@
 <% @teams.each do |team| %>
   <%= ui_section "#{team.title} (#{pluralize team.members.size, "member"})", id: "team-#{team.id}" do %>
     <% if team.description.present? %>
-      <div class="mb-3 text-body">
+      <div class="mb-3">
         <%= team.description %>
       </div>
     <% end %>

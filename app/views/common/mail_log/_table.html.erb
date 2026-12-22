@@ -19,7 +19,7 @@
       <% body_dom_id = "mail-log-body-#{mail.id}" %>
       <% subject = mail.subject.presence || "(no subject)" %>
       <%= t.row class: class_names("text-error" => mail.did_bounce, "text-warning" => mail.did_complain) do %>
-        <%= t.cell class: "whitespace-nowrap align-top" do %>
+        <%= t.cell class: "whitespace-nowrap" do %>
           <%# Each icon carries the word it stands for, as a tooltip and for a
               screen reader. Colour and shape alone would say nothing. %>
           <% if mail.did_bounce %>
@@ -30,7 +30,7 @@
           <% end %>
           <%= datetime_format(mail.created_at, year: true) %>
         <% end %>
-        <%= t.cell class: "align-top" do %>
+        <%= t.cell do %>
           <div>
             <%= person_display_link(mail.sender, mail.sender_id, blank: tag.span("Clubhouse", class: "text-stone-muted")) %><br>
             &lt;<%= mail.from_email %>&gt; <%= fa_icon "arrow-right", :solid %>
@@ -43,9 +43,8 @@
             <div><i>(sent via RBS)</i></div>
           <% end %>
         <% end %>
-        <%= t.cell class: "align-top" do %>
-          <%= t.detail_row_toggle subject, id: body_dom_id, describing: "message",
-                                  class: "justify-start px-1 text-left normal-case" %>
+        <%= t.cell do %>
+          <%= t.detail_row_toggle subject, id: body_dom_id, describing: "message", left: true %>
         <% end %>
       <% end %>
       <%# Below the fold each row becomes its own card, so the opened message

@@ -22,4 +22,10 @@ module Timesheets::TimesheetEntryHelper
   def timesheet_shift_time(slot)
     datetime_format(slot.begins, tz: slot.timezone, tz_abbr: slot.timezone_abbr)
   end
+
+  # The line under an entry's cell in the work history tables, when its time was
+  # given as an Echelon volunteer and counts toward no service years.
+  def echelon_entry_note(entry)
+    tag.div("(as Echelon volunteer)", class: "text-stone-muted text-sm") if entry.is_echelon
+  end
 end

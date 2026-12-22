@@ -120,14 +120,6 @@
     }
 }
 
-@keyframes copy-zoom-fade {
-    100% {
-        transform: translateY(-1.5em);
-        scale: 2;
-        opacity: 0;
-    }
-}
-
 @keyframes copy-success {
     0% {
         color: var(--color-success);
@@ -148,10 +140,6 @@
 .btn-copy-success {
     --success-timing-function: cubic-bezier(0.25, 1, 0.5, 1);
     animation: copy-success 1s var(--success-timing-function);
-
-    .fa {
-        animation: copy-zoom-fade 500ms var(--success-timing-function);
-    }
 }
 
 /*

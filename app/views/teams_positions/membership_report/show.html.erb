@@ -39,7 +39,7 @@
 
 <%= ui_section "Managers", icon: "user-shield", icon_type: :solid do %>
   <% if @managers.any? %>
-    <p class="text-base text-body mb-2"><%= pluralize @managers.size, "manager" %></p>
+    <p class="mb-2"><%= pluralize @managers.size, "manager" %></p>
     <%= render "roster", people: @managers, kind: "manager" %>
   <% else %>
     <%# Not an empty state: a team with no one managing it is the finding this
@@ -53,7 +53,7 @@
 
 <%= ui_section "Members", icon: "users", icon_type: :solid do %>
   <% if @members.any? %>
-    <p class="text-base text-body mb-2"><%= pluralize @members.size, "member" %></p>
+    <p class="mb-2"><%= pluralize @members.size, "member" %></p>
     <%= render "roster", people: @members, kind: "member" %>
   <% else %>
     <%= ui_empty_state "No one holds membership on this team.",
@@ -63,5 +63,5 @@
 
 <% summary = membership_report_overlap_summary(@members, @managers) %>
 <% if summary %>
-  <p class="mt-2 text-base text-body"><%= summary %></p>
+  <p class="mt-2"><%= summary %></p>
 <% end %>

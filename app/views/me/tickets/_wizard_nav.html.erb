@@ -16,7 +16,7 @@
   <div class="mt-6 border-t border-line pt-4">
     <p class="text-body font-medium mb-3">Step <%= idx + 1 %> of <%= steps.size %></p>
     <% if blocked %>
-      <p class="text-body mb-3"><strong>Make your choice above to continue.</strong></p>
+      <p class="mb-3"><strong>Make your choice above to continue.</strong></p>
     <% end %>
     <%= button_row do %>
       <%= button_link (prev_key ? "Previous Step" : "Back to Tickets & Provisions"), :secondary, (prev_key ? public_send("me_tickets_#{prev_key}_path") : me_tickets_path),

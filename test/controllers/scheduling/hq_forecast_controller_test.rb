@@ -429,8 +429,8 @@ class Scheduling::HqForecastControllerTest < ActionDispatch::IntegrationTest
 
     get burns_path
 
-    assert_select "tr.\\!bg-warning\\/10 i.fa-triangle-exclamation", minimum: 1
-    assert_select "tr.\\!bg-warning\\/10 .sr-only", text: "no lead, short, or window on duty"
+    assert_select "tr.bg-warning\\/10 i.fa-triangle-exclamation", minimum: 1
+    assert_select "tr.bg-warning\\/10 .sr-only", text: "no lead, short, or window on duty"
     assert_select "td span.text-stone-subtle", text: "0", minimum: 1
     empty = scheduling_hq_forecast_people_path(position_id: Position::HQ_WINDOW,
                                                period: at(9).iso8601, interval: 60)

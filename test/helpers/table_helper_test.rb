@@ -374,4 +374,20 @@ class TableHelperTest < ActionView::TestCase
       end
     end
   end
+
+  test "detail_row_toggle left lines the label up with the column's text" do
+    render inline: <<~ERB
+      <%= ui_table do |b| %>
+        <%= b.body do %>
+          <%= b.row do |r| %>
+            <%= r.cell b.detail_row_toggle("Plain", id: "plain") %>
+            <%= r.cell b.detail_row_toggle("Lined up", id: "lined-up", left: true) %>
+          <% end %>
+        <% end %>
+      <% end %>
+    ERB
+
+    assert_select "button.justify-start.text-left", count: 1, text: /Lined up/
+    assert_select "button[aria-controls=plain]", text: /Plain/
+  end
 end

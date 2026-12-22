@@ -43,7 +43,7 @@
       <%# The count sits here rather than in a section badge: the badge shares a
           flex row with the shift's date range and is squeezed onto two
           unreadable lines on a phone. %>
-      <p class="text-base text-body mb-2"><%= pluralize slot_drops.drops.size, "drop" %></p>
+      <p class="mb-2"><%= pluralize slot_drops.drops.size, "drop" %></p>
       <%= ui_table full_width: true, striped: true do |t| %>
         <%# Fixed widths: every shift is its own table, and auto-sized columns
             put the same heading in a different place in each one. %>
@@ -76,7 +76,7 @@
   <%# Both halves are window-qualified. A shift that lost five people five days
       out did not "keep everyone" -- it is a shift this window does not reach,
       and saying otherwise is the one line on the page a reader takes away. %>
-  <p class="mt-2 text-base text-body">
+  <p class="mt-2">
     <%= pluralize @detail.slot_count, "shift" %> lost someone within
     <%= pluralize @hours, "hour" %> of its start ·
     <%= pluralize @detail.total_slot_count - @detail.slot_count, "shift" %> did not

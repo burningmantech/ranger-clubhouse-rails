@@ -2343,7 +2343,7 @@ The sidebar includes a footer logo area at the bottom:
 
 **Features:**
 
-- Ranger logo image: `140px × 140px` (`h-[140px] w-[140px]`) at `opacity-30`, `mb-5`
+- Ranger logo image: `140px × 140px` (`size-35`) at `opacity-30`, `mb-5`
 - Top border: `1px solid border-sidebar-divider` (`#101010`)
 - Centered alignment
 - Pinned behind the menu (`absolute bottom-0 inset-x-0`): the menu area's `z-10` paints a long list over it
@@ -2420,6 +2420,7 @@ the empty state to its caller.
 ```erb
 <%# Native <details> dropdown: the label is the trigger button (variant: a ButtonHelper
     variant, default :secondary); class: takes DaisyUI placement modifiers;
+    full_width: gives the trigger and list a row of their own below lg;
     menu_label: names the list when the label is a greeting ("Hello Firecracker") %>
 <%= dropdown_menu "Menu", class: "dropdown-end", menu_class: "w-64" do %>
 <%= dropdown_item "Profile", profile_path %>

@@ -40,6 +40,12 @@ module Person::TimesheetsHelper
     TIMESHEET_LOG_VIA_LABELS[via] || via
   end
 
+  # One line of a log entry: a muted label, then its value, or the value before
+  # and after a change.
+  def timesheet_log_line(label, *values)
+    tag.div(safe_join([tag.span("#{label}:", class: "me-2 text-stone-muted"), safe_join(values, " → ")]))
+  end
+
   # Accepts both provenances: string-keyed audit-log JSON and symbol-keyed
   # hashes fresh from SignInBlocker.
   #

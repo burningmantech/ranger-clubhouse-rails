@@ -60,19 +60,38 @@ table {
     @apply p-1.5;
 }
 
+/*
+ * The three row fills weigh nothing: `:where()` holds each at 0, so a tint on
+ * the row (`t.row state:`, a plain `bg-*`) beats the stripe and the hover fill
+ * without an !important. Spelled as `odd:`/`even:`/`hover:` they are
+ * pseudo-classes, which outrank a plain utility.
+ */
+
 /* Table row base styling */
 @utility table-row-base {
-    @apply bg-base-100 border-b border-base-300;
+    :where(&) {
+        @apply bg-base-100 border-b border-base-300;
+    }
 }
 
 /* Table row hover state */
 @utility table-row-hover {
-    @apply hover:bg-base-300;
+    @media (hover: hover) {
+        :where(&:hover) {
+            @apply bg-base-300;
+        }
+    }
 }
 
 /* Striped row variant */
 @utility table-row-striped {
-    @apply odd:bg-base-100 even:bg-base-200 border-b border-base-300;
+    :where(&) {
+        @apply bg-base-100 border-b border-base-300;
+    }
+
+    :where(&:nth-child(even)) {
+        @apply bg-base-200;
+    }
 }
 
 /*
@@ -95,7 +114,7 @@ table {
 /*
  * Detail row — the full-width row a summary row expands into. Deliberately not
  * a `table-row-*` variant: it must never take the striped background, because
- * `odd:`/`even:` is `:nth-child` and a hidden detail row still counts. A table
+ * the stripe is `:nth-child` and a hidden detail row still counts. A table
  * that uses detail rows should pass `striped: false` for the same reason —
  * with two rows per record every summary row lands on the same parity and the
  * stripes stop telling records apart.

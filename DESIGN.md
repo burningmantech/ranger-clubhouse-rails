@@ -391,11 +391,10 @@ emphasis, for status, or as decoration — its value is that it means exactly on
   one needing attention, `:success` for one the request just acted on, `:total` for a sum (`base-300`
   and semibold, because `base-200` is the stripe colour and a sum tinted like every even row is not
   marked at all). Severity tints come from `SeverityStyleHelper`, so a red row is red the same way
-  everywhere. Every tint carries `!` — `odd:`/`even:` is `:nth-child` and outranks a plain background
-  utility — which is exactly why call sites must not spell their own. A page whose own `:success`
+  everywhere, and a tinted row keeps its tint under the pointer. A page whose own `:success`
   means "nothing to flag" stops before `state:` rather than tinting a healthy report green.
 - **Detail rows:** an expanding full-width panel on `base-200` whose cell carries the 4px start
-  border. Never striped — `odd:`/`even:` is `:nth-child` and a hidden detail row still counts, so a
+  border. Never striped — the stripe is `:nth-child` and a hidden detail row still counts, so a
   table using detail rows passes `striped: false` outright.
 - **Toggle affordance:** the chevron on a detail toggle rotates 180° when `aria-expanded="true"`.
 - **Below `lg`, with `responsive: true`:** the table becomes cards of labeled fields, header hidden to screen

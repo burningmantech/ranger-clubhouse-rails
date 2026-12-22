@@ -87,7 +87,7 @@ module SidebarHelper
           logo_area = tag.div(class: "absolute bottom-0 inset-x-0 border-t border-sidebar-divider text-center") do
             image_tag("ranger-logo.png",
                       alt: "BRC Ranger Logo",
-                      class: "h-[140px] w-[140px] mx-auto mb-5 opacity-30")
+                      class: "size-35 mx-auto mb-5 opacity-30")
           end
 
           safe_join([header, menu_area, logo_area])

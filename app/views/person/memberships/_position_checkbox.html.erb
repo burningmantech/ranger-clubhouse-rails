@@ -23,9 +23,7 @@
     <% end %>
     <% if item.permissions? %>
       <%= dropdown_menu pluralize(item.permission_count, "Permission"), variant: :ghost,
-                        menu_label: "Granted Permissions", class: "w-full lg:w-auto",
-                        summary_class: "w-full justify-between lg:w-auto",
-                        menu_class: "w-full lg:w-64" do %>
+                        menu_label: "Granted Permissions", full_width: true do %>
         <li class="menu-title">Granted Permissions</li>
         <% item.permission_titles.each do |title| %>
           <li><span><%= title %></span></li>

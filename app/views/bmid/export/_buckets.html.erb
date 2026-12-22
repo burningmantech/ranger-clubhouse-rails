@@ -35,7 +35,7 @@
         <% if overflow.positive? %>
           <p class="mt-2 text-stone-muted">
             And <%= pluralize(overflow, "more badge") %> &mdash; the full list is on
-            <%= link_to "Manage Badges", bmid_manage_path(year: year), class: "link link-primary" %>.
+            <%= link_to "Manage Badges", bmid_manage_path(year: year) %>.
           </p>
         <% end %>
       <% end %>

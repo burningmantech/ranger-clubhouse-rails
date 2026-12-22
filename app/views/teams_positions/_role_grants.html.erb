@@ -28,7 +28,7 @@
       padded underneath and never split across two columns. Padding, not a
       margin: Safari carries a margin cut off by a column break over to the
       top of the next column, which then starts 16px below its neighbour. %>
-  <div class="columns-1xs lg:columns-2 gap-x-4 *:break-inside-avoid *:pb-4">
+  <div class="columns-2xs gap-x-4 *:break-inside-avoid *:pb-4">
     <% groups.each do |title, permissions| %>
       <div>
         <%= render layout: "common/checkbox_group",

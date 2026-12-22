@@ -224,4 +224,25 @@ class CssCensusMatchersTest < ActiveSupport::TestCase
       assert_not CssMatchers.glued_js_class?(line), "expected #{line} to be clean"
     end
   end
+
+  test "written classes are read from markup, class keys and strings that are mostly classes" do
+    styled = Set["flex", "gap-2", "py-3", "text-base", "btn-square"]
+    written = ->(source, type) { CssMatchers.written_classes(source, type:, styled:) }
+
+    assert_equal %w[columns-1xs gap-2], written.(%q(<ul class="columns-1xs gap-2">), ".erb")
+    assert_equal %w[flex gap-2 mb - 0], written.(<<~'ERB', ".erb")
+      <div class="flex <%= "x" if y %> p-<%= size %>"><%# class: "commented" %>
+        <%= ui_table class: "gap-2 icon-#{color}", wrapper_class: "mb - 0", status_class: "Outcome" %>
+    ERB
+    assert_equal %w[text-base py-3x], written.(<<~RUBY, ".rb")
+      # BASE = "text-base commented"
+      BASE = "text-base py-3x"
+      NOTE = "flex the table before you go"
+    RUBY
+    assert_equal %w[flex chipx btn-square btn-sqare], written.(<<~'JS', ".js")
+      // `<b class="commented">`
+      el.innerHTML = `<b class="flex chipx ${tone}-soft">`
+      el.className = open ? "btn-square btn-sqare" : "sign up"
+    JS
+  end
 end

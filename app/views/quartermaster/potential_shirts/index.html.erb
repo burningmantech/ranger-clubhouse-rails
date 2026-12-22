@@ -120,10 +120,8 @@
 
   <%= ui_section "Candidates", icon: "users", icon_type: :solid do %>
     <% if @filtered_rows.empty? %>
-      <div class="px-4 pb-2">
-        <%= ui_empty_state "No one matched the current filters.",
-                           icon: "magnifying-glass", icon_type: :solid %>
-      </div>
+      <%= ui_empty_state "No one matched the current filters.",
+                         icon: "magnifying-glass", icon_type: :solid %>
     <% else %>
       <%# Quartermasters may read this page but not the person pages a
           callsign would link to, so links only render when they resolve. %>

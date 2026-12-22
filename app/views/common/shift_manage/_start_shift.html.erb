@@ -12,7 +12,7 @@
     <%= button_link "Resume Shift", :secondary,
                     shift_resignin_path(entry_id: @recent_entry.id),
                     method: :post, icon: "rotate-left", icon_type: :solid,
-                    full_width: true, class: "text-base py-3" %>
+                    full_width: true, class: "text-base" %>
   <% end %>
 <% end %>
 
@@ -43,7 +43,7 @@
               <%= button_link "Start Shift", :secondary,
                               shift_start_path(position_id: shift.position_id, slot_id: shift.slot_id),
                               method: :post, icon: "person-walking", icon_type: :solid,
-                              full_width: true, class: "text-base py-3" %>
+                              full_width: true, class: "text-base" %>
             <% end %>
           <% end %>
           <% if shift.slot_info.present? %>

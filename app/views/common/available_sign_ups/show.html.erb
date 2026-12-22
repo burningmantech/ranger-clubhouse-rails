@@ -2,7 +2,7 @@
 <%= hero_panel icon: "calendar-plus", heading_level: :h1, id: "position-shifts-header",
                title: "#{@year} #{@position.title} Shifts", back_to: back_link %>
 
-<div class="max-w-[900px]">
+<div class="max-w-225">
   <% unless @position.count_hours %>
     <%= render partial: "common/hours_not_eligible", locals: { is_training: @position.training? } %>
   <% end %>

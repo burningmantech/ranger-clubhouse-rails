@@ -82,10 +82,9 @@
     <%= t.body do %>
       <% @entries.each_with_index do |entry, index| %>
         <% problem = entry.errors.any? %>
-        <%# The striped background wins on nth-child, so the problem tint needs
-            the important flag to show through it. The problem text rides inside
-            this row rather than in a row of its own: a second <tr> would take a
-            stripe turn and knock the banding out of step from there down. %>
+        <%# The problem text rides inside this row rather than in a row of its
+            own: a second <tr> would take a stripe turn and knock the banding out
+            of step from there down. %>
         <%= t.row id: "preview-entry-#{index}", state: (:error if problem) do %>
           <%= t.row_header do %>
             <div class="flex-center-gap-2">

@@ -47,7 +47,7 @@
 <% if @missing_pending.positive? %>
   <%= ui_callout_box :warning, icon: "arrow-right" do %>
     <%= pluralize(@missing_pending, "Missing Timesheet Entry Request") %> <%= @missing_pending == 1 ? "requires" : "require" %>
-    attention. Jump to <%= link_to "Missing Entry Requests", "#missing-requests", class: "underline font-semibold" %>.
+    attention. Jump to <%= link_to "Missing Entry Requests", "#missing-requests", class: "font-semibold" %>.
   <% end %>
 <% end %>
 

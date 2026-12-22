@@ -8,39 +8,29 @@
 <% end %>
 <% if log.action == TimesheetLog::UPDATE %>
   <% if data["review_status"].is_a?(Array) %>
-    <div><span class="me-2 text-stone-muted">Status update:</span><%= data["review_status"][0] %> &rarr; <%= data["review_status"][1] %></div>
+    <%= timesheet_log_line "Status update", *data["review_status"] %>
   <% end %>
   <% if data["position_id"].is_a?(Array) %>
-    <div>
-      <span class="me-2 text-stone-muted">Position update:</span>
-      <%= data["position_id"][0]&.dig("title") || "Position ##{data["position_id"][0]&.dig("id")}" %>
-      &rarr;
-      <%= data["position_id"][1]&.dig("title") || "Position ##{data["position_id"][1]&.dig("id")}" %>
-    </div>
+    <%= timesheet_log_line "Position update", *data["position_id"].map { |position| position&.dig("title") || "Position ##{position&.dig("id")}" } %>
   <% end %>
   <% if data["slot_id"].is_a?(Array) %>
-    <div>
-      <span class="me-2 text-stone-muted">Shift update:</span>
-      <%= data["slot_id"][0]&.dig("description") || "No shift" %>
-      &rarr;
-      <%= data["slot_id"][1]&.dig("description") || "No shift" %>
-    </div>
+    <%= timesheet_log_line "Shift update", *data["slot_id"].map { |slot| slot&.dig("description") || "No shift" } %>
   <% end %>
   <% if data["on_duty"].is_a?(Array) %>
-    <div><span class="me-2 text-stone-muted">On duty update:</span><%= datetime_format data["on_duty"][0] %> &rarr; <%= datetime_format data["on_duty"][1] %></div>
+    <%= timesheet_log_line "On duty update", *data["on_duty"].map { |time| datetime_format(time) } %>
   <% end %>
   <% if data["off_duty"].is_a?(Array) %>
-    <div><span class="me-2 text-stone-muted">Off duty update:</span><%= datetime_format data["off_duty"][0] %> &rarr; <%= datetime_format data["off_duty"][1] %></div>
+    <%= timesheet_log_line "Off duty update", *data["off_duty"].map { |time| datetime_format(time) } %>
   <% end %>
 <% else %>
   <% if data["position_title"].present? %>
-    <div><span class="me-2 text-stone-muted">Position:</span><%= data["position_title"] %></div>
+    <%= timesheet_log_line "Position", data["position_title"] %>
   <% end %>
   <% if data["on_duty"].present? && !data["on_duty"].is_a?(Array) %>
-    <div><span class="me-2 text-stone-muted">On duty:</span><%= datetime_format data["on_duty"] %></div>
+    <%= timesheet_log_line "On duty", datetime_format(data["on_duty"]) %>
   <% end %>
   <% if data["off_duty"].present? && !data["off_duty"].is_a?(Array) %>
-    <div><span class="me-2 text-stone-muted">Off duty:</span><%= datetime_format data["off_duty"] %></div>
+    <%= timesheet_log_line "Off duty", datetime_format(data["off_duty"]) %>
   <% end %>
 <% end %>
 <% if data["forced"].present? %>

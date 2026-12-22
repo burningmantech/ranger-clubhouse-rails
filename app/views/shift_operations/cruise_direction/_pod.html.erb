@@ -76,7 +76,7 @@
             <span class="grow min-w-0">
               <%= link_to member.person.callsign,
                           shift_operations_edit_cruise_direction_person_path(pod, member.person, year: year),
-                          class: "link link-primary font-semibold inline-flex min-h-9 items-center",
+                          class: "font-semibold inline-flex min-h-9 items-center",
                           data: { turbo_frame: "modal" },
                           aria: { label: "Change #{member.person.callsign} in #{pod_name}" } %>
               <span class="block text-sm text-stone-muted truncate">

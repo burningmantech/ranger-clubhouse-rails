@@ -50,7 +50,7 @@
                 knowing this table exists, so a row may outlive its account. %>
             <% if passkey.person %>
               <%= t.row_header do %>
-                <%= link_to passkey.person.callsign, person_passkeys_path(passkey.person), class: "underline" %>
+                <%= link_to passkey.person.callsign, person_passkeys_path(passkey.person) %>
               <% end %>
               <%= t.cell passkey.person.status %>
             <% else %>

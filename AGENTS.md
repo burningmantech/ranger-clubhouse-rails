@@ -280,6 +280,10 @@ counts as a use, because Tailwind reads those as text (it skips Ruby `#` comment
 the lists; and Ruby that only spells a class with an important (`rows.filter!`, `if !hidden`) is
 left out of the build in `application.css` rather than listed (the `@source` paragraph below).
 
+The same test fails on a class the app writes that has no rule in the build: a misspelling, or a daisyUI 4 name.
+A class that is only a hook for a script or a test goes on its `UNSTYLED` list with the reason. It does not see a
+misspelled class alone in a bare string (`"py-3x"` in a hash) or in a `classList` call.
+
 `docs/css-refactor/` is the record of the refactor that set those ceilings — unit by unit, with
 what each measured and what was deliberately left alone. Read `plan.md` before assuming a rule is
 stale: several look like dead weight and are load-bearing, and it says which. Two things it

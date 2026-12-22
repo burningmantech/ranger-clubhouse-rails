@@ -1,5 +1,5 @@
 <%# locals: () %>
-<%# This page stands outside the app shell, so it heads itself. %>
+<%# The frame of every voucher page: they stand outside the app shell, so each heads itself. %>
 <header class="bg-chrome text-sidebar-content">
   <div class="mx-auto w-full max-w-lg px-4 py-3 flex-center-gap-2">
     <%= fa_icon "shield-halved", :solid, class: "text-xl" %>
@@ -9,3 +9,7 @@
     </div>
   </div>
 </header>
+
+<main class="mx-auto w-full max-w-lg px-4 pt-4">
+  <%= yield %>
+</main>

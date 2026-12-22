@@ -385,7 +385,7 @@ a `button_action ... controller: "toggle"` control pointing at the same id.
   "Callsign: Teams…" on a phone.
 
 **Pass `striped: false` on any table using detail rows.** `table-row-striped` is
-`odd:`/`even:`, which is `:nth-child` — a hidden detail row still counts, so with
+`:nth-child(even)` — a hidden detail row still counts, so with
 two rows per record every summary row lands on the same parity and the stripes
 stop telling records apart.
 
@@ -1772,7 +1772,7 @@ callsign_link(person, path = nil, **options)
 ```
 
 Person link showing their callsign, styled with `LinkHelper::TABLE_LINK_CLASSES`
-(`link link-primary`, deliberately under the touch floor for dense table rows). Defaults to the person
+(deliberately under the touch floor for dense table rows). Defaults to the person
 page; pass a path to point somewhere else. Use the constant directly for
 non-callsign table links (`class: LinkHelper::TABLE_LINK_CLASSES`).
 

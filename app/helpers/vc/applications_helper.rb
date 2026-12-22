@@ -105,7 +105,7 @@ module Vc::ApplicationsHelper
   end
 
   def application_link(application)
-    link_to application.application_id, vc_application_path(application), class: "underline font-semibold"
+    link_to application.application_id, vc_application_path(application), class: "font-semibold"
   end
 
   # Who is reviewing this application, as the hero panel's one-sentence

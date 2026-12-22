@@ -99,4 +99,10 @@ class Person::TimesheetsHelperTest < ActionView::TestCase
                                          position: { id: Position::TRAINING,
                                                      title: "In-Person Training" })
   end
+
+  test "timesheet_log_line shows one value, or the value before and after a change" do
+    assert_match "Position:</span>Dirt</div>", timesheet_log_line("Position", "Dirt")
+    assert_match "Position update:</span>&lt;Dirt&gt; → Alpha</div>",
+                 timesheet_log_line("Position update", "<Dirt>", "Alpha")
+  end
 end

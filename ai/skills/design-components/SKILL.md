@@ -737,6 +737,7 @@ that scrolls away. In use on the mailbox's pane (`common/messages/_messages_pane
 <%# A native <details> dropdown. The label is the trigger button (variant: a
     ButtonHelper variant, default :secondary); class: takes DaisyUI placement
     modifiers; summary_class: / menu_class: size the trigger and the list;
+    full_width: gives both a row of their own below lg, for a menu in a row of buttons;
     menu_label: names the list when the label is a greeting ("Hello Firecracker"). %>
 <%= dropdown_menu "Menu", class: "dropdown-end", menu_class: "w-64" do %>
   <%= dropdown_item "Profile", profile_path %>
