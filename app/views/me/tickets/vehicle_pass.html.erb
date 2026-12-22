@@ -24,20 +24,20 @@
   <%# ---- Locked: must claim a ticket first --------------------------------- %>
   <%= ui_section "Claim Your Event Ticket First", icon: "lock", icon_type: :solid do %>
     <div class="mb-3"><%= render "status_chip", state: :locked %></div>
-    <p class="text-body mb-2">
+    <p class="mb-2">
       <strong>Your Vehicle Pass unlocks once you claim your event ticket.</strong>
     </p>
-    <p class="text-body mb-4">A pass is no use on its own — you need a ticket to get into the event.</p>
+    <p class="mb-4">A pass is no use on its own — you need a ticket to get into the event.</p>
     <%= button_link "Go to Your Event Ticket", :primary, me_tickets_ticket_path,
                     size: "lg", icon: "ticket", icon_type: :solid %>
-    <p class="text-body mt-4"><strong>Come back here right after you claim your ticket.</strong></p>
+    <p class="mt-4"><strong>Come back here right after you claim your ticket.</strong></p>
   <% end %>
 
 <% elsif vp.is_qualified? %>
   <%# ---- Needs decision: claim it ------------------------------------------ %>
   <%= ui_section "Claiming a Vehicle Pass", icon: "car-side", icon_type: :solid do %>
     <div class="mb-3"><%= render "status_chip", state: :needs_decision, label: "Your Choice" %></div>
-    <p class="text-body mb-4">Do you want a Vehicle Pass? A Vehicle Pass lets you drive your vehicle into the event and keep it there.</p>
+    <p class="mb-4">Do you want a Vehicle Pass? A Vehicle Pass lets you drive your vehicle into the event and keep it there.</p>
 
     <%= ui_callout_box :warning, accent: true,
                        title: "Only Claim It If You'll Really Use It" do %>
@@ -57,7 +57,7 @@
     <%= button_link "Claim Vehicle Pass", :primary, me_tickets_document_status_path(vp.id),
                     method: :patch, params: { status: AccessDocument::CLAIMED },
                     size: "lg", icon: "check", icon_type: :solid %>
-    <p class="text-body mt-4">
+    <p class="mt-4">
       <strong>You can change this until the ticketing deadline<% if info.submit_date %> (<%= full_datetime_format(info.submit_date) %> Pacific)<% end %>.</strong>
     </p>
   <% end %>
@@ -66,7 +66,7 @@
   <%# ---- Decided: already using it, offer release -------------------------- %>
   <%= ui_section "You're Using Your Vehicle Pass", icon: "car-side", icon_type: :solid do %>
     <div class="mb-3"><%= render "status_chip", state: :decided %></div>
-    <p class="text-body mb-4">You've claimed a Vehicle Pass, so you can drive your vehicle into the event.</p>
+    <p class="mb-4">You've claimed a Vehicle Pass, so you can drive your vehicle into the event.</p>
 
     <%= ui_callout_box :warning, accent: true,
                        title: "Releasing Your Vehicle Pass" do %>
@@ -86,7 +86,7 @@
     <%= button_link "Release Vehicle Pass", :secondary, me_tickets_document_status_path(vp.id),
                     method: :patch, params: { status: AccessDocument::QUALIFIED },
                     size: "lg", icon: "rotate-left", icon_type: :solid %>
-    <p class="text-body mt-4">
+    <p class="mt-4">
       <strong>You can re-claim it any time before the deadline<% if info.submit_date %> (<%= full_datetime_format(info.submit_date) %> Pacific)<% end %> if plans change.</strong>
     </p>
   <% end %>

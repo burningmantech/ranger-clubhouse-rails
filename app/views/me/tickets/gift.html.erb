@@ -54,7 +54,7 @@
         <p class="font-semibold text-heading mb-1">
           Claimed — <%= delivery_phrase.call(ticket) %>.
         </p>
-        <p class="text-body mb-3">
+        <p class="mb-3">
           Your <%= ticket.type_label %> is yours for this event. Gift Tickets can't be banked for a future year.
         </p>
 
@@ -82,13 +82,13 @@
         </div>
 
         <div class="mt-4">
-          <p class="text-body mb-2">Plans changed? You can release it — it simply becomes available to claim again.</p>
+          <p class="mb-2">Plans changed? You can release it — it simply becomes available to claim again.</p>
           <%= button_link "Release Gift Ticket", :secondary, me_tickets_document_status_path(ticket.id),
                 method: :patch, icon: "arrow-rotate-left", icon_type: :solid,
                 params: { status: "qualified" } %>
         </div>
 
-        <p class="text-body mt-4">
+        <p class="mt-4">
           <strong>You can change this until the deadline.</strong> Switch delivery or release your Gift Ticket any time before Ranger ticketing closes.
         </p>
 
@@ -100,7 +100,7 @@
         <p class="font-semibold text-heading mb-1">
           A <%= ticket.type_label %> is ready to claim.
         </p>
-        <p class="text-body mb-3">
+        <p class="mb-3">
           Pick how it reaches you and it's claimed in one step. Gift Tickets can't be banked — they're only good for the upcoming event.
         </p>
 
@@ -121,10 +121,10 @@
           <% end %>
         </div>
 
-        <p class="text-body mt-4">
+        <p class="mt-4">
           <strong>Claiming isn't final.</strong> You can change delivery or release the ticket any time before Ranger ticketing closes.
         </p>
-        <p class="text-body mt-2">
+        <p class="mt-2">
           Don't want it? Just head back — the Gift Ticket stays available to claim until the deadline.
         </p>
 

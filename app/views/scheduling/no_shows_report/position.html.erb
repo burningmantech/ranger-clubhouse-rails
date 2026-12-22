@@ -59,7 +59,7 @@
   <%# "did not", not "everyone honored": a shift no one signed up for produces
       no no-show either, and calling that shift honored is the one line on the
       page a reader takes away. %>
-  <p class="mt-2 text-base text-body">
+  <p class="mt-2">
     <%= pluralize @detail.slot_details.size, "shift" %> had a no show &middot;
     <%= pluralize @detail.clean_slot_count, "shift" %> did not
   </p>

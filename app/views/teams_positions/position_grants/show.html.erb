@@ -50,7 +50,7 @@
 
 <%= ui_section "Roster", icon: "users", icon_type: :solid do %>
   <% if @members.any? %>
-    <p class="text-base text-body mb-2">
+    <p class="mb-2">
       <%# "of N people on site" while that filter is applied: it narrows the
           roster itself, so the total it is measured against moved too. %>
       Showing <%= number_with_delimiter(@members.size) %> of

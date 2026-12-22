@@ -54,15 +54,15 @@
     <% if sap_using %>
       <%# Claimed / submitted: show when the member may enter. %>
       <% if sap_doc.access_any_time %>
-        <p class="text-base text-body mb-3"><strong>You can enter the event at any time.</strong></p>
+        <p class="mb-3"><strong>You can enter the event at any time.</strong></p>
       <% elsif sap_doc.access_date.present? %>
-        <p class="text-base text-body mb-3">
+        <p class="mb-3">
           <strong>You can enter on or after <%= mdy_format sap_doc.access_date, full: true %> at 00:01.</strong>
         </p>
         <%= ui_callout_box :warning, accent: true, title: "Do Not Arrive Early" do %>
           You will be turned away at the gate if you try to enter before that date and time. No exceptions.
         <% end %>
-        <p class="text-base text-body mt-3">
+        <p class="mt-3">
           Need to be on playa sooner for an operational reason? Contact your Cadre or Manager.
         </p>
       <% else %>
@@ -74,8 +74,8 @@
           <strong>Sent to Burning Man Ticketing.</strong> Nothing more to do here.
         <% end %>
       <% else %>
-        <p class="text-base text-body mt-4 mb-3">Change your mind? You can release your SAP if you no longer need early entry.</p>
-        <p class="text-base text-body mb-3">
+        <p class="mt-4 mb-3">Change your mind? You can release your SAP if you no longer need early entry.</p>
+        <p class="mb-3">
           <strong>You can claim it again any time<%= deadline ? " before #{full_datetime_format(deadline)}" : " before the deadline" %>.</strong>
         </p>
         <%= button_link "Release Setup Access Pass", :secondary, me_tickets_document_status_path(sap_doc),
@@ -84,8 +84,8 @@
       <% end %>
     <% else %>
       <%# Qualified: offer to claim. %>
-      <p class="text-base text-body mb-3">Claim it to lock in early entry to the event.</p>
-      <p class="text-base text-body mb-3">
+      <p class="mb-3">Claim it to lock in early entry to the event.</p>
+      <p class="mb-3">
         <strong>You can release it later<%= deadline ? " until #{full_datetime_format(deadline)}" : " before the deadline" %> if your plans change.</strong>
       </p>
       <%= button_link "Claim Setup Access Pass", :primary, me_tickets_document_status_path(sap_doc),
@@ -98,7 +98,7 @@
   <%# ---- Staff Credential banked, no SAP -------------------------------- %>
   <%= ui_section do %>
     <%= render "section_header", title: "You Banked Your Staff Credential", state: :not_applicable, label: "Ask the Team" %>
-    <p class="text-base text-body mb-4">
+    <p class="mb-4">
       <strong>Because your Staff Credential is banked, you have no Setup Access Pass right now.</strong>
     </p>
     <%= render "contact_ticketing",
@@ -113,21 +113,21 @@
           title: "Your Staff Credential Is Your Setup Access Pass",
           state: (sc_doc.is_using? ? :decided : :locked),
           label: (sc_doc.is_using? ? "Covered by SC" : "Claim your SC first") %>
-    <p class="text-base text-body mb-3">
+    <p class="mb-3">
       You do not claim a separate SAP. Your Staff Credential already covers early entry.
     </p>
 
     <% if sc_doc.is_using? %>
       <% if sc_doc.access_any_time %>
-        <p class="text-base text-body mb-3"><strong>You can enter the event at any time.</strong></p>
+        <p class="mb-3"><strong>You can enter the event at any time.</strong></p>
       <% elsif sc_doc.access_date.present? %>
-        <p class="text-base text-body mb-3">
+        <p class="mb-3">
           <strong>You can enter on or after <%= mdy_format sc_doc.access_date, full: true %> at 00:01.</strong>
         </p>
         <%= ui_callout_box :warning, accent: true, title: "Do Not Arrive Early" do %>
           You will be turned away at the gate if you try to enter before that date and time. No exceptions.
         <% end %>
-        <p class="text-base text-body mt-3">
+        <p class="mt-3">
           Need to be on playa sooner for an operational reason? Contact your Cadre or Manager.
         </p>
       <% else %>
@@ -145,7 +145,7 @@
   <%# ---- All tickets banked --------------------------------------------- %>
   <%= ui_section do %>
     <%= render "section_header", title: "You Banked All Your Tickets", state: :not_applicable, label: "Ask the Team" %>
-    <p class="text-base text-body mb-4">
+    <p class="mb-4">
       <strong>You do not have a Setup Access Pass set up.</strong>
     </p>
     <%= render "contact_ticketing",
@@ -157,10 +157,10 @@
   <%# ---- Tickets untouched: claim/bank a ticket first ------------------- %>
   <%= ui_section do %>
     <%= render "section_header", title: "Claim a Ticket First", state: :locked, label: "Locked" %>
-    <p class="text-base text-body mb-3">
+    <p class="mb-3">
       Your Setup Access Pass unlocks once you have claimed or banked one of your event tickets.
     </p>
-    <p class="text-base text-body mb-4"><strong>Come back here after you have handled your ticket.</strong></p>
+    <p class="mb-4"><strong>Come back here after you have handled your ticket.</strong></p>
     <%= button_link "Go to Event Ticket", :primary, me_tickets_ticket_path, icon: "arrow-right", icon_type: :solid %>
   <% end %>
 
@@ -168,7 +168,7 @@
   <%# ---- No SAP and no Staff Credential: likely a mistake --------------- %>
   <%= ui_section do %>
     <%= render "section_header", title: "We Can't Find Your Setup Access Pass", state: :not_applicable, label: "Ask the Team" %>
-    <p class="text-base text-body mb-4">
+    <p class="mb-4">
       <strong>This is most likely a mistake.</strong> Every returning Ranger in good standing qualifies for a
       Setup Access Pass, with early entry from Thursday at 00:01.
     </p>
