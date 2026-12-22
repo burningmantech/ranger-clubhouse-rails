@@ -16,10 +16,8 @@
       <%# Below lg the menu drops under the title row at full width, so its panel
           never leaves a phone screen and the manager checkbox keeps its place. %>
       <%= dropdown_menu pluralize(team.permission_count, "Permission"), variant: :ghost,
-                        menu_label: "Granted Permissions",
-                        class: "w-full order-last lg:w-auto lg:order-none",
-                        summary_class: "w-full justify-between lg:w-auto",
-                        menu_class: "w-full lg:w-64" do %>
+                        menu_label: "Granted Permissions", full_width: true,
+                        class: "order-last lg:order-none" do %>
         <li class="menu-title">Granted Permissions</li>
         <% team.permission_titles.each do |title| %>
           <li><span><%= title %></span></li>

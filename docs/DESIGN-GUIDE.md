@@ -2420,6 +2420,7 @@ the empty state to its caller.
 ```erb
 <%# Native <details> dropdown: the label is the trigger button (variant: a ButtonHelper
     variant, default :secondary); class: takes DaisyUI placement modifiers;
+    full_width: gives the trigger and list a row of their own below lg;
     menu_label: names the list when the label is a greeting ("Hello Firecracker") %>
 <%= dropdown_menu "Menu", class: "dropdown-end", menu_class: "w-64" do %>
 <%= dropdown_item "Profile", profile_path %>

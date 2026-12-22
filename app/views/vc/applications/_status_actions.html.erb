@@ -12,10 +12,8 @@
                       icon: "check", icon_type: :solid, data: { turbo_frame: "modal" } %>
     <% end %>
     <%# Below lg each menu takes its own row: a 256px panel hanging off a button at the
-        end of the Approve row overflows a 375px screen. Same pattern as person/_actions. %>
-    <%= dropdown_menu "Reject", class: "w-full lg:w-auto",
-                      summary_class: "w-full justify-between lg:w-auto",
-                      menu_class: "w-full lg:w-64" do %>
+        end of the Approve row overflows a 375px screen. %>
+    <%= dropdown_menu "Reject", full_width: true do %>
       <% [[ProspectiveApplication::STATUS_REJECT_UNQUALIFIED, "Lacking Event Experience"],
           [ProspectiveApplication::STATUS_REJECT_TOO_YOUNG, "Too Young (Under 18)"],
           [ProspectiveApplication::STATUS_REJECT_PRE_BONK, "Pre-bonk"],
@@ -26,9 +24,7 @@
                           data: { turbo_frame: "modal" } %>
       <% end %>
     <% end %>
-    <%= dropdown_menu "Hold", class: "w-full lg:w-auto",
-                      summary_class: "w-full justify-between lg:w-auto",
-                      menu_class: "w-full lg:w-64" do %>
+    <%= dropdown_menu "Hold", full_width: true do %>
       <%= dropdown_item "Why Ranger Answer Issue",
                         dialog_vc_application_path(application, dialog: "status_message",
                                                    status: ProspectiveApplication::STATUS_HOLD_WHY_RANGER_QUESTION, ask_for_message: 1),

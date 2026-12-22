@@ -27,6 +27,9 @@ module NavigationHelper
   #   when the visible label is a greeting rather than the menu's name
   # @param trigger_label [String] Accessible name for an icon-only trigger: pass the
   #   icon as label, and the trigger drops its chevron
+  # @param full_width [Boolean] Below lg the trigger and its list each take the whole
+  #   row, as button_link's full_width: does; a panel hanging off a button at the end
+  #   of a row runs off a phone screen
   # @param options [Hash] HTML options for the <details>; put DaisyUI placement
   #   modifiers such as "dropdown-end" in :class
   # @yield Block containing dropdown_item / dropdown_divider calls
@@ -39,14 +42,19 @@ module NavigationHelper
   #   <% end %>
   #
   def dropdown_menu(label, variant: :secondary, summary_class: nil, menu_class: nil, menu_label: label,
-                    trigger_label: nil, **options, &block)
+                    trigger_label: nil, full_width: false, **options, &block)
+    if full_width
+      options[:class] = class_names(ButtonHelper::FULL_WIDTH_CLASSES, options[:class])
+      summary_class = class_names("justify-between", summary_class)
+      menu_class = class_names("w-full lg:w-64", menu_class)
+    end
     options[:class] = "dropdown #{options[:class]}".squish
     # An icon-only trigger is a 36px square, with no room for the chevron
     content = trigger_label ? label : safe_join([label, fa_icon("chevron-down", :solid)])
 
     content_tag :details, options do
       summary = content_tag(:summary, content, aria: { label: trigger_label },
-                            class: "#{button_classes({}, variant)} list-none #{summary_class}".squish)
+                            class: "#{button_classes({ full_width: }, variant)} list-none #{summary_class}".squish)
       list = content_tag(:ul, class: "dropdown-content #{DROPDOWN_CONTAINER} mt-2 #{menu_class}".squish,
                               aria: { label: menu_label }, &block)
       summary + list
