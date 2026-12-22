@@ -2,9 +2,7 @@
 <% person = @voucher.person %>
 <% variant, icon, title, sentence = voucher_verdict(@voucher) %>
 
-<%= render "masthead" %>
-
-<main class="mx-auto w-full max-w-lg px-4 pt-4">
+<%= render layout: "vouchers/page" do %>
   <%= ui_accent_card "Information Disclaimer", variant: :warning, options: { class: "mb-3"} do %>
     &copy; <%= Time.current.year %> Burning Man Project. This information is copyrighted.
     It may be used only to verify the status of a person applying to an approved Burning Man Regional Event.
@@ -83,4 +81,4 @@
     </p>
     <p class="mt-1">Questions? Email <%= mail_to EmailAddresses::RANGERS %>.</p>
   </footer>
-</main>
+<% end %>
