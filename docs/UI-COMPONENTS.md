@@ -1772,7 +1772,7 @@ callsign_link(person, path = nil, **options)
 ```
 
 Person link showing their callsign, styled with `LinkHelper::TABLE_LINK_CLASSES`
-(`link link-primary`, deliberately under the touch floor for dense table rows). Defaults to the person
+(deliberately under the touch floor for dense table rows). Defaults to the person
 page; pass a path to point somewhere else. Use the constant directly for
 non-callsign table links (`class: LinkHelper::TABLE_LINK_CLASSES`).
 

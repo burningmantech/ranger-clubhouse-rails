@@ -51,7 +51,7 @@
     <dt>Where is everyone else?</dt>
     <dd>
       Alphas still walking, or with no verdict recorded yet, are on
-      <%= link_to "Alpha Status", mentoring_alpha_status_path, class: "link link-primary" %>
+      <%= link_to "Alpha Status", mentoring_alpha_status_path %>
       rather than here.
     </dd>
   </dl>
@@ -60,7 +60,7 @@
 <% if @rows.empty? %>
   <%= ui_empty_state nil, icon: "hourglass-half", icon_type: :solid do %>
     No Alpha has a recorded <%= @year %> mentor verdict yet, so there is no one to convert. Verdicts are recorded on
-    <%= link_to "Mentor Assignments", mentoring_alpha_mentor_assignments_path, class: "link link-primary" %>.
+    <%= link_to "Mentor Assignments", mentoring_alpha_mentor_assignments_path %>.
   <% end %>
 <% else %>
   <% mint_consequence = capture do %>

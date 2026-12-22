@@ -4,7 +4,7 @@ module LinkHelper
   # In-table links. min-h-5 (20px) is deliberately under the 36px touch floor:
   # these sit inline inside dense table rows, where raising them would set the
   # height of every report table in the app. Known exception, not an oversight.
-  TABLE_LINK_CLASSES = "link link-primary inline-flex min-h-5 items-center"
+  TABLE_LINK_CLASSES = "inline-flex min-h-5 items-center"
 
   def nav_link_to(name, path, options = {}, is_root = false)
     if (is_root && current_page?(path)) || (!is_root && request.fullpath.start_with?(path))

@@ -51,7 +51,7 @@
                 <span class="inline-flex flex-wrap items-center gap-2">
                 <%= link_to member.person.callsign,
                             mentoring_edit_alpha_pods_person_path(slot, group.pod, member.person),
-                            class: "link link-primary inline-flex min-h-9 items-center",
+                            class: "inline-flex min-h-9 items-center",
                             data: { turbo_frame: "modal" },
                             aria: { label: "Change #{member.person.callsign} in Pod #{set.number}" } %>
                 <% if member.lead? %>
