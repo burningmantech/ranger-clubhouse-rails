@@ -89,13 +89,13 @@
       <% @messages.each do |message| %>
         <% text_id = "rbs-message-text-#{message.id}" %>
         <%= t.row do %>
-          <%= t.cell datetime_format(message.created_at, year: true), class: "whitespace-nowrap align-top" %>
-          <%= t.cell person_display_link(message.person, message.person_id), class: "align-top" %>
-          <%= t.cell rbs_message_status_badge(message.status), class: "align-top whitespace-nowrap" %>
-          <%= t.cell rbs_direction_cell(message), class: "align-top whitespace-nowrap" %>
-          <%= t.cell rbs_message_address(message), class: "align-top whitespace-nowrap" %>
-          <%= t.cell rbs_broadcast_link(message), class: "align-top" %>
-          <%= t.cell class: "align-top" do %>
+          <%= t.cell datetime_format(message.created_at, year: true), class: "whitespace-nowrap" %>
+          <%= t.cell person_display_link(message.person, message.person_id) %>
+          <%= t.cell rbs_message_status_badge(message.status), class: "whitespace-nowrap" %>
+          <%= t.cell rbs_direction_cell(message), class: "whitespace-nowrap" %>
+          <%= t.cell rbs_message_address(message), class: "whitespace-nowrap" %>
+          <%= t.cell rbs_broadcast_link(message) %>
+          <%= t.cell do %>
             <% if rbs_message_has_text?(message) %>
               <%= t.detail_row_toggle "Text", id: text_id, describing: "message text" %>
             <% end %>
