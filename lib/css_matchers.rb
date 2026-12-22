@@ -131,6 +131,45 @@ module CssMatchers
     !line.match?(JS_COMMENT) && line.scan(JS_CLASS_VALUE).flatten.compact.any? { |value| value.match?(JS_GLUE) }
   end
 
+  # Every class name a source file writes where something marks it as one, for
+  # the test that asks whether the build has a rule for each: an HTML class
+  # attribute, a class: key, JavaScript that sets a class, and a code string
+  # that reads as a class list (class_string?). `type` is the file's extension;
+  # `styled` is every class the build has a rule for.
+  #
+  # A placeholder leaves PLACEHOLDER behind, and a word touching one is dropped:
+  # its whole name is only known when the page renders.
+  PLACEHOLDER      = "\0"
+  CLASS_ATTRIBUTE  = /\bclass\s*=\s*(["'])(.*?)\1/m
+  RUBY_PLACEHOLDER = /#\{(?:[^{}]|\{[^{}]*\})*\}/
+  JS_PLACEHOLDER   = /\$\{[^{}]*\}/
+
+  def self.written_classes(source, type:, styled:)
+    code = case type
+           when ".erb" then source.scan(/<%(?!#)(.*?)%>/m).join("\n")
+           when ".rb" then source.gsub(/^\s*#.*$/, "")
+           when ".js" then source.gsub(/#{JS_COMMENT}.*$/, "")
+           end
+    code = code.gsub(type == ".js" ? JS_PLACEHOLDER : RUBY_PLACEHOLDER, PLACEHOLDER)
+    markup = type == ".erb" ? source.gsub(/<%.*?%>/m, PLACEHOLDER) : code
+
+    lists = markup.scan(CLASS_ATTRIBUTE).map(&:last) +
+            code.scan(CLASS_KWARG).map(&:last).select { |value| class_list?(value) } +
+            code.scan(CODE_STRING).map(&:last).select { |value| class_string?(value, styled) }
+    lists.flat_map(&:split).reject { |name| name.include?(PLACEHOLDER) }.uniq
+  end
+
+  # Nothing marks a string in a constant or a ternary as a class list, and
+  # classy? lets prose through ("table of contents"). So it counts when at least
+  # half its words have a rule and one of those is hyphenated, which leaves room
+  # for the misspelled one this is looking for. A misspelled class alone in its
+  # string is not seen.
+  def self.class_string?(value, styled)
+    words = value.split.reject { |word| word.include?(PLACEHOLDER) }
+    known = words.select { |word| styled.include?(word) }
+    known.size * 2 >= words.size && known.any? { |word| word.include?("-") }
+  end
+
   # The rest reads stylesheets rather than class tokens, for bin/css_check.
   #
   # Every style rule in a compiled stylesheet: its selector, and the blocks it

@@ -30,6 +30,9 @@ require Rails.root.join("lib/css_matchers")
 #   or a daisyUI component (`rows.filter!`, `if !hidden`) compiles an important
 #   class. That is not a class to list: name the token in the
 #   `@source not inline(...)` line of app/assets/tailwind/application.css.
+#
+# The last test asks the opposite question: does every class the app writes have
+# a rule? A misspelled one compiles to nothing and says nothing.
 class CompiledStylesheetTest < ActiveSupport::TestCase
   PALETTE = {
     "bg-gray-800" => "profile_photos/crop: the surround of the crop canvas, one neutral in both themes",
@@ -66,6 +69,21 @@ class CompiledStylesheetTest < ActiveSupport::TestCase
     "dark:shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.3)]" => "its dark twin"
   }.freeze
 
+  # Written on purpose with no rule in the build.
+  UNSTYLED = {
+    "account-menu" => "me/dashboard/_onboarding points its tour step at it",
+    "action-log-inline-metadata" => "a hook for the log tests",
+    "alpha-pod-sheet" => "styled by the <style> in mentoring/alpha_pods/print_sheet",
+    "cruise-direction-person-grip" => "the drag handle pod-people is given",
+    "cruise-direction-pod-grip" => "the drag handle sortable is given",
+    "email-content" => "styled by the <style> in mail/layouts/mailer",
+    "email-wrapper" => "styled by the <style> in mail/layouts/mailer",
+    "report-id-row" => "a hook for the trainer's report tests",
+    "vc-content" => "vanilla-calendar-pro's own markup, kept as the library writes it",
+    "vc-header" => "vanilla-calendar-pro's own markup",
+    "vc-wrapper" => "vanilla-calendar-pro's own markup"
+  }.freeze
+
   test "every palette colour in the build is on the list" do
     assert_listed PALETTE, :palette?, "palette colour",
                   "It cannot follow the theme: use a semantic token (bg-base-100, text-error, border-line)."
@@ -84,17 +102,46 @@ class CompiledStylesheetTest < ActiveSupport::TestCase
                   "It is usually a scale step or a theme token: use that."
   end
 
+  test "every class the app writes has a rule in the build" do
+    styled = self.class.styled
+    written = Hash.new { |hash, name| hash[name] = [] }
+    Dir.glob("{app/views,app/helpers,app/javascript,app/lib,config}/**/*.{erb,rb,js}", base: Rails.root).each do |file|
+      next if file.include?("/vendor/")
+
+      CssMatchers.written_classes(Rails.root.join(file).read, type: File.extname(file), styled:)
+                 .each { |name| written[name] << file }
+    end
+    unstyled = written.reject { |name, _| styled.include?(name) }
+
+    dead = unstyled.except(*UNSTYLED.keys).map { |name, files| "#{name} (#{files.join(", ")})" }
+    assert_empty dead, "Written, but no rule in the build: #{dead.join("; ")}. It is usually a misspelling, or a " \
+                       "class Tailwind or daisyUI does not have. If it is a hook for a script or a test, add it to " \
+                       "UNSTYLED in #{self.class} with its reason"
+    stale = UNSTYLED.keys - unstyled.keys
+    assert_empty stale, "In UNSTYLED in #{self.class}, but no longer written, or styled now: #{stale.join(", ")}. " \
+                        "Delete the line"
+  end
+
   # A build of its own. app/assets/builds/tailwind.css is only as fresh as the
   # last test:prepare or watcher run, and a stale one would pass a class that
   # has since been written or fail one that has since been removed.
-  def self.compiled
-    @compiled ||= Dir.mktmpdir do |dir|
+  def self.css
+    @css ||= Dir.mktmpdir do |dir|
       path = File.join(dir, "tailwind.css")
       output, status = Open3.capture2e(Tailwindcss::Ruby.executable, "-i", "app/assets/tailwind/application.css",
                                        "-o", path, "--minify", chdir: Rails.root.to_s)
       raise "tailwindcss failed (a fresh checkout needs `npm install` first):\n#{output}" unless status.success?
 
-      CssMatchers.utility_classes(File.read(path))
+      File.read(path).gsub(%r{/\*.*?\*/}m, "")
+    end
+  end
+
+  def self.compiled = @compiled ||= CssMatchers.utility_classes(css)
+
+  # Every class any rule names, hand-written ones included.
+  def self.styled
+    @styled ||= Set.new.tap do |names|
+      CssMatchers.each_rule(css) { |selector, _| names.merge(CssMatchers.selector_classes(selector)) }
     end
   end
 
