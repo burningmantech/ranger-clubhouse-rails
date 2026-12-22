@@ -72,10 +72,8 @@
 
   <%= ui_section "Rangers", icon: "users", icon_type: :solid do %>
     <% if @rows.empty? %>
-      <div class="px-4 pb-2">
-        <%= ui_empty_state "No one matched the current filters.",
-                           icon: "magnifying-glass", icon_type: :solid %>
-      </div>
+      <%= ui_empty_state "No one matched the current filters.",
+                         icon: "magnifying-glass", icon_type: :solid %>
     <% else %>
       <%# Seven columns on an admin report: the desktop table stays a table and
           scrolls sideways on a narrow screen, rather than folding 1,300-odd

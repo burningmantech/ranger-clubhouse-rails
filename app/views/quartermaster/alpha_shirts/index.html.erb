@@ -99,10 +99,8 @@
 
   <%= ui_section "Roster", icon: "users", icon_type: :solid do %>
     <% if @filtered_people.empty? %>
-      <div class="px-4 pb-2">
-        <%= ui_empty_state "No one matched the current filters.",
-                           icon: "magnifying-glass", icon_type: :solid %>
-      </div>
+      <%= ui_empty_state "No one matched the current filters.",
+                         icon: "magnifying-glass", icon_type: :solid %>
     <% else %>
       <%= ui_table full_width: true, striped: true do |t| %>
       <%= t.header do %>

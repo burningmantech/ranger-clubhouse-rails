@@ -53,10 +53,8 @@
 
   <%= ui_section "Distribution", icon: "gift", icon_type: :solid do %>
     <% if @filtered.empty? %>
-      <div class="px-4 pb-2">
-        <%= ui_empty_state "No one matched the current filter.",
-                           icon: "magnifying-glass", icon_type: :solid %>
-      </div>
+      <%= ui_empty_state "No one matched the current filter.",
+                         icon: "magnifying-glass", icon_type: :solid %>
     <% else %>
       <%= ui_table full_width: true, striped: true,
                    id: "swag-distribution-roster" do |t| %>

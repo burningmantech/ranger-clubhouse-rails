@@ -54,11 +54,9 @@
 
   <%= ui_section "Service Swag to Order", icon: "medal", icon_type: :solid do %>
     <% if @milestones.empty? %>
-      <div class="px-4 pb-2">
-        <%= ui_empty_state "No one in this scope reaches a five-year mark at the " \
-                           "#{Current.year} event.",
-                           icon: "medal", icon_type: :solid %>
-      </div>
+      <%= ui_empty_state "No one in this scope reaches a five-year mark at the " \
+                         "#{Current.year} event.",
+                         icon: "medal", icon_type: :solid %>
     <% else %>
       <%= ui_table full_width: true, striped: true, id: "potential-swag-milestones" do |t| %>
         <%= t.header do %>
@@ -115,10 +113,8 @@
 
   <%= ui_section "Roster", icon: "users", icon_type: :solid do %>
     <% if @filtered.empty? %>
-      <div class="px-4 pb-2">
-        <%= ui_empty_state "No one matched the current filters.",
-                           icon: "magnifying-glass", icon_type: :solid %>
-      </div>
+      <%= ui_empty_state "No one matched the current filters.",
+                         icon: "magnifying-glass", icon_type: :solid %>
     <% else %>
       <%= ui_table full_width: true, striped: true,
                    id: "potential-swag-roster" do |t| %>
