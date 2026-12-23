@@ -3934,6 +3934,18 @@ Touches: `setting`, `person`, `timesheet`, `person_slot`, `slot`, `position`, `a
 Verify: `test/jobs/rangers_who_need_saps_job_test.rb`, `test/mailers/rangers_who_need_saps_mailer_test.rb`, `test/controllers/ticketing/sap_candidates_controller_test.rb`
 Trap: the header comment in `app/mailers/rangers_who_need_saps_mailer.rb` ("Nothing schedules this yet", nightly) is stale — `config/recurring.yml` runs it weekly through July and August.
 
+### In-Person Training reminder (InPersonTrainingReminderJob)
+Runs: `in_person_training_reminder_july` 8am every Monday in July (`0 8 * 7 1`) and `in_person_training_reminder_august` 8am on the first two Mondays of August (`0 8 * 8 1#1,1#2`) — production only, not GHD; sends nothing when nobody matches
+Job: `app/jobs/in_person_training_reminder_job.rb`
+Owner: `Training::MissingInPersonReport` (`app/lib/training/missing_in_person_report.rb`), `InPersonTrainingReminderMailer` (`app/mailers/in_person_training_reminder_mailer.rb`)
+Touches: `person`, `person_slot`, `slot`, `position`, `trainee_status`, `trainer_status`, `email_suppression`, `mail_template`
+Verify: `test/jobs/in_person_training_reminder_job_test.rb`, `test/mailers/in_person_training_reminder_mailer_test.rb`, `test/jobs/recurring_schedule_test.rb`
+Trap: `Training::MissingInPersonReport` asks `slot.venue` (event season or multisite), not whether the position requires training, so someone whose shifts `SignInBlocker` would let them start untrained is reminded too (owner's ruling 2026-12-22: "Email everyone"). <training> › Reports › Untrained People goes by the position, so the two lists differ.
+Trap: a shift counts only until it ends, and a Training-type slot never counts, whatever its venue: a new session starts as Event Season, so an ART held in a city can still say so.
+Trap: `Person::NO_MAILBOX_STATUSES` are skipped, so `auditor`, `bonked` and `past prospective` as well as the locked statuses and the applicants.
+Trap: any sign-up to an active In-Person session stops the reminder, one that was missed or failed included; Untrained People lists those as "Not passed yet". A sign-up to a deactivated session counts for nothing, but a pass earned in one does (`Training.did_ids_pass_for_year`).
+Trap: a reminder to an address on `email_suppression` is held, and the summary names whose.
+
 ### Badge export archive cleanup (DeleteBmidExportsJob)
 Runs: `delete_bmid_exports` yearly, September 15 at 5:30am (`30 5 15 9 *`) — production only, not GHD; by hand `bin/rails clubhouse:delete_bmid_exports_post_event`, or `clubhouse:delete_bmid_exports[year]` for one year (`lib/tasks/clubhouse.rake`)
 Job: `app/jobs/delete_bmid_exports_job.rb`
@@ -4048,6 +4060,7 @@ Mail: `ClubhouseNewMessageMailer` ← `Rbs.message_notify` from `MessagesConcern
 Mail: `ContactMailer` ← no caller (only `test/mailers/contact_mailer_test.rb`) — `db/mail_templates/contact_mailer/send_message.yml`
 Mail: `DailyReportMailer` ← `DailyReportJob` — `db/mail_templates/daily_report_mailer/notify.yml`
 Mail: `ExpiredHandleReservationsMailer` ← `ExpireHandleReservationsJob` — `db/mail_templates/expired_handle_reservations_mailer/notify.yml`
+Mail: `InPersonTrainingReminderMailer#notify` and `#summary` ← `InPersonTrainingReminderJob`, all queued in one `ActionMailer.deliver_all_later`; `notify` goes to each person with a link to `GET /me/schedule/sign-ups/position/13` (`training_url`) and says an ART does not count when they hold an ART sign-up, `summary` lists them to `EmailAddresses::VOLUNTEER_COORDINATORS_TEAM`, naming anyone whose address is suppressed — `db/mail_templates/in_person_training_reminder_mailer/notify.yml`, `summary.yml`
 Mail: `NotifyVcEmailChangeMailer` ← no caller (ported, not wired up) — `db/mail_templates/notify_vc_email_change_mailer/notify.yml`
 Mail: `OnlineCourseCompletedMailer` ← no caller (`MoodleCompletionJob` does not send it) — `db/mail_templates/online_course_completed_mailer/notify.yml`
 Mail: `OnlineCourseEnrollmentMailer` ← no caller (ported, not wired up) — `db/mail_templates/online_course_enrollment_mailer/notify.yml`
