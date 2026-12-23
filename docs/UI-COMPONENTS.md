@@ -2149,8 +2149,10 @@ ordinary link visits.) Carry the id as a query parameter instead, and render thi
 @focus_group_id = @groups.map(&:id).find { |id| id == params[:group].to_s.to_i }
 ```
 
-It respects `prefers-reduced-motion`. In use on Survey Management
-(`app/views/communication/surveys/show.html.erb`), on VC › BPGUID Lookup, where a refused link's
+It scrolls smoothly, or at once for a reader who asked for less motion;
+`data-scroll-to-element-behavior-value="auto"` jumps for everyone (System Settings). In use on Survey Management
+(`app/views/communication/surveys/show.html.erb`), on System Settings
+(`app/views/admin/settings/index.html.erb`), on VC › BPGUID Lookup, where a refused link's
 notice streams into the slot above the results (`app/views/vc/bpguid/_link_refused.html.erb`), and
 in the mailbox, where a search's hit opens its thread on the first message holding a match
 (`app/views/common/messages/_thread.html.erb`).

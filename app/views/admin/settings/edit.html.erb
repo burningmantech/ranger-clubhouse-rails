@@ -30,12 +30,12 @@
       <% when Setting::TYPE_EMAIL %>
         <%= f.text_area :value, rows: 10, label: "Enter one or more email addresses, separated by commas or newlines." %>
       <% when Setting::TYPE_URL %>
-        <%= f.text_field :value, label: "Enter a URL (e.g., https://example.com).", maxlength: 250 %>
+        <%= f.text_field :value, label: "Enter a URL (e.g., https://example.com).", size: 60, maxlength: 250 %>
       <% when Setting::TYPE_STRING %>
         <% if @setting.options.present? %>
           <%= f.select :value, @setting.options, label: "Select an Option" %>
         <% else %>
-          <%= f.text_field :value, label: "Value", maxlength: 250 %>
+          <%= f.text_field :value, label: "Value", size: 60, maxlength: 250 %>
         <% end %>
       <% else %>
         <%= ui_callout_box :error do %>

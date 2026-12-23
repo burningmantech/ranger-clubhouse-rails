@@ -128,7 +128,6 @@ class RedactDatabase
     Setting::GOOGLE_MAPS_MAP_ID => "",
     Setting::HQ_WINDOW_INTERFACE_ENABLED => "true",
     Setting::MEAL_INFO_AVAILABLE => "true",
-    Setting::ONLINE_COURSE_DISABLED_ALLOW_SIGNUPS => "true",
     Setting::ONLINE_COURSE_ENABLED => "false",
     Setting::RADIO_INFO_AVAILABLE => "true",
     Setting::TICKETING_PERIOD => "offseason",

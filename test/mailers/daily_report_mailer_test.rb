@@ -36,6 +36,12 @@ class DailyReportMailerTest < ActionMailer::TestCase
     assert_includes body, "No tasks failed."
   end
 
+  # A setting in only one of the two lists prints as unset, or never prints.
+  test "the settings the job reads are the ones the report prints" do
+    assert_equal DailyReportJob::REPORTED_SETTINGS.sort, DailyReportMailer::WATCHED_SETTINGS.values.sort
+    assert_not_includes report.body.to_s, "Signups without OT"
+  end
+
   private
 
   def report(**overrides)

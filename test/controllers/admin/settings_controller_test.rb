@@ -13,6 +13,48 @@ class Admin::SettingsControllerTest < ActionDispatch::IntegrationTest
     sign_in_as(admin)
   end
 
+  test "the list shows every setting once, under its group, in page order" do
+    get admin_settings_path
+
+    assert_response :success
+    assert_equal Setting::GROUPS.values, css_select("section[id^=settings-] [role=heading]").map { |title| title.text.strip }
+    assert_select "section[id^=settings-] tbody tr", Setting::DESCRIPTIONS.size
+    assert_select "#settings-provisions tbody tr", text: /MealDates/
+    assert_select "a[href='#settings-setup-access-passes']", text: "Setup Access Passes"
+  end
+
+  test "a filter leaves out the groups with no match" do
+    get admin_settings_path(filter: "moodle")
+
+    assert_select "section[id^=settings-]", 1
+    assert_select "#settings-online-course tbody tr", 6
+    assert_select "a[href^='#settings-']", 0
+
+    get admin_settings_path(filter: "nosuchsetting")
+
+    assert_select "section[id^=settings-]", 0
+    assert_includes response.body, "No settings matched the current filter."
+  end
+
+  test "saving a setting returns to its row in the list" do
+    name = Setting::TICKETING_PERIOD
+    patch admin_setting_path(name), params: { filter: "", setting: { value: "closed" } }
+    follow_redirect!
+
+    assert_select "[data-controller=scroll-to-element][data-scroll-to-element-behavior-value=auto][data-scroll-to-element-id-value=?]",
+                    "setting-#{name}"
+    assert_select "tr#setting-#{name}", text: /closed/
+  end
+
+  test "the list scrolls to nothing for a setting it does not show" do
+    [{ setting: "NoSuchSetting" }, { setting: [Setting::MEAL_DATES] }, { filter: "moodle", setting: Setting::MEAL_DATES }].each do |query|
+      get admin_settings_path(query)
+
+      assert_response :success
+      assert_select "[data-controller=scroll-to-element]", 0
+    end
+  end
+
   # A setting nobody has saved yet is a new record, and its edit form used to
   # POST to a route that does not exist, so the value was never stored.
   test "saving a setting with no row yet stores it" do
@@ -24,7 +66,7 @@ class Admin::SettingsControllerTest < ActionDispatch::IntegrationTest
 
     patch admin_setting_path(name), params: { filter: "mailtest", setting: { value: "test+?@example.com" } }
 
-    assert_redirected_to admin_settings_path(filter: "mailtest")
+    assert_redirected_to admin_settings_path(filter: "mailtest", setting: name)
     assert_equal "test+?@example.com", Setting.find_by!(name:).value
   end
 
