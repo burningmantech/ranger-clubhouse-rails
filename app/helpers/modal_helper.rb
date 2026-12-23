@@ -7,7 +7,8 @@
 #
 # Options for `modal`:
 #   :id           - DOM id (auto-generated if omitted)
-#   :placement    - "top", "bottom", or "center" (default)
+#   :placement    - "top", "bottom", "center" (default), or "end": a full-height
+#                   slide-out from the right, its title pinned as the list scrolls
 #   :closable     - whether backdrop/escape closes the dialog (default true)
 #   :close_button - set false to suppress the auto-appended footer close button
 #   :size         - :sm, :md (default), :lg, :xl, or :full — controls modal-box max-width
@@ -27,6 +28,15 @@ module ModalHelper
     full: "max-w-full"
   }.freeze
 
+  # The slide-out's box and title bar. starting: gives the slide a place to
+  # start from: the dialog is opened as it is drawn. The box's top padding is
+  # the bar's instead, so nothing shows above the bar once it is pinned.
+  # scroll-pt-28 clears the bar with a title of three lines: without it a link
+  # that takes the focus under the bar counts as in view and stays hidden.
+  # The edges it shares with the screen are padded in components/safe-area.css.
+  SLIDE_OUT_BOX = "w-11/12 h-dvh pt-0 scroll-pt-28 starting:translate-x-full"
+  SLIDE_OUT_HEADER = "sticky top-0 z-10 bg-base-100 pt-4"
+
   def modal(options = {}, &block)
     modal_id = options.delete(:id) || "modal-#{SecureRandom.hex(4)}"
     close_button = options.delete(:close_button)
@@ -42,8 +52,9 @@ module ModalHelper
     options["data-controller"] = "modal"
     options["data-modal-closable-value"] = closable.to_s
 
-    modal_builder = ModalBuilder.new(self, modal_id)
-    inner = content_tag(:div, class: "modal-box #{size_class}".squish) do
+    slide_out = placement == "end"
+    modal_builder = ModalBuilder.new(self, modal_id, header_class: (SLIDE_OUT_HEADER if slide_out))
+    inner = content_tag(:div, class: class_names("modal-box", size_class, SLIDE_OUT_BOX => slide_out)) do
       content = capture(modal_builder, &block)
       unless modal_builder.footer_seen || close_button == false
         content += modal_builder.footer { modal_builder.close_button }
@@ -157,6 +168,8 @@ module ModalHelper
       "modal-top"
     when "bottom"
       "modal-bottom"
+    when "end"
+      "modal-end"
     else
       "modal-middle"
     end
@@ -170,16 +183,17 @@ module ModalHelper
     # title_id: the heading's id once title has run, for the dialog's aria-labelledby.
     attr_reader :template, :modal_id, :footer_seen, :title_id
 
-    def initialize(template, modal_id)
+    def initialize(template, modal_id, header_class: nil)
       @template = template
       @modal_id = modal_id
+      @header_class = header_class
       @footer_seen = false
       @title_id = nil
     end
 
     def title(header = nil, options = {}, &block)
       @title_id = options[:id] ||= "#{modal_id}-title"
-      @template.content_tag :div, class: MODAL_HEADER do
+      @template.content_tag :div, class: @template.class_names(MODAL_HEADER, @header_class) do
         options[:class] = "#{MODAL_TITLE} #{options[:class]}".squish
         icon_html = fa_icon(:xmark, :solid, class: "w-3 h-4", "aria-hidden": "true") +
                     @template.content_tag(:span, "Close modal", class: "sr-only")

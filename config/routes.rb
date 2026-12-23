@@ -486,9 +486,11 @@ Rails.application.routes.draw do
 
     # Where people live, grouped into nearby areas from the positions their
     # addresses were matched to. Not year-scoped: addresses are today's. Filters
-    # ride the query string, and .csv exports the same table.
+    # ride the query string, and .csv exports the same table. Area lists the
+    # people behind one bubble, named by its lat and lng, in a slide-out.
     scope path: "location-map", controller: :location_map do
       get "/", action: :index, as: :location_map
+      get "area", action: :area, as: :location_map_area
     end
 
     # Who speaks what, for everyone on site. The index drills into one

@@ -1,6 +1,8 @@
-<%# locals: (areas:, api_key:, map_id:) %>
+<%# locals: (areas:, area_url:, api_key:, map_id:) %>
 <%# Google map showing one numbered bubble per clustered area, or a notice when
-    the Maps settings are not configured. Rendered only when there are areas. %>
+    the Maps settings are not configured. Rendered only when there are areas.
+    area_url is where a bubble's people are listed, or nil for a reader who may
+    not see them: the bubbles are then not buttons. %>
 <% if api_key.present? && map_id.present? %>
   <%= tag.div class: "print:hidden",
               data: {
@@ -8,7 +10,8 @@
                 morph_skip: true,
                 location_map_key_value: api_key,
                 location_map_map_id_value: map_id,
-                location_map_areas_value: location_map_areas_data(areas)
+                location_map_areas_value: location_map_areas_data(areas),
+                location_map_area_url_value: area_url
               } do %>
     <div data-location-map-target="canvas"
          role="region"
@@ -19,6 +22,9 @@
         The map could not be loaded. The table lists the same areas.
       <% end %>
     </div>
+    <template data-location-map-target="areaError">
+      <%= ui_toast_render("Unable to load the people in that area. Check your internet connection, then try again.", :error) %>
+    </template>
   <% end %>
 <% else %>
   <%= ui_callout_box :info, class: "mb-4" do %>

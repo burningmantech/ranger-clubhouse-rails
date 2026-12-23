@@ -7,13 +7,16 @@ const MAX_ZOOM = 11
 
 // Every class is written whole, here and in BUBBLE_SIZE: Tailwind reads this
 // file as text and compiles only the names it can see.
-const BUBBLE = "inline-flex items-center justify-center rounded-full bg-primary text-primary-content border-2 border-base-100 shadow-sm font-semibold leading-none cursor-pointer"
+const BUBBLE = "inline-flex items-center justify-center rounded-full bg-primary text-primary-content border-2 border-base-100 shadow-sm font-semibold leading-none"
 // By count: under 10, under 100, and the rest. The smallest is 36px, the touch floor.
 const BUBBLE_SIZE = Object.freeze({
   small: "min-w-9 h-9 px-2 text-sm",
   medium: "min-w-11 h-11 px-2 text-sm",
   large: "min-w-14 h-14 px-2.5 text-base"
 })
+
+// Stands in for a bubble's number while its people are fetched.
+const SPINNER = '<i class="fa-solid fa-spinner animate-spin" aria-hidden="true"></i>'
 
 // Google's script is loaded once per page session and shared by every visit.
 let mapsApiPromise = null
@@ -59,13 +62,14 @@ function peopleCount(count) {
 }
 
 // Connects to data-controller="location-map" on people/location_map/_map.
-// Draws the report's areas on a Google map, one numbered bubble each. The API
-// is loaded on the first visit that needs it. A load that fails, or a key
-// Google refuses, swaps the map for a notice: the table below lists the same
-// areas.
+// Draws the report's areas on a Google map, one numbered bubble each; clicking
+// one lists its people in a slide-out (people/location_map/area), for a reader
+// the page gave an areaUrl. The API is loaded on the first visit that needs it.
+// A load that fails, or a key Google refuses, swaps the map for a notice: the
+// table below lists the same areas.
 export default class extends Controller {
-  static targets = ["canvas", "error"]
-  static values = { key: String, mapId: String, areas: Array }
+  static targets = ["canvas", "error", "areaError"]
+  static values = { key: String, mapId: String, areas: Array, areaUrl: String }
 
   // Counts draws, so one that finishes after a newer one began, or after
   // disconnect, is dropped. Never reset: a reconnect must outnumber the old.
@@ -97,6 +101,7 @@ export default class extends Controller {
     this.drawToken += 1
     this.themeObserver?.disconnect()
     if (window.gm_authFailure === this.keyRefused) delete window.gm_authFailure
+    this.stopWaiting?.()
     this.clearMap()
   }
 
@@ -113,17 +118,17 @@ export default class extends Controller {
 
   async loadLibraries() {
     const maps = await loadGoogleMaps(this.keyValue)
-    const [{ Map, InfoWindow }, { AdvancedMarkerElement }, { LatLngBounds, ColorScheme }] =
+    const [{ Map }, { AdvancedMarkerElement }, { LatLngBounds, ColorScheme }] =
       await Promise.all([
         maps.importLibrary("maps"),
         maps.importLibrary("marker"),
         maps.importLibrary("core")
       ])
 
-    return { Map, InfoWindow, AdvancedMarkerElement, LatLngBounds, ColorScheme }
+    return { Map, AdvancedMarkerElement, LatLngBounds, ColorScheme }
   }
 
-  drawMap({ Map, InfoWindow, AdvancedMarkerElement, LatLngBounds, ColorScheme }, view) {
+  drawMap({ Map, AdvancedMarkerElement, LatLngBounds, ColorScheme }, view) {
     this.clearMap()
     this.drawnDark = this.isDark()
 
@@ -131,24 +136,28 @@ export default class extends Controller {
       mapId: this.mapIdValue,
       colorScheme: this.drawnDark ? ColorScheme.DARK : ColorScheme.LIGHT,
       maxZoom: MAX_ZOOM,
+      zoomControl: true,
       streetViewControl: false,
       mapTypeControl: false
     })
-    this.infoWindow = new InfoWindow()
 
     const bounds = new LatLngBounds()
     this.markers = this.areasValue.map((area) => {
       const position = { lat: area.lat, lng: area.lng }
       bounds.extend(position)
 
+      const bubble = this.buildBubble(area.count)
       const marker = new AdvancedMarkerElement({
         map: this.map,
         position,
         title: `${area.label}: ${peopleCount(area.count)}`,
-        gmpClickable: true,
-        content: this.buildBubble(area.count)
+        gmpClickable: this.hasAreaUrlValue,
+        content: bubble
       })
-      marker.addEventListener("gmp-click", () => this.openInfoWindow(marker, area))
+      if (this.hasAreaUrlValue) {
+        bubble.classList.add("cursor-pointer")
+        marker.addEventListener("gmp-click", () => this.openArea(area, bubble))
+      }
       return marker
     })
 
@@ -167,22 +176,39 @@ export default class extends Controller {
     return bubble
   }
 
-  // An area's label is what people typed as their city. It reaches the map as
-  // text only, never as an HTML string.
-  openInfoWindow(marker, area) {
-    const label = document.createElement("div")
-    label.className = "font-semibold"
-    label.textContent = area.label
+  // Asked for one area at a time: a page of every area's people could name
+  // thousands. The bubble spins until the answer arrives, or until another one
+  // is clicked: Turbo then drops this request without a word.
+  openArea({ count, lat, lng }, bubble) {
+    const frame = document.getElementById("modal")
+    const url = new URL(this.areaUrlValue, window.location.origin)
+    url.searchParams.set("lat", lat)
+    url.searchParams.set("lng", lng)
 
-    const count = document.createElement("div")
-    count.textContent = peopleCount(area.count)
+    this.stopWaiting?.()
+    const waiting = new AbortController()
+    this.stopWaiting = () => {
+      waiting.abort()
+      bubble.textContent = count.toLocaleString()
+    }
+    frame.addEventListener("turbo:before-fetch-response", this.stopWaiting, { signal: waiting.signal })
+    frame.addEventListener("turbo:fetch-request-error", () => {
+      this.stopWaiting()
+      this.showAreaError(frame)
+    }, { signal: waiting.signal })
 
-    const content = document.createElement("div")
-    content.className = "text-base"
-    content.append(label, count)
+    bubble.innerHTML = SPINNER
+    Turbo.visit(url, { frame: "modal" })
+  }
 
-    this.infoWindow.setContent(content)
-    this.infoWindow.open({ anchor: marker, map: this.map })
+  // The frame lets go of the address, or Back would ask it again and open the
+  // slide-out by itself. One notice at a time: it stays until it is closed.
+  showAreaError(frame) {
+    frame.removeAttribute("src")
+
+    const toast = this.areaErrorTarget.content.firstElementChild.cloneNode(true)
+    document.getElementById(toast.id)?.remove()
+    document.getElementById("toast-container").append(toast)
   }
 
   // A map's colorScheme is fixed when it is made, so a change of theme makes
@@ -220,9 +246,8 @@ export default class extends Controller {
   // Empties the canvas as well: a page restored by Back arrives holding the
   // last map's markup, with nothing behind it.
   clearMap() {
-    this.infoWindow?.close()
     this.markers?.forEach((marker) => { marker.map = null })
-    this.infoWindow = this.markers = this.map = null
+    this.markers = this.map = null
     this.canvasTarget.replaceChildren()
   }
 }

@@ -1,0 +1,20 @@
+<%# The people behind one bubble of the map, in a slide-out. %>
+<%= modal_dialog id: "location-map-area", title: @area.label, placement: "end", size: :md do %>
+  <p class="mb-2"><%= pluralize(number_with_delimiter(@area.count), "person") %></p>
+
+  <%# responsive: false -- two short columns, which read as a table on a phone. %>
+  <%= ui_table full_width: true, striped: true, responsive: false do |t| %>
+    <%= t.header do %>
+      <%= t.heading "Callsign" %>
+      <%= t.heading "Status" %>
+    <% end %>
+    <%= t.body do %>
+      <% @people.each do |person| %>
+        <%= t.row do %>
+          <%= t.row_header do %><%= person_display_link person, person.id, in_turbo_frame: true %><% end %>
+          <%= t.cell person.status %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

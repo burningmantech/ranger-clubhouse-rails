@@ -579,7 +579,8 @@ another.
 
 The title is `modal-title-text` (`text-xl font-semibold`). Two dialogs open themselves instead of
 through the `modal` controller: the on-demand `dialog_controller.js` (search, the mega menu) and the
-HQ wizard (`hq_wizard_controller.js`). A new dialog uses `ModalHelper`.
+HQ wizard (`hq_wizard_controller.js`). A new dialog uses `ModalHelper`. `placement: "end"` makes it a
+slide-out: a full-height panel from the right with its title pinned, for a long list to read.
 
 **PREFERRED for Turbo form dialogs:** `modal_dialog` folds the
 `turbo_frame_tag "modal"` wrapper, the chrome (`close_button: false`), and the

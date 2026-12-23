@@ -524,6 +524,9 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     wrapper = assert_select("[data-controller='location-map'][data-morph-skip]").sole
     assert_equal "browser-maps-key-123", wrapper["data-location-map-key-value"]
     assert_equal "map-id-456", wrapper["data-location-map-map-id-value"]
+    assert_equal people_location_map_area_path, wrapper["data-location-map-area-url-value"]
+    # Who is in an area is asked for one bubble at a time.
+    assert_not_includes response.body, @second.callsign
 
     areas = JSON.parse(wrapper["data-location-map-areas-value"])
     assert_equal [
@@ -598,6 +601,87 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     wrapper = assert_select("[data-controller='location-map']").sole
     areas = JSON.parse(wrapper["data-location-map-areas-value"])
     assert_equal ['<b>Elko</b> & "East", NV'], areas.map { |area| area["label"] }
+  end
+
+  # ---------------------------------------------------------------- one area's people
+
+  test "an area lists the callsign and status of its people alone, by callsign, under the page's filters" do
+    @third.update_column(:status, Person::INACTIVE)
+    both = { filter: { country: "US", statuses: [Person::ACTIVE, Person::INACTIVE] } }
+
+    get people_location_map_area_path(lat: 37.8, lng: -122.4, **both)
+
+    assert_response :success
+    assert_select "turbo-frame#modal dialog.modal-end h3", text: "Oakland, CA"
+    assert_select "dialog p", text: "2 people"
+    rows = css_select("dialog tbody tr").map { |row| row.css("th, td").map { |cell| cell.text.strip } }
+    assert_equal [[@second.callsign, "active"], [@third.callsign, "inactive"]].sort_by { |callsign, _| callsign.downcase }, rows
+    assert_select "dialog tbody a[href='#{person_path(@second)}'][data-turbo-frame='_top']", text: @second.callsign
+
+    # Active alone, the default: one of the two is left, in San Francisco.
+    get people_location_map_area_path(lat: 37.8, lng: -122.4)
+
+    assert_select "dialog h3", text: "San Francisco, CA, United States"
+    assert_select "dialog p", text: "1 person"
+    assert_select "dialog tbody tr", count: 1
+  end
+
+  # JavaScript writes 38.0 as "38".
+  test "an area on a whole degree is found" do
+    place(@admin, country: "US", state: "NV", city: "Tonopah", lat: 38.0, lng: -117.0)
+
+    get "#{people_location_map_area_path}?lat=38&lng=-117"
+
+    assert_response :success
+    assert_select "dialog tbody tr", count: 1
+  end
+
+  test "a position with no area says so instead of opening the slide-out" do
+    ["?lat=10&lng=10", "?lat[]=37.8&lng[a]=1", ""].each do |query|
+      get "#{people_location_map_area_path}#{query}"
+
+      assert_response :success
+      assert_equal "text/vnd.turbo-stream.html", response.media_type
+      assert_includes response.body, "That area has changed. Reload the page to redraw the map."
+      assert_select "dialog", count: 0
+    end
+  end
+
+  test "an area opens for the roles that can open People by Location" do
+    [@admin, @mentor, @trainer, @vc].each do |reader|
+      sign_in_as(reader)
+      get people_location_map_area_path(lat: 37.8, lng: -122.4)
+
+      assert_response :success
+      assert_select "dialog tbody th", text: @second.callsign
+    end
+
+    sign_in_as(@outsider)
+    get people_location_map_area_path(lat: 37.8, lng: -122.4)
+    assert_redirected_to me_root_path
+  end
+
+  # They see how many live in a place, and never who.
+  test "an ART trainer gets the map without its areas' people" do
+    set_setting(Setting::GOOGLE_MAPS_BROWSER_KEY, "browser-maps-key-123")
+    set_setting(Setting::GOOGLE_MAPS_MAP_ID, "map-id-456")
+    set_setting(Setting::GOOGLE_GEOCODING_API, "secret-geocoding-key-999")
+    get people_location_map_path
+    assert_includes card_answer("Who is in an area?"), "callsign and status"
+
+    role_id = Role::ART_TRAINER_BASE | Position::GREEN_DOT_TRAINING
+    ensure_role(role_id, "ART Green Dot Interface")
+    grant_role(@outsider, role_id)
+    sign_in_as(@outsider)
+
+    get people_location_map_path
+    assert_select "[data-controller='location-map']", count: 1
+    assert_select "[data-location-map-area-url-value]", count: 0
+    assert_select "dt", text: "Who is in an area?", count: 0
+
+    get people_location_map_area_path(lat: 37.8, lng: -122.4)
+    assert_redirected_to me_root_path
+    assert_not_includes response.body, @second.callsign
   end
 
   # ---------------------------------------------------------------- empty states

@@ -22,7 +22,9 @@ export default class extends Controller {
         // Turbo confirm dialog is the exception: application.js shows it, and
         // this controller may connect only after it has been answered and
         // closed, when showing it again would raise a dialog nothing answers.
-        if (!this.element.closest("#turbo-confirm-modal")) {
+        // Nor in a Turbo preview: that is the page as it was left, up only until
+        // the real one arrives, and the dialog would open and vanish with it.
+        if (!this.element.closest("#turbo-confirm-modal") && !document.documentElement.hasAttribute("data-turbo-preview")) {
             this.show()
         }
     }

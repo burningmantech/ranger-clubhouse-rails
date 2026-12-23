@@ -57,6 +57,15 @@ class ModalHelperTest < ActionView::TestCase
     assert_equal "Close Dialog", Nokogiri::HTML5.fragment(html).at_css(".modal-backdrop button").text
   end
 
+  test "placement end is a slide-out with its title bar pinned; no other placement pins it" do
+    slide_out = Nokogiri::HTML5.fragment(modal(placement: "end") { |m| m.title("Reno, NV") })
+    centred = Nokogiri::HTML5.fragment(modal { |m| m.title("Reno, NV") })
+
+    assert slide_out.at_css("dialog.modal-end > .modal-box.h-dvh > .modal-header-bar.sticky")
+    assert centred.at_css("dialog.modal-middle > .modal-box > .modal-header-bar")
+    assert_nil centred.at_css(".sticky, .h-dvh")
+  end
+
   test "a dialog without a title points at nothing" do
     dialog = Nokogiri::HTML5.fragment(modal { |m| m.body { "Body" } }).at_css("dialog")
 

@@ -2547,9 +2547,9 @@ Verify: `test/controllers/people/people_by_status_controller_test.rb`, `test/lib
 Trap: The `:status` segment is `PeopleByStatusReport.slug(status)` (`past-prospective`), not the stored value — a raw `"past prospective"` link redirects to the index with "That is not a status the Clubhouse assigns."
 
 ### People Location Map
-Reach it: `GET /people/location-map` → People › People Menu › People Location Map (filters as `filter[...]`; CSV is the same GET as `.csv`)
-Gate: `PeopleLocationMapReport.viewable_by?` (`ADMIN`, `MENTOR`, `TRAINER`, `VC`, or any role composed on `ART_TRAINER_BASE`), asked by the controller and the menu item
-Controller: `app/controllers/people/location_map_controller.rb` (`index` html + csv via `CsvExportConcern`; `layout "people"`)
+Reach it: `GET /people/location-map` → People › People Menu › People Location Map (filters as `filter[...]`; CSV is the same GET as `.csv`); a bubble opens `GET /people/location-map/area?lat=&lng=` (same filters) in the `modal` frame
+Gate: `PeopleLocationMapReport.viewable_by?` (`ADMIN`, `MENTOR`, `TRAINER`, `VC`, or any role composed on `ART_TRAINER_BASE`), asked by the controller and the menu item; `area` takes the People by Location roles alone (`authorize_ability :see_area_people`)
+Controller: `app/controllers/people/location_map_controller.rb` (`index` html + csv via `CsvExportConcern`; `area`, one bubble's callsigns and statuses; `layout "people"`)
 Owner: `PeopleLocationMapReport` (`app/lib/reports/people_location_map_report.rb`), `People::LocationMapHelper` (`app/helpers/people/location_map_helper.rb`), `location_map_controller.js` (`app/javascript/controllers/location_map_controller.js`)
 Touches: `person`, `position`, `slot`, `person_slot`, `trainee_status`, `setting` (`Setting::GOOGLE_MAPS_BROWSER_KEY`, `Setting::GOOGLE_MAPS_MAP_ID`, `Setting::GOOGLE_GEOCODING_API`)
 Verify: `test/lib/reports/people_location_map_report_test.rb`, `test/controllers/people/location_map_controller_test.rb`, `test/system/people/location_map_test.rb`, `test/lib/people_menu_test.rb`
@@ -2562,7 +2562,9 @@ Trap: The training choices are every active `Position::TYPE_TRAINING` position, 
 Trap: Each `Area`'s `latitude` and `longitude` are its seed cell's 0.1-degree centre, never an average and never a person's coordinate, keeping exact home addresses off the page.
 Trap: The CSV exports `Area,People` only, with no coordinates, so exported data cannot be plotted on a non-Google map.
 Trap: The map renders only when `GoogleMapsBrowserKey`, `GoogleMapsMapId` and `GoogleGeocodingAPI` are all set (`People::LocationMapController#configured_map_settings`). The browser key may be the same key as `GoogleGeocodingAPI` (owner's ruling 2026-12-21): the page then prints that key in its HTML to every reader of the report, and a key shared with server-side geocoding cannot carry an HTTP-referrer restriction.
-Trap: Area labels come from what people typed as their city and are untrusted — they must reach the map's titles and `InfoWindow` as plain text (`textContent`), never as an HTML string.
+Trap: Area labels come from what people typed as their city and are untrusted — they must reach the map's titles as plain text, never as an HTML string.
+Trap: An area has no id. `area` runs the report again under the same filters and finds the one whose `latitude` and `longitude` match `lat` and `lng`, so a link without the page's filters names a different area or none; none answers with a toast. JavaScript writes 38.0 as `38`, so compare numbers, not strings.
+Trap: An ART trainer sees the counts and never the names: they are kept out of People by Location, and Within 10 Miles makes many areas one person. Without `can?(:see_area_people)` the page prints no `area` address, and `location_map_controller.js` then draws bubbles that are not buttons. Chosen by Claude 2026-12-23 when a review raised it, not ruled on by the owner; `roles:` on the gate is what to widen.
 Trap: Google's Geocoding terms allow plotting these coordinates on a Google map only (never Leaflet, OpenStreetMap, or a custom SVG map).
 
 ### People Search
