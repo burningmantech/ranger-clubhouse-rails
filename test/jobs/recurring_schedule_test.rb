@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "fugit"
 
 # config/recurring.yml: which deployments run which scheduled tasks, and that
 # every task it names can be scheduled. Solid Queue checks the list only when a
@@ -36,6 +37,19 @@ class RecurringScheduleTest < ActiveSupport::TestCase
       assert_not_includes tasks(environment: label).keys, "geocode_pending", label.inspect
     end
     assert_not_includes tasks(environment: "Production", ghd: "2026-08-25 12:00").keys, "geocode_pending"
+  end
+
+  # 2027's August opens on a Sunday, 2028's on a Tuesday: the second Monday
+  # falls on the 9th in one and the 14th, its latest date, in the other.
+  test "the training reminder goes out on July's Mondays and August's first two" do
+    schedules = tasks(environment: "Production").filter_map do |_, options|
+      Fugit.parse("#{options["schedule"]} #{Time.zone.tzinfo.name}") if options["class"] == "InPersonTrainingReminderJob"
+    end
+
+    { 2027 => %w[7/5 7/12 7/19 7/26 8/2 8/9], 2028 => %w[7/3 7/10 7/17 7/24 7/31 8/7 8/14] }.each do |year, mondays|
+      times = schedules.flat_map { it.within(Time.zone.local(year)..Time.zone.local(year + 1)) }.sort
+      assert_equal mondays.map { "#{it} 08:00" }, times.map { it.strftime("%-m/%-d %H:%M") }
+    end
   end
 
   private

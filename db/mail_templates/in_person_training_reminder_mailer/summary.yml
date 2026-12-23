@@ -1,0 +1,42 @@
+description: "Lists for the Volunteer Coordinators who was sent the In-Person Training reminder"
+
+subject: "[Clubhouse] {{ people.size }} {% if people.size == 1 %}person has{% else %}people have{% endif %} on-playa shifts but no In-Person Training sign-up"
+
+body: |
+  <p>Hello V.C.s,</p>
+
+  <p>
+    <b>{{ people.size }} {% if people.size == 1 %}person is{% else %}people are{% endif %} signed up for
+    on-playa shifts but not for In-Person Training.</b>
+    A reminder is going to everyone {% if unreachable.size > 0 %}else {% endif %}listed here today.
+  </p>
+
+  {%- if unreachable.size > 0 %}
+    <p>
+      <b>No reminder is going to {{ unreachable | join: ", " }}.</b>
+      Clubhouse email to them bounced or was reported as spam. Please contact them another way.
+    </p>
+  {%- endif %}
+
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Callsign</th>
+        <th>Status</th>
+        <th>Years as Ranger</th>
+        <th>Latest Year</th>
+      </tr>
+    </thead>
+    <tbody>
+      {%- for person in people %}
+        <tr>
+          <td><a href="{{ person.url }}">{{ person.callsign }}</a></td>
+          <td>{{ person.status }}</td>
+          <td>{{ person.years }}</td>
+          <td>{{ person.latest_year }}</td>
+        </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+
+  {% render "shared/mailer/bot_sign_off" %}

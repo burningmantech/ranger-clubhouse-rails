@@ -1,0 +1,36 @@
+description: "Reminds a Ranger with on-playa shifts to sign up for In-Person Training"
+
+subject: "[Clubhouse] Action needed: Sign up for In-Person Training"
+
+body: |
+  <p>{{ greeting }},</p>
+
+  <h2>You Are Not Signed Up for In-Person Training</h2>
+
+  <p>
+    You are signed up for one or more on-playa shifts.
+    <b>Without In-Person Training, you will not be permitted to go on shift.</b>
+  </p>
+
+  <p><a class="btn" href="{{ training_url }}">Sign Up for In-Person Training</a></p>
+
+  {%- if art %}
+    <p style="background-color: #f8f6f3; border: 1px solid #322d29; padding: 12px;">
+      <b>Your ART does not count as In-Person Training.</b><br>
+      You are signed up for an Advanced Ranger Training (ART). An ART does not take the place of
+      In-Person Training.
+    </p>
+  {%- endif %}
+
+  <h3>The Rule</h3>
+  <ul>
+    <li>All Rangers must complete In-Person Training <b>every year</b> to Ranger on playa.</li>
+    <li><b>No exceptions.</b></li>
+  </ul>
+
+  <p>These weekly reminders stop once you sign up.</p>
+
+  <p>
+    <b>Questions?</b> Reply to this email.<br>
+    The Ranger Volunteer Coordinators
+  </p>
