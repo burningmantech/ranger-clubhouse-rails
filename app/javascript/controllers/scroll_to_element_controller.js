@@ -25,8 +25,11 @@ import {reveal} from "controllers/scrolling"
 // that scrolls itself in some layouts: the mailbox's pane, from lg up
 // (components/review-pane.css). How that one moves, and the page around it,
 // is controllers/scrolling's reveal.
+//
+// data-scroll-to-element-behavior-value="auto" jumps there at once, instead of
+// scrolling smoothly.
 export default class extends Controller {
-    static values = {id: String, selector: String, container: String}
+    static values = {id: String, selector: String, container: String, behavior: String}
 
     connect() {
         this.reveal = this.reveal.bind(this)
@@ -41,7 +44,7 @@ export default class extends Controller {
     reveal() {
         const target = this.hasIdValue ? document.getElementById(this.idValue) : document.querySelector(this.selectorValue)
         if (target) {
-            reveal(target, this.containerValue)
+            reveal(target, this.containerValue, {behavior: this.behaviorValue || undefined})
         }
     }
 }

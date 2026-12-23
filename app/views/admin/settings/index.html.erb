@@ -1,3 +1,9 @@
+<% if @focus_setting %>
+  <div data-controller="scroll-to-element"
+       data-scroll-to-element-id-value="setting-<%= @focus_setting %>"
+       data-scroll-to-element-behavior-value="auto" hidden></div>
+<% end %>
+
 <%= hero_panel icon: "gear", heading_level: :h1, id: "setting-header",
                title: "System Settings",
                description: "Adjust system settings" %>
@@ -10,49 +16,58 @@
   <% end %>
 <% end %>
 
-<%= ui_section "Settings List" do %>
-  <%= filter_bar id: "setting-filters",
-                 chips: (@form.filter.present? ? [{ label: "Setting: #{@form.filter}", url: admin_settings_path }] : []),
-                 clear_url: admin_settings_path,
-                 count: "Showing #{pluralize(@settings.size, "setting")}",
-                 url: admin_settings_path, model: @form do |f| %>
-    <%= f.text_field :filter, label: "Setting to Find", name: "filter", width: "w-full sm:w-72" %>
-    <%= hidden_field_tag :sort_by, params[:sort_by] if params[:sort_by].present? %>
-    <%= hidden_field_tag :sort_dir, params[:sort_dir] if params[:sort_dir].present? %>
-    <%= button_row class: "mt-4" do %>
-      <%= f.submit "Search", name: "" %>
-    <% end %>
+<%= filter_bar id: "setting-filters",
+               chips: (@form.filter.present? ? [{ label: "Setting: #{@form.filter}", url: admin_settings_path }] : []),
+               clear_url: admin_settings_path,
+               count: "Showing #{pluralize(@settings.size, "setting")}",
+               url: admin_settings_path, model: @form do |f| %>
+  <%= f.text_field :filter, label: "Setting to Find", name: "filter", width: "w-full sm:w-72" %>
+  <%= hidden_field_tag :sort_by, params[:sort_by] if params[:sort_by].present? %>
+  <%= hidden_field_tag :sort_dir, params[:sort_dir] if params[:sort_dir].present? %>
+  <%= button_row class: "mt-4" do %>
+    <%= f.submit "Search", name: "" %>
+  <% end %>
+<% end %>
+
+<% if @groups.empty? %>
+  <%= ui_empty_state "No settings matched the current filter.", icon: "magnifying-glass", icon_type: :solid %>
+<% else %>
+  <% if @groups.many? %>
+    <p>Jump to a group starting with the letter:</p>
+    <%= dropdown_scroll_list settings_scroll_items(@groups) %>
   <% end %>
 
-  <% if @settings.empty? %>
-    <%= ui_empty_state "No settings matched the current filter.", icon: "magnifying-glass", icon_type: :solid %>
-  <% else %>
-    <%= ui_table full_width: false do |t| %>
-      <%= t.header do %>
-        <%= t.heading "Name" %>
-        <%= t.heading "Value" %>
-        <%= t.heading "Action" %>
-      <% end %>
-      <%= t.body do %>
-        <% @settings.each do |setting| %>
-          <%= t.row do %>
-            <%= t.cell setting.name %>
-            <%= t.cell do %>
-              <% if setting.is_credential && !@is_tech_ninja %>
-                <%= ui_badge "Hidden", :warning, icon: "lock" %>
-              <% elsif setting.value.nil? %>
-                <%= ui_badge "null", :secondary %>
-              <% elsif setting.value.blank? %>
-                <%= ui_badge "blank", :secondary %>
-              <% else %>
-                <%= truncate(setting.value.to_s.lines.first&.strip, length: 60) %>
+  <% @groups.each do |group, settings| %>
+    <%# scroll-mt: the navbar is sticky and 64px tall, so a jumped-to section
+        or row would otherwise land behind it. %>
+    <%= ui_section Setting::GROUPS.fetch(group), id: settings_group_id(group), class: "scroll-mt-20" do %>
+      <%= ui_table full_width: false do |t| %>
+        <%= t.header do %>
+          <%= t.heading "Name" %>
+          <%= t.heading "Value" %>
+          <%= t.heading "Action" %>
+        <% end %>
+        <%= t.body do %>
+          <% settings.each do |setting| %>
+            <%= t.row id: "setting-#{setting.name}", class: "scroll-mt-20" do %>
+              <%= t.cell setting.name %>
+              <%= t.cell do %>
+                <% if setting.is_credential && !@is_tech_ninja %>
+                  <%= ui_badge "Hidden", :warning, icon: "lock" %>
+                <% elsif setting.value.nil? %>
+                  <%= ui_badge "null", :secondary %>
+                <% elsif setting.value.blank? %>
+                  <%= ui_badge "blank", :secondary %>
+                <% else %>
+                  <%= truncate(setting.value.to_s.lines.first&.strip, length: 60) %>
+                <% end %>
               <% end %>
-            <% end %>
-            <%= t.cell do %>
-              <% if setting.is_credential && !@is_tech_ninja %>
-                <span class="text-stone-muted">No access</span>
-              <% else %>
-                <%= edit_link(edit_admin_setting_path(setting.name, filter: @form.filter), "Edit", aria: { label: "Edit #{setting.name}" }) %>
+              <%= t.cell do %>
+                <% if setting.is_credential && !@is_tech_ninja %>
+                  <span class="text-stone-muted">No access</span>
+                <% else %>
+                  <%= edit_link(edit_admin_setting_path(setting.name, filter: @form.filter), "Edit", aria: { label: "Edit #{setting.name}" }) %>
+                <% end %>
               <% end %>
             <% end %>
           <% end %>

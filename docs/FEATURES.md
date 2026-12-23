@@ -95,7 +95,7 @@ Used by: Administration › Admin Menu › Settings (`Admin::SettingsController`
 Owner: `Setting` (`app/models/setting.rb`)
 Touches: `setting` (w)
 Verify: `test/models/setting_test.rb`, `test/models/role_cache_invalidation_test.rb`
-Trap: `Setting.get_value` raises `ArgumentError` for a name missing from `Setting::DESCRIPTIONS` — add the entry (type, default) before any code reads a new switch.
+Trap: `Setting.get_value` raises `ArgumentError` for a name missing from `Setting::DESCRIPTIONS` — add the entry (type, group, default) before any code reads a new switch.
 Trap: Saving a setting in `RoleManager::ROLE_SETTINGS` runs `RoleManager.purge_all`, which is `Rails.cache.clear` — the whole cache, not just role sets.
 Trap: `Setting.fresh_value` reads past the cache; `Rbs.email_mode` uses it for `BROADCAST_MAIL_SANDBOX` and `BROADCAST_MAIL_TEST_ADDRESS`, because a cached copy can lag a save (a reader between the save and its commit caches the old row again) and a send must see the switch as it is.
 Trap: the cached value is cleared `after_commit`, never `after_save`: a reader between a delete and the commit would cache the old row again in production's shared Redis cache, with no expiry (a broadcast sandbox turned on would not take). Inside an open transaction, a read can still return the old value; the test cache is `:null_store`, so test it inside `CacheTestHelper#with_cache_store`.
@@ -3663,7 +3663,9 @@ Gate: `ADMIN`; a credential setting (`Setting#is_credential`) also needs `TECH_N
 Controller: `app/controllers/admin/settings_controller.rb` (`index`, `edit`, `update`)
 Owner: `Setting` (`app/models/setting.rb`), `SettingsSearchForm` (`app/forms/settings_search_form.rb`)
 Touches: `setting` (w)
-Verify: `test/controllers/admin/settings_controller_test.rb` (saving an unstored setting, and the error each refusal shows), `test/models/role_cache_invalidation_test.rb`, `test/models/setting_test.rb`, `test/lib/admin_menu_test.rb` (menu gate only)
+Verify: `test/controllers/admin/settings_controller_test.rb` (the groups, saving an unstored setting, and the error each refusal shows), `test/models/role_cache_invalidation_test.rb`, `test/models/setting_test.rb`, `test/lib/admin_menu_test.rb` (menu gate only)
+Trap: the page draws one section per `Setting::GROUPS` entry, in that order, and a setting's `group:` in `DESCRIPTIONS` picks its section; a setting without a known group is a 500 on the list, which `test/models/setting_test.rb` guards. The search matches setting names, not group titles. A save returns to `?setting=<name>`, and the page scrolls to that row (`scroll-to-element`).
+Trap: a setting taken out of `DESCRIPTIONS` keeps its row, and `RedactDatabase.clear_credentials` blanks only the credentials still described there, so a migration deletes the row in the same change (`20261222000001_remove_unused_settings.rb`; `bin/rails clubhouse:purge_settings` by hand).
 Trap: An unstored setting is a new record, so its edit form passes `method: :patch` -- without it `form_with` POSTs to `/admin/settings/:id`, which has no route, and the save is lost.
 Trap: `Setting` has no `audit_model`, so saves write no `action_logs` row, and the "Setting Changes" filter (`setting-%`) and `DailyReportJob::SETTING_EVENTS` (`setting-update`) find nothing this app writes.
 Trap: `Setting.find` never raises (nil if unknown, unsaved `Setting.new` if unstored), and `cache_delete("*")` clears only a key named `*` — the real clear is `Setting#clear_cache` (after_commit; see the Settings (feature switches) trap), plus `RoleManager.purge_all` for `RoleManager::ROLE_SETTINGS`.
@@ -4027,7 +4029,7 @@ Trap: the last argument is the email mode when Retry was pressed; each batch sen
 Trap: nothing in RBS sends broadcast email over SMTP any more — a held retry (`Rbs.email_mode` `:held`) marks rows `sent` with no SES call and no `mail_log` row, as the sandbox always did, except that a row with no address becomes `invalid-parameter`.
 
 ### Mail template loading (mail_templates:load)
-Runs: by hand, `bin/rails mail_templates:load`, at every test boot (`test/test_helper.rb` calls `MailTemplateSeeds.load!`), and once from migration `20261101190000_load_bug_report_mail_template.rb` — no deploy step (`bin/docker-entrypoint`, `Dockerfile`, `docker-compose.yml`) runs it
+Runs: by hand, `bin/rails mail_templates:load`, at every test boot (`test/test_helper.rb` calls `MailTemplateSeeds.load!`), and from the migrations that call `MailTemplateSeeds.load!` (the first is `20261101190000_load_bug_report_mail_template.rb`) — no deploy step (`bin/docker-entrypoint`, `Dockerfile`, `docker-compose.yml`) runs it
 Job: none — rake task `lib/tasks/mail_templates.rake` reading `db/mail_templates/**/*.yml`
 Owner: `MailTemplateSeeds` (`app/lib/mail_template_seeds.rb`), `MailTemplate` (`app/models/mail_template.rb`)
 Touches: `mail_template` (w)

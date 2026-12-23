@@ -16,6 +16,9 @@ class Admin::SettingsController < ApplicationController
   def index
     @form = SettingsSearchForm.new(filter: params[:filter])
     @settings = Setting.find_for_query(filter: @form.filter)
+    @groups = @settings.group_by(&:group).sort_by { |group, _| Setting::GROUPS.keys.index(group) }
+    # The setting just saved, which the page scrolls to; any other value is ignored.
+    @focus_setting = @settings.map(&:name).find { |name| name == params[:setting] }
   end
 
   def edit
@@ -27,7 +30,7 @@ class Admin::SettingsController < ApplicationController
     if @setting.update(params.expect(setting: [:value]))
       cache_delete("*")
       flash[:success] = "Setting updated."
-      redirect_to action: :index, params: { filter: @filter }
+      redirect_to action: :index, params: { filter: @filter, setting: @setting.name }
       return
     end
 

@@ -37,7 +37,6 @@ class DailyReportMailer < ApplicationMailer
     dashboard_period: "DashboardPeriod",
     online_course_enabled: "OnlineCourseEnabled",
     photo_upload_enable: "PhotoUploadEnable",
-    online_course_disabled_allow_signups: "OnlineCourseDisabledAllowSignups",
     ticketing_period: "TicketingPeriod",
     timesheet_correction_enable: "TimesheetCorrectionEnable",
     training_seasonal_role_enabled: "TrainingSeasonalRoleEnabled",

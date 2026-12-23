@@ -64,6 +64,12 @@ class SettingTest < ActiveSupport::TestCase
     assert_predicate sandbox, :persisted?
   end
 
+  # The settings page draws one section per group, so a setting without a known
+  # one would take the page down.
+  test "every setting belongs to a known group, and every group has a setting" do
+    assert_equal Setting::GROUPS.keys.sort, Setting::DESCRIPTIONS.values.map { |entry| entry[:group] }.uniq.sort_by(&:to_s)
+  end
+
   # The broadcast test address is a pattern: anything the code could not turn
   # into one address per Ranger would quietly send nothing at all.
   test "the broadcast test address takes one address with a single ? before the @" do

@@ -48,7 +48,6 @@ class Setting < ApplicationRecord
   ONBOARD_ALPHA_SHIFT_PREP_LINK = "OnboardAlphaShiftPrepLink"
   ONLINE_COURSE_ENABLED = "OnlineCourseEnabled"
   ONLINE_COURSE_SITE_URL = "OnlineCourseSiteUrl"
-  ONLINE_COURSE_DISABLED_ALLOW_SIGNUPS = "OnlineCourseDisabledAllowSignups"
   MOODLE_DOMAIN = "MoodleDomain"
   MOODLE_TOKEN = "MoodleToken"
   MOODLE_HALF_COURSE_ID = "MoodleHalfCourseId"
@@ -60,10 +59,7 @@ class Setting < ApplicationRecord
   PROSPECTIVE_APPLICATION_MAIL_SANDBOX = "ProspectiveApplicationMailSandbox"
   RADIO_CHECKOUT_AGREEMENT_ENABLED = "RadioCheckoutAgreementEnabled"
   RADIO_INFO_AVAILABLE = "RadioInfoAvailable"
-  RANGER_FEEDBACK_FORM_URL = "RangerFeedbackFormUrl"
   RANGER_MANUAL_URL = "RangerManualUrl"
-  RANGER_POLICIES_URL = "RangerPoliciesUrl"
-  RANGER_PERSONAL_VEHICLE_POLICY_URL = "RangerPersonalVehiclePolicyUrl"
   REQUEST_LOG_ENABLED = "RequestLogEnabled"
   RRN_EMAIL = "RRNEmail"
   SP_TICKET_THRESHOLD = "SpTicketThreshold"
@@ -82,7 +78,6 @@ class Setting < ApplicationRecord
   SC_TICKET_THRESHOLD = "ScTicketThreshold"
   SEND_WELCOME_EMAIL = "SendWelcomeEmail"
   SHIFT_MANAGEMENT_SELF_ENABLED = "ShiftManagementSelfEnabled"
-  SHIFT_SIGNUP_FROM_EMAIL = "ShiftSignupFromEmail"
   SHIFT_CHECK_IN_EARLY_PERIOD = "ShiftCheckInEarlyPeriod"
   SHIFT_CHECK_IN_LATE_PERIOD = "ShiftCheckInLatePeriod"
   SHIRT_LONG_SLEEVE_HOURS_THRESHOLD = "ShirtLongSleeveHoursThreshold"
@@ -108,7 +103,6 @@ class Setting < ApplicationRecord
   TAS_SAPSO_MAX = "TAS_SAPSOMax"
   TAS_SAP_FAQ = "TAS_SAP_FAQ"
   TAS_SAP_REPORT_EMAIL = "TAS_SAP_Report_Email"
-  THANK_YOU_CARDS_HASH = "ThankYouCardsHash"
   TICKET_VENDOR_EMAIL = "TicketVendorEmail"
   TICKET_VENDOR_NAME = "TicketVendorName"
   TICKETING_PERIOD = "TicketingPeriod"
@@ -124,63 +118,96 @@ class Setting < ApplicationRecord
   VOLUNTEER_APPLICATION_ENABLED = "VolunteerApplicationEnabled"
   EVENT_MANAGEMENT_ON_PLAYA_ENABLED = "EventManagementOnPlayaEnabled"
 
+  # The sections of the System Settings page, in page order. Every setting below
+  # names one as its group.
+  GROUPS = {
+    event_season: "Event Season & Permissions",
+    accounts: "Accounts & Applications",
+    profile: "Profile & Photos",
+    online_course: "Online Course",
+    shifts: "Shifts & Timesheets",
+    ticketing: "Ticketing",
+    setup_access_passes: "Setup Access Passes",
+    provisions: "Provisions & Swag",
+    vehicles_radios: "Vehicles & Radios",
+    links: "Document & Form Links",
+    broadcasts: "Broadcasts & Email Delivery",
+    twilio: "Twilio",
+    google: "Google",
+    salesforce: "Salesforce",
+    reports: "Reports & Logging"
+  }.freeze
+
   # Setting descriptions and metadata
   DESCRIPTIONS = {
     ACCOUNT_CREATION_EMAIL => {
       description: "Alert email address when accounts register",
-      type: TYPE_EMAIL
+      type: TYPE_EMAIL,
+      group: :accounts
     },
     ALLOW_SIGNUPS_WITHOUT_PHOTO => {
       description: "Allow shift sign-ups without requiring an approved photo",
-      type: TYPE_BOOL
+      type: TYPE_BOOL,
+      group: :shifts
     },
     ALL_YOU_CAN_EAT_EVENT_WEEK_THRESHOLD => {
       description: "Event week hour threshold to earn an All-You-Can-Eat-Pass",
       type: TYPE_INTEGER,
+      group: :provisions,
       default: 0
     },
     ALL_YOU_CAN_EAT_EVENT_PERIOD_THRESHOLD => {
       description: "Event period (pre-event,event,post-event weeks) hour threshold to earn an All-You-Can-Eat-Pass",
       type: TYPE_INTEGER,
+      group: :provisions,
       default: 0
     },
     AUDITOR_REGISTRATION_DISABLED => {
       description: "Prevent Auditors from registering for an account in the Clubhouse",
       type: TYPE_BOOL,
+      group: :accounts,
       default: false
     },
     BROADCAST_CLUBHOUSE_NOTIFY => {
       description: "Enable RBS notification of new Clubhouse messages",
-      type: TYPE_BOOL
+      type: TYPE_BOOL,
+      group: :broadcasts
     },
     BROADCAST_CLUBHOUSE_SANDBOX => {
       description: "Enable RBS Clubhouse Message sandbox mode (Clubhouse messages not created)",
-      type: TYPE_BOOL
+      type: TYPE_BOOL,
+      group: :broadcasts
     },
     BROADCAST_MAIL_SANDBOX => {
       description: "Enable RBS sandbox email mode",
-      type: TYPE_BOOL
+      type: TYPE_BOOL,
+      group: :broadcasts
     },
     BROADCAST_MAIL_TEST_ADDRESS => {
       description: "Leave blank to send broadcast emails to each Ranger. For testing, enter one address with a ? where the Ranger's id goes: every broadcast email goes there instead (test+?@example.com sends Ranger 8's to test+8@example.com). When BroadcastMailSandbox is on it still stops every email, and until RANGER_CLUBHOUSE_RBS_EMAIL_LIVE is set broadcast email only ever goes to this address. New-message alert emails (Me, Person and HQ Messages) go to this address too.",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :broadcasts
     },
     BROADCAST_SMS_SANDBOX => {
       description: "Sandbox SMS messages",
-      type: TYPE_BOOL
+      type: TYPE_BOOL,
+      group: :broadcasts
     },
     CADRE_MEMBER_ON_OFF_BOARDING_FORM_URL => {
       description: "The Cadre Membership On and Off Boarding Form, linked from the top of the Leadership Ledger",
       type: TYPE_URL,
+      group: :links,
       default: "https://docs.google.com/document/d/1o5Fj9ZLW7xim97YqOH3Xk7dtK6Vumg5wLsV3XwPxloQ/edit?usp=sharing"
     },
     DAILY_REPORT_EMAIL => {
       description: "Email address to send the Clubhouse Daily Report",
-      type: TYPE_EMAIL
+      type: TYPE_EMAIL,
+      group: :reports
     },
     DASHBOARD_PERIOD => {
       description: "The Dashboard Period",
       type: TYPE_STRING,
+      group: :event_season,
       default: "auto",
       options: [
         ["After Event / Off Season (November thru March)", "after-event"],
@@ -192,358 +219,408 @@ class Setting < ApplicationRecord
     DATABASE_CREATED_ON => {
       description: "For the Staging & Training servers, the date database was created on. (automatically set)",
       type: TYPE_DATETIME,
+      group: :reports,
       default: ""
     },
     GEMINI_API_KEY => {
       description: "Google Gemini API key used to process freeform text (handle extraction, etc)",
       type: TYPE_STRING,
+      group: :google,
       is_credential: true
     },
     GEMINI_MODEL => {
       description: "Google Gemini model used for handle extraction (e.g., gemini-2.5-flash)",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :google
     },
     GOOGLE_ANALYTICS_ID => {
       description: "The Google Analytics property ID",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :google
     },
     GOOGLE_GEOCODING_API => {
       description: "Google Maps Platform API key used to geocode mailing addresses (Geocoding API)",
       type: TYPE_STRING,
+      group: :google,
       is_credential: true
     },
     GOOGLE_MAPS_BROWSER_KEY => {
       description: "Google Maps Platform API key for the People Location Map (Maps JavaScript API). Visible in the page to everyone who can open the report. It may be the same key as GoogleGeocodingAPI; restrict it by HTTP referrer only when it is a separate key, because a referrer restriction stops geocoding.",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :google
     },
     GOOGLE_MAPS_MAP_ID => {
       description: "Google Maps Map ID for the People Location Map (JavaScript, default style).",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :google
     },
     HQ_WINDOW_INTERFACE_ENABLED => {
       description: "Enable the HQ Window Interface (normally enabled during the event)",
       type: TYPE_BOOL,
+      group: :event_season,
       default: true
     },
     JOINING_RANGER_SPECIAL_TEAMS_URL => {
       description: "How To Join Ranger Special Teams Document URL",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :links
     },
     MAILING_LIST_UPDATE_REQUEST_EMAIL => {
       description: "Email address(es) to send a message when an active Ranger requests to update the mailing list subscriptions",
-      type: TYPE_EMAIL
+      type: TYPE_EMAIL,
+      group: :profile
     },
     MEAL_DATES => {
       description: "Commissary dates and hours",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :provisions
     },
     MEAL_HALF_POG_ENABLED => {
       description: "Enable or disable issuing of half meal pogs",
       type: TYPE_BOOL,
+      group: :provisions,
       default: true
     },
     MEAL_INFO_AVAILABLE => {
       description: "True if meal information is available.",
-      type: TYPE_BOOL
+      type: TYPE_BOOL,
+      group: :provisions
     },
     MOTOR_POOL_PROTOCOL_ENABLED => {
       description: "Allow the Vehicle Use Protocol to be signed, and to enable the dashboard prompt",
       type: TYPE_BOOL,
+      group: :vehicles_radios,
       default: false
     },
     MVR_DEADLINE => {
       description: "The Clubhouse will show the MVR request form link, if eligible, up until the month and day (not year) at 23:59. Format is MM-DD",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :vehicles_radios
     },
     ONBOARD_ALPHA_SHIFT_PREP_LINK => {
       description: "Used by the Onboarding Checklist for PNVs. Link to how to prep for your Alpha Shift in the Ranger Manual",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :links
     },
     ONLINE_COURSE_ENABLED => {
       description: "Enable online course link",
-      type: TYPE_BOOL
+      type: TYPE_BOOL,
+      group: :online_course
     },
     ONLINE_COURSE_SITE_URL => {
       description: "Online course Url",
-      type: TYPE_STRING
-    },
-    ONLINE_COURSE_DISABLED_ALLOW_SIGNUPS => {
-      description: "Enable shift sign-ups even if the Online Course is disabled (VERY DANGEROUS)",
-      type: TYPE_BOOL,
-      default: false
+      type: TYPE_STRING,
+      group: :online_course
     },
     MOODLE_DOMAIN => {
       description: "The LMS domain name",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :online_course
     },
     MOODLE_TOKEN => {
       description: "Moodle Web Service Token",
       type: TYPE_STRING,
+      group: :online_course,
       is_credential: true
     },
     MOODLE_HALF_COURSE_ID => {
       description: "Moodle online course ID for active Rangers (2+ years)",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :online_course
     },
     MOODLE_FULL_COURSE_ID => {
       description: "Moodle full online course ID for PNVs, Auditors, Binaries, and Inactive Rangers",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :online_course
     },
     MOODLE_SERVICE_NAME => {
       description: "Moodle service name to use",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :online_course
     },
     MOODLE_STUDENT_ROLE_ID => {
       description: "The LMS (Moodle) role id to assign to new users (usually student)",
-      type: TYPE_INTEGER
+      type: TYPE_INTEGER,
+      group: :online_course
     },
     PHOTOS_EXPIRED_EMAIL => {
       description: "Weekly email send when archived photos older than 6 months have been deleted",
-      type: TYPE_EMAIL
+      type: TYPE_EMAIL,
+      group: :profile
     },
     PHOTO_UPLOAD_ENABLE => {
       description: "Enable Photo Uploading. If disabled, Admins and VCs will still be able to upload photos on another person's behalf.",
-      type: TYPE_BOOL
+      type: TYPE_BOOL,
+      group: :profile
     },
     PROSPECTIVE_APPLICATION_MAIL_SANDBOX => {
       description: "Prospective Application Mail Sandbox. Leave blank to allow applicant emails to go to the applicant. For testing purposes, enter an email address to where the messages should be sent to instead.",
-      type: TYPE_EMAIL
+      type: TYPE_EMAIL,
+      group: :accounts
     },
     RADIO_CHECKOUT_AGREEMENT_ENABLED => {
       description: "Allows the Radio Checkout Agreement to be signed.",
-      type: TYPE_BOOL
+      type: TYPE_BOOL,
+      group: :vehicles_radios
     },
     RADIO_INFO_AVAILABLE => {
       description: "True if radio information has been uploaded.",
-      type: TYPE_BOOL
-    },
-    RANGER_FEEDBACK_FORM_URL => {
-      description: "Ranger Feedback Form URL",
-      type: TYPE_STRING
+      type: TYPE_BOOL,
+      group: :vehicles_radios
     },
     RANGER_MANUAL_URL => {
       description: "The current Ranger Manual document",
-      type: TYPE_STRING
-    },
-    RANGER_POLICIES_URL => {
-      description: "Ranger Policy Document URL",
-      type: TYPE_STRING
-    },
-    RANGER_PERSONAL_VEHICLE_POLICY_URL => {
-      description: "Ranger Personal Vehicle Document URL (used by Me > Vehicles)",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :links
     },
     REQUEST_LOG_ENABLED => {
       description: "Record every request the Clubhouse answers in the Request Log",
       type: TYPE_BOOL,
+      group: :reports,
       default: true
     },
     RRN_EMAIL => {
       description: "The Ranger Regional Network team email address. Use to process Ranger applications.",
-      type: TYPE_EMAIL
+      type: TYPE_EMAIL,
+      group: :accounts
     },
     SP_TICKET_THRESHOLD => {
       description: "Credit threshold for a Special Price Ticket. Shown on the Schedule and Ticket announce pages",
       type: TYPE_FLOAT,
+      group: :ticketing,
       default: 0
     },
     TICKET_MAIL_PRIORITY_PRICE => {
       description: "The price to ship SPTs and Gift Tickets via USPS priority shipping",
-      type: TYPE_FLOAT
+      type: TYPE_FLOAT,
+      group: :ticketing
     },
     TICKET_MAIL_STANDARD_PRICE => {
       description: "The price to ship SPTs and Gift Tickets via standard USPS standard shipping",
-      type: TYPE_FLOAT
+      type: TYPE_FLOAT,
+      group: :ticketing
     },
     SANDMAN_REQUIRE_AFFIDAVIT => {
       description: "Require the Sandman Affidavit be signed in order to work a Sandman shift",
       type: TYPE_BOOL,
+      group: :shifts,
       default: false
     },
     SANDMAN_REQUIRE_PERIMETER_EXP_WITHIN_YEARS => {
       description: "Require a Sandman to have worked a Burn Perimeter or Sandman positions within X years. Leave blank to skip this check.",
       type: TYPE_INTEGER,
+      group: :shifts,
       default: 5
     },
     SES_MAX_SEND_RATE => {
       description: "How many emails per second Amazon SES lets this account send. Broadcast emails go out in batches of this many (50 at most), one batch a second. Leave blank for 40.",
       type: TYPE_INTEGER,
+      group: :broadcasts,
       default: 40
     },
     SES_SNS_TOPIC_ARN => {
       description: "ARN of the SNS topic SES publishes delivery, bounce and complaint reports to. Until this is set the /infrastructure/aws-sns endpoint refuses every message.",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :broadcasts
     },
     SF_ENABLE_WRITEBACKS => {
       description: "Enable Salesforce Object Update",
-      type: TYPE_BOOL
+      type: TYPE_BOOL,
+      group: :salesforce
     },
     SF_PRD_AUTH_URL => {
       description: "Salesforce Production Authentication URL",
       type: TYPE_STRING,
+      group: :salesforce,
       is_credential: true
     },
     SF_PRD_CLIENT_ID => {
       description: "Salesforce Production Client ID",
       type: TYPE_STRING,
+      group: :salesforce,
       is_credential: true
     },
     SF_PRD_CLIENT_SECRET => {
       description: "Salesforce Production Client Secret",
       type: TYPE_STRING,
+      group: :salesforce,
       is_credential: true
     },
     SF_PRD_PASSWORD => {
       description: "Salesforce Production Password (login password + security token)",
       type: TYPE_STRING,
+      group: :salesforce,
       is_credential: true
     },
     SF_PRD_USERNAME => {
       description: "Salesforce Production Username",
       type: TYPE_STRING,
+      group: :salesforce,
       is_credential: true
     },
     SC_TICKET_THRESHOLD => {
       description: "Credit threshold for staff credential. Shown on the Schedule and Ticket announce pages",
       type: TYPE_FLOAT,
+      group: :ticketing,
       default: 0
     },
     SEND_WELCOME_EMAIL => {
       description: "Enable Welcome email when an account is created",
-      type: TYPE_BOOL
+      type: TYPE_BOOL,
+      group: :accounts
     },
     SHIFT_MANAGEMENT_SELF_ENABLED => {
       description: "Enable Shift Management Self permission",
       type: TYPE_BOOL,
+      group: :event_season,
       default: false
-    },
-    SHIFT_SIGNUP_FROM_EMAIL => {
-      description: "From email address for shift sign up messages",
-      type: TYPE_EMAIL
     },
     SHIFT_CHECK_IN_EARLY_PERIOD => {
       description: "How soon, in minutes, is the person allowed to check into a shift. Set to blank to disable the check.",
       type: TYPE_INTEGER,
+      group: :shifts,
       default: 30
     },
     SHIFT_CHECK_IN_LATE_PERIOD => {
       description: "How late, in minutes, is the person allowed to check into a shift. Set to blank to disable the check.",
       type: TYPE_INTEGER,
+      group: :shifts,
       default: 15
     },
     SHIRT_LONG_SLEEVE_HOURS_THRESHOLD => {
       description: "Hour threshold to earn a long sleeve shirt",
       type: TYPE_INTEGER,
+      group: :provisions,
       default: 0
     },
     SHIRT_SHORT_SLEEVE_HOURS_THRESHOLD => {
       description: "Hour threshold to earn a short sleeve shirt/t-shirt",
       type: TYPE_INTEGER,
+      group: :provisions,
       default: 0
     },
     SHOWER_POG_THRESHOLD => {
       description: "Hour threshold to earn a shower pog to The Wet Spot",
       type: TYPE_INTEGER,
+      group: :provisions,
       default: 0
     },
     SHOWER_ACCESS_EVENT_WEEK_THRESHOLD => {
       description: "Event week hour threshold to earn shower access for the next event",
       type: TYPE_INTEGER,
+      group: :provisions,
       default: 60
     },
     SHOWER_ACCESS_ENTIRE_EVENT_THRESHOLD => {
       description: "Pre-event/event/post-event period hour threshold to earn shower access for the next event",
       type: TYPE_INTEGER,
+      group: :provisions,
       default: 130
     },
     TAS_ALPHA_FAQ => {
       description: "Alpha SAP FAQ Link",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :setup_access_passes
     },
     TAS_BOX_OFFICE_OPEN_DATE => {
       description: "Playa Box Office Opening date and time",
-      type: TYPE_DATETIME
+      type: TYPE_DATETIME,
+      group: :ticketing
     },
     TAS_DEFAULT_ALPHA_SAP_DATE => {
       description: "Default Alpha SAP Access Date",
-      type: TYPE_DATE
+      type: TYPE_DATE,
+      group: :setup_access_passes
     },
     TAS_DEFAULT_SOSAP_DATE => {
       description: "Default SAP SO Access Date",
-      type: TYPE_DATE
+      type: TYPE_DATE,
+      group: :setup_access_passes
     },
     TAS_DEFAULT_SAP_DATE => {
       description: "Default SAP Access Date",
-      type: TYPE_DATE
+      type: TYPE_DATE,
+      group: :setup_access_passes
     },
     TAS_LSD_PAY_BY_DATE_TIME => {
       description: "The date and time LSD items have to be paid for. Shown on various banners.",
-      type: TYPE_DATETIME
+      type: TYPE_DATETIME,
+      group: :ticketing
     },
     TAS_PAY_BY_DATE_TIME => {
       description: "The date and time items have (non-LSD & Gift) to be paid for. Shown on the Ticketing is closed page.",
-      type: TYPE_DATETIME
+      type: TYPE_DATETIME,
+      group: :ticketing
     },
     TAS_PICKUP_LOCATIONS => {
       description: "Locations w/hours to pickup staff credentials and will-call items. Shown on the ticketing page",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :ticketing
     },
     TAS_SPECIAL_PRICE_VEHICLE_PASS_COST => {
       description: "Special Price Vehicle Pass in dollars. (cents not supported)",
-      type: TYPE_INTEGER
+      type: TYPE_INTEGER,
+      group: :ticketing
     },
     TAS_SPECIAL_PRICE_TICKET_COST => {
       description: "Special Price Ticket cost in dollars. (cents not supported)",
-      type: TYPE_INTEGER
+      type: TYPE_INTEGER,
+      group: :ticketing
     },
     TAS_SUBMIT_DATE => {
       description: "Use to tell the user when the regular ticketing window will closed. Format: YYYY-MM-DD.",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :ticketing
     },
     TAS_TICKET_FAQ => {
       description: "Ticketing FAQ Link",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :ticketing
     },
     TAS_PROVISIONS_FAQ => {
       description: "Ticketing Provisions FAQ Link",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :ticketing
     },
     TAS_VP_FAQ => {
       description: "Vehicle Pass FAQ Link",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :ticketing
     },
     TAS_SAP_DATE_RANGE => {
       description: "Allowable SC & SAP August day range. Use used Format: DD-DD. (just the start & ending days, not month). Use to build SAP date options and the TRS spreadsheet.",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :setup_access_passes
     },
     TAS_SAPSO_MAX => {
       description: "Max. SAP SO Count",
-      type: TYPE_INTEGER
+      type: TYPE_INTEGER,
+      group: :setup_access_passes
     },
     TAS_SAP_FAQ => {
       description: "SAP FAQ Link",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :setup_access_passes
     },
     TAS_SAP_REPORT_EMAIL => {
       description: "Email address(es) to send nightly SAPs Needed Report to",
-      type: TYPE_EMAIL
-    },
-    THANK_YOU_CARDS_HASH => {
-      description: "Thank You card page password. SHA-256 encoded.",
-      type: TYPE_STRING,
-      is_credential: true
+      type: TYPE_EMAIL,
+      group: :setup_access_passes
     },
     TICKET_VENDOR_EMAIL => {
       description: "Ticketing Vendor Support Email",
-      type: TYPE_EMAIL
+      type: TYPE_EMAIL,
+      group: :ticketing
     },
     TICKET_VENDOR_NAME => {
       description: "Ticketing Vendor Name",
-      type: TYPE_STRING
+      type: TYPE_STRING,
+      group: :ticketing
     },
     TICKETING_PERIOD => {
       description: "Ticketing Period / Season",
       type: TYPE_STRING,
+      group: :ticketing,
       options: [
         ["off season - show banked tickets", "offseason"],
         ["announce - tickets have been awarded but ticketing window is not open", "announce"],
@@ -553,53 +630,64 @@ class Setting < ApplicationRecord
     },
     TICKETS_AND_STUFF_ENABLE_PNV => {
       description: "Enable Ticketing Page for PNVs",
-      type: TYPE_BOOL
+      type: TYPE_BOOL,
+      group: :ticketing
     },
     TIMESHEET_CORRECTION_ENABLE => {
       description: "Allow users to submit Timesheet Corrections. Note: The Timecard Year Round permission allows access year round.",
-      type: TYPE_BOOL
+      type: TYPE_BOOL,
+      group: :shifts
     },
     TRAINING_SEASONAL_ROLE_ENABLED => {
       description: "Enable Training Seasonal Role",
       type: TYPE_BOOL,
+      group: :event_season,
       default: false
     },
     TROUBLESHOOTER_MENTOR_SURVEY_URL => {
       description: "If a person worked a TS Mentor shift, present this url on the dashboard",
-      type: TYPE_URL
+      type: TYPE_URL,
+      group: :links
     },
     TWILIO_ACCOUNT_SID => {
       description: "Twilio Account SID",
       type: TYPE_STRING,
+      group: :twilio,
       is_credential: true
     },
     TWILIO_AUTH_TOKEN => {
       description: "Twilio Authentication Token",
       type: TYPE_STRING,
+      group: :twilio,
       is_credential: true
     },
     TWILIO_MESSAGING_SERVICE_ID => {
       description: "Twilio Messaging Service SID (MG…) the Clubhouse texts through",
       type: TYPE_STRING,
+      group: :twilio,
       is_credential: true
     },
     TWILIO_SERVICE_ID => {
       description: "Twilio Service ID of SMS Channel",
       type: TYPE_STRING,
+      group: :twilio,
       is_credential: true
     },
     VEHICLE_PENDING_EMAIL => {
       description: "Email(s) to notify when vehicle requests are queued up for review. (nightly mail)",
-      type: TYPE_EMAIL
+      type: TYPE_EMAIL,
+      group: :vehicles_radios
     },
     VOLUNTEER_APPLICATION_ENABLED => {
       description: "Open the public Volunteer Application at /volunteer. Leave off until ready to accept applications; always closed on the training server.",
       type: TYPE_BOOL,
+      group: :accounts,
       default: false
     },
     EVENT_MANAGEMENT_ON_PLAYA_ENABLED => {
       description: "Enables the Event Management (E.M.) On Playa, Megaphone Team/Emergency On Playa and Mentor Interface Event roles AND allows E.M. Year Round to view Emergency Contact Info plus read Clubhouse Messages",
-      type: TYPE_BOOL
+      type: TYPE_BOOL,
+      group: :event_season
     }
   }.freeze
 
@@ -710,6 +798,10 @@ class Setting < ApplicationRecord
 
   def description
     DESCRIPTIONS[name]&.dig(:description)
+  end
+
+  def group
+    DESCRIPTIONS[name]&.dig(:group)
   end
 
   def options
