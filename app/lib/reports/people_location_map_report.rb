@@ -58,7 +58,9 @@ class PeopleLocationMapReport
 
   NO_PLACE_LABEL = "Place not on file"
 
-  Area    = Data.define(:label, :count, :latitude, :longitude)
+  Area = Data.define(:label, :person_ids, :latitude, :longitude) do
+    def count = person_ids.size
+  end
   Filters = Data.define(:country, :region, :state, :statuses, :within,
                         :years, :training, :training_year, :training_result)
   Result  = Data.define(:areas, :mapped, :unmapped)
@@ -132,7 +134,7 @@ class PeopleLocationMapReport
   def self.execute(filters)
     scope = scoped_people(filters)
     unmapped = scope.where(latitude: nil).count
-    rows = scope.where.not(latitude: nil).pluck(:latitude, :longitude, :city, :state, :country)
+    rows = scope.where.not(latitude: nil).pluck(:latitude, :longitude, :city, :state, :country, :id)
     mapped = rows.size
 
     return Result.new(areas: [], mapped: 0, unmapped:) if mapped.zero?
@@ -240,12 +242,12 @@ class PeopleLocationMapReport
   def self.build_cells(rows)
     buckets = Hash.new { |hash, key| hash[key] = [] }
 
-    rows.each do |latitude, longitude, city, state, country|
+    rows.each do |latitude, longitude, city, state, country, id|
       # + 0.0 normalizes IEEE 754 -0.0 to 0.0 so coordinates near the equator or
       # prime meridian never print as -0.0.
       cell_lat = latitude.to_f.round(CELL_PRECISION) + 0.0
       cell_lng = longitude.to_f.round(CELL_PRECISION) + 0.0
-      buckets[[cell_lat, cell_lng]] << [city.to_s.strip, state.to_s.strip, country.to_s.strip]
+      buckets[[cell_lat, cell_lng]] << [city.to_s.strip, state.to_s.strip, country.to_s.strip, id]
     end
 
     cells = buckets.map { |(latitude, longitude), people| Cell.new(latitude:, longitude:, people:) }
@@ -279,7 +281,7 @@ class PeopleLocationMapReport
 
       areas << Area.new(
         label: area_label(cluster_people, country_filter),
-        count: cluster_people.size,
+        person_ids: cluster_people.map(&:last),
         latitude: seed.latitude,
         longitude: seed.longitude
       )

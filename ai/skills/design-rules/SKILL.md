@@ -24,7 +24,7 @@ This design system uses priority markers to indicate rule severity:
 ### When Approval is Required
 
 **Examples requiring approval:**
-- New interaction patterns (accordions not in guide, carousels, slideovers, command palettes)
+- New interaction patterns (accordions not in guide, carousels, command palettes)
 - New layout components (masonry grids, timeline views, kanban boards)
 - New form controls not covered by `AppFormBuilder`
 - New navigation patterns not covered by existing helpers

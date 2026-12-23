@@ -15,10 +15,11 @@ class TestHarnessController < ApplicationController
 
   def location_map_fixture
     @areas = [
-      PeopleLocationMapReport::Area.new(label: "Oakland, CA", count: 142, latitude: 37.8, longitude: -122.3),
-      PeopleLocationMapReport::Area.new(label: "Reno, NV", count: 24, latitude: 39.5, longitude: -119.8),
-      PeopleLocationMapReport::Area.new(label: '<b>Elko</b> & "East", NV', count: 1, latitude: 40.8, longitude: -115.8)
+      PeopleLocationMapReport::Area.new(label: "Oakland, CA", person_ids: (1..142).to_a, latitude: 37.8, longitude: -122.3),
+      PeopleLocationMapReport::Area.new(label: "Reno, NV", person_ids: (1..24).to_a, latitude: 39.5, longitude: -119.8),
+      PeopleLocationMapReport::Area.new(label: '<b>Elko</b> & "East", NV', person_ids: [1], latitude: 40.8, longitude: -115.8)
     ]
+    @area_url = people_location_map_area_path unless params[:people] == "0"
     @api_key = params[:key].presence || "test-browser-key"
     @map_id = "test-map-id"
     render layout: false

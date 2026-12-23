@@ -156,7 +156,7 @@ The Clubhouse serves users with varying attention profiles. These guidelines are
 
 ### Reducing Distractions
 
-- **CRITICAL:** Motion is functional only. The approved set: `animate-spin` loading spinners, the progress-bar pulse, `animate-pulse` on urgent badges, the sidebar drill-down slide, a toast's slide in and out and its countdown bar, and the copy control's bounce when a copy lands. Every one of them stops under `prefers-reduced-motion`
+- **CRITICAL:** Motion is functional only. The approved set: `animate-spin` loading spinners, the progress-bar pulse, `animate-pulse` on urgent badges, the sidebar drill-down slide, a toast's slide in and out and its countdown bar, a slide-out dialog's slide in, and the copy control's bounce when a copy lands. Every one of them stops under `prefers-reduced-motion`
 - **AVOID:** Decorative motion — hover lifts, entrance animations, parallax
 - **AVOID:** Auto-playing media or carousels
 - **AVOID:** Flashing or blinking content

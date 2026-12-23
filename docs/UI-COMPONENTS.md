@@ -1327,6 +1327,7 @@ modal(options = {}, &block)
 |-----------|------|---------|-------------|
 | `id:` | String | auto-generated | Modal ID |
 | `close_button:` | Boolean | `true` | Include close button |
+| `placement:` | String | `"center"` | `"top"`, `"bottom"`, `"center"`, or `"end"`: a full-height slide-out from the right whose title bar stays pinned, for a list too long for a centred dialog |
 | `class:` | String | `nil` | Additional CSS classes |
 
 **Builder Methods:**

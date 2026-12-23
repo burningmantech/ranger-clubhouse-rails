@@ -471,7 +471,7 @@ class PeopleLocationMapReportTest < ActiveSupport::TestCase
 
     assert_equal 1, result.mapped
     assert_equal 2, result.unmapped
-    assert_equal [PeopleLocationMapReport::Area.new(label: "London", count: 1, latitude: 51.5, longitude: -0.1)],
+    assert_equal [PeopleLocationMapReport::Area.new(label: "London", person_ids: [@active.id], latitude: 51.5, longitude: -0.1)],
                  result.areas
   end
 

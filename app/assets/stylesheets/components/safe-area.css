@@ -43,6 +43,16 @@
 }
 
 /*
+ * A slide-out dialog (ModalHelper, placement: "end") runs down the right-hand
+ * edge of the screen, its Close button beside that edge. 1.5rem is daisyUI's
+ * own .modal-box padding.
+ */
+.modal-end > .modal-box {
+    padding-inline-end: max(1.5rem, env(safe-area-inset-right));
+    padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+}
+
+/*
  * A sticky button row is fixed to the bottom edge below lg, which is exactly
  * where the home indicator lives.
  *

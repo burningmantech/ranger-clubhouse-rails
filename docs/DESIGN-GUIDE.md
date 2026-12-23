@@ -204,7 +204,7 @@ explicit user confirmation before implementation.
 
 **Examples requiring approval:**
 
-- New interaction patterns (accordions not in guide, carousels, slideovers, command palettes)
+- New interaction patterns (accordions not in guide, carousels, command palettes)
 - New layout components (masonry grids, timeline views, kanban boards)
 - New form controls not covered by `AppFormBuilder`
 - New navigation patterns not covered by existing helpers
@@ -1691,6 +1691,10 @@ See `docs/UI-COMPONENTS.md` → `filter_bar` for the full API.
 The title is `modal-title-text` (`text-xl font-semibold`, `components/modals.css`). Two dialogs open themselves
 instead: the on-demand `dialog_controller.js` behind search and the mega menu, and the HQ window's step-by-step
 wizard (`hq_wizard_controller.js`, one native `<dialog>`). A new dialog uses `ModalHelper`.
+
+**Slide-out**: `placement: "end"` opens the dialog as a full-height panel from the right, its title and Close pinned
+while the rest scrolls. It is for reading a long list without leaving the page (an area's people on the People
+Location Map); a form or a confirmation stays a centred dialog.
 
 ### Accordions & Disclosures
 
@@ -3415,7 +3419,7 @@ The Clubhouse serves users with varying attention profiles. These guidelines are
 
 - **CRITICAL:** Motion is functional only. The approved set: `animate-spin` loading spinners, the progress-bar pulse,
   `animate-pulse` on urgent badges, the sidebar drill-down slide, a toast's slide in and out and its countdown bar,
-  and the copy control's bounce when a copy lands (Copy Confirmation). Every one of them stops under
+  a slide-out dialog's slide in, and the copy control's bounce when a copy lands (Copy Confirmation). Every one of them stops under
   `prefers-reduced-motion`
 - **AVOID:** Decorative motion — hover lifts, entrance animations, parallax
 - **AVOID:** Auto-playing media or carousels

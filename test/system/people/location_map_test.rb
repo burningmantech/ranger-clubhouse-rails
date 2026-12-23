@@ -10,9 +10,24 @@ class People::LocationMapTest < ApplicationSystemTestCase
   CANVAS = "[data-location-map-target='canvas']"
   ERROR = "[data-location-map-target='error']"
   MARKER = "[data-testid='map-marker']"
-  INFO_WINDOW = "[data-testid='map-info-window']"
+  SLIDE_OUT = "dialog#location-map-area[open]"
 
-  test "draws one bubble per area and opens InfoWindow with literal text on click and Enter" do
+  def place(subject, city:, state:, lat:, lng:)
+    subject.update!(country: "US", state:, city:)
+    subject.update_columns(status: Person::ACTIVE, latitude: lat, longitude: lng,
+                           geocoding_status: Person::GEOCODING_SUCCESS)
+  end
+
+  # Signs in an Admin with nobody on the map yet.
+  def sign_in_reader
+    Person.update_all(latitude: nil, longitude: nil)
+    reader = person(:active_ranger)
+    PersonRole.find_or_create_by!(person: reader, role: Role.find_or_create_by!(id: Role::ADMIN) { |role| role.title = "Admin" })
+    sign_in(reader)
+    reader
+  end
+
+  test "draws one bubble per area, sized by its count" do
     visit "/test_harness/location_map"
 
     assert_selector MARKER, count: 3
@@ -28,22 +43,132 @@ class People::LocationMapTest < ApplicationSystemTestCase
     assert_selector "#{MARKER} div.h-14", text: "142"
     assert_selector "#{MARKER} div.h-11", text: "24"
     assert_selector "#{MARKER} div.h-9", text: "1"
+  end
 
-    # Clicking opens the shared InfoWindow with label and count.
-    markers.first.click
-    assert_selector INFO_WINDOW, text: "Oakland, CA"
-    assert_selector INFO_WINDOW, text: "142 people"
+  test "clicking a bubble, or Enter on it, lists its people in a slide-out" do
+    reader = sign_in_reader
+    residents = [person(:ranger_with_custom_gender), person(:plate_collision_ranger)]
+    residents.each { |resident| place(resident, city: "<b>Oakland</b>", state: "CA", lat: 37.8, lng: -122.3) }
+    place(reader, city: "Reno", state: "NV", lat: 39.5, lng: -119.8)
 
-    # Clicking the marker with markup characters renders them literally and uses singular "1 person".
-    markers.last.click
-    assert_selector INFO_WINDOW, text: '<b>Elko</b> & "East", NV'
-    assert_selector INFO_WINDOW, text: "1 person"
-    assert_no_selector "#{INFO_WINDOW} b"
+    visit "/test_harness/location_map"
+    assert_selector MARKER, count: 3
+    oakland, reno = all(MARKER).first(2)
 
-    # Pressing Enter on a focused marker opens its InfoWindow too.
-    markers[1].send_keys(:enter)
-    assert_selector INFO_WINDOW, text: "Reno, NV"
-    assert_selector INFO_WINDOW, text: "24 people"
+    oakland.click
+    within SLIDE_OUT do
+      # What people typed as their city is text, never markup.
+      assert_selector "h3", text: "<b>Oakland</b>, CA"
+      assert_text "2 people"
+      residents.each { |resident| assert_selector "tbody tr", text: /#{Regexp.escape(resident.callsign)}\s+active/ }
+      click_button "Close modal"
+    end
+    assert_no_selector "dialog"
+
+    reno.send_keys(:enter)
+    within(SLIDE_OUT) { assert_selector "tbody tr", text: reader.callsign, count: 1 }
+    page.send_keys(:escape)
+    assert_no_selector "dialog"
+
+    # The same bubble again: the frame already names this address.
+    reno.click
+    assert_selector SLIDE_OUT, text: reader.callsign
+
+    # A Turbo preview brings back a copy of the page as it was left, this
+    # dialog in it. The copy stays shut; without the preview it would open.
+    page.execute_script(<<~JS)
+      const dialog = document.querySelector("#location-map-area")
+      window.copy = dialog.cloneNode(true)
+      window.copy.removeAttribute("open")
+      dialog.remove()
+      document.documentElement.setAttribute("data-turbo-preview", "")
+      document.body.append(window.copy)
+    JS
+    wait_for_controller("modal", "#location-map-area")
+    assert_no_selector SLIDE_OUT
+    page.execute_script(<<~JS)
+      window.copy.remove()
+      document.documentElement.removeAttribute("data-turbo-preview")
+      setTimeout(() => document.body.append(window.copy))
+    JS
+    assert_selector SLIDE_OUT
+  end
+
+  test "a bubble spins until its people arrive, and says so when they cannot" do
+    reader = sign_in_reader
+    place(reader, city: "Reno", state: "NV", lat: 39.5, lng: -119.8)
+    visit "/test_harness/location_map"
+    assert_selector MARKER, count: 3
+    oakland, reno = all(MARKER).first(2)
+
+    page.execute_script(<<~JS)
+      window.realFetch = window.fetch
+      window.fetch = () => new Promise((_, reject) => { window.dropConnection = () => reject(new TypeError("Failed to fetch")) })
+    JS
+
+    # Another bubble takes over the wait.
+    oakland.click
+    assert_selector "#{MARKER} .animate-spin", count: 1
+    assert_no_text "142"
+    reno.click
+    assert_selector "#{MARKER} .animate-spin", count: 1
+    assert_equal "142", oakland.text
+
+    page.execute_script("window.dropConnection()")
+    assert_selector "[role='alert']", text: "Unable to load the people in that area.", count: 1
+    assert_no_selector "#{MARKER} .animate-spin"
+    assert_equal "24", reno.text
+    # An address left here is asked for again by Back.
+    assert_no_selector "turbo-frame#modal[src]", visible: :all
+
+    # A second failure takes the first one's place.
+    reno.click
+    page.execute_script("window.dropConnection()")
+    assert_no_selector "#{MARKER} .animate-spin"
+    assert_selector "[role='alert']", text: "Unable to load the people in that area.", count: 1
+
+    page.execute_script("window.fetch = window.realFetch")
+    reno.click
+    assert_selector SLIDE_OUT, text: reader.callsign
+    assert_equal "24", reno.text(:all)
+  end
+
+  test "bubbles are not buttons for a reader who may not see who lives there" do
+    visit "/test_harness/location_map?people=0"
+
+    assert_selector MARKER, count: 3
+    assert_no_selector "#{MARKER}[role='button'], #{MARKER} .cursor-pointer"
+  end
+
+  test "the slide-out keeps the focus clear of its title bar and its edges clear of a notch" do
+    sign_in_reader
+    Person.find_each { |resident| place(resident, city: "Reno", state: "NV", lat: 39.5, lng: -119.8) }
+    visit "/test_harness/location_map"
+
+    on_a_phone(height: 300) do
+      all(MARKER)[1].click
+      assert_selector "#{SLIDE_OUT} tbody a", minimum: 10
+
+      # The eighth callsign just under the bar, then back two.
+      page.execute_script(<<~JS)
+        const box = document.querySelector("#location-map-area .modal-box")
+        const link = box.querySelectorAll("tbody a")[7]
+        box.scrollTop += link.getBoundingClientRect().top - box.querySelector(".modal-header-bar").getBoundingClientRect().bottom - 4
+        link.focus({ preventScroll: true })
+      JS
+      2.times { page.send_keys([:shift, :tab]) }
+      focused, bar = page.evaluate_script(<<~JS)
+        [document.activeElement.getBoundingClientRect().top,
+         document.querySelector("#location-map-area .modal-header-bar").getBoundingClientRect().bottom]
+      JS
+      assert_operator focused, :>=, bar
+
+      page.driver.browser.execute_cdp("Emulation.setSafeAreaInsetsOverride", insets: { right: 59, bottom: 21 })
+      close = "document.querySelector('#location-map-area .modal-header-bar button').getBoundingClientRect().right"
+      assert_eventually { page.evaluate_script("innerWidth - #{close}") >= 59 }
+    ensure
+      page.driver.browser.execute_cdp("Emulation.setSafeAreaInsetsOverride", insets: {})
+    end
   end
 
   test "theme toggle rebuilds the map in the new colorScheme while keeping center and zoom" do

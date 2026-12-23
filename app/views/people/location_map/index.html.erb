@@ -26,6 +26,11 @@
     <dt>How exact is the map?</dt>
     <dd>Each bubble sits on the busiest spot in its area, placed to the nearest few miles and never on anyone's address, and its number is the people counted in that area.</dd>
 
+    <% if @map_key && can?(:see_area_people) %>
+      <dt>Who is in an area?</dt>
+      <dd>Click its bubble to list the callsign and status of everyone counted there.</dd>
+    <% end %>
+
     <dt>Why does someone have no map position yet?</dt>
     <dd>Their address has not been matched to a position yet, or could not be matched from the address on file.</dd>
 
@@ -33,7 +38,7 @@
     <dd>Region and state filters follow the address as typed on each person's record, so a blank or spelled-out state is left out.</dd>
 
     <%# ART trainers reach this page but not that one. %>
-    <% if has_role?(People::PeopleByLocationController.authorized_roles) %>
+    <% if can?(:see_area_people) %>
       <dt>Where can I see the people themselves?</dt>
       <dd>Open <%= link_to "People by Location", people_by_location_path %> to see individual people and their addresses.</dd>
     <% end %>
@@ -54,7 +59,8 @@
 <% end %>
 
 <% if @result.areas.any? %>
-  <%= render "map", areas: @result.areas, api_key: @map_key, map_id: @map_id %>
+  <%= render "map", areas: @result.areas, api_key: @map_key, map_id: @map_id,
+                    area_url: (people_location_map_area_path(**location_map_query(@filters)) if can?(:see_area_people)) %>
 
   <%= ui_table  striped: true do |t| %>
     <%= t.header do %>
