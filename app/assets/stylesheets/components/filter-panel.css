@@ -1,0 +1,16 @@
+/*
+ * The filter bar's slide-out (UiComponents::FilterBarHelper).
+ *
+ * The fields inside are laid out with lg: and xl:, which ask about the screen.
+ * The panel is 28rem wide on every screen from a tablet up, so on a desktop
+ * they would sit side by side in a third of the room they expect. In here a
+ * row of fields stacks, as it does on a phone, and a checkbox grid takes as
+ * many columns as fit.
+ */
+.filter-panel .form-row {
+    flex-direction: column;
+}
+
+.filter-panel .checkbox-grid {
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+}

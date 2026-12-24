@@ -54,12 +54,26 @@ export default class extends Controller {
             onChangeToInput: (calendar, event) => {
                 this.updateInputValue(calendar)
             },
+            // The library puts the calendar in <body>, which an open modal dialog
+            // covers and makes inert, so a field in a dialog takes its calendar in.
+            onInit: (calendar) => {
+                this.element.closest("dialog")?.append(calendar.context.mainElement)
+            },
             // Attach close button handler after calendar shows. The calendar sits in
             // <body>, outside the form, so data-morph-skip keeps a morph from
             // dropping it, which left the field opening nothing (application.js).
             onShow: (calendar) => {
                 calendar.context.mainElement.dataset.morphSkip = ""
+                calendar.context.mainElement.inert = false
+                document.addEventListener("keydown", this.keepDialogOpen, {capture: true})
                 this.attachCloseButtonHandler(calendar)
+            },
+            // The library hides the calendar by making it transparent, which
+            // leaves its buttons in the Tab order; inert takes them out.
+            onHide: (calendar) => {
+                document.removeEventListener("keydown", this.keepDialogOpen, {capture: true})
+                this.returnFocus(calendar.context.mainElement)
+                calendar.context.mainElement.inert = true
             }
         }
 
@@ -141,6 +155,29 @@ export default class extends Controller {
     }
 
     /**
+     * Escape puts an open calendar away (the library's own listener) and does
+     * nothing else: left alone, the key would also close the dialog around it.
+     */
+    keepDialogOpen = (event) => {
+        if (event.key === "Escape") event.preventDefault()
+    }
+
+    /**
+     * Put focus back on the field when the calendar being hidden holds it.
+     * The library opens the calendar whenever the field takes focus, so this
+     * one focus event is kept from it.
+     * @param {HTMLElement} calendarElement - The calendar being hidden
+     */
+    returnFocus(calendarElement) {
+        if (!calendarElement.contains(document.activeElement)) return
+
+        const keepFromLibrary = (event) => event.stopImmediatePropagation()
+        this.element.addEventListener("focus", keepFromLibrary, {capture: true})
+        this.element.focus()
+        this.element.removeEventListener("focus", keepFromLibrary, {capture: true})
+    }
+
+    /**
      * Update the input value with selected date and time
      * @param {Calendar} calendar - The calendar instance
      */
@@ -161,6 +198,8 @@ export default class extends Controller {
      */
     destroyCalendar() {
         if (this.calendar) {
+            // Hidden first: destroy leaves an open calendar's document listeners behind.
+            this.calendar.hide()
             this.calendar.destroy()
             this.calendar = null
         }

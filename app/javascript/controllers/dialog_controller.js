@@ -3,7 +3,7 @@ import { Controller } from "@hotwired/stimulus"
 // A native <dialog> opened as a modal: the browser supplies the backdrop, the
 // focus trap, Escape, and putting focus back where it was on close. This owns
 // the little every such dialog needs and nothing else; the mega menu and the
-// search bar extend it.
+// search bar extend it, and the filter bar's slide-out uses it as it stands.
 //
 // An open modal dialog must not be captured in Turbo's snapshot cache -- a
 // restoration visit would revive it without its top-layer, modal state -- so

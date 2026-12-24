@@ -7,8 +7,9 @@ class FilterBarHelperTest < ActionView::TestCase
   include UiComponents::BadgeHelper
   include ButtonHelper
   include IconHelper
+  include ModalHelper
 
-  test "renders toggle button, chips, clear link, count, and hidden panel" do
+  test "renders the button, chips, clear link, count, and the slide-out it opens" do
     render inline: <<~ERB
       <%= filter_bar id: "slot-filters",
                      chips: [{ label: "Status: Active", url: "/slots?day=1" }],
@@ -18,9 +19,9 @@ class FilterBarHelperTest < ActionView::TestCase
       <% end %>
     ERB
 
-    assert_select "div#slot-filters" do
-      assert_select "button[aria-controls='slot-filters-panel'][aria-expanded='false']" \
-                    "[data-controller='toggle'][data-toggle-dom-id-value='slot-filters-panel']",
+    assert_select "div#slot-filters[data-controller='dialog']" do
+      assert_select "button[aria-controls='slot-filters-panel'][aria-haspopup='dialog']" \
+                    "[data-action='dialog#open']",
                     text: /Filters/ do
         assert_select "span.badge", text: "1"
       end
@@ -28,10 +29,27 @@ class FilterBarHelperTest < ActionView::TestCase
                     text: /Status: Active/
       assert_select "a[href='/slots']", text: "Clear All Filters"
       assert_select "span", text: "Showing 1 of 2 slots"
-      assert_select "div#slot-filters-panel.hidden[aria-hidden='true']" do
+      assert_select "dialog#slot-filters-panel.modal-end[data-dialog-target='dialog']:not([open])" do
+        assert_select "h3", text: "Filters"
         assert_select "p", text: "Panel form"
       end
     end
+  end
+
+  test "open: draws the form on the page, with no button and no slide-out" do
+    render inline: <<~ERB
+      <%= filter_bar id: "slot-filters", open: true, clear_url: "/slots",
+                     chips: [{ label: "Status: Active", url: "/slots?day=1" }] do %>
+        <p>Panel form</p>
+      <% end %>
+    ERB
+
+    assert_select "div#slot-filters:not([data-controller])" do
+      assert_select "div#slot-filters-panel p", text: "Panel form"
+      assert_select "a[aria-label='Remove filter: Status: Active']"
+      assert_select "a[href='/slots']", text: "Clear All Filters"
+    end
+    assert_select "button, dialog", count: 0
   end
 
   test "omits badge, chips, and clear link when no filters are active" do

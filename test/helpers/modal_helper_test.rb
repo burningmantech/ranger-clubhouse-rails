@@ -66,6 +66,17 @@ class ModalHelperTest < ActionView::TestCase
     assert_nil centred.at_css(".sticky, .h-dvh")
   end
 
+  # The modal controller opens its dialog as it connects and takes it out of the
+  # page as it closes, so a dialog that waits for a button must not have it.
+  test "an on-demand dialog belongs to the dialog controller, its close buttons too" do
+    html = modal(on_demand: true) { |m| m.title("Filters") }
+    dialog = Nokogiri::HTML5.fragment(html).at_css("dialog")
+
+    assert_equal "dialog", dialog["data-dialog-target"]
+    assert_nil dialog["data-controller"]
+    assert_equal ["dialog#close"], dialog.css("button[data-action]").map { |button| button["data-action"] }.uniq
+  end
+
   test "a dialog without a title points at nothing" do
     dialog = Nokogiri::HTML5.fragment(modal { |m| m.body { "Body" } }).at_css("dialog")
 

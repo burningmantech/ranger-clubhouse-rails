@@ -1644,10 +1644,12 @@ a next-direction `aria-label`); the two coexist until a third sortable table ext
 `filter_bar` helper (`app/helpers/ui_components/filter_bar_helper.rb`) above the
 table — do not build ad-hoc filter forms, accordions, or chip rows.
 
-It renders a slim always-visible row (a "Filters" disclosure button with an
+It renders a slim always-visible row (a "Filters" button with an
 active-count badge, one removable chip per applied filter, a clear-all link, an
-optional result count, and the page's trailing actions) plus a collapsed panel
-holding the page's filter form with batch Apply semantics. Chips are plain GET
+optional result count, and the page's trailing actions). The button opens a
+slide-out (Modals > Slide-out) holding the page's filter form with batch Apply
+semantics; the fields in it stack, one to a row, on every screen
+(`components/filter-panel.css`). Chips are plain GET
 links whose URLs drop that one filter. A setting that is always in force and
 cannot be removed is a chip with no `url:`, plain text with no ✕ (People Location
 Map's "Within 50 Miles", owner-approved 2026-12-21). In use on Action Logs, Slots
@@ -1690,11 +1692,13 @@ See `docs/UI-COMPONENTS.md` → `filter_bar` for the full API.
 
 The title is `modal-title-text` (`text-xl font-semibold`, `components/modals.css`). Two dialogs open themselves
 instead: the on-demand `dialog_controller.js` behind search and the mega menu, and the HQ window's step-by-step
-wizard (`hq_wizard_controller.js`, one native `<dialog>`). A new dialog uses `ModalHelper`.
+wizard (`hq_wizard_controller.js`, one native `<dialog>`). A new dialog uses `ModalHelper`; one that is part of the
+page and waits for a button passes `on_demand: true`.
 
 **Slide-out**: `placement: "end"` opens the dialog as a full-height panel from the right, its title and Close pinned
 while the rest scrolls. It is for reading a long list without leaving the page (an area's people on the People
-Location Map); a form or a confirmation stays a centred dialog.
+Location Map), and for the filter bar's form (owner-approved 2026-12-23). Any other form, and a confirmation, stays a
+centred dialog.
 
 ### Accordions & Disclosures
 
