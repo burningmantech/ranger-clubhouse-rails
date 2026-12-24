@@ -16,72 +16,71 @@
 <% end %>
 
 <% if @documents.any? %>
-  <%= ui_section pluralize(@documents.size, "document") do %>
-    <p class="mb-3">
-      <strong>Expand a document to see how it reads.</strong>
-      The preview shows it the same way the page that displays it does.
-    </p>
+  <p class="mb-3">
+    <strong>Expand a document to see how it reads.</strong>
+    The preview shows it the same way the page that displays it does.
+  </p>
 
-    <%# striped: false because each document renders two rows — the summary and
-        the preview it opens into — so every summary row would land on the same
-        stripe. %>
-    <%= ui_table striped: false do |t| %>
-      <%= t.header do %>
-        <%= t.heading "Belongs To" %>
-        <%= t.heading "Type" %>
-        <%= t.heading "Description" %>
-        <%= t.heading "Refresh" %>
-        <%= t.heading "Updated / By" %>
-        <%= t.heading "Created / By" %>
-        <%= t.heading "Actions" %>
-      <% end %>
-      <%= t.body do %>
-        <% @documents.each do |document| %>
-          <% preview_dom_id = "document-preview-#{document.id}" %>
-          <%= t.row do %>
-            <%= t.row_header do %>
-              <%= document_owner(document, @owner_titles) %>
-              <% if document.referenced? %>
-                <%= ui_badge "Referenced", :primary %>
+  <% sections = @documents.group_by { |document| document_section_title(document.association_type) } %>
+  <% sections.sort.each do |title, documents| %>
+    <%= ui_section title, badge: documents.size.to_s do %>
+      <%# striped: false because each document renders two rows — the summary and
+          the preview it opens into — so every summary row would land on the same
+          stripe. %>
+      <%= ui_table striped: false do |t| %>
+        <%# Set widths, so the columns line up from one section to the next. %>
+        <%= t.header do %>
+          <%= t.heading "Belongs To / Description", class: "lg:w-md" %>
+          <%= t.heading "Updated / By", class: "lg:w-50" %>
+          <%= t.heading "Actions" %>
+        <% end %>
+        <%= t.body do %>
+          <% documents.each do |document| %>
+            <% preview_dom_id = "document-preview-#{document.id}" %>
+            <%= t.row do %>
+              <%# No label below the fold: the name is the card's own heading. %>
+              <%= t.row_header data: { label: nil } do %>
+                <div class="font-semibold">
+                  <%= document_owner(document, @owner_titles) %>
+                  <% if document.referenced? %>
+                    <%= ui_badge "Referenced", :primary %>
+                  <% end %>
+                </div>
+                <div class="font-normal text-body whitespace-normal mt-0.5"><%= document.description %></div>
+                <% if document.refresh_time %>
+                  <div class="font-normal text-stone-muted">Reloads every <%= document.refresh_time %> min</div>
+                <% end %>
+              <% end %>
+              <%= t.cell class: "whitespace-nowrap" do %>
+                <%= datetime_format(document.updated_at, year: true) %><br>
+                <%= person_display_link(document.person_update, document.person_update_id) %>
+              <% end %>
+              <%= t.cell do %>
+                <div class="flex items-center gap-1 whitespace-nowrap">
+                  <%= t.detail_row_toggle "Preview", id: preview_dom_id, describing: document.description %>
+                  <%= edit_link edit_admin_document_path(document), "Edit",
+                                aria: { label: "Edit #{document.description}" } %>
+                  <%# Bookmark documents have a page of their own the kiosks show.
+                      It needs no sign-in, so it opens in its own tab rather than
+                      taking this one. %>
+                  <% if (slug = document.bookmark_slug) %>
+                    <%= ext_link "Open", bookmark_path(slug),
+                                 aria: { label: "Open the #{slug} kiosk page in a new tab" } %>
+                  <% end %>
+                </div>
               <% end %>
             <% end %>
-            <%= t.cell Document::TYPE_LABELS[document.association_type], class: "whitespace-nowrap" %>
-            <%= t.cell document.description %>
-            <%= t.cell value_or_dash(document.refresh_time && "#{document.refresh_time} min"),
-                       class: "whitespace-nowrap" %>
-            <%= t.cell do %>
-              <%= datetime_format(document.updated_at, year: true) %><br>
-              <%= person_display_link(document.person_update, document.person_update_id) %>
-            <% end %>
-            <%= t.cell do %>
-              <%= datetime_format(document.created_at, year: true) %><br>
-              <%= person_display_link(document.person_create, document.person_create_id) %>
-            <% end %>
-            <%= t.cell do %>
-              <div class="flex items-center gap-1 whitespace-nowrap">
-                <%= t.detail_row_toggle "Preview", id: preview_dom_id, describing: document.description %>
-                <%= edit_link edit_admin_document_path(document), "Edit",
-                              aria: { label: "Edit #{document.description}" } %>
-                <%# Bookmark documents have a page of their own the kiosks show.
-                    It needs no sign-in, so it opens in its own tab rather than
-                    taking this one. %>
-                <% if (slug = document.bookmark_slug) %>
-                  <%= ext_link "Open", bookmark_path(slug),
-                               aria: { label: "Open the #{slug} kiosk page in a new tab" } %>
-                <% end %>
-              </div>
-            <% end %>
-          <% end %>
-          <%# Below the fold each row becomes its own card, so the opened preview
-              carries the document's name. %>
-          <%= t.detail_row id: preview_dom_id, label: document.description do %>
-            <%# loading: "lazy" holds the fetch until the frame is visible — the
-                first time the toggle above unhides this row. %>
-            <%# target: "_top" so the links inside the preview leave the frame —
-                without it they look for a frame the page they open has not got. %>
-            <%= turbo_frame_tag "document-body-frame-#{document.id}", target: "_top",
-                                src: body_admin_document_path(document), loading: "lazy" do %>
-              <p class="my-2">Loading preview&hellip;</p>
+            <%# Below the fold each row becomes its own card, so the opened preview
+                carries the document's name. %>
+            <%= t.detail_row id: preview_dom_id, label: document.description do %>
+              <%# loading: "lazy" holds the fetch until the frame is visible — the
+                  first time the toggle above unhides this row. %>
+              <%# target: "_top" so the links inside the preview leave the frame —
+                  without it they look for a frame the page they open has not got. %>
+              <%= turbo_frame_tag "document-body-frame-#{document.id}", target: "_top",
+                                  src: body_admin_document_path(document), loading: "lazy" do %>
+                <p class="my-2">Loading preview&hellip;</p>
+              <% end %>
             <% end %>
           <% end %>
         <% end %>

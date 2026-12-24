@@ -39,6 +39,22 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: /Documents/
     assert_select "th[scope=row]", text: /test-doc/
     assert_select "th[scope=row]", text: /second-doc/
+    # The description reads under the name, in the same cell.
+    assert_select "th[scope=row]", text: /second-doc\s+Another document/
+  end
+
+  test "the documents are in a section for each type that has any, sorted by title" do
+    create_document(association_key: "second-doc")
+    create_document(**Document.association_for(teams(:dirt_team)))
+
+    sign_in_as(@admin)
+
+    get admin_documents_path
+
+    assert_response :success
+    sections = css_select("section:has(table)")
+    assert_equal ["Content 2", "Team Documents 1"], sections.map { |section| section.at_css("[role=heading]").text.squish }
+    assert_equal [2, 1], sections.map { |section| section.css("th[scope=row]").size }
   end
 
   test "a tag the Clubhouse looks up by name is marked, and a plain tag is not" do
@@ -56,7 +72,7 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tbody .badge", text: /Referenced/, count: 1
   end
 
-  test "the refresh minutes of a bookmark are shown, and a document without them reads as blank" do
+  test "the refresh minutes of a bookmark are shown, and a document without them says nothing" do
     create_document(association_type: Document::TYPE_BOOKMARK, association_key: "test", refresh_time: 5)
 
     sign_in_as(@admin)
@@ -64,10 +80,10 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
     get admin_documents_path
 
     assert_response :success
-    assert_select "td", text: /5 min/
+    # Two documents, and the starting one sets no refresh minutes.
+    assert_select "th[scope=row]", text: /Reloads every/, count: 1
+    assert_select "th[scope=row]", text: /Reloads every 5 min/
     assert_select "a[href=?]", bookmark_path("test")
-    # The starting document sets no refresh minutes, so its cell reads as blank.
-    assert_select "td", text: "—"
   end
 
   test "a team or position document is listed by its title, and a deleted owner is flagged" do
@@ -80,7 +96,7 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
     get admin_documents_path
 
     assert_response :success
-    assert_select "th[scope=row]", text: teams(:dirt_team).title
+    assert_select "th[scope=row] div", text: teams(:dirt_team).title
     assert_select "th[scope=row] .badge", text: "Team deleted"
   end
 
