@@ -4,39 +4,67 @@ class Document < ApplicationRecord
   self.table_name = "document"
   self.audit_model = true
 
-  # Known document tags
-  BEHAVIORAL_STANDARDS_AGREEMENT_TAG = "behavioral-standards-agreement"
+  # Replaced by association_type and association_key. The next migration drops it.
+  self.ignored_columns += ["tag"]
+
+  # What a document belongs to. association_key holds the id of the team or the
+  # position, or the tag name of anything else. The first two are the names of
+  # their tables (association_for).
+  TYPE_TEAM = "team"
+  TYPE_POSITION = "position"
+  TYPE_AGREEMENT = "agreement"
+  # The link lists the kiosks show, and the only documents readable without
+  # signing in.
+  TYPE_BOOKMARK = "bookmark"
+  TYPE_CONTENT = "content"
+
+  TYPE_LABELS = {
+    TYPE_TEAM => "Team Document",
+    TYPE_POSITION => "Position Document",
+    TYPE_AGREEMENT => "Agreement",
+    TYPE_BOOKMARK => "Bookmark",
+    TYPE_CONTENT => "Content"
+  }.freeze
+
+  RECORD_TYPES = [TYPE_TEAM, TYPE_POSITION].freeze
+
+  # Agreement tags
+  BEHAVIORAL_STANDARDS_AGREEMENT_TAG = "behavioral-standards"
   DEPT_NDA_TAG = "dept-nda"
   MOTORPOOL_POLICY_TAG = "motorpool-policy"
   PERSONAL_VEHICLE_AGREEMENT_TAG = "personal-vehicle-agreement"
   RADIO_CHECKOUT_AGREEMENT_TAG = "radio-checkout-agreement"
   SANDMAN_AFFIDAVIT_TAG = "sandman-affidavit"
+
+  # Content tags
   MVR_FORM_INSTRUCTIONS_TAG = "mvr-form-instructions"
   DASHBOARD_LINKS_RANGER_TAG = "dashboard-links-ranger"
   DASHBOARD_LINKS_PNV_TAG = "dashboard-links-pnv"
   CONTACTS_RANGER_TAG = "contacts-ranger"
   CONTACTS_PNV_TAG = "contacts-pnv"
 
-  # Documents whose tag starts with this are the link lists the kiosks show, and
-  # are the only ones readable without signing in. The page prepends it, so a
-  # visitor cannot ask for anything else in this table.
-  BOOKMARK_TAG_PREFIX = "bookmark-"
+  # The tags the code reads by name. Renaming one breaks whatever reads it.
+  REFERENCED_TAGS = {
+    TYPE_AGREEMENT => [
+      BEHAVIORAL_STANDARDS_AGREEMENT_TAG, DEPT_NDA_TAG, MOTORPOOL_POLICY_TAG,
+      PERSONAL_VEHICLE_AGREEMENT_TAG, RADIO_CHECKOUT_AGREEMENT_TAG, SANDMAN_AFFIDAVIT_TAG
+    ],
+    TYPE_CONTENT => [
+      MVR_FORM_INSTRUCTIONS_TAG, DASHBOARD_LINKS_RANGER_TAG, DASHBOARD_LINKS_PNV_TAG,
+      CONTACTS_RANGER_TAG, CONTACTS_PNV_TAG
+    ]
+  }.freeze
 
-  # What is left of such a tag once the prefix is dropped, and what the address
-  # can carry. The bookmark route spells the same rule out again -- routes are
-  # drawn before the models are loaded, so it cannot ask here.
+  # What a bookmark's address can carry. The bookmark route spells the same rule
+  # out again -- routes are drawn before the models are loaded, so it cannot ask
+  # here.
   BOOKMARK_SLUG_FORMAT = /\A[A-Za-z0-9_-]+\z/
-
-  # The tag and description columns hold 191 characters. Say so here as well, so
-  # too much text comes back as a message beside the field instead of an error
-  # page that throws away everything else the writer had typed.
-  TEXT_COLUMN_LIMIT = 191
 
   # What a list of documents needs to draw a row. The body is left out on
   # purpose: it is the largest column by far, and a list would carry every
   # document's full text to show none of it.
   LIST_COLUMNS = %w[
-    id tag description refresh_time
+    id association_type association_key description refresh_time
     created_at updated_at person_create_id person_update_id
   ].freeze
 
@@ -45,11 +73,21 @@ class Document < ApplicationRecord
   belongs_to :person_update, class_name: "Person", optional: true
 
   # Validations
-  validates :tag, presence: true, uniqueness: true, length: { maximum: TEXT_COLUMN_LIMIT }
-  validates :description, presence: true, length: { maximum: TEXT_COLUMN_LIMIT }
+  validates :association_type, inclusion: { in: TYPE_LABELS.keys, message: "Choose a document type." }
+  validates :association_key,
+            presence: { message: ->(document, _) { document.record_type? ? "Choose a #{document.association_type}." : "Tag can't be blank." } },
+            uniqueness: { scope: :association_type,
+                          message: ->(document, _) { document.record_type? ? "That #{document.association_type} already has a document." : "Tag has already been taken." } },
+            if: :association_type?
+  validates :association_key,
+            format: { with: BOOKMARK_SLUG_FORMAT, allow_blank: true,
+                      message: "A bookmark's tag may hold only letters, digits, hyphens, and underscores." },
+            if: -> { association_type == TYPE_BOOKMARK }
+  validates :description, presence: true
   validates :body, presence: true
   validates :refresh_time, numericality: { only_integer: true }, allow_nil: true
   validate :tag_contains_no_spaces
+  validate :record_exists, if: -> { record_type? && association_key_changed? }
 
   # Normalize refresh_time to nil if empty
   normalizes :refresh_time, with: ->(value) { value.presence }
@@ -63,109 +101,78 @@ class Document < ApplicationRecord
   after_destroy :purge_role_cache
 
   class << self
-    # Find document based on either record id or tag.
-    def find_id_or_tag(id_or_tag)
-      where(id: id_or_tag).or(where(tag: id_or_tag)).first
-    end
-
-    # Find document based on either record id or tag, raises if not found.
-    def find_id_or_tag!(id_or_tag)
-      where(id: id_or_tag).or(where(tag: id_or_tag)).first!
+    # Where the one document a team or a position publishes is filed.
+    #
+    # @param record [Team, Position]
+    # @return [Hash] for find_by and new
+    def association_for(record)
+      { association_type: record.class.table_name, association_key: record.id }
     end
 
     # Find all the documents with creator and updater associations. Built for
     # the list, so the rows it returns carry no body -- ask for a document by
     # id when the text itself is needed.
     def find_all
-      order(:tag)
+      order(:association_type, :description)
         .includes(:person_create, :person_update)
         .select(LIST_COLUMNS)
     end
 
-    # The tag a team's or a position's resource_tag points at, as a document
-    # could be filed under it -- or nil when it names nothing a resource document
-    # may be: blank, malformed (a space, too long), a document the code reads by
-    # name, or a bookmark- page anyone can read without signing in. Team and
-    # Position Records store the pointer as typed, so it is stripped here, and
-    # checked without regard to case, as MariaDB compares tags.
+    # The documents the teams publish, keyed by team id, with who last saved
+    # each -- and, like find_all, without the body, for a list that names
+    # documents without showing them.
     #
-    # @param pointer [String, nil]
-    # @return [String, nil]
-    def resource_tag(pointer)
-      tag = pointer.to_s.strip
-      return nil if tag.empty? || tag.include?(" ") || tag.length > TEXT_COLUMN_LIMIT
-
-      key = tag.downcase
-      return nil if key.start_with?(BOOKMARK_TAG_PREFIX) || named_tags.include?(key)
-
-      tag
+    # @param teams [Enumerable<Team>]
+    # @return [Hash{Integer => Document}]
+    def listed_for_teams(teams)
+      where(association_type: TYPE_TEAM, association_key: teams.map(&:id))
+        .includes(:person_update).select(LIST_COLUMNS)
+        .index_by { |document| document.association_key.to_i }
     end
 
-    # Each pointer's document, keyed by the pointer exactly as stored, with who
-    # last saved it -- and, like find_all, without the body, for a list that
-    # names documents without showing them. Matched as find_by matches (case and
-    # trailing spaces do not count under the column's collation), so a list and
-    # the document's own page always agree.
-    #
-    # @param pointers [Array<String, nil>]
-    # @return [Hash{String => Document}]
-    def listed_by_pointer(pointers)
-      tags = pointers.uniq.to_h { |pointer| [pointer, resource_tag(pointer)] }.compact
-      return {} if tags.empty?
+    def find_agreement(tag) = find_by(association_type: TYPE_AGREEMENT, association_key: tag)
 
-      found = where(tag: tags.values.uniq).includes(:person_update).select(LIST_COLUMNS)
-                                          .index_by { |document| document.tag.downcase }
-      tags.transform_values { |tag| found[tag.downcase] }.compact
-    end
+    def have_agreement?(tag) = exists?(association_type: TYPE_AGREEMENT, association_key: tag)
 
-    # Does a document tag exist?
-    def have_tag?(tag)
-      exists?(tag: tag)
-    end
-
-    # Obtain the document contents (aka body) by tag.
-    def contents_by_tag(tag)
-      find_by(tag: tag)&.body || ""
-    end
-
-    # The tags the code reads by name: the *_TAG constants above.
-    def named_tags = constants.grep(/_TAG\z/).map { |name| const_get(name) }
-
-    # The tags the Clubhouse looks for by name: the ones named in the code, plus
-    # the ones a team or a position points at. Renaming one of these breaks
-    # whatever reads it.
-    def referenced_tags
-      tags = named_tags
-      tags |= Position.where.not(resource_tag: nil).distinct.pluck(:resource_tag)
-      tags |= Team.where.not(resource_tag: nil).distinct.pluck(:resource_tag)
-      tags.to_set
+    # The text of a content document, or "" when there is none.
+    def content_by_tag(tag)
+      find_by(association_type: TYPE_CONTENT, association_key: tag)&.body || ""
     end
   end
+
+  # Does the document belong to a team or a position, rather than go by a tag?
+  def record_type? = RECORD_TYPES.include?(association_type)
+
+  # Is this a document the code reads by name?
+  def referenced? = REFERENCED_TAGS.fetch(association_type, []).include?(association_key)
 
   # The kiosk page's address for this document, or nil when it is not a bookmark
   # document. A tag carrying anything the address cannot hold -- a dot, a slash --
   # also answers nil, rather than failing to build a link.
   def bookmark_slug
-    return nil unless tag&.start_with?(BOOKMARK_TAG_PREFIX)
-
-    slug = tag.delete_prefix(BOOKMARK_TAG_PREFIX)
-    slug.match?(BOOKMARK_SLUG_FORMAT) ? slug : nil
+    association_key if association_type == TYPE_BOOKMARK && association_key&.match?(BOOKMARK_SLUG_FORMAT)
   end
 
   private
 
   def tag_contains_no_spaces
-    return if tag.blank?
-
-    errors.add(:tag, "The tag may not contain spaces.") if tag.include?(" ")
+    errors.add(:association_key, "The tag may not contain spaces.") if association_key&.include?(" ")
   end
 
-  # Whether the dept-nda document exists decides whether an unsigned-NDA person
+  def record_exists
+    return if association_key.blank? || association_type.classify.constantize.exists?(association_key)
+
+    errors.add(:association_key, "That #{association_type} no longer exists.")
+  end
+
+  # Whether the dept-nda agreement exists decides whether an unsigned-NDA person
   # keeps their Event Management roles (RoleManager#retrieve_roles), and role
-  # sets are cached per person with no expiry. saved_change_to_tag catches a tag
-  # renamed away from dept-nda, where +tag+ already holds the new value.
+  # sets are cached per person with no expiry. What the document was before the
+  # save counts too: it may have just stopped being the NDA.
   def purge_role_cache
-    return unless tag == DEPT_NDA_TAG || saved_change_to_tag&.include?(DEPT_NDA_TAG)
+    nda = [TYPE_AGREEMENT, DEPT_NDA_TAG]
+    return unless [association_type, association_key] == nda ||
+                  [association_type_before_last_save, association_key_before_last_save] == nda
 
     RoleManager.purge_all
   end

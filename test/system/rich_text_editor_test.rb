@@ -29,7 +29,8 @@ class RichTextEditorTest < ApplicationSystemTestCase
     ensure_role(Role::ADMIN, "Admin")
     grant_role(@admin, Role::ADMIN)
 
-    @existing = Document.create!(tag: "taken-tag", description: "A document",
+    @existing = Document.create!(association_type: Document::TYPE_CONTENT, association_key: "taken-tag",
+                                 description: "A document",
                                  body: "<div>Text</div>",
                                  person_create_id: @admin.id, person_update_id: @admin.id)
 
@@ -40,7 +41,8 @@ class RichTextEditorTest < ApplicationSystemTestCase
     visit new_admin_document_path
     wait_for_rich_text_editor
 
-    fill_in "Tag", with: @existing.tag
+    select "Content", from: "Type"
+    fill_in "Tag", with: @existing.association_key
     fill_in "One-Line Description", with: "A document that will be refused"
     type_into_rich_text_editor("Text I typed", bold: true)
 
@@ -57,8 +59,8 @@ class RichTextEditorTest < ApplicationSystemTestCase
     fill_in "Tag", with: "a-free-tag"
     click_on "Save Document"
 
-    assert_text "Document a-free-tag created."
-    assert_equal "<p><strong>Text I typed</strong></p>", Document.find_by(tag: "a-free-tag").body
+    assert_text "“A document that will be refused” created."
+    assert_equal "<p><strong>Text I typed</strong></p>", Document.find_by(association_key: "a-free-tag").body
   end
 
   # A refresh -- Turbo fetching the page again and morphing in the difference --
@@ -91,6 +93,7 @@ class RichTextEditorTest < ApplicationSystemTestCase
     visit new_admin_document_path
     wait_for_rich_text_editor
 
+    select "Content", from: "Type"
     fill_in "Tag", with: "a-free-tag"
     fill_in "One-Line Description", with: "A document with no text"
     click_on "Save Document"
@@ -103,7 +106,7 @@ class RichTextEditorTest < ApplicationSystemTestCase
     assert_no_selector "#form-error-summary"
     assert_current_path new_admin_document_path
     assert_no_text "created."
-    assert_nil Document.find_by(tag: "a-free-tag")
+    assert_nil Document.find_by(association_key: "a-free-tag")
   end
 
   # Nothing here serves uploads, and coloured text is not part of the design
@@ -173,6 +176,7 @@ class RichTextEditorTest < ApplicationSystemTestCase
     visit new_admin_document_path
     wait_for_rich_text_editor
 
+    select "Content", from: "Type"
     fill_in "Tag", with: "typed-tag"
     fill_in "One-Line Description", with: "Typed description"
     type_into_rich_text_editor("Text I typed", bold: true)
@@ -199,6 +203,7 @@ class RichTextEditorTest < ApplicationSystemTestCase
     visit new_admin_document_path
     wait_for_rich_text_editor
 
+    select "Content", from: "Type"
     fill_in "Tag", with: "a-free-tag"
     fill_in "One-Line Description", with: "A document with an abandoned link"
     type_into_rich_text_editor("Text I typed")
@@ -212,8 +217,8 @@ class RichTextEditorTest < ApplicationSystemTestCase
 
     click_on "Save Document"
 
-    assert_text "Document a-free-tag created."
-    assert_equal "<p>Text I typed</p>", Document.find_by(tag: "a-free-tag").body
+    assert_text "“A document with an abandoned link” created."
+    assert_equal "<p>Text I typed</p>", Document.find_by(association_key: "a-free-tag").body
   end
 
   # Beside a divider with no line of text after it, Lexxy keeps an empty
@@ -284,6 +289,7 @@ class RichTextEditorTest < ApplicationSystemTestCase
     visit new_admin_document_path
     wait_for_rich_text_editor
 
+    select "Content", from: "Type"
     fill_in "Tag", with: "a-free-tag"
     fill_in "One-Line Description", with: "A document with no text"
     # Past the browser's own check, so that it is the server that refuses.
@@ -293,7 +299,7 @@ class RichTextEditorTest < ApplicationSystemTestCase
     assert_selector "#form-error-summary"
     assert_selector "lexxy-editor.border-error"
 
-    fill_in "Tag", with: @existing.tag
+    fill_in "Tag", with: @existing.association_key
     type_into_rich_text_editor("Text I typed")
     click_on "Save Document"
 
@@ -309,6 +315,7 @@ class RichTextEditorTest < ApplicationSystemTestCase
     visit new_admin_document_path
     wait_for_rich_text_editor
 
+    select "Content", from: "Type"
     fill_in "Tag", with: "a-free-tag"
     fill_in "One-Line Description", with: "A document with no text"
     bypass_html5_validation
@@ -321,7 +328,7 @@ class RichTextEditorTest < ApplicationSystemTestCase
     wait_for_rich_text_editor
     assert_selector "lexxy-editor.border-error"
 
-    fill_in "Tag", with: @existing.tag
+    fill_in "Tag", with: @existing.association_key
     type_into_rich_text_editor("Text I typed")
     click_on "Save Document"
 

@@ -596,8 +596,7 @@ class TeamsPositions::TeamRecordsControllerTest < ActionDispatch::IntegrationTes
     assert_select "*", text: /characters or fewer/
   end
 
-  # Upstream applies NullIfEmptyAttribute to email and description only, so
-  # resource_tag deliberately keeps whatever the form posted.
+  # Upstream applies NullIfEmptyAttribute to email and description only.
   test "blank email and description are stored as null, not empty strings" do
     patch teams_positions_team_record_path(@team),
           params: { team: { title: @team.title, type: @team.type, active: "1",

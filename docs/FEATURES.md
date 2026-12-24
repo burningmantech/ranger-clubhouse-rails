@@ -608,14 +608,14 @@ Trap: the rate limit keeps its count in the cache, so it does nothing in the tes
 Trap: the photo is an Active Storage signed address, which keeps working for anyone who saved it after the status changes.
 
 ### Bookmark Kiosk
-Reach it: `GET /bookmark/:tag` → Administration › Admin Menu › Documents, "Open" beside a `bookmark-` document; timer refresh `GET /bookmark/:tag/document`
-Gate: public; only documents tagged `bookmark-<tag>` (prefix added server-side, `Document::BOOKMARK_TAG_PREFIX`)
+Reach it: `GET /bookmark/:tag` → Administration › Admin Menu › Documents, "Open" beside a Bookmark; timer refresh `GET /bookmark/:tag/document`
+Gate: public; only documents of type `bookmark` (`Document::TYPE_BOOKMARK`, set server-side)
 Controller: `app/controllers/bookmarks_controller.rb` (`show`, `document`)
 Owner: `Document` (`app/models/document.rb`), `bookmark_controller.js` (`app/javascript/controllers/bookmark_controller.js`)
 Touches: `document`
 Verify: `test/controllers/bookmarks_controller_test.rb`, `test/models/document_test.rb`
 Trap: the controller skips `set_current_user` and `build_menu_items`, so `Current.person` and `@menu_context` are nil even with a sign-in cookie — the `bookmark` layout and views must not need the signed-in person.
-Trap: `bookmarks/_document` prints `document.body.html_safe`, sanitized by neither `Document` nor `Admin::DocumentsController`, so a `bookmark-` document's body is served unescaped, without sign-in, to anyone who knows the tag.
+Trap: `bookmarks/_document` prints `document.body.html_safe`, sanitized by neither `Document` nor `Admin::DocumentsController`, so a bookmark's body is served unescaped, without sign-in, to anyone who knows the tag.
 
 ### Search Bar (autocomplete)
 Reach it: `GET /autocomplete/search` → navbar Search button or Cmd+K on a Mac, Ctrl+K elsewhere (`application/_search_bar_placeholder` in `application/_top_menu`; `search_bar_controller.js` + `autocomplete_controller.js`)
@@ -793,14 +793,14 @@ Trap: `Me::PasswordResetController` (`GET`/`POST /me/profile/password-reset`) ha
 Trap: `update`'s `current_user.save!` runs every `Person` validation, so a record failing an unrelated one (blank `home_phone`, missing address) raises an unrescued `ActiveRecord::RecordInvalid`, not a form error.
 
 ### Me › Agreements
-Reach it: `GET /me/agreements` → My Clubhouse › Pre-Event › Agreements; read `GET /me/agreements/:id` (`:id` = document tag); sign `PATCH /me/agreements/:id/sign`; a team's row under Ranger Team Info Documents → `GET /me/teams/:id/document?from=agreements` (Me › Team Document)
+Reach it: `GET /me/agreements` → My Clubhouse › Pre-Event › Agreements; read `GET /me/agreements/:id` (`:id` = the agreement's tag, a key of `Agreements::DOCUMENTS`); sign `PATCH /me/agreements/:id/sign`; a team's row under Ranger Team Info Documents → `GET /me/teams/:id/document?from=agreements` (Me › Team Document)
 Gate: any signed-in person; `find_agreement` refuses a tag that is unknown, not `available`, or has no `Document` (menu: Pre-Event hidden for `is_auditor?`)
 Controller: `app/controllers/me/agreements_controller.rb` (`index`, `show`, `sign`)
-Owner: `Agreements` (`app/lib/agreements.rb`), `Document` (`app/models/document.rb`; `listed_by_pointer` for the team documents block), `PersonEvent` (`app/models/person_event.rb`), `Team#resource_tag`
+Owner: `Agreements` (`app/lib/agreements.rb`), `Document` (`app/models/document.rb`; `find_agreement`, and `listed_for_teams` for the team documents block), `PersonEvent` (`app/models/person_event.rb`)
 Touches: `person_event` (w), `person` (w), `action_logs` (w), `document`, `setting`, `slot`, `team`, `person_team`
 Verify: `test/controllers/me/agreements_controller_test.rb`, `test/lib/agreements_test.rb`, `test/lib/role_manager_test.rb`
 Trap: `RoleManager` strips every role from an Event Management holder until the dept NDA is signed (then `sign_agreement` calls `PersonRole.clear_cache`) — the NDA is listed and signable only for a raw holder (`Agreements::DOCUMENTS[:role]`, checked in `is_document_visible?` and `can_sign_document?`), so test it with `has_raw_role?(Role::EVENT_MANAGEMENT)`, never `has_role?`.
-Trap: Ranger Team Info Documents (`@publishing_teams`, shown only when one of the person's teams publishes) lists through `Document.listed_by_pointer` — `LIST_COLUMNS` only, never `document.body` (see Me › Team Document).
+Trap: Ranger Team Info Documents (`@publishing_teams`, shown only when one of the person's teams publishes) lists through `Document.listed_for_teams` — `LIST_COLUMNS` only, never `document.body` (see Me › Team Document).
 
 ### Me › Service Recognition (awards)
 Reach it: `GET /me/awards` → My Clubhouse › Profile & Recognition › Service Recognition
@@ -887,12 +887,12 @@ Trap: `PersonEventInfo.find_for_person_year` assumes `Position::TRAINING` is amo
 Reach it: `GET /me/teams/:id/document` ← "View Team Document" under a team in Operational Summary › Teams & Positions, or a team's row (`ui_drill_down_row`) under Ranger Team Info Documents on Me › Agreements (`?from=agreements`) (`:id` = team id); no menu entry
 Gate: membership only — the team is found through the person's own `person_team` rows, so a team they are not on is a 404; no role and no team-manager check (writing it is Teams & Positions › Team Documents)
 Controller: `app/controllers/me/team_documents_controller.rb` (`show`)
-Owner: `Document.resource_tag` / `Document.listed_by_pointer` (`app/models/document.rb`), `Team#resource_tag`
+Owner: `Document.association_for` / `Document.listed_for_teams` (`app/models/document.rb`)
 Touches: `team`, `person_team`, `document`
 Verify: `test/controllers/me/team_documents_controller_test.rb`, `test/controllers/me/agreements_controller_test.rb` (the Ranger Team Info Documents block)
 Trap: `from` is a whitelist: `agreements` backs the hero to Me › Agreements, anything else to Operational Summary — never the referer.
-Trap: The body is read only here — Operational Summary and Me › Agreements list which teams have one through `Document.listed_by_pointer` (`@team_documents`, keyed by the team's pointer, `LIST_COLUMNS` only) and never selects `document.body`, which runs to megabytes for the Mentor team; keep any list that way.
-Trap: `show` renders `rich_text(@document.body)`, cleaned on the way out as well as in (`ResourceDocumentCrudConcern#submitted_body`): the team documents written through Clubhouse 2 never passed this app's editor. Never print it `html_safe`. The tag is followed only through `Document.resource_tag` (see Team Documents), so a `bookmark-` or `Document::*_TAG` pointer reads as no document.
+Trap: The body is read only here — Operational Summary and Me › Agreements list which teams have one through `Document.listed_for_teams` (`@team_documents`, keyed by team id, `LIST_COLUMNS` only) and never selects `document.body`, which runs to megabytes for the Mentor team; keep any list that way.
+Trap: `show` renders `rich_text(@document.body)`, cleaned on the way out as well as in (`ResourceDocumentCrudConcern#submitted_body`): the team documents written through Clubhouse 2 never passed this app's editor. Never print it `html_safe`.
 
 ### Me › Event Summary
 Reach it: `GET /me/timesheet/event-summary` ← "Hours & Credits" links on `GET /me/timesheet` (My Clubhouse › Essentials › Timesheet)
@@ -1740,12 +1740,11 @@ Trap: The report's bands (`band_label_for`, auditor status first) differ from `T
 Reach it: `GET /training/:slug/resources` → In-Person Training › In-Person Training › Trainer Resources (ARTs: ART <name> › ART <name> › Trainer Resources); editor `GET /training/:slug/resources/edit`; save `POST`/`PATCH /training/:slug/resources`; delete `DELETE /training/:slug/resources`
 Gate: read: `authorize_training_view`; write (`edit`, `create`, `update`, `destroy`): plus `can_manage_resource?` — `ADMIN`, or a view role + `TRAINER_RESOURCE_MANAGEMENT_BASE | position.id`; an ART with no `team_id` refuses everyone, admins included
 Controller: `app/controllers/training/resources_controller.rb` (`show`, concern hooks), `app/controllers/concerns/resource_document_crud_concern.rb` (`edit`, `create`, `update`, `destroy`)
-Owner: `ResourceDocumentCrudConcern` (`app/controllers/concerns/resource_document_crud_concern.rb`), `Document` (`app/models/document.rb`), `Position#build_resource_tag` (`app/models/position.rb`); the concern and `app/views/common/resource_documents/` are shared with Teams & Positions › Team Documents
-Touches: `document` (w), `position` (w), `action_logs` (w)
+Owner: `ResourceDocumentCrudConcern` (`app/controllers/concerns/resource_document_crud_concern.rb`), `Document` (`app/models/document.rb`), `Position#build_resource_title` (`app/models/position.rb`); the concern and `app/views/common/resource_documents/` are shared with Teams & Positions › Team Documents
+Touches: `document` (w), `position`, `action_logs` (w)
 Verify: `test/controllers/training/resources_controller_test.rb`, `test/models/position_test.rb`
 Trap: The body is cleaned twice: on the way in (`submitted_body` → `helpers.rich_text`) and again on the way out (`common/resource_documents/_document` renders `rich_text(document.body)`), because documents written through Clubhouse 2 or Admin › Documents never passed the editor. Never print it `html_safe`.
-Trap: A position's `resource_tag` is typed in Position Records and followed only through `Document.resource_tag` (see Team Documents), and every pointer change writes a `position-update` action log by hand (`sync_resource_tag`): Position is not an audited model.
-Trap: The tag is derived once, at first save (`scaffold_resource_document` + `sync_resource_tag`), so renaming a position never re-files its document — don't re-derive it on save (it collides with the unique tag index).
+Trap: The document belongs to the training position itself (`Document.association_for(@training)`), never to its trainer position: 13 and 101, not 23 and 100.
 
 ## Training: reports & follow-up
 
@@ -2776,10 +2775,9 @@ Trap: `filter_params` reads a `view`, `position`, `year` or `status` the roster 
 Reach it: `GET /teams-positions/team-documents` → Teams & Positions › Teams & Positions Menu › Team Documents; read `GET /teams-positions/team-documents/:team_id`; editor `GET /teams-positions/team-documents/:team_id/edit`; save `POST`/`PATCH /teams-positions/team-documents/:team_id`; delete `DELETE /teams-positions/team-documents/:team_id`
 Gate: `Team.resource_manageable_by?` — first `EVENT_MANAGEMENT` or `VEHICLE_INFO_UPDATE` (`Team::RESOURCE_ACCESS_ROLES`, of everyone, Admins included: upstream's Ember `ops` route), then `ADMIN` (every team) or `TEAM_RESOURCE_MANAGEMENT` (132, granted through `team_role`) plus a `team_manager` row for that team; Tech Ninja adds nothing. Reading and writing are one permission here
 Controller: `app/controllers/teams_positions/team_documents_controller.rb` (`index`, `show`, concern hooks), `app/controllers/concerns/resource_document_crud_concern.rb` (`edit`, `create`, `update`, `destroy`)
-Owner: `ResourceDocumentCrudConcern`, `Document.resource_tag` / `Document.listed_by_pointer` (`app/models/document.rb`), `Team.resource_manageable_by` and `Team#build_resource_tag` (`app/models/team.rb`); the editor and the read page's `_document` partial are shared with Trainer Resources in `app/views/common/resource_documents/`
-Touches: `document` (w), `team` (w), `team_manager`, `action_logs` (w)
+Owner: `ResourceDocumentCrudConcern`, `Document.association_for` / `Document.listed_for_teams` (`app/models/document.rb`), `Team.resource_manageable_by` and `Team#build_resource_title` (`app/models/team.rb`); the editor and the read page's `_document` partial are shared with Trainer Resources in `app/views/common/resource_documents/`
+Touches: `document` (w), `team`, `team_manager`, `action_logs` (w)
 Verify: `test/controllers/teams_positions/team_documents_controller_test.rb`, `test/models/team_test.rb`, `test/models/document_test.rb`
-Trap: A team's `resource_tag` is typed in Team Records, so it is followed only through `Document.resource_tag`: stripped, never a `Document::*_TAG` document or a `bookmark-` page, never a tag no document could have. A pointer that fails gives way to `build_resource_tag` on the first save (which repoints the team), and the read page says so. Look tags up through it, or `Document.listed_by_pointer` for a list: the column compares without case and trailing spaces, a Ruby hash does not.
 Trap: `include ResourceDocumentCrudConcern` sits below the controller's gates only so their messages answer first; `resource_entity` is a memoized lookup, so the concern's own gate works wherever it runs. An Admin who asks for a missing team is sent to the index ("That team no longer exists."); anyone else is not told whether it exists.
 Trap: The index looks documents up with `Document::LIST_COLUMNS` — never select `document.body` on a list: the Mentor Team document runs to megabytes (dev, 2026-10-26).
 Trap: `Team.resource_manageable_by` is not the roster rule (`Team.manageable_by` admits Tech Ninja to every team); members read their team's document on Me › Team Document, reached from Operational Summary › Teams & Positions or Me › Agreements (`Me::TeamDocumentsController`, membership only), and the editor says so.
@@ -3580,11 +3578,14 @@ Every controller inherits `ApplicationController` directly (`layout "admin"`) an
 Reach it: `GET /admin/documents` → Administration › Admin Menu › Documents; preview `GET /admin/documents/:id/body`; new `GET /admin/documents/new`; edit `GET /admin/documents/:id/edit`
 Gate: `ADMIN`
 Controller: `app/controllers/admin/documents_controller.rb` (`index`, `body`, `new`, `create`, `edit`, `update`, `destroy`)
-Owner: `Document` (`app/models/document.rb`)
+Owner: `Document` (`app/models/document.rb`), `Admin::DocumentsHelper#document_owner`, `document_association_controller.js`
 Touches: `document` (w), `action_logs` (w), `person`, `position`, `team`
-Verify: `test/controllers/admin/documents_controller_test.rb`, `test/models/document_test.rb`, `test/models/role_cache_invalidation_test.rb`, `test/system/rich_text_editor_test.rb`
+Verify: `test/controllers/admin/documents_controller_test.rb`, `test/models/document_test.rb`, `test/models/role_cache_invalidation_test.rb`, `test/migrations/add_association_to_document_test.rb`, `test/system/admin/document_form_test.rb`, `test/system/rich_text_editor_test.rb`
+Trap: A document is found by `association_type` and `association_key` (unique together): the id of a team or a position, or the tag of an agreement, bookmark or content document. `document.tag`, `team.resource_tag` and `position.resource_tag` are `ignored_columns` until a later migration drops them; a row the release before 2026-12-23 writes during a deploy has neither new value, so no page shows it. The list counts those in a red callout ("Documents Missing from Their Pages"): open it after the deploy and give each one its type.
+Trap: The form's three fields for the key share one name; `document_association_controller.js` enables only the one the type calls for, or a hidden field would win.
+Trap: Deleting a team or a position leaves its document, flagged "Team deleted" in the list and kept as a choice in the form (`offer_current_owner`), as is a position that is no longer a listed training.
 Trap: `Document.find_all` omits `body` (`Document::LIST_COLUMNS`), so `.body` on an index row raises `ActiveModel::MissingAttributeError` — load the text through the `body` turbo-frame action.
-Trap: Nothing checks tags against `Document.referenced_tags`, so a rename breaks lookups; saving, renaming or deleting `dept-nda` runs `RoleManager.purge_all` (`Rails.cache.clear`) since it gates unsigned Event Managers' roles (`RoleManager#retrieve_roles`).
+Trap: Nothing checks a change against `Document::REFERENCED_TAGS`, so a rename breaks lookups; saving, renaming, retyping or deleting the `dept-nda` agreement runs `RoleManager.purge_all` (`Rails.cache.clear`) since it gates unsigned Event Managers' roles (`RoleManager#retrieve_roles`).
 
 ### Event Dates
 Reach it: `GET /admin/event-dates` → Administration › Admin Menu › Event Dates; new `GET /admin/event-dates/new`; edit `GET /admin/event-dates/:id/edit`

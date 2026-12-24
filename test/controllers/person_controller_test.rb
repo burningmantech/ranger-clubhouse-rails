@@ -590,7 +590,8 @@ class PersonControllerTest < ActionDispatch::IntegrationTest
   # Creating the document writes an audit row, which needs someone acting.
   def create_nda
     Current.person = @pii_viewer
-    Document.create!(tag: Document::DEPT_NDA_TAG, description: "Department NDA", body: "body",
+    Document.create!(association_type: Document::TYPE_AGREEMENT, association_key: Document::DEPT_NDA_TAG,
+                     description: "Department NDA", body: "body",
                      person_create_id: @pii_viewer.id, person_update_id: @pii_viewer.id)
     Current.person = nil
     RoleManager.purge_person(@target.id)

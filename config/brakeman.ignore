@@ -114,40 +114,6 @@
     {
       "warning_type": "Cross-Site Scripting",
       "warning_code": 2,
-      "fingerprint": "d5541f453b441bd073518f947e42067b09245a43ec0ca01dd1ea0290694938b9",
-      "check_name": "CrossSiteScripting",
-      "message": "Unescaped model attribute",
-      "file": "app/views/me/vehicles_dashboard/mvr_submit.html.erb",
-      "line": 8,
-      "link": "https://brakemanscanner.org/docs/warning_types/cross_site_scripting",
-      "code": "Document.find_id_or_tag(\"mvr-form-instructions\").body",
-      "render_path": [
-        {
-          "type": "controller",
-          "class": "Me::VehiclesDashboardController",
-          "method": "mvr_submit",
-          "line": 24,
-          "file": "app/controllers/me/vehicles_dashboard_controller.rb",
-          "rendered": {
-            "name": "me/vehicles_dashboard/mvr_submit",
-            "file": "app/views/me/vehicles_dashboard/mvr_submit.html.erb"
-          }
-        }
-      ],
-      "location": {
-        "type": "template",
-        "template": "me/vehicles_dashboard/mvr_submit"
-      },
-      "user_input": null,
-      "confidence": "Medium",
-      "cwe_id": [
-        79
-      ],
-      "note": "Document bodies are HTML written by admins on the Documents page; rendering them unescaped is the feature."
-    },
-    {
-      "warning_type": "Cross-Site Scripting",
-      "warning_code": 2,
       "fingerprint": "d555e114a3adc2b46cd959957fa06b3f96b10b3aac601d737b252adb459ab9df",
       "check_name": "CrossSiteScripting",
       "message": "Unescaped model attribute",
@@ -220,40 +186,6 @@
         89
       ],
       "note": "column is a string literal at every call site (grep where_like/where_year); values are bound with ?."
-    },
-    {
-      "warning_type": "Cross-Site Scripting",
-      "warning_code": 2,
-      "fingerprint": "e4199d14aaf5d6c53ca7fd31c1e4a36f3425b2f591ce5dbe10f85136fbacc0dc",
-      "check_name": "CrossSiteScripting",
-      "message": "Unescaped model attribute",
-      "file": "app/views/me/agreements/show.html.erb",
-      "line": 6,
-      "link": "https://brakemanscanner.org/docs/warning_types/cross_site_scripting",
-      "code": "Document.find_id_or_tag(Agreements.retrieve(current_user).find do\n (agreement.tag == params.expect!(:id))\n end.tag).body",
-      "render_path": [
-        {
-          "type": "controller",
-          "class": "Me::AgreementsController",
-          "method": "show",
-          "line": 16,
-          "file": "app/controllers/me/agreements_controller.rb",
-          "rendered": {
-            "name": "me/agreements/show",
-            "file": "app/views/me/agreements/show.html.erb"
-          }
-        }
-      ],
-      "location": {
-        "type": "template",
-        "template": "me/agreements/show"
-      },
-      "user_input": null,
-      "confidence": "Medium",
-      "cwe_id": [
-        79
-      ],
-      "note": "Document bodies are HTML written by admins on the Documents page; rendering them unescaped is the feature."
     },
     {
       "warning_type": "SQL Injection",

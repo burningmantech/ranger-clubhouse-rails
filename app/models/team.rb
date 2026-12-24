@@ -2,6 +2,10 @@ class Team < ApplicationRecord
   self.table_name = "team"
   self.inheritance_column = "none"
 
+  # Unused: a document names its team or position (Document.association_for). The
+  # next migration drops it.
+  self.ignored_columns += ["resource_tag"]
+
   # Team type constants
   TYPE_TEAM = "team"
   TYPE_CADRE = "cadre"
@@ -133,18 +137,6 @@ class Team < ApplicationRecord
 
   # The members a group message to the team reaches: those a send accepts.
   def messageable_members = members.messageable
-
-  # The tag a team's first resource document is filed under (Laravel's
-  # Team::buildResourceTag): the type is added unless the title already names
-  # one, so "Green Dot Team" files as green-dot-team-info and "Council" as
-  # council-cadre-info. Reads always go through the stored resource_tag, so this
-  # only names documents this app mints -- which is why parameterize stands in
-  # for Str::kebab. The two can disagree: parameterize turns punctuation into
-  # hyphens or drops it ("Volunteer Coords. Cadre" -> volunteer-coords-cadre-info,
-  # volunteer-coords.-cadre-info upstream), transliterates or drops letters
-  # outside ASCII, and keeps a word that starts with a digit apart ("Team 2" ->
-  # team-2-info, team2-info upstream).
-  def build_resource_tag = "#{resource_name.parameterize}-info"
 
   # The description a newly created resource document carries.
   def build_resource_title = "#{resource_name} Document"

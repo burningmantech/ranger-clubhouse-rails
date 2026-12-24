@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_000001) do
   create_table "access_document", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "person_id", null: false
     t.column "type", "enum('gift_ticket','lsd_ticket','special_price_ticket','staff_credential','vehicle_pass_sp','vehicle_pass_gift','vehicle_pass_lsd','work_access_pass','work_access_pass_so')", null: false
@@ -244,7 +244,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_120000) do
   end
 
   create_table "document", id: { type: :bigint, unsigned: true }, charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
-    t.string "tag", limit: 191, null: false
+    t.string "tag", limit: 191
     t.string "description", limit: 191, null: false
     t.text "body", size: :long, null: false
     t.integer "person_create_id", null: false
@@ -252,6 +252,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_120000) do
     t.timestamp "created_at"
     t.timestamp "updated_at"
     t.integer "refresh_time"
+    t.column "association_type", "enum('team','position','agreement','bookmark','content')"
+    t.string "association_key"
+    t.index ["association_type", "association_key"], name: "index_document_on_association_type_and_association_key", unique: true
     t.index ["tag"], name: "document_tag_unique", unique: true
   end
 

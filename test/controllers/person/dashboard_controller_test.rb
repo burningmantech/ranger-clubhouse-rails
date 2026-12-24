@@ -71,7 +71,8 @@ class Person::DashboardControllerTest < ActionDispatch::IntegrationTest
   test "shows the Links & Things document the person sees" do
     sign_in_as(@trainer)
     target = person(:active_ranger)
-    Document.create!(tag: Document::DASHBOARD_LINKS_RANGER_TAG, description: "Dashboard links",
+    Document.create!(association_type: Document::TYPE_CONTENT, association_key: Document::DASHBOARD_LINKS_RANGER_TAG,
+                     description: "Dashboard links",
                      body: %(<p><a href="https://example.com/manual">Ranger Manual</a></p>),
                      person_create_id: @trainer.id, person_update_id: @trainer.id)
 

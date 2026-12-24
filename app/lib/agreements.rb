@@ -71,7 +71,7 @@ class Agreements
       visible = is_document_visible?(tag, paper, person_event, person, year)
       next unless visible || include_hidden
 
-      document = Document.find_id_or_tag(tag)
+      document = Document.find_agreement(tag)
 
       next unless document
 

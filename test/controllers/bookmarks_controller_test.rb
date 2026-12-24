@@ -42,7 +42,7 @@ class BookmarksControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a document with no refresh time asks for none" do
-    create_document(tag: "#{Document::BOOKMARK_TAG_PREFIX}still",
+    create_document(association_key: "still",
                     description: "Never refreshes", refresh_time: nil)
 
     get bookmark_path("still")
@@ -61,8 +61,8 @@ class BookmarksControllerTest < ActionDispatch::IntegrationTest
   # This is the reason the page can be public at all. Agreements, contact lists,
   # and team documents all share this table.
   test "a document that is not a bookmark cannot be reached" do
-    create_document(tag: Document::DEPT_NDA_TAG, description: "Private document",
-                    body: "Secrets")
+    create_document(association_type: Document::TYPE_AGREEMENT, association_key: Document::DEPT_NDA_TAG,
+                    description: "Private document", body: "Secrets")
 
     get bookmark_path(Document::DEPT_NDA_TAG)
 
@@ -105,9 +105,9 @@ class BookmarksControllerTest < ActionDispatch::IntegrationTest
 
   private
 
-  def create_document(tag: "#{Document::BOOKMARK_TAG_PREFIX}kiosk",
+  def create_document(association_type: Document::TYPE_BOOKMARK, association_key: "kiosk",
                       description: "Test bookmarks", body: BODY, refresh_time: 5)
-    Document.create!(tag:, description:, body:, refresh_time:,
+    Document.create!(association_type:, association_key:, description:, body:, refresh_time:,
                      person_create_id: @author.id, person_update_id: @author.id)
   end
 end

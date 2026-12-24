@@ -3,9 +3,9 @@
 # The kiosk bookmark page: one document of links, shown on a machine standing in
 # HQ with no one signed in.
 #
-# Only documents tagged "bookmark-something" can be reached here. The prefix is
-# added to whatever the address asks for, never supplied by the visitor, so the
-# agreements and team documents sharing this table stay private.
+# Only documents of the bookmark type can be reached here. The type is fixed
+# below, never supplied by the visitor, so the agreements and team documents
+# sharing this table stay private.
 class BookmarksController < ApplicationController
   layout "bookmark"
 
@@ -37,6 +37,6 @@ class BookmarksController < ApplicationController
   private
 
   def set_document
-    @document = Document.find_by(tag: "#{Document::BOOKMARK_TAG_PREFIX}#{params[:tag]}")
+    @document = Document.find_by(association_type: Document::TYPE_BOOKMARK, association_key: params[:tag])
   end
 end

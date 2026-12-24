@@ -32,11 +32,6 @@
                         help_text: "Optional. Shown to team members." %>
     <% end %>
 
-    <%= f.text_field :resource_tag, label: "Info Document Tag",
-                     maxlength: TeamManagement::RESOURCE_TAG_MAX,
-                     width: "w-full sm:w-64",
-                     help_text: "Optional. Names the team information document shown to its members." %>
-
     <%= f.text_area :description, label: "Description", rows: 4,
                     help_text: "Optional. Shown beside the team on the Directory page." %>
   <% end %>

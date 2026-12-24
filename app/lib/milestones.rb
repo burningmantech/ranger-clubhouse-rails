@@ -150,8 +150,8 @@ class Milestones
       contact_tag = Document::CONTACTS_PNV_TAG
     end
 
-    milestones.links = Document.contents_by_tag(links_tag)
-    milestones.contacts = Document.contents_by_tag(contact_tag)
+    milestones.links = Document.content_by_tag(links_tag)
+    milestones.contacts = Document.content_by_tag(contact_tag)
 
     milestones.motorpool_agreement_available = Setting.get_value(Setting::MOTOR_POOL_PROTOCOL_ENABLED)
     milestones.motorpool_agreement_signed = event.signed_motorpool_agreement
@@ -168,7 +168,7 @@ class Milestones
     # Starting late 2022 - All (effective) login management roles require annual NDA signature.
     # MOAR PAPERWERKS! MOAR WINZ!
     # Don't require the NDA if the agreement does not exist.
-    if person.has_raw_role?(Role::EVENT_MANAGEMENT) && !event.signed_nda && Document.have_tag?(Document::DEPT_NDA_TAG)
+    if person.has_raw_role?(Role::EVENT_MANAGEMENT) && !event.signed_nda && Document.have_agreement?(Document::DEPT_NDA_TAG)
       milestones.nda_required = true
     end
 

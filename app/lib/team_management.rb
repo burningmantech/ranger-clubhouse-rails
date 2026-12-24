@@ -24,11 +24,8 @@ module TeamManagement
   # include_in_directory says. See directory_listed?.
   DIRECTORY_TYPES = [Team::TYPE_CADRE, Team::TYPE_DELEGATION].freeze
   TITLE_MAX = 100
-  # The column limits. Upstream validates neither, and its own
-  # buildResourceTag() emits tags past 30 characters, so a shorter cap here
-  # would reject rows Laravel legitimately writes.
+  # The column's limit.
   EMAIL_MAX = 255
-  RESOURCE_TAG_MAX = 255
   DELETE_REASON = "Team deletion"
   SAVE_REASON = "Team record edit"
 
@@ -157,9 +154,8 @@ module TeamManagement
     team.errors.add(:type, "The type must be Team, Cadre, or Delegation.") unless TYPES.include?(team.type)
     team.errors.add(:branch, "The branch must be one of the listed branches.") unless Team::BRANCHES.include?(team.branch)
 
-    { email: EMAIL_MAX, resource_tag: RESOURCE_TAG_MAX }.each do |column, limit|
-      value = team[column]
-      team.errors.add(column, "must be #{limit} characters or fewer") if value.present? && value.length > limit
+    if team.email.present? && team.email.length > EMAIL_MAX
+      team.errors.add(:email, "must be #{EMAIL_MAX} characters or fewer")
     end
 
     BOOLEAN_COLUMNS.each do |column|

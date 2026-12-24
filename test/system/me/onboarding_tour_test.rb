@@ -10,7 +10,8 @@ class Me::OnboardingTourTest < ApplicationSystemTestCase
   setup do
     @person = person(:active_ranger)
     offer_mega_menu_to(@person)
-    Document.create!(tag: Document::DASHBOARD_LINKS_RANGER_TAG, description: "Dashboard links",
+    Document.create!(association_type: Document::TYPE_CONTENT, association_key: Document::DASHBOARD_LINKS_RANGER_TAG,
+                     description: "Dashboard links",
                      body: %(<p><a href="https://example.com/manual">Ranger Manual</a></p>),
                      person_create_id: @person.id, person_update_id: @person.id)
     sign_in(@person) # marks the person toured (SystemTestHelpers)

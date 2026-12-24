@@ -46,10 +46,10 @@ module PositionManagement
   GUARDED_ROLE_IDS = [Role::ADMIN, Role::TECH_NINJA].freeze
 
   # Columns upstream stores as NULL rather than "" (its BlankIfEmptyAttribute
-  # on paycode() and resourceTag()). The Laravel writers still share these
-  # tables, so a blank one written here would make `where(paycode: nil)`
-  # disagree depending on who saved the row.
-  NULL_IF_EMPTY = %i[paycode resource_tag contact_email short_title].freeze
+  # on paycode()). The Laravel writers still share these tables, so a blank one
+  # written here would make `where(paycode: nil)` disagree depending on who
+  # saved the row.
+  NULL_IF_EMPTY = %i[paycode contact_email short_title].freeze
 
   module_function
 

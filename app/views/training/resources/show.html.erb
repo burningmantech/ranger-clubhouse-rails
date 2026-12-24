@@ -10,6 +10,6 @@
   <% end %>
 <% end %>
 
-<%= render "common/resource_documents/document", document: @document, entity: @training,
+<%= render "common/resource_documents/document", document: @document,
            edit_path: training_edit_resources_path(training_slug),
            empty_message: "No trainer resource document has been written for #{@training.title} yet." %>

@@ -79,19 +79,6 @@ class Training::ResourcesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".lexxy-content li", text: "Read the outline"
   end
 
-  # A document deleted out from under the pointer must not read as "none was
-  # ever written" -- someone has to know the link is broken.
-  test "a pointer left behind by a deleted document is called out" do
-    @dirt.update_columns(resource_tag: "training-resource")
-
-    sign_in_as(@trainer)
-    get training_resources_path("in-person")
-
-    assert_response :success
-    assert_match "The Document Is Missing", response.body
-    assert_match "training-resource", response.body
-  end
-
   test "the view gate is the interface's, not the document's" do
     sign_in_as(@outsider)
     get training_resources_path("in-person")
@@ -192,23 +179,8 @@ class Training::ResourcesControllerTest < ActionDispatch::IntegrationTest
     get training_edit_resources_path("green-dot")
 
     assert_response :success
-    assert_match "green-dot-training-resource", response.body
     assert_match "Green Dot Training Position Document", response.body
     assert_select "form[action=?][method=?]", training_resources_path("green-dot"), "post"
-  end
-
-  # The pointer names the document even when the row is gone: what the form
-  # shows is what a save will file it under, so anything linking to that tag
-  # keeps working.
-  test "a scaffold keeps the tag the position already points at" do
-    @green_dot.update_columns(resource_tag: "an-older-tag")
-
-    sign_in_as(@admin)
-    get training_edit_resources_path("green-dot")
-
-    assert_response :success
-    assert_match "an-older-tag", response.body
-    assert_no_match "green-dot-training-resource", response.body
   end
 
   test "an existing document is edited in place" do
@@ -253,7 +225,7 @@ class Training::ResourcesControllerTest < ActionDispatch::IntegrationTest
 
   # --- writing -------------------------------------------------------------
 
-  test "creating the document files it and points the position at it" do
+  test "creating the document files it under the position" do
     sign_in_as(@resource_manager)
 
     assert_difference "Document.count", 1 do
@@ -263,23 +235,11 @@ class Training::ResourcesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to training_resources_path("in-person")
     assert_match(/ created\./, flash[:success])
 
-    document = Document.find_by(tag: "training-resource")
+    document = Document.find_by(association_type: Document::TYPE_POSITION, association_key: Position::TRAINING)
     assert_equal "Training Position Document", document.description
     assert_equal "<p>Read this first.</p>", document.body
     assert_equal @resource_manager.id, document.person_create_id
     assert_equal @resource_manager.id, document.person_update_id
-    assert_equal "training-resource", @dirt.reload.resource_tag
-  end
-
-  test "creating a document repairs a pointer whose row was deleted" do
-    @dirt.update_columns(resource_tag: "training-resource")
-
-    sign_in_as(@admin)
-    post training_resources_path("in-person"), params: { document: { body: "<p>Rewritten.</p>" } }
-
-    assert_redirected_to training_resources_path("in-person")
-    assert_equal "training-resource", @dirt.reload.resource_tag
-    assert_equal "<p>Rewritten.</p>", Document.find_by(tag: "training-resource").body
   end
 
   test "an empty document is refused and the editor comes back with the reason" do
@@ -291,20 +251,6 @@ class Training::ResourcesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_entity
     assert_match "Write the document text before saving.", response.body
-    assert_nil @dirt.reload.resource_tag
-  end
-
-  test "a tag already taken by another document is refused rather than stolen" do
-    Document.create!(tag: "training-resource", description: "Someone else's",
-                     body: "<p>Not yours.</p>",
-                     person_create_id: @admin.id, person_update_id: @admin.id)
-
-    sign_in_as(@admin)
-    post training_resources_path("in-person"), params: { document: { body: "<p>Mine.</p>" } }
-
-    assert_response :unprocessable_entity
-    assert_nil @dirt.reload.resource_tag
-    assert_equal "<p>Not yours.</p>", Document.find_by(tag: "training-resource").body
   end
 
   test "saving an edit changes the text and records who changed it" do
@@ -346,7 +292,6 @@ class Training::ResourcesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_entity
     assert_match "The editor was still loading, so nothing was saved.", response.body
-    assert_nil @dirt.reload.resource_tag
   end
 
   # The people who may write this document are not admins, and it is printed as
@@ -358,14 +303,12 @@ class Training::ResourcesControllerTest < ActionDispatch::IntegrationTest
     }
 
     assert_redirected_to training_resources_path("in-person")
-    stored = Nokogiri::HTML5.fragment(Document.find_by(tag: "training-resource").body)
+    stored = Nokogiri::HTML5.fragment(Document.find_by(Document.association_for(@dirt)).body)
     assert_equal "this", stored.at_css("p strong").text
     assert_empty stored.css("script, [onerror]")
   end
 
-  # Upstream re-derived the tag on every save, so renaming a position silently
-  # re-filed its document -- and collided if the new name was taken.
-  test "renaming the position does not re-file its document on the next save" do
+  test "renaming the position neither loses nor renames its document" do
     document = write_document(@dirt, body: "<p>Old text</p>")
     @dirt.update_columns(title: "In-Person Training")
 
@@ -374,12 +317,11 @@ class Training::ResourcesControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to training_resources_path("in-person")
     document.reload
-    assert_equal "training-resource", document.tag
+    assert_equal "<p>New text</p>", document.body
     assert_equal "Training Position Document", document.description
-    assert_equal "training-resource", @dirt.reload.resource_tag
   end
 
-  test "deleting the document clears the pointer" do
+  test "a writer deletes the document" do
     write_document(@dirt)
 
     sign_in_as(@resource_manager)
@@ -390,12 +332,9 @@ class Training::ResourcesControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to training_resources_path("in-person")
     assert_match(/ deleted\./, flash[:success])
-    assert_nil @dirt.reload.resource_tag
   end
 
   test "editing a document that vanished says so instead of erroring" do
-    @dirt.update_columns(resource_tag: "training-resource")
-
     sign_in_as(@admin)
 
     patch training_resources_path("in-person"), params: { document: { body: "<p>New text</p>" } }
@@ -426,7 +365,6 @@ class Training::ResourcesControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_equal "<p>Original.</p>", document.reload.body
-    assert_equal "training-resource", @dirt.reload.resource_tag
   end
 
   # --- navigation ----------------------------------------------------------
@@ -445,12 +383,7 @@ class Training::ResourcesControllerTest < ActionDispatch::IntegrationTest
   private
 
   def write_document(position, body: "<p>Bring a radio.</p>")
-    document = Document.create!(tag: position.build_resource_tag,
-                                description: position.build_resource_title,
-                                body:,
-                                person_create_id: @admin.id,
-                                person_update_id: @admin.id)
-    position.update_columns(resource_tag: document.tag)
-    document
+    Document.create!(**Document.association_for(position), description: position.build_resource_title, body:,
+                     person_create_id: @admin.id, person_update_id: @admin.id)
   end
 end

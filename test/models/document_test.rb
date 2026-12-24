@@ -5,32 +5,65 @@ require "test_helper"
 class DocumentTest < ActiveSupport::TestCase
   # ----------------------------------------------------------- validation
 
-  test "a tag already in use is refused" do
-    existing = Document.create!(tag: "taken-tag", description: "A document", body: "<div>Text</div>",
-                                person_create_id: person(:auditor_ranger).id,
-                                person_update_id: person(:auditor_ranger).id)
-    duplicate = Document.new(tag: existing.tag, description: "Another", body: "<div>Text</div>")
+  test "a tag already in use within its type is refused, and another type may share it" do
+    build_document(association_key: "taken-tag").save!
+    duplicate = build_document(association_key: "taken-tag")
 
     assert_not duplicate.valid?
-    assert_includes duplicate.errors[:tag], "Tag has already been taken."
+    assert_includes duplicate.errors[:association_key], "Tag has already been taken."
+    assert_predicate build_document(association_type: Document::TYPE_AGREEMENT, association_key: "taken-tag"), :valid?
   end
 
   test "a tag with a space in it is refused" do
-    document = Document.new(tag: "not a tag", description: "A document", body: "<div>Text</div>")
+    document = build_document(association_key: "not a tag")
 
     assert_not document.valid?
-    assert_includes document.errors[:tag], "The tag may not contain spaces."
+    assert_includes document.errors[:association_key], "The tag may not contain spaces."
+  end
+
+  test "a document needs a type, and a team, a position, or a tag to go with it" do
+    [nil, "", "poster"].each do |association_type|
+      assert_equal ["Choose a document type."], errors_for(association_type:)
+    end
+
+    assert_equal ["Tag can't be blank."], errors_for(association_type: Document::TYPE_CONTENT, association_key: "")
+    assert_equal ["Choose a team."], errors_for(association_type: Document::TYPE_TEAM, association_key: "")
+    assert_equal ["Choose a position."], errors_for(association_type: Document::TYPE_POSITION, association_key: nil)
+  end
+
+  test "a team has one document, and it must be a team that exists" do
+    team = teams(:dirt_team)
+    build_document(**Document.association_for(team)).save!
+
+    assert_equal ["That team already has a document."], errors_for(**Document.association_for(team))
+    assert_equal ["That team no longer exists."],
+                 errors_for(association_type: Document::TYPE_TEAM, association_key: Team.maximum(:id) + 1)
+  end
+
+  # Deleting a team leaves its document in Admin › Documents, still editable.
+  test "a document whose team is gone can still be edited" do
+    team = Team.create!(title: "Short Lived", type: Team::TYPE_TEAM, branch: Team::BRANCH_NONE)
+    document = build_document(**Document.association_for(team))
+    document.save!
+    team.destroy!
+
+    assert document.reload.update(description: "Kept for its text")
+  end
+
+  test "a bookmark's tag is one its address can carry" do
+    ["has.a.dot", "a/slash"].each do |association_key|
+      assert_equal ["A bookmark's tag may hold only letters, digits, hyphens, and underscores."],
+                   errors_for(association_type: Document::TYPE_BOOKMARK, association_key:)
+    end
   end
 
   # More than the column holds has to come back as a message beside the field,
   # not as an error page that loses everything else the writer had typed.
   test "a tag or description longer than the column holds is refused" do
-    too_long = "a" * (Document::TEXT_COLUMN_LIMIT + 1)
-
-    document = Document.new(tag: too_long, description: too_long, body: "<div>Text</div>")
+    document = build_document(association_key: "a" * 256, description: "a" * 192)
 
     assert_not document.valid?
-    assert_includes document.errors[:tag], "Tag is too long (maximum is 191 characters)."
+    assert_includes document.errors[:association_key], "Tag is too long (maximum is 255 characters)."
     assert_includes document.errors[:description], "Description is too long (maximum is 191 characters)."
   end
 
@@ -49,7 +82,7 @@ class DocumentTest < ActiveSupport::TestCase
      "<blockquote><p><br></p></blockquote>",
      "<pre data-language=\"plain\" data-highlight-language=\"plain\"></pre>",
      untouched_table, "<p><strong> </strong></p>", "<p><em>&nbsp;</em></p>"].each do |body|
-      document = Document.new(tag: "a-tag", description: "A document", body:)
+      document = build_document(body:)
 
       assert_equal "", document.body, "stored form of #{body.inspect}"
       assert_not document.valid?, "#{body.inspect} should be refused"
@@ -67,86 +100,64 @@ class DocumentTest < ActiveSupport::TestCase
     end
   end
 
-  # ----------------------------------------------------- referenced_tags
+  # ---------------------------------------------------------- referenced?
 
-  test "the tags named in the code are referenced" do
-    referenced = Document.referenced_tags
-
-    assert_includes referenced, Document::DEPT_NDA_TAG
-    assert_includes referenced, Document::SANDMAN_AFFIDAVIT_TAG
-    assert_not_includes referenced, "a-tag-nothing-points-at"
+  test "the tags named in the code are referenced, under the type that reads them" do
+    assert_predicate build_document(association_type: Document::TYPE_AGREEMENT, association_key: Document::DEPT_NDA_TAG), :referenced?
+    assert_not_predicate build_document(association_key: Document::DEPT_NDA_TAG), :referenced?
+    assert_not_predicate build_document(association_key: "a-tag-nothing-reads"), :referenced?
+    assert_not_predicate Document.new, :referenced?
   end
 
-  # The dashboard reads these four, so renaming one blanks a panel on every
-  # dashboard. They have to carry the badge that says so.
-  test "the tags the dashboard reads are referenced" do
-    referenced = Document.referenced_tags
+  # Each *_TAG constant is a tag some page reads, so each has to carry the badge
+  # that says so.
+  test "every tag constant is referenced" do
+    constants = Document.constants(false).grep(/_TAG\z/).map { |name| Document.const_get(name) }
 
-    assert_includes referenced, Document::DASHBOARD_LINKS_RANGER_TAG
-    assert_includes referenced, Document::DASHBOARD_LINKS_PNV_TAG
-    assert_includes referenced, Document::CONTACTS_RANGER_TAG
-    assert_includes referenced, Document::CONTACTS_PNV_TAG
-  end
-
-  test "a tag a position points at is referenced" do
-    position = Position.first
-    position.update_columns(resource_tag: "a-position-document")
-
-    assert_includes Document.referenced_tags, "a-position-document"
-  end
-
-  test "a tag a team points at is referenced" do
-    team = Team.first
-    team.update_columns(resource_tag: "a-team-document")
-
-    assert_includes Document.referenced_tags, "a-team-document"
+    assert_equal constants.sort, Document::REFERENCED_TAGS.values.flatten.sort
   end
 
   # ---------------------------------------------------------- bookmark_slug
 
   test "a bookmark document knows the address of its kiosk page" do
-    document = Document.new(tag: "#{Document::BOOKMARK_TAG_PREFIX}kiosk")
-
-    assert_equal "kiosk", document.bookmark_slug
+    assert_equal "kiosk", Document.new(association_type: Document::TYPE_BOOKMARK, association_key: "kiosk").bookmark_slug
   end
 
   test "a document that is not a bookmark has no kiosk page" do
-    assert_nil Document.new(tag: Document::DEPT_NDA_TAG).bookmark_slug
-    assert_nil Document.new(tag: nil).bookmark_slug
+    assert_nil Document.new(association_type: Document::TYPE_AGREEMENT, association_key: "kiosk").bookmark_slug
+    assert_nil Document.new.bookmark_slug
   end
 
   # The lists that show these links would otherwise fail to build one.
   test "a bookmark tag the address cannot carry has no kiosk page" do
-    assert_nil Document.new(tag: "#{Document::BOOKMARK_TAG_PREFIX}has.a.dot").bookmark_slug
-    assert_nil Document.new(tag: Document::BOOKMARK_TAG_PREFIX).bookmark_slug
-  end
-
-  # ------------------------------------------------- resource document pointers
-
-  # Team and Position Records store a pointer as typed. Only a tag a resource
-  # document may have is followed: stripped, and never a document the code
-  # reads by name or a bookmark page anyone can read without signing in.
-  test "a resource pointer is followed only where a resource document may live" do
-    assert_equal "dirt-team-info", Document.resource_tag("dirt-team-info")
-    assert_equal "dirt-team-info", Document.resource_tag("  dirt-team-info ")
-
-    [nil, "", "   ", "dirt team info", "a" * (Document::TEXT_COLUMN_LIMIT + 1),
-     Document::DEPT_NDA_TAG, Document::MOTORPOOL_POLICY_TAG, "DEPT-NDA", "bookmark-gate", "Bookmark-Gate"].each do |pointer|
-      assert_nil Document.resource_tag(pointer), "#{pointer.inspect} must not be followed"
+    ["has.a.dot", "", nil].each do |association_key|
+      assert_nil Document.new(association_type: Document::TYPE_BOOKMARK, association_key:).bookmark_slug
     end
   end
 
-  # The column compares without regard to case or trailing spaces; a list keyed
-  # by the stored tag would disagree with find_by on the same pointer.
-  test "a list of pointers finds each document as find_by would" do
-    by = person(:auditor_ranger)
-    Document.create!(tag: "dirt-team-info", description: "DIRT Team Document", body: "<p>Text</p>",
-                     person_create_id: by.id, person_update_id: by.id)
+  # ------------------------------------------------------- listed_for_teams
 
-    found = Document.listed_by_pointer(["DIRT-Team-Info", "dirt-team-info ", "no-such-info", nil, "dept-nda"])
+  test "the teams' documents are listed by team id, without their text" do
+    team = teams(:dirt_team)
+    build_document(**Document.association_for(team)).save!
+    build_document(association_key: teams(:khaki_team).id).save!
 
-    assert_equal %w[DIRT-Team-Info dirt-team-info\ ].sort, found.keys.sort
-    assert(found.values.all? { |document| document.tag == "dirt-team-info" })
-    assert_raises(ActiveModel::MissingAttributeError) { found.values.first.body }
+    found = Document.listed_for_teams([team, teams(:khaki_team)])
+
+    assert_equal [team.id], found.keys
+    assert_raises(ActiveModel::MissingAttributeError) { found[team.id].body }
+  end
+
+  private
+
+  def build_document(association_type: Document::TYPE_CONTENT, association_key: "a-tag",
+                     description: "A document", body: "<div>Text</div>")
+    author = person(:auditor_ranger)
+    Document.new(association_type:, association_key:, description:, body:,
+                 person_create_id: author.id, person_update_id: author.id)
+  end
+
+  def errors_for(**attributes)
+    build_document(**attributes).tap(&:validate).errors.map(&:message)
   end
 end

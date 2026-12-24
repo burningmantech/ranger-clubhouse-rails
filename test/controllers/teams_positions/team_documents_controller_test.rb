@@ -3,8 +3,7 @@
 require "test_helper"
 
 # Teams & Positions › Team Documents: who reaches which team's document, the
-# list that never carries a document's text, the read page's states, and the
-# pointer each team keeps to the document it published. The editor's own
+# list that never carries a document's text, and the read page. The editor's own
 # behavior is the shared concern's, pinned by the Trainer Resources test.
 class TeamsPositions::TeamDocumentsControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
@@ -108,7 +107,7 @@ class TeamsPositions::TeamDocumentsControllerTest < ActionDispatch::IntegrationT
       assert_redirected_to me_root_path
       assert_equal "That team's document is not available to you.", flash[:error]
     end
-    assert_nil @other_team.reload.resource_tag
+    assert_not Document.exists?(Document.association_for(@other_team))
   end
 
   # An Admin reaches every team, so one they cannot find has been deleted.
@@ -130,7 +129,7 @@ class TeamsPositions::TeamDocumentsControllerTest < ActionDispatch::IntegrationT
     assert_select "lexxy-editor[name=?]", "document[body]"
     # Members read it from their Operational Summary and Agreements pages (Me::TeamDocumentsController).
     assert_match "members read what you write here, from their Operational Summary and Agreements pages.", response.body
-    assert_match "renaming the team does not change them", response.body
+    assert_match "renaming the team does not change it", response.body
   end
 
   test "the menu offers the page to a manager holding the role and to no other manager" do
@@ -148,10 +147,8 @@ class TeamsPositions::TeamDocumentsControllerTest < ActionDispatch::IntegrationT
 
   # --- the list ------------------------------------------------------------
 
-  test "each row says who last saved its document, or flags the exception" do
+  test "each row says who last saved its document, or that there is none" do
     write_document(@team, by: @manager)
-    teams(:council_cadre).update_columns(resource_tag: "a-deleted-document")
-    teams(:mentor_cadre).update_columns(resource_tag: Document::DEPT_NDA_TAG)
 
     sign_in_as(@admin)
     get teams_positions_team_documents_path
@@ -160,21 +157,6 @@ class TeamsPositions::TeamDocumentsControllerTest < ActionDispatch::IntegrationT
     assert_select "#team-#{@team.id}", text: /Updated .+ by #{@manager.callsign}/
     assert_select "#team-#{@other_team.id}", text: /No document yet/
     assert_select "#team-#{@other_team.id} .badge", count: 0
-    assert_select "#team-#{teams(:council_cadre).id}", text: /Document missing/
-    assert_select "#team-#{teams(:mentor_cadre).id}", text: /Tag cannot be used/
-  end
-
-  # Tags compare without regard to case or trailing spaces in the database, so
-  # the list must find the document its own page shows.
-  test "a pointer that differs from its document's tag only in case still finds it" do
-    write_document(@team, by: @manager)
-    @team.update_columns(resource_tag: "DIRT-Team-Info ")
-
-    sign_in_as(@admin)
-    get teams_positions_team_documents_path
-
-    assert_select "#team-#{@team.id}", text: /Updated .+ by #{@manager.callsign}/
-    assert_select "#team-#{@team.id} .badge", count: 0
   end
 
   # A team document can run to megabytes, and the list shows none of it.
@@ -182,7 +164,7 @@ class TeamsPositions::TeamDocumentsControllerTest < ActionDispatch::IntegrationT
     write_document(@team, body: "<p>Never on the list.</p>")
 
     sign_in_as(@admin)
-    assert_queries_match(/`document`\.`tag` (=|IN)/) do
+    assert_queries_match(/`document`\.`association_key` (=|IN)/) do
       assert_no_queries_match(/`document`\.(\*|`body`)/) do
         get teams_positions_team_documents_path
       end
@@ -231,87 +213,9 @@ class TeamsPositions::TeamDocumentsControllerTest < ActionDispatch::IntegrationT
     assert_select "a[href=?]", teams_positions_edit_team_document_path(@team), text: /Write the Document/
   end
 
-  # The callout sits right under the page's h1.
-  test "a pointer left behind by a deleted document is called out" do
-    @team.update_columns(resource_tag: "dirt-team-info")
-
-    sign_in_as(@manager)
-    get teams_positions_team_document_path(@team)
-
-    assert_response :success
-    assert_select "h2", text: "The Document Is Missing"
-    assert_match "dirt-team-info", response.body
-  end
-
-  # With no pointer, a first save would use the derived tag; if a document is
-  # already there, the save could only fail, so nothing is offered.
-  test "a document already filed under the team's tag, unlinked, is called out instead of a doomed form" do
-    write_document(@team)
-    @team.update_columns(resource_tag: "")
-
-    sign_in_as(@manager)
-    get teams_positions_team_document_path(@team)
-
-    assert_response :success
-    assert_select "h2", text: "The Document Tag Is Taken"
-    assert_select "a[href=?]", teams_positions_edit_team_document_path(@team), count: 0
-  end
-
-  # --- pointers that must not be followed ------------------------------------
-
-  # A team pointed at a document the code reads by name -- here the Motorpool
-  # Policy -- must not hand that document to the team's managers.
-  test "a pointer at a system document is neither shown nor edited, and a save files the team's own" do
-    policy = Document.create!(tag: Document::MOTORPOOL_POLICY_TAG, description: "Motorpool Policy",
-                              body: "<p>Drive carefully.</p>",
-                              person_create_id: @admin.id, person_update_id: @admin.id)
-    @team.update_columns(resource_tag: Document::MOTORPOOL_POLICY_TAG)
-
-    sign_in_as(@manager)
-    get teams_positions_team_document_path(@team)
-
-    assert_response :success
-    assert_select "h2", text: "The Document Tag Cannot Be Used"
-    assert_no_match "Drive carefully.", response.body
-
-    assert_difference "Document.count", 1 do
-      post teams_positions_team_document_path(@team), params: { document: { body: "<p>Ours.</p>" } }
-    end
-
-    assert_redirected_to teams_positions_team_document_path(@team)
-    assert_equal "dirt-team-info", @team.reload.resource_tag
-    assert_equal "<p>Drive carefully.</p>", policy.reload.body
-  end
-
-  # Writing under a dangling dept-nda pointer would create the NDA itself, which
-  # RoleManager reads to withhold roles from every Event Manager who has not signed.
-  test "a dangling pointer at a system tag never creates that document" do
-    @team.update_columns(resource_tag: Document::DEPT_NDA_TAG)
-
-    sign_in_as(@manager)
-    post teams_positions_team_document_path(@team), params: { document: { body: "<p>Ours.</p>" } }
-
-    assert_redirected_to teams_positions_team_document_path(@team)
-    assert_not Document.exists?(tag: Document::DEPT_NDA_TAG)
-    assert_equal "dirt-team-info", @team.reload.resource_tag
-  end
-
-  # Team Records accepts tags no document can have. The first save files the
-  # document under the team's own tag instead of failing every time.
-  test "a malformed pointer gives way to the team's own tag" do
-    @team.update_columns(resource_tag: "dirt team info")
-
-    sign_in_as(@manager)
-    post teams_positions_team_document_path(@team), params: { document: { body: "<p>Ours.</p>" } }
-
-    assert_redirected_to teams_positions_team_document_path(@team)
-    assert Document.exists?(tag: "dirt-team-info")
-    assert_equal "dirt-team-info", @team.reload.resource_tag
-  end
-
   # --- writing -------------------------------------------------------------
 
-  test "a first document is filed under the team's tag, and the team's new pointer is logged" do
+  test "a first document is filed under the team" do
     sign_in_as(@manager)
 
     assert_difference "Document.count", 1 do
@@ -321,21 +225,14 @@ class TeamsPositions::TeamDocumentsControllerTest < ActionDispatch::IntegrationT
     assert_redirected_to teams_positions_team_document_path(@team)
     assert_equal "Team document created.", flash[:success]
 
-    document = Document.find_by(tag: "dirt-team-info")
+    document = Document.find_by(association_type: Document::TYPE_TEAM, association_key: @team.id)
     assert_equal "DIRT Team Document", document.description
     assert_equal "<p>Read this first.</p>", document.body
     assert_equal @manager.id, document.person_create_id
-    assert_equal "dirt-team-info", @team.reload.resource_tag
-
-    # Team is not an audited model here; upstream's was, so the row is written by hand.
-    log = ActionLog.where(event: "team-update").order(:id).last
-    assert_equal "Resource document creation", log.message
-    assert_equal [nil, "dirt-team-info"], log.data["resource_tag"]
-    assert_equal @team.id, log.data["id"]
   end
 
   # A form opened before the first save landed -- another manager's, or this
-  # one's after Back -- edits the document now there instead of failing on its tag.
+  # one's after Back -- edits the document now there instead of being refused.
   test "a second first-save edits the document the first one created" do
     sign_in_as(@manager)
     post teams_positions_team_document_path(@team), params: { document: { body: "<p>First.</p>" } }
@@ -345,10 +242,10 @@ class TeamsPositions::TeamDocumentsControllerTest < ActionDispatch::IntegrationT
     end
 
     assert_redirected_to teams_positions_team_document_path(@team)
-    assert_equal "<p>Second.</p>", Document.find_by(tag: "dirt-team-info").body
+    assert_equal "<p>Second.</p>", Document.find_by(Document.association_for(@team)).body
   end
 
-  test "deleting the document clears the team's pointer, and that is logged" do
+  test "deleting the document leaves the team without one" do
     write_document(@team)
 
     sign_in_as(@manager)
@@ -359,18 +256,13 @@ class TeamsPositions::TeamDocumentsControllerTest < ActionDispatch::IntegrationT
 
     assert_redirected_to teams_positions_team_document_path(@team)
     assert_equal "Team document deleted.", flash[:success]
-    assert_nil @team.reload.resource_tag
-    assert_equal ["dirt-team-info", nil], ActionLog.where(event: "team-update").order(:id).last.data["resource_tag"]
   end
 
   private
 
   def write_document(team, body: "<p>Read this first.</p>", by: @admin)
-    tag = team.build_resource_tag
-    document = Document.create!(tag:, description: team.build_resource_title, body:,
-                                person_create_id: by.id, person_update_id: by.id)
-    team.update_columns(resource_tag: tag)
-    document
+    Document.create!(**Document.association_for(team), description: team.build_resource_title, body:,
+                     person_create_id: by.id, person_update_id: by.id)
   end
 
   def revoke_event_management(person)

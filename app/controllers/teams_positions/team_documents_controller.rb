@@ -28,7 +28,7 @@ class TeamsPositions::TeamDocumentsController < ApplicationController
     @manages_all = Team.resource_manages_every_team?(Current.person)
     # Without the body: the Mentor Team's runs to megabytes, and a list shows
     # none of it.
-    @documents = Document.listed_by_pointer(@teams.map(&:resource_tag))
+    @documents = Document.listed_for_teams(@teams)
   end
 
   def show

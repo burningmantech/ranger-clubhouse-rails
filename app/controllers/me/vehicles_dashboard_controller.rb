@@ -20,7 +20,7 @@ class Me::VehiclesDashboardController < ApplicationController
       return
     end
 
-    @instructions = Document.find_id_or_tag(Document::MVR_FORM_INSTRUCTIONS_TAG)&.body
+    @instructions = Document.content_by_tag(Document::MVR_FORM_INSTRUCTIONS_TAG)
   end
 
   private
