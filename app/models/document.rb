@@ -4,9 +4,6 @@ class Document < ApplicationRecord
   self.table_name = "document"
   self.audit_model = true
 
-  # Replaced by association_type and association_key. The next migration drops it.
-  self.ignored_columns += ["tag"]
-
   # What a document belongs to. association_key holds the id of the team or the
   # position, or the tag name of anything else. The first two are the names of
   # their tables (association_for).

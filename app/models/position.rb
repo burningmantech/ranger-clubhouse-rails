@@ -4,10 +4,6 @@ class Position < ApplicationRecord
   self.table_name = "position"
   self.inheritance_column = "none"
 
-  # Unused: a document names its team or position (Document.association_for). The
-  # next migration drops it.
-  self.ignored_columns += ["resource_tag"]
-
   # Position Type Constants
   TYPE_COMMAND = "Command"
   TYPE_FRONTLINE = "Frontline"

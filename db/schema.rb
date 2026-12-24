@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_000001) do
   create_table "access_document", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "person_id", null: false
     t.column "type", "enum('gift_ticket','lsd_ticket','special_price_ticket','staff_credential','vehicle_pass_sp','vehicle_pass_gift','vehicle_pass_lsd','work_access_pass','work_access_pass_so')", null: false
@@ -244,7 +244,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_000001) do
   end
 
   create_table "document", id: { type: :bigint, unsigned: true }, charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
-    t.string "tag", limit: 191
     t.string "description", limit: 191, null: false
     t.text "body", size: :long, null: false
     t.integer "person_create_id", null: false
@@ -252,10 +251,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_000001) do
     t.timestamp "created_at"
     t.timestamp "updated_at"
     t.integer "refresh_time"
-    t.column "association_type", "enum('team','position','agreement','bookmark','content')"
-    t.string "association_key"
+    t.column "association_type", "enum('team','position','agreement','bookmark','content')", null: false
+    t.string "association_key", null: false
     t.index ["association_type", "association_key"], name: "index_document_on_association_type_and_association_key", unique: true
-    t.index ["tag"], name: "document_tag_unique", unique: true
   end
 
   create_table "email_history", id: { type: :bigint, unsigned: true }, charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
@@ -1018,7 +1016,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_000001) do
     t.boolean "alert_when_becomes_empty", default: false, null: false
     t.boolean "alert_when_no_trainers", default: false, null: false
     t.string "paycode"
-    t.string "resource_tag"
     t.boolean "deselect_on_team_join", default: false, null: false
     t.boolean "no_payroll_hours_adjustment", default: false, null: false
     t.boolean "no_training_required", default: false, null: false
@@ -1541,7 +1538,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_000001) do
     t.boolean "awards_eligible", default: false, null: false
     t.boolean "awards_auto_grant", default: false, null: false
     t.boolean "awards_grants_service_year", default: false, null: false
-    t.string "resource_tag"
     t.boolean "include_in_directory", default: false, null: false
     t.column "branch", "enum('none','Council','Ops Team','BPS','Communications','Intake','Logistics','Operations','Personnel')", default: "none", null: false
     t.index ["awards_auto_grant"], name: "team_awards_auto_grant_index"

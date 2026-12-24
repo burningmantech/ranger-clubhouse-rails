@@ -4,15 +4,6 @@
                title: "Documents",
                description: "Edit the documents the Clubhouse displays: team and position documents, agreements, bookmarks, and page content." %>
 
-<%# A document the release before 2026-12-23 saved while this one was taking over. %>
-<% if (untyped = @documents.count { |document| document.association_type.nil? }).positive? %>
-  <%= ui_callout_box :error, title: "Documents Missing from Their Pages" do %>
-    <strong><%= pluralize(untyped, "document") %> without a type.</strong>
-    No page shows a document until it has one. Edit each document whose type reads “—” and choose
-    what it belongs to.
-  <% end %>
-<% end %>
-
 <%= ui_callout_box :warning, title: "Tags Are Load-Bearing" do %>
   <strong>The Clubhouse finds some documents by type and tag.</strong> Changing either breaks the page
   that reads it. Tags marked <%= ui_badge "Referenced", :primary %> are looked up by name —
@@ -54,7 +45,7 @@
                 <%= ui_badge "Referenced", :primary %>
               <% end %>
             <% end %>
-            <%= t.cell value_or_dash(Document::TYPE_LABELS[document.association_type]), class: "whitespace-nowrap" %>
+            <%= t.cell Document::TYPE_LABELS[document.association_type], class: "whitespace-nowrap" %>
             <%= t.cell document.description %>
             <%= t.cell value_or_dash(document.refresh_time && "#{document.refresh_time} min"),
                        class: "whitespace-nowrap" %>
