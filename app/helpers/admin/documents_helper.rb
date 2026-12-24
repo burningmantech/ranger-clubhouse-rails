@@ -11,4 +11,10 @@ module Admin::DocumentsHelper
     titles[document.association_type][document.association_key.to_i] ||
       ui_badge("#{document.association_type.capitalize} deleted", :error)
   end
+
+  # The heading over one type's documents. "Content" has no plural.
+  def document_section_title(type)
+    label = Document::TYPE_LABELS.fetch(type)
+    type == Document::TYPE_CONTENT ? label : label.pluralize
+  end
 end

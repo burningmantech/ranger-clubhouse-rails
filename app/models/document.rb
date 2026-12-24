@@ -106,12 +106,12 @@ class Document < ApplicationRecord
       { association_type: record.class.table_name, association_key: record.id }
     end
 
-    # Find all the documents with creator and updater associations. Built for
-    # the list, so the rows it returns carry no body -- ask for a document by
-    # id when the text itself is needed.
+    # Find all the documents, with who last saved each. Built for the list, so
+    # the rows it returns carry no body -- ask for a document by id when the
+    # text itself is needed.
     def find_all
       order(:association_type, :description)
-        .includes(:person_create, :person_update)
+        .includes(:person_update)
         .select(LIST_COLUMNS)
     end
 
