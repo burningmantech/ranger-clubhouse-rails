@@ -233,6 +233,7 @@ class Person < ApplicationRecord
   has_many :access_documents, dependent: :destroy  # takes its change log
   has_many :bmids, dependent: :delete_all
   has_many :leadership_members, dependent: :delete_all
+  has_many :person_agreements, dependent: :delete_all
   has_many :person_awards, dependent: :delete_all
   has_many :person_events, dependent: :delete_all
   has_many :person_intakes, dependent: :delete_all
