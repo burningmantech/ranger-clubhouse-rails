@@ -1153,7 +1153,7 @@ module FormHelper
   #   end
   #
   def form_row(options = {}, &block)
-    options[:class] = class_names("flex flex-col lg:flex-row gap-3 mb-1", options[:class])
+    options[:class] = class_names("form-row flex flex-col lg:flex-row gap-3 mb-1", options[:class])
     tag.div(**options, &block)
   end
 

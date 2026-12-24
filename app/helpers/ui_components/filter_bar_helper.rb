@@ -2,9 +2,9 @@
 
 module UiComponents
   # Standard table filter bar: a slim always-visible row — a "Filters"
-  # disclosure button with an active-count badge, one removable chip per
-  # applied filter, a clear-all link, and a result count — plus a collapsed
-  # panel holding the page's existing filter form (batch Apply semantics).
+  # button with an active-count badge, one removable chip per applied filter,
+  # a clear-all link, and a result count — plus the slide-out the button opens,
+  # holding the page's existing filter form (batch Apply semantics).
   # Chips are plain GET links whose URLs drop that one filter.
   module FilterBarHelper
     CHIP_CLASSES = "inline-flex min-h-9 items-center gap-2 rounded-full " \
@@ -12,7 +12,7 @@ module UiComponents
     CHIP_LINK_CLASSES = "no-decoration transition-colors " \
       "duration-200 hover:bg-default-strong focus-visible:outline-none focus-visible:ring-2 " \
       "focus-visible:ring-primary focus-visible:ring-offset-2"
-    PANEL_CLASSES = "mt-2 rounded-base border border-line p-4"
+    INLINE_PANEL_CLASSES = "mt-2 rounded-base border border-line p-4"
 
     # Marks a filter as inactive: it draws no chip and is dropped from URLs.
     # Every filtered page spells the sentinel from here, so there is one place
@@ -28,21 +28,19 @@ module UiComponents
     # clear_url: target for "Clear all filters"; rendered only while removable
     #            chips exist
     # count:     result summary shown at the end of the bar ("Showing 9 of 27 slots")
-    # url:       when given, the panel opens the standard filter GET form itself
+    # url:       when given, the panel holds the standard filter GET form itself
     #            — ui_form(model, url, scope:, method: :get, local: true,
     #            no_error_summary: true) — and yields the form builder to the
     #            block, which still owns its fields and Apply submit. Without
     #            url: the block provides the whole panel, form included.
-    # open:      starts the panel expanded instead of the usual collapsed-by-
-    #            default state. Every existing call site leaves this at its
-    #            default false, so today's behavior is unchanged; a page whose
-    #            criteria matter more before a search has run (nothing to show
-    #            yet) can open with the panel already in view.
-    # toggle_label: text on the disclosure button, before the active-count
-    #            badge. Every existing call site leaves this at its default
-    #            "Filters"; a page whose form is broader than simple filtering
-    #            can call it something else.
-    # toggle_icon: icon on the disclosure button. Defaults to the funnel every
+    # open:      draws the form on the page, under the row, with no button and
+    #            no slide-out. For a page with nothing to show until its form is
+    #            filled in (People Search before a search has found anyone).
+    # toggle_label: text on the button, before the active-count badge, and the
+    #            slide-out's title. Every existing call site leaves this at its
+    #            default "Filters"; a page whose form is broader than simple
+    #            filtering can call it something else.
+    # toggle_icon: icon on the button. Defaults to the funnel every
     #            existing call site shows; a page whose panel is a search form
     #            rather than a filter can pick an icon that says so.
     # actions:   markup for the far end of the row -- the page's Export CSV
@@ -60,11 +58,18 @@ module UiComponents
 
       panel_id = "#{id}-panel"
 
-      tag.div(id:, class: "mb-4") do
+      removable = chips.count { |chip| chip[:url] }
+      button = filter_bar_button(removable, panel_id, toggle_label, toggle_icon) unless open
+      form = filter_bar_form(url, model, scope, &block)
+
+      tag.div(id:, class: "mb-4", data: { controller: ("dialog" unless open) }) do
         safe_join([
-                    filter_bar_row(chips, clear_url, count, panel_id, open, toggle_label,
-                                   toggle_icon, actions),
-                    filter_bar_panel(panel_id, url, model, scope, open, &block)
+                    filter_bar_row(button, chips, (clear_url if removable.positive?), count, actions),
+                    if open
+                      tag.div(form, id: panel_id, class: INLINE_PANEL_CLASSES)
+                    else
+                      filter_bar_slide_out(panel_id, toggle_label, form)
+                    end
                   ])
       end
     end
@@ -189,14 +194,11 @@ module UiComponents
 
     private
 
-    def filter_bar_row(chips, clear_url, count, panel_id, open, toggle_label, toggle_icon, actions)
+    def filter_bar_row(button, chips, clear_url, count, actions)
       tag.div(class: "flex flex-wrap items-center gap-2") do
-        removable = chips.count { |chip| chip[:url] }
-        parts = [filter_bar_toggle(removable, panel_id, open, toggle_label, toggle_icon)]
+        parts = [button]
         parts.concat(chips.map { |chip| filter_bar_chip(chip) })
-        if clear_url && removable.positive?
-          parts << button_link("Clear All Filters", :ghost, clear_url)
-        end
+        parts << button_link("Clear All Filters", :ghost, clear_url) if clear_url
         parts << tag.span(count, class: "ms-2 text-lg text-stone-muted") if count
         parts << filter_bar_actions(actions)
         safe_join(parts.compact)
@@ -214,16 +216,16 @@ module UiComponents
       tag.div(safe_join(actions), class: "ms-auto flex flex-wrap items-center gap-2")
     end
 
-    def filter_bar_toggle(active_count, panel_id, open, toggle_label, toggle_icon)
+    def filter_bar_button(active_count, panel_id, toggle_label, toggle_icon)
       label = safe_join([
                           toggle_label,
                           (ui_badge(active_count.to_s, :primary) if active_count.positive?)
                         ].compact)
 
-      button_action label, :secondary, controller: "toggle",
+      button_action label, :secondary,
                     icon: toggle_icon, icon_type: :solid,
-                    aria: { controls: panel_id, expanded: open ? "true" : "false" },
-                    data: { toggle_dom_id_value: panel_id }
+                    aria: { haspopup: "dialog", controls: panel_id },
+                    data: { action: "dialog#open" }
     end
 
     def filter_bar_chip(chip)
@@ -235,20 +237,21 @@ module UiComponents
       end
     end
 
-    def filter_bar_panel(panel_id, url, model, scope, open, &block)
-      content = if url
-                  ui_form(model, url, scope:, method: :get, local: true,
-                          no_error_summary: true) do |f|
-                    capture(f, &block)
-                  end
-                else
-                  capture(&block)
-                end
+    def filter_bar_form(url, model, scope, &block)
+      return capture(&block) unless url
 
-      panel_classes = class_names(PANEL_CLASSES, ("hidden" unless open))
+      ui_form(model, url, scope:, method: :get, local: true, no_error_summary: true) do |f|
+        capture(f, &block)
+      end
+    end
 
-      tag.div(content, id: panel_id, class: panel_classes,
-              aria: { hidden: open ? "false" : "true" })
+    # filter-panel (components/filter-panel.css) lays the fields out for the
+    # panel's width: lg: asks about the screen, which is wide while this is not.
+    def filter_bar_slide_out(panel_id, title, form)
+      modal(id: panel_id, placement: "end", size: :md, class: "filter-panel",
+            on_demand: true, close_button: false) do |m|
+        m.title(title) + m.body { form }
+      end
     end
   end
 end

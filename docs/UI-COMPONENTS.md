@@ -450,19 +450,22 @@ filter_bar(chips: [], clear_url: nil, count: nil, id: "filter-bar",
 | `clear_url:` | String | `nil` | Target for "Clear all filters"; rendered only while removable chips exist |
 | `count:` | String | `nil` | Result summary shown at the end of the bar (e.g., `"Showing 9 of 27 slots"`) |
 | `id:` | String | `"filter-bar"` | DOM id; panel id is derived as `"#{id}-panel"` |
-| `url:` | String | `nil` | When given, the panel opens the standard filter GET form itself — `ui_form(model, url, scope:, method: :get, local: true, no_error_summary: true)` — and the block receives the form builder |
+| `url:` | String | `nil` | When given, the panel holds the standard filter GET form itself — `ui_form(model, url, scope:, method: :get, local: true, no_error_summary: true)` — and the block receives the form builder |
 | `model:` | Object | `nil` | Form model passed to `ui_form` (with `url:`) |
 | `scope:` | String/Symbol | `nil` | Param scope passed to `ui_form` (with `url:`) |
-| `open:` | Boolean | `false` | Start the panel expanded — for a page whose criteria matter before anything has been searched |
-| `toggle_label:` | String | `"Filters"` | Text on the disclosure button, before the active-count badge |
-| `toggle_icon:` | String | `"filter"` | Icon on the disclosure button — a panel that is a search form rather than a filter can pick an icon that says so (e.g. `"sliders"`) |
+| `open:` | Boolean | `false` | Draw the form on the page, under the row, with no button and no slide-out — for a page with nothing to show until its form is filled in (People Search) |
+| `toggle_label:` | String | `"Filters"` | Text on the button, before the active-count badge, and the slide-out's title |
+| `toggle_icon:` | String | `"filter"` | Icon on the button — a panel that is a search form rather than a filter can pick an icon that says so (e.g. `"sliders"`) |
 | `actions:` | String/Array | `nil` | Markup for the far end of the row, right-aligned — the page's Export CSV `button_link`, or an Array of them. Blank entries render nothing, so a page passes its own visibility rule inline |
 | `&block` | Block | required | The filter fields and their Apply submit; without `url:` it provides the whole panel, form included. Raises `ArgumentError` without it |
 
-Renders a slim always-visible row — a "Filters" disclosure button with an
+Renders a slim always-visible row — a "Filters" button with an
 active-count badge, one removable chip per applied filter, a clear-all link,
-a result count, and the page's trailing actions — plus a collapsed panel
-holding the page's filter form.
+a result count, and the page's trailing actions — plus the slide-out the button
+opens, holding the page's filter form. The slide-out is 28rem wide at most, so
+`components/filter-panel.css` stacks each `form_row` in it and fits
+`common/checkbox_grid` to its width: lay the fields out as on any page, but do
+not count on `lg:` for columns of your own.
 
 ```erb
 <%= filter_bar id: "action-log-filters",
@@ -1328,6 +1331,7 @@ modal(options = {}, &block)
 | `id:` | String | auto-generated | Modal ID |
 | `close_button:` | Boolean | `true` | Include close button |
 | `placement:` | String | `"center"` | `"top"`, `"bottom"`, `"center"`, or `"end"`: a full-height slide-out from the right whose title bar stays pinned, for a list too long for a centred dialog |
+| `on_demand:` | Boolean | `false` | A dialog that is part of the page: closed until a button calls `dialog#open`, and can be opened again. Its wrapper carries `data-controller="dialog"`. Without it the dialog opens as it is drawn and leaves the page as it closes |
 | `class:` | String | `nil` | Additional CSS classes |
 
 **Builder Methods:**

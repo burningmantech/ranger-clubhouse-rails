@@ -82,24 +82,25 @@ class People::SearchControllerTest < ActionDispatch::IntegrationTest
 
   # ---------------------------------------------------------------- bare visit
 
-  test "a bare visit shows the open criteria panel and no results" do
+  test "a bare visit shows the criteria on the page and no results" do
     get people_search_path
 
     assert_response :success
-    assert_select "#people-search-filters-panel", count: 1
-    assert_select "#people-search-filters-panel.hidden", count: 0
+    assert_select "div#people-search-filters-panel", count: 1
+    assert_select "dialog#people-search-filters-panel", count: 0
     assert_select "table", count: 0
     assert_no_match(/Search Anyway/, response.body)
     assert_unique_dom_ids
   end
 
-  test "a search with results collapses the criteria panel" do
+  test "a search with results moves the criteria into the slide-out" do
     create_person("Someone", status: Person::ACTIVE)
 
     get people_search_path, params: { filter: { statuses: [Person::ACTIVE] } }
 
     assert_response :success
-    assert_select "#people-search-filters-panel.hidden", count: 1
+    assert_select "dialog#people-search-filters-panel", count: 1
+    assert_select "button[aria-controls='people-search-filters-panel']", text: /Criteria/
   end
 
   # ---------------------------------------------------------------- status filter

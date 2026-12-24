@@ -34,4 +34,5 @@
 @import "./components/bookmark";
 @import "./components/credit-chart";
 @import "./components/disclosure";
+@import "./components/filter-panel";
 @import "./components/review-pane";

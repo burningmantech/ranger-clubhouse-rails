@@ -392,7 +392,7 @@ annotated with plain Ruby `#` comments:
 <% end %>
 ```
 
-Renders a slim row (Filters disclosure button + active-count badge, removable chips, clear-all, count, trailing actions) over a collapsed panel holding the form. Write a per-page `*_filter_chips` view helper returning one chip per active filter. Full API: `docs/UI-COMPONENTS.md`.
+Renders a slim row (Filters button + active-count badge, removable chips, clear-all, count, trailing actions); the button opens a slide-out holding the form, its fields stacked at every width (`components/filter-panel.css`). Write a per-page `*_filter_chips` view helper returning one chip per active filter. Full API: `docs/UI-COMPONENTS.md`.
 
 **CRITICAL — the CSV export goes in `actions:`.** On a page with a filter bar, the export button rides the bar rather than a `button_row` of its own: the file is scoped by the filters, so it belongs to the control that sets them. Prefer `export_csv_link`; the 36px floor comes from `btn-sm` itself, so no call site spells it. Pass any visibility rule inline — a blank action renders nothing:
 
@@ -580,7 +580,9 @@ another.
 The title is `modal-title-text` (`text-xl font-semibold`). Two dialogs open themselves instead of
 through the `modal` controller: the on-demand `dialog_controller.js` (search, the mega menu) and the
 HQ wizard (`hq_wizard_controller.js`). A new dialog uses `ModalHelper`. `placement: "end"` makes it a
-slide-out: a full-height panel from the right with its title pinned, for a long list to read.
+slide-out: a full-height panel from the right with its title pinned, for a long list to read and for
+the filter bar's form; any other form stays a centred dialog. `on_demand: true` is for a dialog that is
+part of the page and waits for a button (`dialog#open`).
 
 **PREFERRED for Turbo form dialogs:** `modal_dialog` folds the
 `turbo_frame_tag "modal"` wrapper, the chrome (`close_button: false`), and the

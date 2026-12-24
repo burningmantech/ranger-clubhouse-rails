@@ -13,6 +13,9 @@
 #   :close_button - set false to suppress the auto-appended footer close button
 #   :size         - :sm, :md (default), :lg, :xl, or :full — controls modal-box max-width
 #   :class        - extra classes merged onto the <dialog> element
+#   :on_demand    - true for a dialog that is part of the page: it stays closed
+#                   until a button calls dialog#open, and can be opened again.
+#                   Its wrapper carries data-controller="dialog"
 #
 module ModalHelper
   MODAL_HEADER = "modal-header-bar"
@@ -29,7 +32,7 @@ module ModalHelper
   }.freeze
 
   # The slide-out's box and title bar. starting: gives the slide a place to
-  # start from: the dialog is opened as it is drawn. The box's top padding is
+  # start from: most are opened as they are drawn. The box's top padding is
   # the bar's instead, so nothing shows above the bar once it is pinned.
   # scroll-pt-28 clears the bar with a title of three lines: without it a link
   # that takes the focus under the bar counts as in view and stays hidden.
@@ -42,6 +45,7 @@ module ModalHelper
     close_button = options.delete(:close_button)
     placement = options.delete(:placement) || "center"
     closable = options.delete(:closable) != false
+    on_demand = options.delete(:on_demand)
     size = options.delete(:size) || :lg
     size_class = SIZE_CLASSES[size] || SIZE_CLASSES[:md]
 
@@ -49,11 +53,17 @@ module ModalHelper
 
     options[:id] = modal_id
     options[:class] = modal_classes
-    options["data-controller"] = "modal"
-    options["data-modal-closable-value"] = closable.to_s
+    if on_demand
+      options["data-dialog-target"] = "dialog"
+    else
+      options["data-controller"] = "modal"
+      options["data-modal-closable-value"] = closable.to_s
+    end
 
     slide_out = placement == "end"
-    modal_builder = ModalBuilder.new(self, modal_id, header_class: (SLIDE_OUT_HEADER if slide_out))
+    modal_builder = ModalBuilder.new(self, modal_id,
+                                     header_class: (SLIDE_OUT_HEADER if slide_out),
+                                     close_action: on_demand ? "dialog#close" : "modal#hide")
     inner = content_tag(:div, class: class_names("modal-box", size_class, SLIDE_OUT_BOX => slide_out)) do
       content = capture(modal_builder, &block)
       unless modal_builder.footer_seen || close_button == false
@@ -183,10 +193,11 @@ module ModalHelper
     # title_id: the heading's id once title has run, for the dialog's aria-labelledby.
     attr_reader :template, :modal_id, :footer_seen, :title_id
 
-    def initialize(template, modal_id, header_class: nil)
+    def initialize(template, modal_id, header_class: nil, close_action: "modal#hide")
       @template = template
       @modal_id = modal_id
       @header_class = header_class
+      @close_action = close_action
       @footer_seen = false
       @title_id = nil
     end
@@ -201,7 +212,7 @@ module ModalHelper
           block_given? ? @template.capture(&block) : header
         end
         close_btn = @template.button_action(icon_html, :ghost,
-                                            class: "btn-square", data: { action: "modal#hide" })
+                                            class: "btn-square", data: { action: @close_action })
         heading + close_btn
       end
     end
@@ -222,7 +233,7 @@ module ModalHelper
     end
 
     def close_button(label = "Close")
-      @template.button_action(label, :secondary, data: { action: "modal#hide" })
+      @template.button_action(label, :secondary, data: { action: @close_action })
     end
   end
 end
