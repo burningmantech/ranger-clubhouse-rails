@@ -35,19 +35,10 @@ class PositionTest < ActiveSupport::TestCase
     assert_equal Position.count, can_manage_titles(is_admin: true).size
   end
 
-  test "a resource document is named and filed after the position" do
+  test "a resource document is named after the position" do
     green_dot = Position.new(id: Position::GREEN_DOT_TRAINING, title: "Green Dot Training")
 
-    assert_equal "green-dot-training-resource", green_dot.build_resource_tag
     assert_equal "Green Dot Training Position Document", green_dot.build_resource_title
-  end
-
-  # Deliberate divergence from Laravel's Str::kebab, which would split the
-  # acronym into "h-q-full-training". Only tags minted here are affected --
-  # reads follow the stored resource_tag.
-  test "adjacent capitals stay together in a derived tag" do
-    assert_equal "hq-full-training-resource",
-                 Position.new(title: "HQ Full Training").build_resource_tag
   end
 
   # A trainer constant outside Position::TRAINERS is invisible to every report

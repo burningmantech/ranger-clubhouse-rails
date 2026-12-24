@@ -29,7 +29,7 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
   # ---------------------------------------------------------------- index
 
   test "admin sees a row per document" do
-    create_document(tag: "second-doc", description: "Another document")
+    create_document(association_key: "second-doc", description: "Another document")
 
     sign_in_as(@admin)
 
@@ -42,7 +42,8 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a tag the Clubhouse looks up by name is marked, and a plain tag is not" do
-    create_document(tag: Document::SANDMAN_AFFIDAVIT_TAG, description: "A named document")
+    create_document(association_type: Document::TYPE_AGREEMENT, association_key: Document::SANDMAN_AFFIDAVIT_TAG,
+                    description: "A named document")
 
     sign_in_as(@admin)
 
@@ -56,7 +57,7 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the refresh minutes of a bookmark are shown, and a document without them reads as blank" do
-    create_document(tag: "bookmark-test", description: "A bookmark", refresh_time: 5)
+    create_document(association_type: Document::TYPE_BOOKMARK, association_key: "test", refresh_time: 5)
 
     sign_in_as(@admin)
 
@@ -64,8 +65,41 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "td", text: /5 min/
+    assert_select "a[href=?]", bookmark_path("test")
     # The starting document sets no refresh minutes, so its cell reads as blank.
     assert_select "td", text: "—"
+  end
+
+  test "a team or position document is listed by its title, and a deleted owner is flagged" do
+    create_document(**Document.association_for(teams(:dirt_team)))
+    gone = create_document(**Document.association_for(teams(:khaki_team)))
+    gone.update_columns(association_key: Team.maximum(:id) + 1)
+
+    sign_in_as(@admin)
+
+    get admin_documents_path
+
+    assert_response :success
+    assert_select "th[scope=row]", text: teams(:dirt_team).title
+    assert_select "th[scope=row] .badge", text: "Team deleted"
+  end
+
+  # The release before this one files a document with no type, while both run.
+  test "a document with no type is flagged, and can be given one" do
+    sign_in_as(@admin)
+
+    get admin_documents_path
+    assert_no_match(/Missing from Their Pages/, response.body)
+
+    @document.update_columns(association_type: nil, association_key: nil)
+
+    get admin_documents_path
+    assert_response :success
+    assert_match(/1 document without a type/, response.body)
+
+    get edit_admin_document_path(@document)
+    assert_response :success
+    assert_select "[data-types]:not([hidden])", count: 0
   end
 
   test "an empty table says why it is empty" do
@@ -133,13 +167,13 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_no_difference "Document.count" do
       post admin_documents_path, params: {
-        document: { tag: "sneaky-doc", description: "Not allowed", body: "<div>Text</div>" }
+        document: { association_type: "content", association_key: "sneaky-doc", description: "Not allowed", body: "<div>Text</div>" }
       }
     end
     assert_redirected_to me_root_path
 
     patch admin_document_path(@document), params: {
-      document: { tag: @document.tag, description: "Not allowed", body: @document.body }
+      document: { association_type: @document.association_type, association_key: @document.association_key, description: "Not allowed", body: @document.body }
     }
     assert_redirected_to me_root_path
     assert_equal "A test document", @document.reload.description
@@ -153,7 +187,7 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
   # --------------------------------------------------------------- editor
 
   test "a document is edited with the rich text editor, whatever it holds" do
-    carries_more = create_document(tag: "rich-doc",
+    carries_more = create_document(association_key: "rich-doc",
                                    body: %(<h4 style="color: red">Heading</h4><table><tr><td>Cell</td></tr></table>))
 
     sign_in_as(@admin)
@@ -167,6 +201,63 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # Three fields share one name, so only the one for the document's type may be sent.
+  test "the form offers the field its type calls for and disables the others" do
+    training = Position.create!(title: "Green Dot Training", type: Position::TYPE_TRAINING, active: true)
+    trainer = Position.create!(title: "Green Dot Trainer", type: Position::TYPE_TRAINING, active: true)
+    team = teams(:dirt_team)
+
+    sign_in_as(@admin)
+
+    get edit_admin_document_path(create_document(**Document.association_for(team)))
+
+    assert_response :success
+    assert_select "[data-types=team]:not([hidden]) select[name='document[association_key]']:not([disabled]) option[selected]",
+                  text: team.title
+    assert_select "[name='document[association_key]']:not([disabled])", count: 1
+    assert_select "[data-types=position][hidden] select[disabled]" do
+      assert_select "option[value='#{training.id}']"
+      # Trainer Resources serves the training, never its trainer position.
+      assert_select "option[value='#{trainer.id}']", count: 0
+      assert_select "option[selected]", count: 0
+    end
+
+    get edit_admin_document_path(@document)
+
+    assert_select "[data-types~=content]:not([hidden]) input[value='test-doc']:not([disabled])"
+    assert_select "[name='document[association_key]']:not([disabled])", count: 1
+  end
+
+  test "a document whose team is gone keeps it until an Admin picks another" do
+    document = create_document(**Document.association_for(teams(:dirt_team)))
+    gone = Team.maximum(:id) + 1
+    document.update_columns(association_key: gone)
+
+    sign_in_as(@admin)
+
+    get edit_admin_document_path(document)
+
+    assert_response :success
+    assert_select "[data-types=team] option[selected][value='#{gone}']", text: "Team deleted"
+
+    patch admin_document_path(document), params: {
+      document: { association_type: "team", association_key: gone, description: "Fixed a typo" }
+    }
+
+    assert_redirected_to admin_documents_path
+    assert_equal ["Fixed a typo", gone.to_s], document.reload.values_at(:description, :association_key)
+  end
+
+  test "a position that is no longer a listed training stays selected on its document" do
+    position = Position.create!(title: "Green Dot Trainer", type: Position::TYPE_TRAINING, active: true)
+
+    sign_in_as(@admin)
+
+    get edit_admin_document_path(create_document(**Document.association_for(position)))
+
+    assert_select "[data-types=position] option[selected][value='#{position.id}']", text: "Green Dot Trainer"
+  end
+
   # --------------------------------------------------------------- writes
 
   test "admin creates a document and is recorded as its author" do
@@ -174,15 +265,27 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_difference "Document.count", 1 do
       post admin_documents_path, params: {
-        document: { tag: "new-doc", description: "A new document", body: "<div>Text</div>" }
+        document: { association_type: "content", association_key: "new-doc", description: "A new document", body: "<div>Text</div>" }
       }
     end
 
     assert_redirected_to admin_documents_path
 
-    created = Document.find_by(tag: "new-doc")
+    created = Document.find_by(association_type: "content", association_key: "new-doc")
     assert_equal @admin.id, created.person_create_id
     assert_equal @admin.id, created.person_update_id
+  end
+
+  test "admin files a document under a team" do
+    team = teams(:dirt_team)
+    sign_in_as(@admin)
+
+    post admin_documents_path, params: {
+      document: { association_type: "team", association_key: team.id, description: "Team news", body: "<div>Text</div>" }
+    }
+
+    assert_redirected_to admin_documents_path
+    assert_equal "Team news", Document.find_by(Document.association_for(team)).description
   end
 
   # Which tags are refused is settled in the model test; this covers the page
@@ -192,12 +295,12 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_no_difference "Document.count" do
       post admin_documents_path, params: {
-        document: { tag: @document.tag, description: "A duplicate", body: "<div>Text</div>" }
+        document: { association_type: @document.association_type, association_key: @document.association_key, description: "A duplicate", body: "<div>Text</div>" }
       }
     end
 
     assert_response :unprocessable_entity
-    assert_select "form input#document_tag"
+    assert_select "form input#document_association_key"
     # The reason, and everything already typed, both come back.
     assert_select ".text-error", text: /has already been taken/i
     assert_select "input#document_description[value=?]", "A duplicate"
@@ -209,7 +312,7 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
     sign_in_as(@admin)
 
     patch admin_document_path(@document), params: {
-      document: { tag: @document.tag, description: "A better description", body: @document.body }
+      document: { association_type: @document.association_type, association_key: @document.association_key, description: "A better description", body: @document.body }
     }
 
     assert_redirected_to admin_documents_path
@@ -225,7 +328,7 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
     sign_in_as(@admin)
 
     patch admin_document_path(@document), params: {
-      document: { tag: @document.tag, description: @document.description, body: @document.body }
+      document: { association_type: @document.association_type, association_key: @document.association_key, description: @document.description, body: @document.body }
     }
 
     assert_redirected_to admin_documents_path
@@ -236,7 +339,7 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
     sign_in_as(@admin)
 
     patch admin_document_path(@document), params: {
-      document: { tag: @document.tag, description: @document.description, body: "" }
+      document: { association_type: @document.association_type, association_key: @document.association_key, description: @document.description, body: "" }
     }
 
     assert_response :unprocessable_entity
@@ -258,9 +361,9 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
   # Documents are created here rather than in a fixture file: a fixture would
   # exist for every test in the suite, and the presence of some tags changes
   # what roles a person holds.
-  def create_document(tag: "test-doc", description: "A test document",
-                      body: BODY, refresh_time: nil)
-    Document.create!(tag:, description:, body:, refresh_time:,
+  def create_document(association_type: Document::TYPE_CONTENT, association_key: "test-doc",
+                      description: "A test document", body: BODY, refresh_time: nil)
+    Document.create!(association_type:, association_key:, description:, body:, refresh_time:,
                      person_create_id: @admin.id, person_update_id: @admin.id)
   end
 end

@@ -20,7 +20,8 @@ class AgreementsTest < ActiveSupport::TestCase
     @person.update_columns(behavioral_agreement: false)
 
     Agreements::DOCUMENTS.each_key do |tag|
-      Document.create!(tag:, description: tag.titleize, body: "Body",
+      Document.create!(association_type: Document::TYPE_AGREEMENT, association_key: tag,
+                       description: tag.titleize, body: "Body",
                        person_create_id: @admin.id, person_update_id: @admin.id)
     end
   end

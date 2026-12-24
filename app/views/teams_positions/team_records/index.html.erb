@@ -98,10 +98,7 @@
             <% end %>
           <% end %>
 
-          <%= t.cell do %>
-            <div><%= value_or_dash(team.email) %></div>
-            <div class="text-stone-muted"><%= value_or_dash(team.resource_tag) %></div>
-          <% end %>
+          <%= t.cell value_or_dash(team.email) %>
 
           <%= t.cell right: true do %>
             <%= edit_link teams_positions_edit_team_record_path(team, @return_params), "Edit Team" %>

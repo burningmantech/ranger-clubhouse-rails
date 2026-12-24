@@ -8,7 +8,7 @@
         by <%= person_display_link(@document.person_update, @document.person_update_id) %>
       </div>
       <%= edit_link edit_admin_document_path(@document), "Edit This Document",
-                    aria: { label: "Edit #{@document.tag}" } %>
+                    aria: { label: "Edit #{@document.description}" } %>
     </div>
     <%# lexxy-content carries the spacing and list markers a saved document needs;
         without it the preview would read differently from the real page. %>

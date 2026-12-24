@@ -4,6 +4,10 @@ class Position < ApplicationRecord
   self.table_name = "position"
   self.inheritance_column = "none"
 
+  # Unused: a document names its team or position (Document.association_for). The
+  # next migration drops it.
+  self.ignored_columns += ["resource_tag"]
+
   # Position Type Constants
   TYPE_COMMAND = "Command"
   TYPE_FRONTLINE = "Frontline"
@@ -522,16 +526,6 @@ class Position < ApplicationRecord
     "#{title} Position Document"
   end
 
-  # The tag a newly created resource document is filed under. Reads always go
-  # through the stored resource_tag, so this only names documents this app
-  # mints -- which is why parameterize is used instead of a faithful port of
-  # Laravel's Str::kebab. The two agree except on titles with adjacent
-  # capitals ("HQ Full Training" -> "hq-full-training" here, "h-q-full-
-  # training" upstream).
-  def build_resource_tag
-    "#{title.parameterize}-resource"
-  end
-
   private
 
   # These messages name their own subject: config/locales/en.yml sets
@@ -587,10 +581,9 @@ class Position < ApplicationRecord
 
   def normalize_blank_attributes
     self.paycode = nil if paycode.blank?
-    self.resource_tag = nil if resource_tag.blank?
     self.short_title = nil if short_title.blank?
     self.contact_email = nil if contact_email.blank?
-    # Nullable, like the four above: nil is "no header", and a form that posts
+    # Nullable, like the three above: nil is "no header", and a form that posts
     # an empty editor must not turn NULL into "" and log a change no one made.
     self.ranger_scheduling_header = nil if ranger_scheduling_header.blank?
     self.applicant_scheduling_header = nil if applicant_scheduling_header.blank?

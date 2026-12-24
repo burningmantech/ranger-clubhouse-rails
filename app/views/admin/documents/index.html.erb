@@ -2,10 +2,19 @@
 
 <%= hero_panel icon: "file-lines", heading_level: :h1, id: "documents-header",
                title: "Documents",
-               description: "Edit the documents the Clubhouse displays: agreements, dashboard links, contact sections, and bookmarks." %>
+               description: "Edit the documents the Clubhouse displays: team and position documents, agreements, bookmarks, and page content." %>
+
+<%# A document the release before 2026-12-23 saved while this one was taking over. %>
+<% if (untyped = @documents.count { |document| document.association_type.nil? }).positive? %>
+  <%= ui_callout_box :error, title: "Documents Missing from Their Pages" do %>
+    <strong><%= pluralize(untyped, "document") %> without a type.</strong>
+    No page shows a document until it has one. Edit each document whose type reads “—” and choose
+    what it belongs to.
+  <% end %>
+<% end %>
 
 <%= ui_callout_box :warning, title: "Tags Are Load-Bearing" do %>
-  <strong>The Clubhouse finds some documents by tag.</strong> Renaming one breaks the page
+  <strong>The Clubhouse finds some documents by type and tag.</strong> Changing either breaks the page
   that reads it. Tags marked <%= ui_badge "Referenced", :primary %> are looked up by name —
   leave those alone unless the Tech Team asks you to change one.
 <% end %>
@@ -27,7 +36,8 @@
         stripe. %>
     <%= ui_table striped: false do |t| %>
       <%= t.header do %>
-        <%= t.heading "Tag" %>
+        <%= t.heading "Belongs To" %>
+        <%= t.heading "Type" %>
         <%= t.heading "Description" %>
         <%= t.heading "Refresh" %>
         <%= t.heading "Updated / By" %>
@@ -39,11 +49,12 @@
           <% preview_dom_id = "document-preview-#{document.id}" %>
           <%= t.row do %>
             <%= t.row_header do %>
-              <span class="font-mono"><%= document.tag %></span>
-              <% if @referenced_tags.include?(document.tag) %>
+              <%= document_owner(document, @owner_titles) %>
+              <% if document.referenced? %>
                 <%= ui_badge "Referenced", :primary %>
               <% end %>
             <% end %>
+            <%= t.cell value_or_dash(Document::TYPE_LABELS[document.association_type]), class: "whitespace-nowrap" %>
             <%= t.cell document.description %>
             <%= t.cell value_or_dash(document.refresh_time && "#{document.refresh_time} min"),
                        class: "whitespace-nowrap" %>
@@ -57,22 +68,22 @@
             <% end %>
             <%= t.cell do %>
               <div class="flex items-center gap-1 whitespace-nowrap">
-                <%= t.detail_row_toggle "Preview", id: preview_dom_id, describing: document.tag %>
+                <%= t.detail_row_toggle "Preview", id: preview_dom_id, describing: document.description %>
                 <%= edit_link edit_admin_document_path(document), "Edit",
-                              aria: { label: "Edit #{document.tag}" } %>
+                              aria: { label: "Edit #{document.description}" } %>
                 <%# Bookmark documents have a page of their own the kiosks show.
                     It needs no sign-in, so it opens in its own tab rather than
                     taking this one. %>
                 <% if (slug = document.bookmark_slug) %>
                   <%= ext_link "Open", bookmark_path(slug),
-                               aria: { label: "Open the #{document.tag} kiosk page in a new tab" } %>
+                               aria: { label: "Open the #{slug} kiosk page in a new tab" } %>
                 <% end %>
               </div>
             <% end %>
           <% end %>
           <%# Below the fold each row becomes its own card, so the opened preview
-              carries the tag it belongs to. %>
-          <%= t.detail_row id: preview_dom_id, label: document.tag do %>
+              carries the document's name. %>
+          <%= t.detail_row id: preview_dom_id, label: document.description do %>
             <%# loading: "lazy" holds the fetch until the frame is visible — the
                 first time the toggle above unhides this row. %>
             <%# target: "_top" so the links inside the preview leave the frame —

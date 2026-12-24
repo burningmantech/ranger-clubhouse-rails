@@ -56,7 +56,8 @@ class Me::DashboardControllerTest < ActionDispatch::IntegrationTest
   # Upstream's DashboardLinks: the status-picked links document, under the task groups.
   test "dashboard renders the Links & Things document" do
     ranger = person(:active_ranger)
-    Document.create!(tag: Document::DASHBOARD_LINKS_RANGER_TAG, description: "Dashboard links",
+    Document.create!(association_type: Document::TYPE_CONTENT, association_key: Document::DASHBOARD_LINKS_RANGER_TAG,
+                     description: "Dashboard links",
                      body: %(<p><a href="https://example.com/manual">Ranger Manual</a></p>),
                      person_create_id: ranger.id, person_update_id: ranger.id)
 

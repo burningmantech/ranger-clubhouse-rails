@@ -30,7 +30,8 @@ class Person::AgreementsControllerTest < ActionDispatch::IntegrationTest
     @target.update_columns(behavioral_agreement: false)
 
     Agreements::DOCUMENTS.each_key do |tag|
-      Document.create!(tag:, description: tag.titleize, body: "Body",
+      Document.create!(association_type: Document::TYPE_AGREEMENT, association_key: tag,
+                       description: tag.titleize, body: "Body",
                        person_create_id: @admin.id, person_update_id: @admin.id)
     end
 
@@ -55,7 +56,7 @@ class Person::AgreementsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "body", text: /Do Not Sign Agreements on a Ranger's Behalf/
-    assert_select "input[name='agreements[behavioral-standards-agreement]'][type='checkbox']:not([disabled])", count: 1
+    assert_select "input[name='agreements[behavioral-standards]'][type='checkbox']:not([disabled])", count: 1
     assert_select "input[name='agreements[sandman-affidavit]'][type='checkbox']", count: 1
     assert_select "body", text: /Hidden from Ranger/
     assert_select "input[type='submit'][value='Save Agreements']", count: 1
@@ -67,7 +68,7 @@ class Person::AgreementsControllerTest < ActionDispatch::IntegrationTest
     get person_agreements_path(@target, year: Current.year)
 
     assert_response :success
-    assert_select "input[name='agreements[behavioral-standards-agreement]'][type='checkbox'][disabled]", count: 1
+    assert_select "input[name='agreements[behavioral-standards]'][type='checkbox'][disabled]", count: 1
     assert_select "input[name='agreements[sandman-affidavit]'][type='checkbox']", count: 0
     assert_select "input[type='submit'][value='Save Agreements']", count: 0
     assert_select "body", { text: /Do not sign agreements/, count: 0 }
@@ -88,7 +89,7 @@ class Person::AgreementsControllerTest < ActionDispatch::IntegrationTest
     get person_agreements_path(@target, year: @past_year)
 
     assert_response :success
-    assert_select "input[name='agreements[behavioral-standards-agreement]'][type='checkbox'][disabled]", count: 1
+    assert_select "input[name='agreements[behavioral-standards]'][type='checkbox'][disabled]", count: 1
     assert_select "input[type='submit'][value='Save Agreements']", count: 0
   end
 

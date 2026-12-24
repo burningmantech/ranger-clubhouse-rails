@@ -11,10 +11,10 @@ class Me::AgreementsController < ApplicationController
     @total_count = @agreements.size
     @pending_count = @agreements.count { |a| a.available && !a.signed }
     # The teams that publish a document, read on Me › Team Document. Never a body
-    # (Document.listed_by_pointer).
+    # (Document.listed_for_teams).
     teams = current_user.team.order(:title)
-    published = Document.listed_by_pointer(teams.map(&:resource_tag))
-    @publishing_teams = teams.select { |team| published.key?(team.resource_tag) }
+    published = Document.listed_for_teams(teams)
+    @publishing_teams = teams.select { |team| published.key?(team.id) }
   end
 
   def show
@@ -45,7 +45,7 @@ class Me::AgreementsController < ApplicationController
       return false
     end
 
-    @document = Document.find_id_or_tag(@agreement.tag)
+    @document = Document.find_agreement(@agreement.tag)
     unless @document
       redirect_to me_agreements_path, error: "Agreement document was not found."
       return false

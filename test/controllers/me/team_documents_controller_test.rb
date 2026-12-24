@@ -39,22 +39,10 @@ class Me::TeamDocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_match "Khaki Delegation has not published a team document yet.", response.body
   end
 
-  # A tag that outlived its document reads the same as no tag at all.
-  test "a team whose document was deleted says so" do
-    @team.update_column(:resource_tag, "khaki-resources")
-
-    get me_team_document_path(@team)
-
-    assert_response :success
-    assert_match "has not published a team document yet", response.body
-  end
-
-  # Team Records takes the pointer as typed, so a tag no team document may have --
-  # a bookmark- page anyone can read without signing in -- is never served as one
-  # (Document.resource_tag, as Team Documents follows it).
-  test "a tag no team document may have reads as no document" do
-    publish_team_document(@team, tag: "#{Document::BOOKMARK_TAG_PREFIX}khaki", description: "Khaki Bookmark",
-                                 body: "<p>Not for members.</p>")
+  # Every type shares one key column, so a tag can read the same as a team's id.
+  test "another type's document is not the team's, even under the team's id" do
+    Document.create!(association_type: Document::TYPE_BOOKMARK, association_key: @team.id, description: "A bookmark",
+                     body: "<p>Not for members.</p>", person_create_id: @person.id, person_update_id: @person.id)
 
     get me_team_document_path(@team)
 

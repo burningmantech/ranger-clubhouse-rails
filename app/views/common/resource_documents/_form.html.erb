@@ -3,9 +3,6 @@
     form posts and where it returns to are the controller's business — see
     ResourceDocumentCrudConcern — so this partial only needs the record.
 
-    The tag is shown but never editable: it is derived from the owner, and
-    changing it would orphan the owner's pointer.
-
     readers: who can read the document, from the host's edit stub. %>
 <%= ui_form(
       document,
@@ -17,9 +14,8 @@
                help_text: readers %>
 
     <p class="mt-3 text-stone-muted">
-      Filed under <span class="font-mono"><%= document.tag %></span>, named
-      &ldquo;<%= document.description %>&rdquo;. Both are set when the document is first
-      saved, and renaming the <%= resource_entity.model_name.human.downcase %> does not change them.
+      Named &ldquo;<%= document.description %>&rdquo;. The name is set when the document is first
+      saved, and renaming the <%= resource_entity.model_name.human.downcase %> does not change it.
     </p>
   <% end %>
 

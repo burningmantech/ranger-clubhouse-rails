@@ -162,9 +162,23 @@ class RoleCacheInvalidationTest < ActiveSupport::TestCase
     with_cache_store do |cache|
       key = seed_role_cache
 
-      document.update!(tag: "retired-nda")
+      document.update!(association_key: "retired-nda")
 
       assert_not cache.exist?(key), "renaming the NDA tag left a stale role set cached"
+    end
+  end
+
+  test "moving dept-nda to another type, and back, purges the cached role set" do
+    document = create_document(Document::DEPT_NDA_TAG)
+
+    with_cache_store do |cache|
+      [Document::TYPE_CONTENT, Document::TYPE_AGREEMENT].each do |type|
+        key = seed_role_cache
+
+        document.update!(association_type: type)
+
+        assert_not cache.exist?(key), "making the NDA #{type} left a stale role set cached"
+      end
     end
   end
 
@@ -193,7 +207,7 @@ class RoleCacheInvalidationTest < ActiveSupport::TestCase
   # person_create_id / person_update_id are NOT NULL in the schema even though
   # the associations are declared optional.
   def create_document(tag)
-    Document.create!(tag: tag, description: "#{tag} test document", body: "body",
+    Document.create!(association_type: Document::TYPE_AGREEMENT, association_key: tag, description: "#{tag} test document", body: "body",
                      person_create_id: Current.person.id, person_update_id: Current.person.id)
   end
 

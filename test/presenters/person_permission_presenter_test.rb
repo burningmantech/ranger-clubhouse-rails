@@ -298,7 +298,8 @@ class PersonPermissionPresenterTest < ActiveSupport::TestCase
 
   # person_create_id / person_update_id are NOT NULL in the schema.
   def create_nda
-    Document.create!(tag: Document::DEPT_NDA_TAG, description: "Department NDA", body: "body",
+    Document.create!(association_type: Document::TYPE_AGREEMENT, association_key: Document::DEPT_NDA_TAG,
+                     description: "Department NDA", body: "body",
                      person_create_id: Current.person.id, person_update_id: Current.person.id)
   end
 

@@ -10,6 +10,6 @@
   <% end %>
 <% end %>
 
-<%= render "common/resource_documents/document", document: @document, entity: @team,
+<%= render "common/resource_documents/document", document: @document,
            edit_path: teams_positions_edit_team_document_path(@team),
            empty_message: "No team document has been written for #{@team.title} yet." %>

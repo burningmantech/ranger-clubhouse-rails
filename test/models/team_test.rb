@@ -2,8 +2,8 @@
 
 require "test_helper"
 
-# The team side of resource documents: the tag and title a first document is
-# filed under, and who may write a team's document at all.
+# The team side of resource documents: what a first document is named, and who
+# may write a team's document at all.
 class TeamTest < ActiveSupport::TestCase
   include TimesheetAdminTestHelper # ensure_role / grant_role
 
@@ -22,24 +22,16 @@ class TeamTest < ActiveSupport::TestCase
 
   teardown { Current.reset }
 
-  # --- the tag and title (Laravel's buildResourceTag / buildResourceTitle) ----
+  # --- the document's name (Laravel's buildResourceTitle) ---------------------
 
-  test "a title that names its type is filed under the title alone" do
-    assert_equal "dirt-team-info", @team.build_resource_tag
+  test "a title that names its type names the document alone" do
     assert_equal "DIRT Team Document", @team.build_resource_title
   end
 
   test "a title that does not name its type gets the type added" do
     council = Team.new(title: "Council", type: Team::TYPE_CADRE)
 
-    assert_equal "council-cadre-info", council.build_resource_tag
     assert_equal "Council Cadre Document", council.build_resource_title
-  end
-
-  # Upstream's Str::kebab keeps the dot ("volunteer-coords.-cadre-info").
-  test "punctuation is dropped from the tag" do
-    assert_equal "volunteer-coords-cadre-info",
-                 Team.new(title: "Volunteer Coords. Cadre", type: Team::TYPE_CADRE).build_resource_tag
   end
 
   # --- who may write a team's document ----------------------------------------

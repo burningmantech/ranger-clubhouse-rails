@@ -245,7 +245,7 @@ class TeamsPositions::TeamRecordsController < ApplicationController
   end
 
   def team_params
-    params.expect(team: [:title, :type, :branch, :email, :resource_tag, :description,
+    params.expect(team: [:title, :type, :branch, :email, :description,
                          :active, :mvr_eligible, :pvr_eligible,
                          :awards_eligible, :include_in_directory])
   end

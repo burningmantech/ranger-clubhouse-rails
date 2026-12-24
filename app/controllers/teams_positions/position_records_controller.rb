@@ -316,7 +316,7 @@ class TeamsPositions::PositionRecordsController < ApplicationController
 
   def position_params
     permitted = params.expect(position: [
-      :title, :short_title, :type, :resource_tag, :min, :max,
+      :title, :short_title, :type, :min, :max,
       :ranger_scheduling_header, :applicant_scheduling_header,
       :active, :all_rangers, :new_user_eligible, :cruise_direction,
       :team_id, :team_category, :deselect_on_team_join,

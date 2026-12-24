@@ -25,7 +25,7 @@
           </li>
         <% end %>
       </ul>
-      <% documented = @membership.teams.select { |team| @team_documents.key?(team.resource_tag) } %>
+      <% documented = @membership.teams.select { |team| @team_documents.key?(team.id) } %>
       <% if documented.any? %>
         <div class="flex flex-wrap items-center gap-2 mt-3">
           <span class="font-semibold text-heading me-1">Team Documents</span>

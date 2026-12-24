@@ -11,8 +11,8 @@ class Me::OperationalSummaryController < ApplicationController
     @positions = PersonPosition.retrieve_all_for_person(current_user)
     @membership = Membership.retrieve_for_person(current_user)
     # Which of the person's teams have a document to read (Me::TeamDocumentsController),
-    # keyed by the pointer as the team stores it. Never a body: the Mentor team's runs to megabytes.
-    @team_documents = Document.listed_by_pointer(@membership.teams.map(&:resource_tag))
+    # keyed by team id. Never a body: the Mentor team's runs to megabytes.
+    @team_documents = Document.listed_for_teams(@membership.teams)
     @certifications = PersonCertification.retrieve_all_for_person(current_user.id)
 
     ticketing_period = setting(Setting::TICKETING_PERIOD)

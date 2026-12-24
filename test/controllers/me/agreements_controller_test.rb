@@ -14,7 +14,8 @@ class Me::AgreementsControllerTest < ActionDispatch::IntegrationTest
   end
 
   def create_agreement_document(tag = TAG)
-    Document.create!(tag:, description: "Behavioral Standards", body: "<p>Be excellent.</p>",
+    Document.create!(association_type: Document::TYPE_AGREEMENT, association_key: tag,
+                     description: "Behavioral Standards", body: "<p>Be excellent.</p>",
                      person_create_id: @person.id, person_update_id: @person.id)
   end
 

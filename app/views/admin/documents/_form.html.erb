@@ -2,20 +2,44 @@
             @document.persisted? ? admin_document_path(@document) : admin_documents_path) do |f| %>
   <%= f.fieldset "Identity", icon: "tag", icon_type: :solid do %>
     <%= ui_callout_box :warning do %>
-      <strong>The Clubhouse finds this document by its tag.</strong>
-      Change the tag and whatever reads it stops finding it. Leave it alone unless the
-      Tech Team asks you to change it.
+      <strong>The Clubhouse finds this document by what it belongs to.</strong>
+      Change its type, team, position, or tag and the page that shows it stops finding it.
+      Leave them alone unless the Tech Team asks you to change them.
     <% end %>
 
-    <%= form_row do %>
-      <%= f.text_field :tag, label: "Tag", required: true, maxlength: 191, width: "w-full sm:w-72",
-                       help_text: "Lowercase, no spaces, and different from every other tag." %>
-      <%= f.number_field :refresh_time, label: "Refresh Minutes", width: "w-full sm:w-44",
-                         help_text: "Bookmark pages only: how often the kiosk reloads." %>
+    <%# One value, association_key, in three fields: only the one for the chosen
+        type is shown and sent. %>
+    <% type = @document.association_type %>
+    <%= form_row data: { controller: "document-association" } do %>
+      <%= f.select :association_type, Document::TYPE_LABELS.invert.to_a,
+                   { label: "Type", required: true, prompt: "Select a type", width: "w-full sm:w-64",
+                     help_text: "Anyone can read a Bookmark, without signing in." },
+                   { data: { document_association_target: "type", action: "change->document-association#sync" } } %>
+
+      <% @owner_choices.each do |owner_type, choices| %>
+        <% shown = type == owner_type %>
+        <%= tag.div hidden: !shown, data: { document_association_target: "field", types: owner_type } do %>
+          <%# selected: the choices hold ids as numbers, the document as text. %>
+          <%= f.select :association_key, choices,
+                       { label: owner_type.capitalize, required: true, prompt: "Select a #{owner_type}", width: "w-full sm:w-72",
+                         selected: (choices.map(&:last).find { |id| id.to_s == @document.association_key } if shown) },
+                       { id: "document_association_key_#{owner_type}", disabled: !shown } %>
+        <% end %>
+      <% end %>
+
+      <% tag_types = Document::TYPE_LABELS.keys - Document::RECORD_TYPES %>
+      <% shown = tag_types.include?(type) %>
+      <%= tag.div hidden: !shown, data: { document_association_target: "field", types: tag_types.join(" ") } do %>
+        <%= f.text_field :association_key, label: "Tag", required: true, width: "w-full sm:w-72",
+                         value: (@document.association_key if shown), disabled: !shown,
+                         help_text: "Lowercase, no spaces, and different from every other tag of its type." %>
+      <% end %>
     <% end %>
 
-    <%= f.text_field :description, label: "One-Line Description", required: true,
-                     maxlength: 191, width: "w-full sm:w-96",
+    <%= f.number_field :refresh_time, label: "Refresh Minutes", width: "w-full sm:w-44",
+                       help_text: "Bookmark pages only: how often the kiosk reloads." %>
+
+    <%= f.text_field :description, label: "One-Line Description", required: true, width: "w-full sm:w-96",
                      help_text: "Names this document in the list. Say what it is for." %>
   <% end %>
 
@@ -31,8 +55,8 @@
       <%= delete_button admin_document_path(@document), "Delete Document",
                         confirm_modal: {
                           title: "Confirm Document Deletion",
-                          message: "Delete #{@document.tag_was}? " \
-                                   "Any page that reads this tag will stop finding it. This cannot be undone.",
+                          message: "Delete “#{@document.description_was}”? " \
+                                   "The page that shows it will stop finding it. This cannot be undone.",
                           confirm_label: "Delete Document",
                           method: :delete
                         } %>

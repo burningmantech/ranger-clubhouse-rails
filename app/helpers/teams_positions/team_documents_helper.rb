@@ -12,24 +12,11 @@ module TeamsPositions::TeamDocumentsHelper
   end
 
   # One team's row on the index. Most teams have no document, so saying so is
-  # the row's ordinary text; only a pointer that leads nowhere -- its document
-  # deleted, or a tag no resource document may have (Document.resource_tag) --
-  # and a team no longer active earn a badge. The team's own page says more.
+  # the row's ordinary text; only a team no longer active earns a badge.
   def team_document_row(team, document)
-    problem = team_document_pointer_problem(team, document)
-    meta = document ? team_document_updated(document) : ("No document yet" unless problem)
-
     ui_drill_down_row teams_positions_team_document_path(team), team.title,
-                      id: "team-#{team.id}", meta:,
-                      badges: [(ui_badge(problem, :error, size: "base") if problem),
-                               (ui_badge("Inactive", :secondary, size: "base") unless team.active)]
-  end
-
-  private
-
-  def team_document_pointer_problem(team, document)
-    return nil if document || team.resource_tag.blank?
-
-    Document.resource_tag(team.resource_tag) ? "Document missing" : "Tag cannot be used"
+                      id: "team-#{team.id}",
+                      meta: document ? team_document_updated(document) : "No document yet",
+                      badges: [(ui_badge("Inactive", :secondary, size: "base") unless team.active)]
   end
 end
