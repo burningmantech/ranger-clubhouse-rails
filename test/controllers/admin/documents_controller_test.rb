@@ -84,24 +84,6 @@ class Admin::DocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "th[scope=row] .badge", text: "Team deleted"
   end
 
-  # The release before this one files a document with no type, while both run.
-  test "a document with no type is flagged, and can be given one" do
-    sign_in_as(@admin)
-
-    get admin_documents_path
-    assert_no_match(/Missing from Their Pages/, response.body)
-
-    @document.update_columns(association_type: nil, association_key: nil)
-
-    get admin_documents_path
-    assert_response :success
-    assert_match(/1 document without a type/, response.body)
-
-    get edit_admin_document_path(@document)
-    assert_response :success
-    assert_select "[data-types]:not([hidden])", count: 0
-  end
-
   test "an empty table says why it is empty" do
     Document.delete_all
 

@@ -6,7 +6,7 @@ module Admin::DocumentsHelper
   #
   # titles: titles by id, by document type
   def document_owner(document, titles)
-    return tag.span(value_or_dash(document.association_key), class: "font-mono") unless document.record_type?
+    return tag.span(document.association_key, class: "font-mono") unless document.record_type?
 
     titles[document.association_type][document.association_key.to_i] ||
       ui_badge("#{document.association_type.capitalize} deleted", :error)

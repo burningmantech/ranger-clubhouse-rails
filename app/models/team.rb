@@ -2,10 +2,6 @@ class Team < ApplicationRecord
   self.table_name = "team"
   self.inheritance_column = "none"
 
-  # Unused: a document names its team or position (Document.association_for). The
-  # next migration drops it.
-  self.ignored_columns += ["resource_tag"]
-
   # Team type constants
   TYPE_TEAM = "team"
   TYPE_CADRE = "cadre"
