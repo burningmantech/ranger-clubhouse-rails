@@ -100,15 +100,31 @@
   <% end %>
 <% end %>
 
-<%= ui_section "Vehicle Agreements", icon: "file-signature", icon_type: :solid do %>
-  <%= render "agreement_status", signature: @motorpool_signature, name: "Vehicle Use Protocol",
-             person: @person, year: @year %>
-  <%= render "agreement_status", signature: @personal_vehicle_signature, name: "Personal Vehicle Agreement",
-             person: @person, year: @year %>
-  <% if has_role?([Role::ADMIN, Role::EVENT_MANAGEMENT]) %>
-    <p class="mt-2">
-      <%= link_to "View Agreements", person_agreements_path(@person, year: @year), class: "tap-target-link" %>
-    </p>
+<%= ui_section "#{@year} Vehicle Agreements", icon: "file-signature", icon_type: :solid,
+               link: (link_to("View Agreements", person_agreements_path(@person, year: @year), class: "tap-target-link") if has_role?([Role::ADMIN, Role::EVENT_MANAGEMENT])) do %>
+  <%= ui_table full_width: true do |t| %>
+    <%= t.header do %>
+      <%= t.heading "Agreement", width: "34%" %>
+      <%= t.heading "Status", width: "18%" %>
+      <%= t.heading "Signed On", width: "26%" %>
+      <%= t.heading "Signed By", width: "22%" %>
+    <% end %>
+    <%= t.body do %>
+      <%# In title order, as on Person › Agreements. %>
+      <% [["Personal Vehicle Agreement", @personal_vehicle_signature],
+          ["Vehicle Use Protocol", @motorpool_signature]].each do |title, signature| %>
+        <%= t.row do %>
+          <%= t.row_header title %>
+          <% if signature %>
+            <%= t.cell ui_badge("Signed", :success, icon: "circle-check", icon_type: :solid, class: "whitespace-nowrap") %>
+          <% else %>
+            <%= t.cell ui_badge("Not signed", :warning, icon: "circle-minus", icon_type: :solid, class: "whitespace-nowrap") %>
+          <% end %>
+          <%= t.cell value_or_dash(datetime_format(signature&.signed_at, year: true)) %>
+          <%= t.cell agreement_signed_by(signature, @person) %>
+        <% end %>
+      <% end %>
+    <% end %>
   <% end %>
 <% end %>
 

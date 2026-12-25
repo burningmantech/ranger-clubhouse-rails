@@ -57,8 +57,9 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='person[vehicle_blacklisted]'][type='checkbox']", count: 1
     assert_select "input[type='submit'][value='Save Blacklist']", count: 1
     assert_select "body", text: /Before You Save/, count: 0
-    assert_select "p", text: /signed\s+the #{Current.year} Vehicle Use Protocol\./
-    assert_select "p", text: /not signed\s+the #{Current.year} Personal Vehicle Agreement\./
+    assert_select "main", text: /#{Current.year} Vehicle Agreements/
+    assert_equal [["Personal Vehicle Agreement", "Not signed", "—", "—"],
+                  ["Vehicle Use Protocol", "Signed", "—", "—"]], agreement_rows
     assert_select "a[href=?]", person_agreements_path(@target, year: Current.year), text: "View Agreements"
   end
 
@@ -72,13 +73,14 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
 
     get person_vehicles_path(@target, year: Current.year)
 
-    assert_equal ["Signed On: Thu Apr 2, 2026 @ 19:30 · Signed By: Self"], signature_lines
+    assert_equal [["Personal Vehicle Agreement", "Not signed", "—", "—"],
+                  ["Vehicle Use Protocol", "Signed", "Thu Apr 2, 2026 @ 19:30", "Self"]], agreement_rows
 
     get person_vehicles_path(@target, year: @past_year)
 
-    assert_equal ["Signed On: Wed Jul 9, 2025 @ 09:05 · Signed By: #{@admin.callsign}",
-                  "Signed On: — · Signed By: —"], signature_lines
-    assert_select "p a[href=?]", person_path(@admin), text: @admin.callsign
+    assert_equal [["Personal Vehicle Agreement", "Signed", "—", "—"],
+                  ["Vehicle Use Protocol", "Signed", "Wed Jul 9, 2025 @ 09:05", @admin.callsign]], agreement_rows
+    assert_select "td a[href=?]", person_path(@admin), text: @admin.callsign
   end
 
   # Clubhouse 2 offered these flags to Admin alone; Vehicle Management
@@ -110,7 +112,7 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "non-editor viewer without Agreements access sees status lines without the link" do
+  test "non-editor viewer without Agreements access sees the agreements table without the link" do
     sign_in_as(@viewer)
 
     get person_vehicles_path(@target, year: Current.year)
@@ -248,8 +250,9 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
 
   private
 
-  def signature_lines
-    css_select("p").map { |line| line.text.squish }.grep(/\ASigned On:/)
+  # Title, status, date and signer of each agreement row, top to bottom.
+  def agreement_rows
+    css_select("main tbody tr").map { |row| row.css("th, td").map { |cell| cell.text.squish } }
   end
 
   def ensure_role(id, title)
