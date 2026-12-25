@@ -33,37 +33,34 @@
     <dd>
       Members of an eligible team and anyone holding an eligible position receive the matching Motor Vehicle Record or personal vehicle authorization automatically. A sign-up-eligible position grants Motor Vehicle Record authorization only when the person signs up for one of its active shifts.
     </dd>
+    <dt>Why authorize someone who is already authorized automatically?</dt>
+    <dd>
+      A manual authorization stays when the team or position ends. Personal Vehicle Requests can always be authorized this way.
+    </dd>
     <dt>What happens when a team, position, or sign-up ends?</dt>
     <dd>
-      Automatic team, position, and sign-up rows are removed when the person leaves the team, loses the position, drops the sign-up, or the team, position, or shift is deactivated. Manual authorizations stay until an admin deletes them.
+      Automatic team, position, and sign-up authorizations are removed when the person leaves the team, loses the position, drops the sign-up, or the team, position, or shift is deactivated. Manual authorizations stay until an admin deletes them.
     </dd>
   </dl>
 <% end %>
 
-<%= ui_section "#{@year} Vehicle Authorizations", icon: "id-card", icon_type: :solid do %>
-  <%= ui_table full_width: true do |t| %>
-    <%= t.header do %>
-      <%= t.heading "Authorization" %>
-      <%= t.heading "Granted Through" %>
-      <%= t.heading "Authorized On" %>
-      <%= t.heading "Authorized By" %>
-      <%= t.heading "Action" if @can_edit %>
-    <% end %>
-    <%= t.body do %>
-      <% @authorization_rows.each do |row| %>
-        <%= t.row do %>
-          <%= t.row_header row.label, class: "whitespace-normal" %>
-          <%= t.cell authorization_granted_through(row) %>
-          <%= t.cell value_or_dash(datetime_format(row.record&.authorized_at, year: true)) %>
-          <%= t.cell authorization_authorized_by(row, @person) %>
-          <% if @can_edit %>
-            <%= t.cell authorization_action_button(row, @person, year: @year) %>
-          <% end %>
-        <% end %>
-      <% end %>
-    <% end %>
+<% approved, *requests = @authorization_cards %>
+<%= ui_section approved.label, id: "authorization-#{approved.type}", icon: "id-card", icon_type: :solid,
+               badge: authorization_badge_label(approved), badge_color: authorization_badge_color(approved) do %>
+  <% if approved.manual || approved.imported.nil? %>
+    <%= render "manual_authorization", card: approved, person: @person, year: @year, can_edit: @can_edit %>
+  <% end %>
+  <% if approved.imported %>
+    <div>Automatic import, <%= value_or_dash(datetime_format(approved.imported.authorized_at, year: true)) %></div>
   <% end %>
 <% end %>
+
+<div class="flex flex-col lg:flex-row lg:gap-4">
+  <% requests.each do |card| %>
+    <%= render "authorization_request_card", card:, person: @person, year: @year,
+               is_current_year: @is_current_year, can_edit: @can_edit %>
+  <% end %>
+</div>
 
 <% if @can_edit %>
   <%= ui_section "Dashboard Steps", icon: "sliders", icon_type: :solid do %>

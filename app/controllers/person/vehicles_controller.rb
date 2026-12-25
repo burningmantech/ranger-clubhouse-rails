@@ -68,7 +68,7 @@ class Person::VehiclesController < ApplicationController
     @can_edit = @is_current_year && can?(:manage_vehicles)
     @can_admin = can?(:manage_vehicles)
 
-    @authorization_rows = PersonAuthorizationsPresenter.rows_for(@person.id, @year)
+    @authorization_cards = PersonAuthorizationsPresenter.cards_for(@person.id, @year)
 
     @motorpool_signature, @personal_vehicle_signature =
       PersonAgreement.where(person_id: @person.id, year: @year).includes(:signed_by).index_by(&:agreement_tag)

@@ -1432,9 +1432,10 @@ Reach it: `GET /person/:person_id/vehicles` → Person › Event & Credentials �
 Gate: page `PersonConcern::VIEW_ROLES`; every write is `ADMIN` only (`authorize_ability :manage_vehicles`, as Clubhouse 2's event-info page and `PersonFilter::RANGER_ADMIN_FIELDS` — `VEHICLE_MANAGEMENT` only reads here); authorization and muted-step updates also need the present year, `update_blacklist` has no year gate
 Controller: `app/controllers/person/vehicles_controller.rb` (`index`, `update_authorization`, `update_muted_steps`, `update_blacklist`)
 Owner: `VehicleEligibility` (`app/lib/vehicle_eligibility.rb`), `PersonAuthorization` (`app/models/person_authorization.rb`), `PersonAuthorizationsPresenter` (`app/presenters/person_authorizations_presenter.rb`), `Person::VehiclesHelper` (`app/helpers/person/vehicles_helper.rb`), `PersonEvent` (`app/models/person_event.rb`, dashboard-step mutes only), `PersonAgreement` (`app/models/person_agreement.rb`, read-only agreement status; edited only on Person › Agreements)
-Touches: `person_authorization` (w), `person_event` (w), `person` (w), `action_logs` (w), `person_agreement`, `team`, `position`, `slot`
+Touches: `person_authorization` (w), `person_event` (w), `person` (w), `action_logs` (w), `person_agreement`, `person_position`, `team`, `position`, `slot`
 Verify: `test/controllers/person/vehicles_controller_test.rb`, `test/lib/vehicle_eligibility_test.rb`, `test/lib/vehicle_eligibility_sync_test.rb`
 Trap: The `!` search (`Autocomplete::VehicleAdapter`) lands here with no `year` (`!ABC:2024` still shows the present year), and this page never reads `vehicle` — registrations live at `/vehicles/registry`.
+Trap: Authorize for the personal vehicle request shows even when a team or position already authorizes the person, on purpose; the sign-up positions held are listed for the current year only.
 
 ### Person › Pogs
 Reach it: `GET /person/:person_id/pogs` → Person › Event & Credentials › Pogs; new `GET /person/:person_id/pogs/new` → `POST /person/:person_id/pogs`; edit `GET /person/:person_id/pogs/:id/edit` → `PATCH /person/:person_id/pogs/:id`

@@ -1,0 +1,11 @@
+<%# locals: (card:, person:, year:, can_edit:) %>
+<div class="flex flex-wrap items-center justify-between gap-2">
+  <div>
+    <% if card.manual %>
+      <%= value_or_dash(datetime_format(card.manual.authorized_at, year: true)) %> by <%= authorization_authorized_by(card.manual, person) %>
+    <% else %>
+      <span class="text-stone-muted">None</span>
+    <% end %>
+  </div>
+  <%= authorization_action_button(card, person, year:) if can_edit %>
+</div>

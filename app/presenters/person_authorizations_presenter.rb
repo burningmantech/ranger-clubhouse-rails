@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
-# Builds the display rows for Person › Vehicles' authorizations table, loading
-# team, position, and slot titles in one query per table.
+# Builds the display cards for Person › Vehicles' authorizations sections,
+# loading team, position, slot, and held sign-up position titles in one query
+# per table.
 class PersonAuthorizationsPresenter
   TYPES = [
     [PersonAuthorization::ORG_VEHICLE_INSURANCE, "Motor Vehicle Record Approved"],
@@ -9,22 +10,25 @@ class PersonAuthorizationsPresenter
     [PersonAuthorization::PERSONAL_VEHICLE, "May Submit a Personal Vehicle Request"]
   ].freeze
 
-  SOURCE_ORDER = {
-    PersonAuthorization::MANUAL => 0,
-    PersonAuthorization::AUTOMATIC => 1,
-    PersonAuthorization::THRU_TEAM => 2,
-    PersonAuthorization::THRU_POSITION => 3,
-    PersonAuthorization::THRU_SIGNUP => 4
-  }.freeze
+  SignupShift = Data.define(:slot, :record)
+  SignupPosition = Data.define(:title, :shifts)
 
-  Row = Struct.new(:authorization_type, :label, :record, :source_title, :slot, :other_rows, keyword_init: true) do
-    def authorized? = !record.nil?
+  Card = Struct.new(:type, :label, :manual, :imported, :teams, :positions, :signups, :supports_signups,
+                    keyword_init: true) do
+    def authorized?
+      !manual.nil? || !imported.nil? || teams.any? || positions.any? || signups.any? { |s| s.shifts.any? }
+    end
 
-    def manual? = record&.authorized_thru == PersonAuthorization::MANUAL
+    def other_authorization_names
+      names = []
+      names << "Automatic import" if imported
+      names.concat(teams, positions, signups.filter_map { |s| s.title if s.shifts.any? })
+      names.uniq
+    end
   end
 
-  def self.rows_for(person_id, year)
-    new(person_id, year).rows
+  def self.cards_for(person_id, year)
+    new(person_id, year).cards
   end
 
   def initialize(person_id, year)
@@ -32,21 +36,14 @@ class PersonAuthorizationsPresenter
     @year = year
   end
 
-  def rows
+  def cards
     records = PersonAuthorization.where(person_id: @person_id, year: @year).includes(:authorized_by).to_a
     titles = load_source_titles(records)
+    held_signup_positions = load_held_signup_positions
     by_type = records.group_by(&:authorization_type)
 
-    TYPES.flat_map do |type, label|
-      type_records = by_type[type]
-      if type_records.blank?
-        [Row.new(authorization_type: type, label:, record: nil, source_title: nil, slot: nil, other_rows: [])]
-      else
-        built = type_records.map { |record| build_row(type, label, record, titles) }
-                            .sort_by { |row| sort_key(row) }
-        built.each { |row| row.other_rows = built.reject { |other| other.equal?(row) } }
-        built
-      end
+    TYPES.map do |type, label|
+      build_card(type, label, by_type.fetch(type, []), titles, held_signup_positions)
     end
   end
 
@@ -65,43 +62,63 @@ class PersonAuthorizationsPresenter
     { teams:, slots:, positions: }
   end
 
-  def build_row(type, label, record, titles)
-    slot = nil
-    source_title =
-      case record.authorized_thru
-      when PersonAuthorization::THRU_TEAM
-        titles[:teams][record.entity_id]
-      when PersonAuthorization::THRU_POSITION
-        titles[:positions][record.entity_id]
-      when PersonAuthorization::THRU_SIGNUP
-        slot = titles[:slots][record.entity_id]
-        titles[:positions][slot.position_id] if slot
+  def load_held_signup_positions
+    return {} unless @year == Current.year
+
+    Position.joins(:person_position)
+            .where(active: true, mvr_signup_eligible: true, person_position: { person_id: @person_id })
+            .pluck(:id, :title)
+            .to_h
+  end
+
+  def build_card(type, label, type_records, titles, held_signup_positions)
+    supports_signups = PersonAuthorization::ALLOWED_SOURCES.fetch(type, []).include?(PersonAuthorization::THRU_SIGNUP)
+    manual = type_records.find { |r| r.authorized_thru == PersonAuthorization::MANUAL }
+    imported = type_records.find { |r| r.authorized_thru == PersonAuthorization::AUTOMATIC }
+
+    teams = type_records
+            .select { |r| r.authorized_thru == PersonAuthorization::THRU_TEAM }
+            .map { |r| titles[:teams][r.entity_id] || "Team ##{r.entity_id}" }
+            .sort_by(&:downcase)
+
+    positions = type_records
+                .select { |r| r.authorized_thru == PersonAuthorization::THRU_POSITION }
+                .map { |r| titles[:positions][r.entity_id] || "Position ##{r.entity_id}" }
+                .sort_by(&:downcase)
+
+    signups = build_signups(type_records, titles, supports_signups ? held_signup_positions : {})
+
+    Card.new(type:, label:, manual:, imported:, teams:, positions:, signups:, supports_signups:)
+  end
+
+  def build_signups(type_records, titles, held_signup_positions)
+    grouped = {}
+
+    type_records.each do |record|
+      next unless record.authorized_thru == PersonAuthorization::THRU_SIGNUP
+
+      slot = titles[:slots][record.entity_id]
+      if slot
+        key = [:position, slot.position_id]
+        title = titles[:positions][slot.position_id] || "Position ##{slot.position_id}"
+      else
+        key = [:deleted_slot, record.entity_id]
+        title = "Sign-up ##{record.entity_id}"
       end
 
-    Row.new(authorization_type: type, label:, record:, source_title:, slot:, other_rows: [])
-  end
-
-  def sort_key(row)
-    record = row.record
-    [
-      SOURCE_ORDER.fetch(record.authorized_thru, 99),
-      sort_title(row).downcase,
-      row.slot&.begins || Time.at(0),
-      record.entity_id
-    ]
-  end
-
-  def sort_title(row)
-    record = row.record
-    case record.authorized_thru
-    when PersonAuthorization::THRU_TEAM
-      row.source_title || "Team ##{record.entity_id}"
-    when PersonAuthorization::THRU_POSITION
-      row.source_title || "Position ##{record.entity_id}"
-    when PersonAuthorization::THRU_SIGNUP
-      row.slot ? (row.source_title || "Position ##{row.slot.position_id}") : "Sign-up ##{record.entity_id}"
-    else
-      ""
+      grouped[key] ||= { title:, shifts: [] }
+      grouped[key][:shifts] << SignupShift.new(slot:, record:)
     end
+
+    held_signup_positions.each do |position_id, title|
+      grouped[[:position, position_id]] ||= { title:, shifts: [] }
+    end
+
+    grouped.values
+           .map do |entry|
+             shifts = entry[:shifts].sort_by { |s| [s.slot&.begins || Time.at(0), s.record.entity_id] }
+             SignupPosition.new(title: entry[:title], shifts:)
+           end
+           .sort_by { |s| s.title.downcase }
   end
 end

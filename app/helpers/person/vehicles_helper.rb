@@ -1,54 +1,60 @@
 # frozen_string_literal: true
 
 module Person::VehiclesHelper
-  def authorization_granted_through(row)
-    unless row.authorized?
-      return ui_badge("Not authorized", :secondary, icon: "circle-minus", icon_type: :solid, class: "whitespace-nowrap")
-    end
-
-    authorization_source_label(row)
+  def authorization_badge_label(card)
+    card.authorized? ? "Authorized" : "Not authorized"
   end
 
-  def authorization_authorized_by(row, person)
-    return value_or_dash(nil) unless row.authorized?
+  def authorization_badge_color(card)
+    card.authorized? ? :success : :secondary
+  end
 
-    record = row.record
-    if record.authorized_by_id.present?
-      return "Self" if record.authorized_by_id == person.id
+  def authorization_authorized_by(record, person)
+    return value_or_dash(nil) if record.authorized_by_id.blank?
+    return "Self" if record.authorized_by_id == person.id
 
-      person_display_link(record.authorized_by, record.authorized_by_id)
-    elsif row.manual?
-      value_or_dash(nil)
+    person_display_link(record.authorized_by, record.authorized_by_id)
+  end
+
+  def authorization_signup_empty_message(card, is_current_year:)
+    return "No position grants this through a sign-up." unless card.supports_signups
+
+    is_current_year ? "Holds no position that needs a sign-up." : "No sign-up granted this."
+  end
+
+  def authorization_signup_shift_line(shift, person)
+    record = shift.record
+    date = datetime_format(record.authorized_at, year: true)
+
+    detail =
+      if record.authorized_by_id.present?
+        by = authorization_authorized_by(record, person)
+        date.present? ? safe_join([date, " by ", by]) : safe_join(["by ", by])
+      elsif date.present?
+        safe_join(["automatically ", date])
+      else
+        "automatically"
+      end
+
+    start = shift.slot ? datetime_format(shift.slot.begins, tz: shift.slot.timezone) : ""
+    if start.present?
+      safe_join([start, " shift, authorized ", detail])
     else
-      "Automatic"
+      safe_join(["Authorized ", detail])
     end
   end
 
-  def authorization_action_button(row, person, year:)
-    if !row.authorized?
-      button_link(
-        "Authorize", :secondary,
-        update_authorization_person_vehicles_path(person, year:, authorizations: { row.authorization_type => "1" }),
-        method: :patch,
-        data: {
-          turbo_confirm: confirm_modal_dialog(
-            title: "Authorize",
-            message: "Authorize #{person.callsign} for #{row.label}? " \
-                     "You will be shown as the person who authorized it.",
-            confirm_label: "Authorize"
-          )
-        }
-      )
-    elsif row.manual?
-      message = "Delete #{person.callsign}'s #{row.label} authorization? This cannot be undone."
-      if row.other_rows.any?
-        others = row.other_rows.map { |other| authorization_source_text(other) }.to_sentence
-        message = "#{message} It stays authorized through #{others}."
+  def authorization_action_button(card, person, year:)
+    if card.manual
+      message = "Delete #{person.callsign}'s #{card.label} authorization? This cannot be undone."
+      others = card.other_authorization_names
+      if others.any?
+        message = "#{message} It stays authorized through #{others.to_sentence}."
       end
 
       button_link(
         "Delete Authorization", :secondary,
-        update_authorization_person_vehicles_path(person, year:, authorizations: { row.authorization_type => "0" }),
+        update_authorization_person_vehicles_path(person, year:, authorizations: { card.type => "0" }),
         method: :patch,
         data: {
           turbo_confirm: confirm_modal_dialog(
@@ -59,37 +65,20 @@ module Person::VehiclesHelper
           )
         }
       )
-    end
-  end
-
-  private
-
-  def authorization_source_label(row)
-    record = row.record
-    return authorization_source_text(row) unless record.authorized_thru == PersonAuthorization::THRU_SIGNUP && row.slot
-
-    title = row.source_title || "Position ##{row.slot.position_id}"
-    start = datetime_format(row.slot.begins, tz: row.slot.timezone)
-    start.present? ? safe_join(["Sign-up: #{title}, ", start]) : "Sign-up: #{title}"
-  end
-
-  def authorization_source_text(row)
-    record = row.record
-    case record.authorized_thru
-    when PersonAuthorization::MANUAL
-      "Manual"
-    when PersonAuthorization::AUTOMATIC
-      "Automatic import"
-    when PersonAuthorization::THRU_TEAM
-      row.source_title ? "Team: #{row.source_title}" : "Team ##{record.entity_id}"
-    when PersonAuthorization::THRU_POSITION
-      row.source_title ? "Position: #{row.source_title}" : "Position ##{record.entity_id}"
-    when PersonAuthorization::THRU_SIGNUP
-      return "Sign-up ##{record.entity_id}" unless row.slot
-
-      title = row.source_title || "Position ##{row.slot.position_id}"
-      start = row.slot.begins&.strftime(DateTimeHelper::MONTH_DAY_TIME)
-      start.present? ? "Sign-up: #{title}, #{start}" : "Sign-up: #{title}"
+    elsif !card.authorized? || card.type == PersonAuthorization::PERSONAL_VEHICLE
+      button_link(
+        "Authorize", :secondary,
+        update_authorization_person_vehicles_path(person, year:, authorizations: { card.type => "1" }),
+        method: :patch,
+        data: {
+          turbo_confirm: confirm_modal_dialog(
+            title: "Authorize",
+            message: "Authorize #{person.callsign} for #{card.label}? " \
+                     "You will be shown as the person who authorized it.",
+            confirm_label: "Authorize"
+          )
+        }
+      )
     end
   end
 end
