@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_25_000002) do
   create_table "access_document", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "person_id", null: false
     t.column "type", "enum('gift_ticket','lsd_ticket','special_price_ticket','staff_credential','vehicle_pass_sp','vehicle_pass_gift','vehicle_pass_lsd','work_access_pass','work_access_pass_so')", null: false
@@ -506,7 +506,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_000001) do
     t.boolean "vintage", default: false, null: false
     t.string "callsign_normalized", limit: 128, null: false
     t.string "callsign_soundex", limit: 128, null: false
-    t.boolean "behavioral_agreement", default: false, null: false
     t.string "callsign_pronounce", limit: 200
     t.timestamp "logged_in_at"
     t.timestamp "last_seen_at"
@@ -651,13 +650,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_000001) do
     t.integer "year", null: false
     t.boolean "may_request_stickers", default: false, null: false
     t.boolean "org_vehicle_insurance", default: false, null: false
-    t.boolean "signed_motorpool_agreement", default: false, null: false
-    t.boolean "signed_personal_vehicle_agreement", default: false, null: false
-    t.boolean "asset_authorized", default: false, null: false
     t.datetime "timesheet_confirmed_at", precision: nil
     t.boolean "timesheet_confirmed", default: false, null: false
-    t.boolean "sandman_affidavit", default: false, null: false
-    t.boolean "signed_nda", default: false, null: false
     t.datetime "ticketing_started_at", precision: nil
     t.datetime "ticketing_last_visited_at", precision: nil
     t.datetime "ticketing_finished_at", precision: nil
