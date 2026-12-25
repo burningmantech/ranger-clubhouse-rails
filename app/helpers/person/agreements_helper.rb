@@ -13,8 +13,7 @@ module Person::AgreementsHelper
     end
   end
 
-  def agreement_signed_by(agreement, person)
-    signature = agreement.signature
+  def agreement_signed_by(signature, person)
     return value_or_dash(nil) unless signature
     return "Self" if signature.signed_by_id == person.id
 

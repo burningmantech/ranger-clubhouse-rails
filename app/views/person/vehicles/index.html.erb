@@ -101,22 +101,10 @@
 <% end %>
 
 <%= ui_section "Vehicle Agreements", icon: "file-signature", icon_type: :solid do %>
-  <p>
-    <% if @motorpool_agreement_signed %>
-      <%= ui_badge "signed", :success %>
-    <% else %>
-      <%= ui_badge "not signed", :warning %>
-    <% end %>
-    the <%= @year %> Vehicle Use Protocol.
-  </p>
-  <p>
-    <% if @personal_vehicle_agreement_signed %>
-      <%= ui_badge "signed", :success %>
-    <% else %>
-      <%= ui_badge "not signed", :warning %>
-    <% end %>
-    the <%= @year %> Personal Vehicle Agreement.
-  </p>
+  <%= render "agreement_status", signature: @motorpool_signature, name: "Vehicle Use Protocol",
+             person: @person, year: @year %>
+  <%= render "agreement_status", signature: @personal_vehicle_signature, name: "Personal Vehicle Agreement",
+             person: @person, year: @year %>
   <% if has_role?([Role::ADMIN, Role::EVENT_MANAGEMENT]) %>
     <p class="mt-2">
       <%= link_to "View Agreements", person_agreements_path(@person, year: @year), class: "tap-target-link" %>

@@ -60,9 +60,9 @@ class Person::VehiclesController < ApplicationController
     @can_edit = @is_current_year && can?(:manage_vehicles)
     @can_admin = can?(:manage_vehicles)
 
-    signed = PersonAgreement.signed_tags(@person.id, @year)
-    @motorpool_agreement_signed = signed.include?(Document::MOTORPOOL_POLICY_TAG)
-    @personal_vehicle_agreement_signed = signed.include?(Document::PERSONAL_VEHICLE_AGREEMENT_TAG)
+    @motorpool_signature, @personal_vehicle_signature =
+      PersonAgreement.where(person_id: @person.id, year: @year).includes(:signed_by).index_by(&:agreement_tag)
+                     .values_at(Document::MOTORPOOL_POLICY_TAG, Document::PERSONAL_VEHICLE_AGREEMENT_TAG)
 
     @mvr_eligible = VehicleEligibility.is_mvr_eligible?(@person.id, @person_event, @year)
     @mvr_positions = Position.vehicle_eligible_for_person("mvr", @person.id)

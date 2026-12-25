@@ -62,6 +62,25 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", person_agreements_path(@target, year: Current.year), text: "View Agreements"
   end
 
+  test "a signed agreement says when it was signed and by whom, an unsigned one does not" do
+    record_agreement(@target, Document::MOTORPOOL_POLICY_TAG, year: Current.year,
+                     signed_at: Time.zone.local(2026, 4, 2, 19, 30, 0), signed_by_id: @target.id)
+    record_agreement(@target, Document::MOTORPOOL_POLICY_TAG, year: @past_year,
+                     signed_at: Time.zone.local(2025, 7, 9, 9, 5, 0), signed_by_id: @admin.id)
+    record_agreement(@target, Document::PERSONAL_VEHICLE_AGREEMENT_TAG, year: @past_year)
+    sign_in_as(@admin)
+
+    get person_vehicles_path(@target, year: Current.year)
+
+    assert_equal ["Signed On: Thu Apr 2, 2026 @ 19:30 · Signed By: Self"], signature_lines
+
+    get person_vehicles_path(@target, year: @past_year)
+
+    assert_equal ["Signed On: Wed Jul 9, 2025 @ 09:05 · Signed By: #{@admin.callsign}",
+                  "Signed On: — · Signed By: —"], signature_lines
+    assert_select "p a[href=?]", person_path(@admin), text: @admin.callsign
+  end
+
   # Clubhouse 2 offered these flags to Admin alone; Vehicle Management
   # (with Event Management here) only reads them, and sees the Agreements link.
   test "vehicle manager sees no edit forms and sees the View Agreements link" do
@@ -228,6 +247,10 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def signature_lines
+    css_select("p").map { |line| line.text.squish }.grep(/\ASigned On:/)
+  end
 
   def ensure_role(id, title)
     role = Role.find_or_initialize_by(id: id)

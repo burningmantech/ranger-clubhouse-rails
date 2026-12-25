@@ -18,7 +18,7 @@
         <% end %>
         <%= t.cell agreement_status_badge(agreement, current:) %>
         <%= t.cell value_or_dash(datetime_format(agreement.signature&.signed_at, year: true)) %>
-        <%= t.cell agreement_signed_by(agreement, person) %>
+        <%= t.cell agreement_signed_by(agreement.signature, person) %>
         <%= t.cell value_or_dash(mdy_format(agreement.signature&.agreement_version)) %>
         <% if can_edit %>
           <%= t.cell agreement_action_button(agreement, person, year:) %>
