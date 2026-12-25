@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_000002) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_000001) do
   create_table "access_document", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "person_id", null: false
     t.column "type", "enum('gift_ticket','lsd_ticket','special_price_ticket','staff_credential','vehicle_pass_sp','vehicle_pass_gift','vehicle_pass_lsd','work_access_pass','work_access_pass_so')", null: false
@@ -597,6 +597,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_000002) do
     t.index ["asset_id"], name: "asset_id"
     t.index ["attachment_id"], name: "fk_rails_120a87780c"
     t.index ["person_id", "checked_out"], name: "person_asset_person_id_checked_out_index"
+  end
+
+  create_table "person_authorization", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
+    t.bigint "person_id", null: false
+    t.integer "year", null: false
+    t.string "authorization_type", null: false
+    t.string "authorized_thru", null: false
+    t.bigint "entity_id", default: 0, null: false
+    t.bigint "authorized_by_id"
+    t.datetime "authorized_at"
+    t.index ["person_id", "year", "authorization_type", "authorized_thru", "entity_id"], name: "idx_person_authorization_unique", unique: true
+    t.index ["year", "authorization_type"], name: "index_person_authorization_on_year_and_authorization_type"
   end
 
   create_table "person_award", id: { type: :bigint, unsigned: true }, charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
@@ -1732,6 +1744,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_000002) do
   add_foreign_key "person_asset", "asset"
   add_foreign_key "person_asset", "asset_attachment", column: "attachment_id", on_delete: :nullify
   add_foreign_key "person_asset", "person"
+  add_foreign_key "person_authorization", "person"
   add_foreign_key "person_award", "award"
   add_foreign_key "person_award", "person"
   add_foreign_key "person_award", "position"
