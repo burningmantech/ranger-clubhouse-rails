@@ -34,6 +34,7 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
     PersonEvent.where(person_id: @target.id).delete_all
     PersonAgreement.where(person_id: @target.id).delete_all
     PersonAuthorization.where(person_id: @target.id).delete_all
+    PersonPosition.where(person_id: @target.id).delete_all
     @target.update!(vehicle_blacklisted: false)
   end
 
@@ -43,7 +44,7 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
     Rails.cache.clear
   end
 
-  test "admin current-year page shows authorizations table, dashboard steps form, agreements, and blacklist" do
+  test "admin current-year page shows authorization cards, dashboard steps form, agreements, and blacklist" do
     record_agreement(@target, Document::MOTORPOOL_POLICY_TAG, year: Current.year)
     sign_in_as(@admin)
 
@@ -54,6 +55,8 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
     assert_select "details summary", text: /How This Page Works/
     assert_select "details", text: /valid Burning Man driving permit/
     assert_select "details", text: /sign-up-eligible position/
+    assert_select "details dt", text: "Why authorize someone who is already authorized automatically?"
+    assert_select "details dd", text: /Personal Vehicle Requests can always be authorized this way\./
 
     assert_select "input[name='person_event[org_vehicle_insurance]']", count: 0
     assert_select "input[name='person_event[mvr_eligible]']", count: 0
@@ -61,11 +64,22 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type='submit'][value='Save MVR Flags']", count: 0
     assert_select "input[type='submit'][value='Save PVR Flags']", count: 0
 
-    assert_equal [
-      ["Motor Vehicle Record Approved", "Not authorized", "—", "—", "Authorize"],
-      ["May Submit a Motor Vehicle Record Request", "Not authorized", "—", "—", "Authorize"],
-      ["May Submit a Personal Vehicle Request", "Not authorized", "—", "—", "Authorize"]
-    ], authorization_rows
+    approved = section_for(PersonAuthorization::ORG_VEHICLE_INSURANCE)
+    assert_equal "Not authorized", section_badge(PersonAuthorization::ORG_VEHICLE_INSURANCE)
+    assert_includes approved.text, "None"
+    assert_equal ["Authorize"], section_buttons(PersonAuthorization::ORG_VEHICLE_INSURANCE)
+
+    mvr = section_for(PersonAuthorization::MVR_ELIGIBLE)
+    assert_equal "Not authorized", section_badge(PersonAuthorization::MVR_ELIGIBLE)
+    assert_includes mvr.text, "No team or position held grants this."
+    assert_includes mvr.text, "Holds no position that needs a sign-up."
+    assert_equal ["Authorize"], section_buttons(PersonAuthorization::MVR_ELIGIBLE)
+
+    pvr = section_for(PersonAuthorization::PERSONAL_VEHICLE)
+    assert_equal "Not authorized", section_badge(PersonAuthorization::PERSONAL_VEHICLE)
+    assert_includes pvr.text, "No team or position held grants this."
+    assert_includes pvr.text, "No position grants this through a sign-up."
+    assert_equal ["Authorize"], section_buttons(PersonAuthorization::PERSONAL_VEHICLE)
 
     assert_select "input[name='person_event[ignore_mvr]'][type='checkbox']", count: 1
     assert_select "input[name='person_event[ignore_pvr]'][type='checkbox']", count: 1
@@ -79,93 +93,291 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", person_agreements_path(@target, year: Current.year), text: "View Agreements"
   end
 
-  test "renders every source, Self, Automatic, authorizer link, deleted authorizer, deleted sources, and dashes" do
-    deleted_person_id = Person.maximum(:id).to_i + 99_999
-    deleted_team_id = Team.maximum(:id).to_i + 99_999
-    deleted_position_id = Position.maximum(:id).to_i + 99_999
-    deleted_slot_id = Slot.maximum(:id).to_i + 99_999
+  test "automatic teams and positions show names only without date or authorizer" do
+    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE,
+                         thru: PersonAuthorization::THRU_TEAM, entity_id: teams(:khaki_team).id,
+                         authorized_at: Time.zone.local(2026, 4, 3, 11, 0, 0),
+                         authorized_by_id: @admin.id)
+    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE,
+                         thru: PersonAuthorization::THRU_TEAM, entity_id: teams(:green_dot_cadre).id,
+                         authorized_at: Time.zone.local(2026, 4, 4, 12, 0, 0),
+                         authorized_by_id: @target.id)
+    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE,
+                         thru: PersonAuthorization::THRU_POSITION, entity_id: positions(:khaki_supervisor).id,
+                         authorized_at: Time.zone.local(2026, 4, 5, 13, 0, 0),
+                         authorized_by_id: @admin.id)
+    record_authorization(@target, PersonAuthorization::PERSONAL_VEHICLE,
+                         thru: PersonAuthorization::THRU_TEAM, entity_id: teams(:khaki_team).id,
+                         authorized_at: Time.zone.local(2026, 4, 6, 14, 0, 0),
+                         authorized_by_id: @admin.id)
+    sign_in_as(@admin)
 
+    get person_vehicles_path(@target, year: Current.year)
+
+    assert_response :success
+    mvr = section_for(PersonAuthorization::MVR_ELIGIBLE)
+    assert_equal "Authorized", section_badge(PersonAuthorization::MVR_ELIGIBLE)
+    assert_select "#authorization-#{PersonAuthorization::MVR_ELIGIBLE} h3", text: "Automatic Through Teams", count: 1
+    assert_select "#authorization-#{PersonAuthorization::MVR_ELIGIBLE} h3", text: "Automatic Through Positions", count: 1
+    assert_select "#authorization-#{PersonAuthorization::MVR_ELIGIBLE} h3", text: "Automatic", count: 0
+
+    mvr_lists = mvr.css("ul.columns-2").map { |ul| ul.css("li").map { |li| li.text.squish } }
+    assert_equal [
+      [teams(:green_dot_cadre).title, teams(:khaki_team).title].sort_by(&:downcase),
+      [positions(:khaki_supervisor).title]
+    ], mvr_lists
+    assert_no_match(/2026|Apr|11:00|12:00|13:00|#{Regexp.escape(@admin.callsign)}|Self/, mvr.text)
+
+    pvr = section_for(PersonAuthorization::PERSONAL_VEHICLE)
+    assert_select "#authorization-#{PersonAuthorization::PERSONAL_VEHICLE} h3", text: "Automatic Through Teams", count: 1
+    assert_select "#authorization-#{PersonAuthorization::PERSONAL_VEHICLE} h3", text: "Automatic Through Positions", count: 0
+    assert_no_match(/2026|Apr|14:00|#{Regexp.escape(@admin.callsign)}/, pvr.text)
+  end
+
+  test "held sign-up position without shift stays Not authorized; sign-up shift authorizes with shift, date, and person" do
+    signed_pos = positions(:ood_position)
+    unsigned_pos = positions(:khaki_supervisor)
+    signed_pos.update_columns(active: true, mvr_signup_eligible: true)
+    unsigned_pos.update_columns(active: true, mvr_signup_eligible: true)
+    PersonPosition.create!(person_id: @target.id, position_id: signed_pos.id)
+    PersonPosition.create!(person_id: @target.id, position_id: unsigned_pos.id)
+    sign_in_as(@admin)
+
+    # Holding sign-up positions alone does not authorize the person.
+    get person_vehicles_path(@target, year: Current.year)
+
+    assert_response :success
+    mvr = section_for(PersonAuthorization::MVR_ELIGIBLE)
+    assert_equal "Not authorized", section_badge(PersonAuthorization::MVR_ELIGIBLE)
+    assert_equal ["Authorize"], section_buttons(PersonAuthorization::MVR_ELIGIBLE)
+    assert_includes mvr.text, signed_pos.title
+    assert_includes mvr.text, unsigned_pos.title
+    assert_select "#authorization-#{PersonAuthorization::MVR_ELIGIBLE} li", text: /#{Regexp.escape(unsigned_pos.title)}.*Not signed up/m
+    assert_no_match(/shift, authorized/, mvr.text)
+
+    # Adding sign-up shifts authorizes the person and lists shifts ordered by start.
+    later_slot = Slot.create!(position: signed_pos,
+                              begins: Time.zone.local(2026, 9, 9, 9, 0, 0),
+                              ends: Time.zone.local(2026, 9, 9, 15, 0, 0),
+                              max: 10, active: true)
+    earlier_slot = Slot.create!(position: signed_pos,
+                                begins: Time.zone.local(2026, 9, 8, 9, 0, 0),
+                                ends: Time.zone.local(2026, 9, 8, 15, 0, 0),
+                                max: 10, active: true)
+    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE,
+                         thru: PersonAuthorization::THRU_SIGNUP, entity_id: later_slot.id,
+                         authorized_at: Time.zone.local(2026, 8, 2, 8, 15, 0),
+                         authorized_by_id: @admin.id)
+    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE,
+                         thru: PersonAuthorization::THRU_SIGNUP, entity_id: earlier_slot.id,
+                         authorized_at: Time.zone.local(2026, 7, 11, 19, 42, 0),
+                         authorized_by_id: @target.id)
+
+    get person_vehicles_path(@target, year: Current.year)
+
+    assert_response :success
+    mvr = section_for(PersonAuthorization::MVR_ELIGIBLE)
+    assert_equal "Authorized", section_badge(PersonAuthorization::MVR_ELIGIBLE)
+    assert_equal [], section_buttons(PersonAuthorization::MVR_ELIGIBLE)
+
+    signup_items = mvr.css("ul.space-y-1 li").map { |li| li.text.squish }
+    expected_signed = "#{signed_pos.title} " \
+                      "Tue Sep 8 @ 09:00 shift, authorized Sat Jul 11, 2026 @ 19:42 by Self " \
+                      "Wed Sep 9 @ 09:00 shift, authorized Sun Aug 2, 2026 @ 08:15 by #{@admin.callsign}"
+    expected_unsigned = "#{unsigned_pos.title} Not signed up"
+    assert_equal [expected_signed, expected_unsigned].sort_by(&:downcase), signup_items
+    assert_select "#authorization-#{PersonAuthorization::MVR_ELIGIBLE} a[href=?]", person_path(@admin),
+                  text: @admin.callsign
+  end
+
+  test "inactive sign-up position is not listed" do
+    inactive_pos = positions(:non_eligible_position)
+    inactive_pos.update_columns(active: false, mvr_signup_eligible: true)
+    PersonPosition.create!(person_id: @target.id, position_id: inactive_pos.id)
+    sign_in_as(@admin)
+
+    get person_vehicles_path(@target, year: Current.year)
+
+    assert_response :success
+    mvr = section_for(PersonAuthorization::MVR_ELIGIBLE)
+    assert_equal "Not authorized", section_badge(PersonAuthorization::MVR_ELIGIBLE)
+    assert_not_includes mvr.text, inactive_pos.title
+    assert_includes mvr.text, "Holds no position that needs a sign-up."
+  end
+
+  test "personal vehicle shows Authorize when empty, team-authorized, or position-authorized, and adds manual while keeping team" do
+    sign_in_as(@admin)
+
+    # Empty: Authorize shows.
+    get person_vehicles_path(@target, year: Current.year)
+    assert_equal "Not authorized", section_badge(PersonAuthorization::PERSONAL_VEHICLE)
+    assert_equal ["Authorize"], section_buttons(PersonAuthorization::PERSONAL_VEHICLE)
+
+    # Team authorizes: badge is Authorized, Authorize still shows.
     team = teams(:khaki_team)
-    position = positions(:khaki_supervisor)
+    record_authorization(@target, PersonAuthorization::PERSONAL_VEHICLE,
+                         thru: PersonAuthorization::THRU_TEAM, entity_id: team.id)
+    get person_vehicles_path(@target, year: Current.year)
+    assert_equal "Authorized", section_badge(PersonAuthorization::PERSONAL_VEHICLE)
+    assert_equal ["Authorize"], section_buttons(PersonAuthorization::PERSONAL_VEHICLE)
+
+    # Pressing Authorize adds the manual row and keeps the team's row.
+    patch update_authorization_person_vehicles_path(@target, year: Current.year), params: {
+      authorizations: { PersonAuthorization::PERSONAL_VEHICLE => "1" }
+    }
+    assert_redirected_to person_vehicles_path(@target, year: Current.year)
+    assert PersonAuthorization.exists?(person_id: @target.id, year: Current.year,
+                                       authorization_type: PersonAuthorization::PERSONAL_VEHICLE,
+                                       authorized_thru: PersonAuthorization::MANUAL)
+    assert PersonAuthorization.exists?(person_id: @target.id, year: Current.year,
+                                       authorization_type: PersonAuthorization::PERSONAL_VEHICLE,
+                                       authorized_thru: PersonAuthorization::THRU_TEAM, entity_id: team.id)
+
+    # With a manual row, Delete Authorization shows instead of Authorize.
+    get person_vehicles_path(@target, year: Current.year)
+    assert_equal ["Delete Authorization"], section_buttons(PersonAuthorization::PERSONAL_VEHICLE)
+
+    # Position only: Authorize shows again.
+    PersonAuthorization.where(person_id: @target.id, authorization_type: PersonAuthorization::PERSONAL_VEHICLE).delete_all
+    record_authorization(@target, PersonAuthorization::PERSONAL_VEHICLE,
+                         thru: PersonAuthorization::THRU_POSITION, entity_id: positions(:khaki_supervisor).id)
+    get person_vehicles_path(@target, year: Current.year)
+    assert_equal "Authorized", section_badge(PersonAuthorization::PERSONAL_VEHICLE)
+    assert_equal ["Authorize"], section_buttons(PersonAuthorization::PERSONAL_VEHICLE)
+  end
+
+  test "Motor Vehicle Record request hides Authorize when authorized by team, position, or sign-up" do
+    sign_in_as(@admin)
+
     slot = Slot.create!(position: positions(:ood_position),
                         begins: Time.zone.local(2026, 8, 26, 18, 45, 0),
                         ends: Time.zone.local(2026, 8, 26, 22, 45, 0),
                         max: 10, active: true)
 
-    # ORG_VEHICLE_INSURANCE: automatic (no person => Automatic) + manual (no who/when => dashes)
+    [
+      [PersonAuthorization::THRU_TEAM, teams(:khaki_team).id],
+      [PersonAuthorization::THRU_POSITION, positions(:khaki_supervisor).id],
+      [PersonAuthorization::THRU_SIGNUP, slot.id]
+    ].each do |thru, entity_id|
+      PersonAuthorization.where(person_id: @target.id, authorization_type: PersonAuthorization::MVR_ELIGIBLE).delete_all
+      record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE, thru:, entity_id:)
+
+      get person_vehicles_path(@target, year: Current.year)
+
+      assert_response :success
+      assert_equal "Authorized", section_badge(PersonAuthorization::MVR_ELIGIBLE), "expected Authorized for #{thru}"
+      assert_equal [], section_buttons(PersonAuthorization::MVR_ELIGIBLE), "expected no button for #{thru}"
+    end
+  end
+
+  test "renders imported automatic record, deleted sources and authorizer, Self, nightly sync rows, and manual dashes" do
+    deleted_person_id = Person.maximum(:id).to_i + 99_999
+    deleted_team_id = Team.maximum(:id).to_i + 99_999
+    deleted_position_id = Position.maximum(:id).to_i + 99_999
+    deleted_slot_id = Slot.maximum(:id).to_i + 99_999
+
+    slot_dated = Slot.create!(position: positions(:ood_position),
+                              begins: Time.zone.local(2026, 8, 26, 18, 45, 0),
+                              ends: Time.zone.local(2026, 8, 26, 22, 45, 0),
+                              max: 10, active: true)
+    slot_undated = Slot.create!(position: positions(:ood_position),
+                                begins: Time.zone.local(2026, 8, 27, 10, 0, 0),
+                                ends: Time.zone.local(2026, 8, 27, 14, 0, 0),
+                                max: 10, active: true)
+
+    # First verify imported (automatic) alone on Motor Vehicle Record Approved: Authorized, no None, no buttons.
     record_authorization(@target, PersonAuthorization::ORG_VEHICLE_INSURANCE,
                          thru: PersonAuthorization::AUTOMATIC,
                          authorized_at: Time.zone.local(2026, 4, 1, 8, 0, 0),
                          authorized_by_id: nil)
+    sign_in_as(@admin)
+
+    get person_vehicles_path(@target, year: Current.year)
+
+    assert_response :success
+    approved = section_for(PersonAuthorization::ORG_VEHICLE_INSURANCE)
+    assert_equal "Authorized", section_badge(PersonAuthorization::ORG_VEHICLE_INSURANCE)
+    assert_includes approved.text.squish, "Automatic import, Wed Apr 1, 2026 @ 08:00"
+    assert_not_includes approved.text, "None"
+    assert_equal [], section_buttons(PersonAuthorization::ORG_VEHICLE_INSURANCE)
+
+    # Add manual with no date or person on ORG_VEHICLE_INSURANCE, plus deleted/sync/Self rows on MVR & PVR.
     record_authorization(@target, PersonAuthorization::ORG_VEHICLE_INSURANCE,
                          thru: PersonAuthorization::MANUAL,
                          authorized_at: nil,
                          authorized_by_id: nil)
-
-    # MVR_ELIGIBLE: manual (by admin), team (Self), deleted team (Automatic), position (deleted person),
-    # signup (Automatic), deleted signup (Automatic)
     record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE,
                          thru: PersonAuthorization::MANUAL,
                          authorized_at: Time.zone.local(2026, 4, 2, 10, 15, 0),
-                         authorized_by_id: @admin.id)
-    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE,
-                         thru: PersonAuthorization::THRU_TEAM, entity_id: team.id,
-                         authorized_at: Time.zone.local(2026, 4, 3, 11, 0, 0),
-                         authorized_by_id: @target.id)
-    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE,
-                         thru: PersonAuthorization::THRU_TEAM, entity_id: deleted_team_id,
-                         authorized_at: Time.zone.local(2026, 4, 4, 12, 0, 0),
-                         authorized_by_id: nil)
-    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE,
-                         thru: PersonAuthorization::THRU_POSITION, entity_id: position.id,
-                         authorized_at: Time.zone.local(2026, 4, 5, 13, 0, 0),
                          authorized_by_id: deleted_person_id)
     record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE,
-                         thru: PersonAuthorization::THRU_SIGNUP, entity_id: slot.id,
+                         thru: PersonAuthorization::THRU_TEAM, entity_id: deleted_team_id)
+    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE,
+                         thru: PersonAuthorization::THRU_POSITION, entity_id: deleted_position_id)
+    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE,
+                         thru: PersonAuthorization::THRU_SIGNUP, entity_id: slot_dated.id,
                          authorized_at: Time.zone.local(2026, 4, 6, 14, 0, 0),
+                         authorized_by_id: nil)
+    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE,
+                         thru: PersonAuthorization::THRU_SIGNUP, entity_id: slot_undated.id,
+                         authorized_at: nil,
                          authorized_by_id: nil)
     record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE,
                          thru: PersonAuthorization::THRU_SIGNUP, entity_id: deleted_slot_id,
                          authorized_at: Time.zone.local(2026, 4, 7, 15, 0, 0),
-                         authorized_by_id: nil)
-
-    # PERSONAL_VEHICLE: deleted position only (no Authorize button, no Delete button)
+                         authorized_by_id: @target.id)
     record_authorization(@target, PersonAuthorization::PERSONAL_VEHICLE,
-                         thru: PersonAuthorization::THRU_POSITION, entity_id: deleted_position_id,
-                         authorized_at: Time.zone.local(2026, 4, 8, 16, 0, 0),
-                         authorized_by_id: nil)
+                         thru: PersonAuthorization::THRU_POSITION, entity_id: deleted_position_id)
 
-    sign_in_as(@admin)
     get person_vehicles_path(@target, year: Current.year)
 
     assert_response :success
-    expected = [
-      ["Motor Vehicle Record Approved", "Manual", "—", "—", "Delete Authorization"],
-      ["Motor Vehicle Record Approved", "Automatic import", "Wed Apr 1, 2026 @ 08:00", "Automatic", ""],
-      ["May Submit a Motor Vehicle Record Request", "Manual", "Thu Apr 2, 2026 @ 10:15", @admin.callsign,
-       "Delete Authorization"],
-      ["May Submit a Motor Vehicle Record Request", "Team: #{team.title}", "Fri Apr 3, 2026 @ 11:00", "Self", ""],
-      ["May Submit a Motor Vehicle Record Request", "Team ##{deleted_team_id}", "Sat Apr 4, 2026 @ 12:00",
-       "Automatic", ""],
-      ["May Submit a Motor Vehicle Record Request", "Position: #{position.title}", "Sun Apr 5, 2026 @ 13:00",
-       "Deleted ##{deleted_person_id}", ""],
-      ["May Submit a Motor Vehicle Record Request", "Sign-up: #{positions(:ood_position).title}, Wed Aug 26 @ 18:45",
-       "Mon Apr 6, 2026 @ 14:00", "Automatic", ""],
-      ["May Submit a Motor Vehicle Record Request", "Sign-up ##{deleted_slot_id}", "Tue Apr 7, 2026 @ 15:00",
-       "Automatic", ""],
-      ["May Submit a Personal Vehicle Request", "Position ##{deleted_position_id}", "Wed Apr 8, 2026 @ 16:00",
-       "Automatic", ""]
-    ]
-    assert_equal expected, authorization_rows
-    assert_select "td[data-label='Authorized By'] a[href=?]", person_path(@admin), text: @admin.callsign
+    approved = section_for(PersonAuthorization::ORG_VEHICLE_INSURANCE)
+    assert_includes approved.text.squish, "— by —"
+    assert_includes approved.text.squish, "Automatic import, Wed Apr 1, 2026 @ 08:00"
+    assert_equal ["Delete Authorization"], section_buttons(PersonAuthorization::ORG_VEHICLE_INSURANCE)
+
+    mvr = section_for(PersonAuthorization::MVR_ELIGIBLE)
+    mvr_text = mvr.text.squish
+    assert_includes mvr_text, "Thu Apr 2, 2026 @ 10:15 by Deleted ##{deleted_person_id}"
+    assert_includes mvr_text, "Team ##{deleted_team_id}"
+    assert_includes mvr_text, "Position ##{deleted_position_id}"
+    assert_includes mvr_text, "Wed Aug 26 @ 18:45 shift, authorized automatically Mon Apr 6, 2026 @ 14:00"
+    assert_not_includes mvr_text, "authorized automatically Mon Apr 6, 2026 @ 14:00 by"
+    assert_includes mvr_text, "Thu Aug 27 @ 10:00 shift, authorized automatically"
+    assert_includes mvr_text, "Sign-up ##{deleted_slot_id} Authorized Tue Apr 7, 2026 @ 15:00 by Self"
+
+    pvr = section_for(PersonAuthorization::PERSONAL_VEHICLE)
+    assert_includes pvr.text.squish, "Position ##{deleted_position_id}"
   end
 
-  test "manual plus team on one type warns that it stays authorized through the team on delete confirm" do
+  test "delete confirm lists remaining teams, positions, and signed-up positions once, omitting unsigned held positions" do
     team = teams(:khaki_team)
+    position = positions(:khaki_supervisor)
+    signup_position = positions(:ood_position)
+    unsigned_position = positions(:mentor_lead)
+    unsigned_position.update_columns(active: true, mvr_signup_eligible: true)
+    PersonPosition.create!(person_id: @target.id, position_id: unsigned_position.id)
+
+    slot_a = Slot.create!(position: signup_position,
+                          begins: Time.zone.local(2026, 8, 26, 18, 0, 0),
+                          ends: Time.zone.local(2026, 8, 26, 22, 0, 0),
+                          max: 10, active: true)
+    slot_b = Slot.create!(position: signup_position,
+                          begins: Time.zone.local(2026, 8, 27, 18, 0, 0),
+                          ends: Time.zone.local(2026, 8, 27, 22, 0, 0),
+                          max: 10, active: true)
+
     record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE, thru: PersonAuthorization::MANUAL,
                          authorized_by_id: @admin.id)
     record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE, thru: PersonAuthorization::THRU_TEAM,
                          entity_id: team.id)
+    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE, thru: PersonAuthorization::THRU_POSITION,
+                         entity_id: position.id)
+    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE, thru: PersonAuthorization::THRU_SIGNUP,
+                         entity_id: slot_a.id)
+    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE, thru: PersonAuthorization::THRU_SIGNUP,
+                         entity_id: slot_b.id)
     record_authorization(@target, PersonAuthorization::PERSONAL_VEHICLE, thru: PersonAuthorization::MANUAL,
                          authorized_by_id: @admin.id)
     sign_in_as(@admin)
@@ -176,18 +388,20 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
     mvr_delete_url = update_authorization_person_vehicles_path(
       @target, year: Current.year, authorizations: { PersonAuthorization::MVR_ELIGIBLE => "0" }
     )
-    mvr_delete = css_select("a[href='#{mvr_delete_url}'][data-turbo-method='patch']").first
+    mvr_delete = css_select("#authorization-#{PersonAuthorization::MVR_ELIGIBLE} a[href='#{mvr_delete_url}'][data-turbo-method='patch']").first
     assert_not_nil mvr_delete
     assert_equal "Delete Authorization", mvr_delete.text.strip
+    expected_others = [team.title, position.title, signup_position.title].to_sentence
     assert_includes mvr_delete["data-turbo-confirm"],
                     "Delete #{@target.callsign}&#39;s May Submit a Motor Vehicle Record Request authorization? " \
-                    "This cannot be undone. It stays authorized through Team: #{team.title}."
+                    "This cannot be undone. It stays authorized through #{expected_others}."
+    assert_not_includes mvr_delete["data-turbo-confirm"], unsigned_position.title
     assert_includes mvr_delete["data-turbo-confirm"], "btn-error"
 
     pvr_delete_url = update_authorization_person_vehicles_path(
       @target, year: Current.year, authorizations: { PersonAuthorization::PERSONAL_VEHICLE => "0" }
     )
-    pvr_delete = css_select("a[href='#{pvr_delete_url}'][data-turbo-method='patch']").first
+    pvr_delete = css_select("#authorization-#{PersonAuthorization::PERSONAL_VEHICLE} a[href='#{pvr_delete_url}'][data-turbo-method='patch']").first
     assert_not_nil pvr_delete
     assert_includes pvr_delete["data-turbo-confirm"],
                     "Delete #{@target.callsign}&#39;s May Submit a Personal Vehicle Request authorization? " \
@@ -207,8 +421,14 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
                                        authorized_thru: PersonAuthorization::THRU_TEAM, entity_id: team.id)
   end
 
-  test "page query count does not grow with the number of authorization rows" do
+  test "page query count does not grow with the number of authorization rows or held sign-up positions" do
     sign_in_as(@admin)
+
+    held_a = positions(:mentor_lead)
+    held_b = positions(:training_lead)
+    held_a.update_columns(active: true, mvr_signup_eligible: true)
+    held_b.update_columns(active: true, mvr_signup_eligible: true)
+    PersonPosition.create!(person_id: @target.id, position_id: held_a.id)
 
     slot_a = Slot.create!(position: positions(:ood_position),
                           begins: Time.zone.local(2026, 8, 26, 18, 0, 0),
@@ -230,6 +450,7 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
     get person_vehicles_path(@target, year: Current.year)
     queries_for_three = count_queries { get person_vehicles_path(@target, year: Current.year) }
 
+    PersonPosition.create!(person_id: @target.id, position_id: held_b.id)
     record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE, thru: PersonAuthorization::THRU_TEAM,
                          entity_id: teams(:green_dot_cadre).id, authorized_by_id: @vehicle_manager.id)
     record_authorization(@target, PersonAuthorization::PERSONAL_VEHICLE, thru: PersonAuthorization::THRU_POSITION,
@@ -356,14 +577,16 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
     assert event.ignore_pvr
   end
 
-  test "vehicle manager sees read-only authorizations without Action column or edit forms and sees View Agreements" do
+  test "vehicle manager sees read-only authorizations without edit buttons or forms and sees View Agreements" do
+    record_authorization(@target, PersonAuthorization::ORG_VEHICLE_INSURANCE, thru: PersonAuthorization::MANUAL)
     sign_in_as(@vehicle_manager)
 
     get person_vehicles_path(@target, year: Current.year)
 
     assert_response :success
-    assert_select "th", text: "Action", count: 0
-    assert_select "a", text: /Authorize|Delete Authorization/, count: 0
+    PersonAuthorization::TYPES.each do |type|
+      assert_equal [], section_buttons(type)
+    end
     assert_select "input[name='person_event[ignore_mvr]']", count: 0
     assert_select "input[name='person[vehicle_blacklisted]']", count: 0
     assert_select "a[href=?]", person_agreements_path(@target, year: Current.year), text: "View Agreements"
@@ -375,11 +598,12 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
     get person_vehicles_path(@target, year: Current.year)
 
     assert_response :success
-    assert_select "th", text: "Action", count: 0
-    assert_select "a", text: /Authorize|Delete Authorization/, count: 0
+    PersonAuthorization::TYPES.each do |type|
+      assert_equal "Not authorized", section_badge(type)
+      assert_equal [], section_buttons(type)
+    end
     assert_select "input[name='person_event[ignore_mvr]']", count: 0
     assert_select "input[name='person[vehicle_blacklisted]']", count: 0
-    assert_select "td[data-label='Granted Through']", text: /Not authorized/
     assert_select "a[href=?]", person_agreements_path(@target, year: Current.year), count: 0
   end
 
@@ -412,7 +636,11 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "past-year page is read-only, shows that year's rows, and notes pre-2024 history limit only before 2024" do
+  test "past-year page is read-only, omits held sign-up positions, uses past-year sentences, and notes pre-2024 limit" do
+    held_signup = positions(:mentor_lead)
+    held_signup.update_columns(active: true, mvr_signup_eligible: true)
+    PersonPosition.create!(person_id: @target.id, position_id: held_signup.id)
+
     record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE, year: @past_year,
                          thru: PersonAuthorization::THRU_TEAM, entity_id: teams(:khaki_team).id)
     record_authorization(@target, PersonAuthorization::ORG_VEHICLE_INSURANCE, year: Current.year,
@@ -422,16 +650,26 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
     get person_vehicles_path(@target, year: @past_year)
 
     assert_response :success
-    assert_select "th", text: "Action", count: 0
-    assert_select "a", text: /Authorize|Delete Authorization/, count: 0
+    PersonAuthorization::TYPES.each do |type|
+      assert_equal [], section_buttons(type)
+    end
     assert_select "input[name='person_event[ignore_mvr]']", count: 0
     assert_select "body", text: /Viewing a previous event year\./
     assert_no_match(/first recorded in 2024/, response.body)
-    assert_equal [
-      ["Motor Vehicle Record Approved", "Not authorized", "—", "—"],
-      ["May Submit a Motor Vehicle Record Request", "Team: Khaki Delegation", "—", "Automatic"],
-      ["May Submit a Personal Vehicle Request", "Not authorized", "—", "—"]
-    ], authorization_rows
+
+    assert_equal "Not authorized", section_badge(PersonAuthorization::ORG_VEHICLE_INSURANCE)
+    assert_includes section_for(PersonAuthorization::ORG_VEHICLE_INSURANCE).text, "None"
+
+    mvr = section_for(PersonAuthorization::MVR_ELIGIBLE)
+    assert_equal "Authorized", section_badge(PersonAuthorization::MVR_ELIGIBLE)
+    assert_includes mvr.text, teams(:khaki_team).title
+    assert_not_includes mvr.text, held_signup.title
+    assert_includes mvr.text, "No sign-up granted this."
+
+    pvr = section_for(PersonAuthorization::PERSONAL_VEHICLE)
+    assert_equal "Not authorized", section_badge(PersonAuthorization::PERSONAL_VEHICLE)
+    assert_includes pvr.text, "No team or position granted this."
+    assert_includes pvr.text, "No position grants this through a sign-up."
 
     get person_vehicles_path(@target, year: 2023)
 
@@ -522,13 +760,22 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
 
   private
 
-  def authorization_rows
-    table = css_select("main table").first
-    table.css("tbody tr").map { |row| row.css("th, td").map { |cell| cell.text.squish } }
+  def section_for(type)
+    section = css_select("#authorization-#{type}").first
+    assert_not_nil section, "expected section #authorization-#{type}"
+    section
+  end
+
+  def section_badge(type)
+    section_for(type).css(".badge").first&.text&.squish
+  end
+
+  def section_buttons(type)
+    section_for(type).css("a[data-turbo-method='patch']").map { |a| a.text.squish }
   end
 
   def agreement_rows
-    table = css_select("main table")[1]
+    table = css_select("main table").first
     table.css("tbody tr").map { |row| row.css("th, td").map { |cell| cell.text.squish } }
   end
 

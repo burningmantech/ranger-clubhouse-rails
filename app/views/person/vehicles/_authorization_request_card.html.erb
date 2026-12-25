@@ -1,0 +1,43 @@
+<%# locals: (card:, person:, year:, is_current_year:, can_edit:) %>
+<%= ui_section card.label, id: "authorization-#{card.type}", class: "w-full lg:w-1/2",
+               badge: authorization_badge_label(card), badge_color: authorization_badge_color(card) do %>
+  <%= ui_subheading "Manual Authorization" %>
+  <%= render "manual_authorization", card:, person:, year:, can_edit: %>
+
+  <% if card.teams.empty? && card.positions.empty? %>
+    <%= ui_subheading "Automatic" %>
+    <p class="text-stone-muted">
+      <%= is_current_year ? "No team or position held grants this." : "No team or position granted this." %>
+    </p>
+  <% end %>
+
+  <% { "Automatic Through Teams" => card.teams, "Automatic Through Positions" => card.positions }.each do |heading, titles| %>
+    <% next if titles.empty? %>
+    <%= ui_subheading heading %>
+    <ul class="columns-2 gap-x-6">
+      <% titles.each do |title| %>
+        <li class="break-inside-avoid"><%= title %></li>
+      <% end %>
+    </ul>
+  <% end %>
+
+  <%= ui_subheading "Requires a Sign-Up" %>
+  <% if card.signups.empty? %>
+    <p class="text-stone-muted"><%= authorization_signup_empty_message(card, is_current_year:) %></p>
+  <% else %>
+    <ul class="space-y-1">
+      <% card.signups.each do |signup| %>
+        <li>
+          <span class="font-semibold text-heading"><%= signup.title %></span>
+          <% if signup.shifts.empty? %>
+            <div class="text-stone-muted">Not signed up</div>
+          <% else %>
+            <% signup.shifts.each do |shift| %>
+              <div><%= authorization_signup_shift_line(shift, person) %></div>
+            <% end %>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+<% end %>
