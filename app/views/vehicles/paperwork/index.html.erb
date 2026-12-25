@@ -1,8 +1,5 @@
-<%# Vehicle Paperwork audit (Ember reports/vehicle-paperwork port). One table
-    carrying every column, narrowed by the filter panel rather than by switching
-    views: the questions people bring here ("who is eligible but has no approved
-    record?", "which Green Dot members may bring a personal vehicle?") are
-    combinations, and a fixed view can only answer one of them at a time. %>
+<%# Vehicle Paperwork audit: one table narrowed by the filter panel, with
+    per-person authorization sources tucked into expandable detail rows. %>
 <%= hero_panel icon: "clipboard-check", heading_level: :h1, id: "vehicle-paperwork-header",
                title: "Vehicle Paperwork",
                description: "Who may drive an org vehicle or bring a personal one in #{@year}." do |panel| %>
@@ -31,15 +28,10 @@
       <ul class="list-bulleted mt-1 space-y-1">
         <li>Signed the Vehicle Use Protocol.</li>
         <li>Has an approved Motor Vehicle Record.</li>
-        <%# Teams and granted positions are not kept by year, so for a past year
-            neither one puts anyone on the list. %>
-        <% if @result.memberships_checked? %>
-          <li>Belongs to a team that may request a Motor Vehicle Record or a personal vehicle.</li>
-          <li>Holds a position that may request a Motor Vehicle Record.</li>
-        <% end %>
-        <li>Signed up for a shift in a position that may request a personal vehicle.</li>
+        <li>Belongs to a team that may request a Motor Vehicle Record or a personal vehicle.</li>
+        <li>Holds a position that may request a Motor Vehicle Record or a personal vehicle.</li>
         <li>Signed up for a shift that grants Motor Vehicle Record eligibility on its own, such as Intercept.</li>
-        <li>Was marked eligible for either one under Person Manage &rsaquo; Event Info.</li>
+        <li>Was authorized by hand on Person &rsaquo; Vehicles.</li>
       </ul>
     </dd>
   </dl>
@@ -112,19 +104,12 @@
     <%= ui_empty_state "No one in #{@year} matched these filters.",
                        icon: "magnifying-glass", icon_type: :solid %>
   <% else %>
-    <% unless @result.memberships_checked? %>
-      <%# Upstream only ever ran on the current year, so this never came up
-          there. Name every column that is not the selected year's, not just
-          the teams -- telling the reader to distrust one column implies the
-          rest are history, and Status is today's value too. %>
+    <% if @year < Current.year %>
       <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid do %>
-        <strong>Some of this is today's information, not <%= @year %>'s.</strong>
-        The Vehicle Use Protocol, approved-record, agreement and sign-up columns
-        are <%= @year %>'s. Team membership and position grants are not kept by
-        year, so teams and granted positions read "Not checked" rather than
-        guess — and the team and Motor Vehicle Record position filters offer
-        nothing; Status is the person's status now; and the eligibility verdicts
-        are built from the <%= @year %> columns alone.
+        Status is each person's status now, not in <%= @year %>.
+        <% if @year < 2024 %>
+          Teams, positions, and sign-ups were first recorded in 2024.
+        <% end %>
       <% end %>
     <% end %>
 
@@ -141,12 +126,6 @@
         <%= t.heading "MVR Eligible" %>
         <%= t.heading "PV Agreement" %>
         <%= t.heading "PV Eligible" %>
-        <%# The three "via" columns were the only multi-line cells on the page
-            and between them forced the horizontal scroll. They explain verdicts
-            the row already states, so they moved into the row below -- with the
-            counts left here, because the questions this page is opened for
-            ("who is eligible only through a sign-up?") are about the whole
-            roster and cannot be answered a click at a time. %>
         <%= t.heading "Why Eligible" %>
       <% end %>
 
@@ -161,7 +140,7 @@
             <%= t.cell do %><%= paperwork_flag row.pvr_approved, "PVR" %><% end %>
             <%= t.cell do %><%= paperwork_flag row.pvr_eligible?, "eligible" %><% end %>
             <%= t.cell do %>
-              <%= paperwork_why_toggle t, row, memberships_checked: @result.memberships_checked? %>
+              <%= paperwork_why_toggle t, row %>
             <% end %>
           <% end %>
 
@@ -169,24 +148,16 @@
               detail needs to say whose it is. %>
           <%= t.detail_row id: paperwork_detail_id(row), label: row.callsign do %>
             <div class="flex flex-wrap gap-x-8 gap-y-3">
-              <%# Both sides have an "eligible via" group, so each names its
-                  side: two headings reading "Eligible via" would put two
-                  identically labelled lists side by side. %>
               <%= paperwork_detail_group "Record Eligible Via" do %>
                 <%= paperwork_sources teams: row.mvr_teams, positions: row.mvr_positions,
-                                      positions_label: "Granted positions",
-                                      checkbox: row.mvr_checkbox,
-                                      teams_checked: @result.memberships_checked?,
-                                      positions_checked: @result.memberships_checked? %>
+                                      manual: row.mvr_manual %>
               <% end %>
               <%= paperwork_detail_group "Eligible Sign-Ups" do %>
                 <%= paperwork_signups row.mvr_signups %>
               <% end %>
               <%= paperwork_detail_group "Personal Vehicle Eligible Via" do %>
                 <%= paperwork_sources teams: row.pvr_teams, positions: row.pvr_positions,
-                                      positions_label: "Signed-up positions",
-                                      checkbox: row.pvr_checkbox,
-                                      teams_checked: @result.memberships_checked? %>
+                                      manual: row.pvr_manual %>
               <% end %>
             </div>
           <% end %>

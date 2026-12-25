@@ -1628,8 +1628,8 @@ Rails.application.routes.draw do
 
       resources :vehicles, only: [:index], controller: "vehicles" do
         collection do
-          patch :update_mvr_flags
-          patch :update_pvr_flags
+          patch :update_authorization
+          patch :update_muted_steps
           patch :update_blacklist
         end
       end

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# Manage a person's MVR/PVR flags, vehicle agreements, blacklist status,
-# and view their vehicle-eligible positions for a given year.
+# Manage a person's vehicle authorizations, dashboard-step mutes, vehicle
+# agreements, and blacklist status for a given year.
 class Person::VehiclesController < ApplicationController
   layout "person"
 
@@ -13,11 +13,11 @@ class Person::VehiclesController < ApplicationController
   # event-info page; PersonFilter's RANGER_ADMIN_FIELDS for the blacklist), and its
   # Vehicle Management role only reads vehicles.
   authorize_ability :manage_vehicles,
-                    only: %i[update_mvr_flags update_pvr_flags update_blacklist],
+                    only: %i[update_authorization update_muted_steps update_blacklist],
                     deny_to: :vehicles_deny_path,
                     message: "Admin permission required to update vehicle records."
 
-  require_current_year_for only: %i[update_mvr_flags update_pvr_flags],
+  require_current_year_for only: %i[update_authorization update_muted_steps],
                            deny_to: :vehicles_deny_path,
                            message: "Vehicle authorizations may only be changed for the current year."
 
@@ -25,19 +25,27 @@ class Person::VehiclesController < ApplicationController
     load_index_data
   end
 
-  def update_mvr_flags
-    @person_event = PersonEvent.first_or_new_for_person_year(@person.id, @year)
-    if @person_event.update(mvr_flag_params)
-      redirect_index(success: "MVR flags updated.")
+  def update_authorization
+    entries = authorization_params.to_h
+    return head :bad_request unless entries.size == 1
+
+    type, value = entries.first
+    return head :bad_request unless value.in?(%w[0 1])
+
+    if value == "1"
+      VehicleEligibility.authorize(person_id: @person.id, year: @year, type:,
+                                   authorized_by_id: Current.person&.id)
+      redirect_index(success: "Authorization added.")
     else
-      render_index(status: :unprocessable_entity)
+      VehicleEligibility.revoke(person_id: @person.id, year: @year, type:)
+      redirect_index(success: "Authorization deleted.")
     end
   end
 
-  def update_pvr_flags
+  def update_muted_steps
     @person_event = PersonEvent.first_or_new_for_person_year(@person.id, @year)
-    if @person_event.update(pvr_flag_params)
-      redirect_index(success: "Personal vehicle flags updated.")
+    if @person_event.update(muted_steps_params)
+      redirect_index(success: "Dashboard steps saved.")
     else
       render_index(status: :unprocessable_entity)
     end
@@ -60,26 +68,19 @@ class Person::VehiclesController < ApplicationController
     @can_edit = @is_current_year && can?(:manage_vehicles)
     @can_admin = can?(:manage_vehicles)
 
+    @authorization_rows = PersonAuthorizationsPresenter.rows_for(@person.id, @year)
+
     @motorpool_signature, @personal_vehicle_signature =
       PersonAgreement.where(person_id: @person.id, year: @year).includes(:signed_by).index_by(&:agreement_tag)
                      .values_at(Document::MOTORPOOL_POLICY_TAG, Document::PERSONAL_VEHICLE_AGREEMENT_TAG)
-
-    @mvr_eligible = VehicleEligibility.is_mvr_eligible?(@person.id, @year)
-    @mvr_positions = Position.vehicle_eligible_for_person("mvr", @person.id)
-    @mvr_signups = PersonSlot.retrieve_mvr_signups(@person.id, @year)
-    @mvr_teams = PersonTeam.retrieve_mvr_eligible_for_person(@person.id)
-
-    @pvr_eligible = VehicleEligibility.is_pvr_eligible?(@person.id, @year)
-    @pvr_positions = Position.vehicle_eligible_for_person("pvr", @person.id)
-    @pvr_teams = PersonTeam.retrieve_pvr_eligible_for_person(@person.id)
   end
 
-  def mvr_flag_params
-    params.expect(person_event: [:org_vehicle_insurance, :mvr_eligible, :ignore_mvr])
+  def authorization_params
+    params.expect(authorizations: [*PersonAuthorization::TYPES])
   end
 
-  def pvr_flag_params
-    params.expect(person_event: [:may_request_stickers, :ignore_pvr])
+  def muted_steps_params
+    params.expect(person_event: [:ignore_mvr, :ignore_pvr])
   end
 
   def blacklist_params
