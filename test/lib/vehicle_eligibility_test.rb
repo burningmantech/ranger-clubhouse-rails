@@ -10,7 +10,7 @@ class VehicleEligibilityTest < ActiveSupport::TestCase
   PID = 987_654
 
   test "cache_key is namespaced per person AND year" do
-    assert_equal "person-vehicle-5-2026", VehicleEligibility.cache_key(5, 2026)
+    assert_equal "person-vehicle-v2-5-2026", VehicleEligibility.cache_key(5, 2026)
   end
 
   # This file used to swap the store by redefining Rails.cache, which permanently
@@ -33,8 +33,8 @@ class VehicleEligibilityTest < ActiveSupport::TestCase
   # another. With a per-year key, each year reads its own cached value.
   test "eligibility is cached per year, so one year does not poison another" do
     with_cache_store do |memory|
-      memory.write("person-vehicle-#{PID}-2025", true)
-      memory.write("person-vehicle-#{PID}-2026", false)
+      memory.write("person-vehicle-v2-#{PID}-2025", true)
+      memory.write("person-vehicle-v2-#{PID}-2026", false)
 
       assert_equal true, VehicleEligibility.is_person_eligible?(PID, 2025)
       assert_equal false, VehicleEligibility.is_person_eligible?(PID, 2026)
@@ -43,13 +43,25 @@ class VehicleEligibilityTest < ActiveSupport::TestCase
 
   test "purge_cache clears only the given year's entry" do
     with_cache_store do |memory|
-      memory.write("person-vehicle-#{PID}-2025", true)
-      memory.write("person-vehicle-#{PID}-2026", true)
+      memory.write("person-vehicle-v2-#{PID}-2025", true)
+      memory.write("person-vehicle-v2-#{PID}-2026", true)
 
       VehicleEligibility.purge_cache(PID, 2026)
 
-      assert_nil memory.read("person-vehicle-#{PID}-2026")
-      assert_equal true, memory.read("person-vehicle-#{PID}-2025")
+      assert_nil memory.read("person-vehicle-v2-#{PID}-2026")
+      assert_equal true, memory.read("person-vehicle-v2-#{PID}-2025")
+    end
+  end
+
+  test "stale false under the legacy cache key does not hide a person with an authorization" do
+    ranger = person(:active_ranger)
+    PersonAuthorization.where(person_id: ranger.id).delete_all
+    record_authorization(ranger, PersonAuthorization::MVR_ELIGIBLE)
+
+    with_cache_store do |memory|
+      memory.write("person-vehicle-#{ranger.id}-#{Current.year}", false)
+
+      assert_equal true, VehicleEligibility.is_person_eligible?(ranger.id, Current.year)
     end
   end
 

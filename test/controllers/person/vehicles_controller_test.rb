@@ -485,6 +485,20 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='year'] option[value='0']", count: 0
   end
 
+  test "year selector offers a past authorization year and omits a future one" do
+    past_year = Current.year - 2
+    future_year = Current.year + 1
+    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE, year: past_year)
+    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE, year: future_year)
+    sign_in_as(@admin)
+
+    get person_vehicles_path(@target, year: Current.year)
+
+    assert_response :success
+    assert_select "select[name='year'] option[value='#{past_year}']", minimum: 1
+    assert_select "select[name='year'] option[value='#{future_year}']", count: 0
+  end
+
   test "admin updates blacklist" do
     sign_in_as(@admin)
 

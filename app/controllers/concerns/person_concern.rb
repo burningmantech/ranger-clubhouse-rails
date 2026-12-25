@@ -88,7 +88,8 @@ module PersonConcern
     event_years = PersonEvent.where(person_id: @person.id).distinct.pluck(:year).compact
     agreement_years = PersonAgreement.where(person_id: @person.id, year: (PersonAgreement::LIFETIME_YEAR + 1)..)
                                      .distinct.pluck(:year)
-    authorization_years = PersonAuthorization.where(person_id: @person.id).distinct.pluck(:year)
+    authorization_years = PersonAuthorization.where(person_id: @person.id, year: ..Current.year)
+                                             .distinct.pluck(:year)
     years_with_current(event_years | agreement_years | authorization_years)
   end
 end
