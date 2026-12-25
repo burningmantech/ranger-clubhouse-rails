@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_000002) do
   create_table "access_document", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "person_id", null: false
     t.column "type", "enum('gift_ticket','lsd_ticket','special_price_ticket','staff_credential','vehicle_pass_sp','vehicle_pass_gift','vehicle_pass_lsd','work_access_pass','work_access_pass_so')", null: false
@@ -660,8 +660,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_000001) do
   create_table "person_event", primary_key: ["person_id", "year"], charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "person_id", null: false
     t.integer "year", null: false
-    t.boolean "may_request_stickers", default: false, null: false
-    t.boolean "org_vehicle_insurance", default: false, null: false
     t.datetime "timesheet_confirmed_at", precision: nil
     t.boolean "timesheet_confirmed", default: false, null: false
     t.datetime "ticketing_started_at", precision: nil
@@ -670,10 +668,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_000001) do
     t.datetime "pii_started_at", precision: nil
     t.datetime "pii_finished_at", precision: nil
     t.datetime "lms_enrolled_at", precision: nil
-    t.boolean "mvr_eligible", default: false, null: false
     t.boolean "ignore_mvr", default: false, null: false
     t.boolean "ignore_pvr", default: false, null: false
-    t.index ["year", "mvr_eligible"], name: "person_event_year_mvr_eligible_index"
+    t.index ["year"], name: "index_person_event_on_year"
   end
 
   create_table "person_favorite", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
