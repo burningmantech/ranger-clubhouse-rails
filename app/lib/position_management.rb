@@ -50,6 +50,8 @@ module PositionManagement
   # written here would make `where(paycode: nil)` disagree depending on who
   # saved the row.
   NULL_IF_EMPTY = %i[paycode contact_email short_title].freeze
+  POSITION_ELIGIBILITY_COLUMNS = %w[active mvr_eligible pvr_eligible].freeze
+  SIGNUP_ELIGIBILITY_COLUMNS = %w[active mvr_signup_eligible].freeze
 
   module_function
 
@@ -88,6 +90,17 @@ module PositionManagement
       if creating || changes.any?
         ActionLog.record(Current.person, creating ? "position-create" : "position-update",
                          SAVE_REASON, changes.merge("id" => position.id))
+      end
+      if !creating && changes.keys.intersect?(POSITION_ELIGIBILITY_COLUMNS)
+        VehicleEligibility.sync(
+          year: Current.year,
+          sources: { PersonAuthorization::THRU_POSITION => [position.id] },
+          authorized_by_id: Current.person&.id
+        )
+      end
+      if !creating && changes.keys.intersect?(SIGNUP_ELIGIBILITY_COLUMNS)
+        slot_ids = Slot.where(position_id: position.id, begins_year: Current.year..).pluck(:id)
+        VehicleEligibility.sync_slots(slot_ids, authorized_by_id: Current.person&.id)
       end
     end
 
@@ -158,6 +171,12 @@ module PositionManagement
       # granted this position and when, and upstream keeps them too. Their
       # titles fall back to "Position #id" once the row is gone.
       position.delete
+      VehicleEligibility.sync(
+        year: Current.year,
+        sources: { PersonAuthorization::THRU_POSITION => [position_id] },
+        authorized_by_id: Current.person&.id
+      )
+      VehicleEligibility.sync_slots(slot_ids, authorized_by_id: Current.person&.id)
       ActionLog.record(Current.person, "position-delete", DELETE_REASON,
                        { position_id:, title: }.merge(counts))
     end

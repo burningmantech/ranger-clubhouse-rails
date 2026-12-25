@@ -10,7 +10,7 @@ require "fugit"
 class RecurringScheduleTest < ActiveSupport::TestCase
   include RecurringScheduleTestHelper
 
-  HOUSEKEEPING = %w[clear_solid_queue_finished_jobs].freeze
+  HOUSEKEEPING = %w[clear_solid_queue_finished_jobs sync_vehicle_authorizations].freeze
 
   test "only the Production deployment runs the tasks that reach members" do
     assert_includes tasks(environment: "Production").keys, "daily_report"
@@ -37,6 +37,24 @@ class RecurringScheduleTest < ActiveSupport::TestCase
       assert_not_includes tasks(environment: label).keys, "geocode_pending", label.inspect
     end
     assert_not_includes tasks(environment: "Production", ghd: "2026-08-25 12:00").keys, "geocode_pending"
+  end
+
+  test "sync_vehicle_authorizations runs hourly on every deployment including development" do
+    dev_task = recurring_schedule.fetch("development").fetch("sync_vehicle_authorizations")
+    assert_equal "SyncVehicleAuthorizationsJob", dev_task["class"]
+    assert_predicate SolidQueue::RecurringTask.from_configuration("sync_vehicle_authorizations",
+                                                                  **dev_task.symbolize_keys), :valid?
+
+    [
+      { environment: "Production" },
+      { environment: "Staging" },
+      { environment: nil },
+      { environment: "Production", ghd: "2026-08-25 12:00" }
+    ].each do |deployment|
+      entry = tasks(**deployment).fetch("sync_vehicle_authorizations")
+      assert_equal "SyncVehicleAuthorizationsJob", entry["class"], deployment.inspect
+      assert_equal dev_task["schedule"], entry["schedule"], deployment.inspect
+    end
   end
 
   # 2027's August opens on a Sunday, 2028's on a Tuesday: the second Monday

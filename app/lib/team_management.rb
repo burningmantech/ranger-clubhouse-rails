@@ -32,6 +32,7 @@ module TeamManagement
   # Booleans the schema declares NOT NULL. A blank checkbox value casts to nil
   # and would reach MariaDB as a NotNullViolation 500.
   BOOLEAN_COLUMNS = %i[active mvr_eligible pvr_eligible awards_eligible include_in_directory].freeze
+  VEHICLE_ELIGIBILITY_COLUMNS = %w[active mvr_eligible pvr_eligible].freeze
 
   # Roles too dangerous to hand a whole roster without already holding them.
   # PersonTeam.add_person guards the mirror operation with the same pair.
@@ -86,6 +87,13 @@ module TeamManagement
       # Without this the trail simply stops at the port.
       ActionLog.record(Current.person, creating ? "team-create" : "team-update", SAVE_REASON,
                        changes.merge("id" => team.id)) if creating || changes.any?
+      if !creating && changes.keys.intersect?(VEHICLE_ELIGIBILITY_COLUMNS)
+        VehicleEligibility.sync(
+          year: Current.year,
+          sources: { PersonAuthorization::THRU_TEAM => [team.id] },
+          authorized_by_id: Current.person&.id
+        )
+      end
     end
 
     # Role grants feed RoleManager's per-person cache; TeamRole.add/remove
@@ -125,6 +133,11 @@ module TeamManagement
       # awards -- a no-op while AwardManagement.rebuild_for_person_id is
       # commented out. Messages keep their team ids (PersonMessage#sender_name).
       team.destroy!
+      VehicleEligibility.sync(
+        year: Current.year,
+        sources: { PersonAuthorization::THRU_TEAM => [team_id] },
+        authorized_by_id: Current.person&.id
+      )
       ActionLog.record(Current.person, "team-delete", DELETE_REASON, { team_id:, title: })
     end
 

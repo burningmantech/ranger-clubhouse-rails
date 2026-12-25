@@ -236,4 +236,30 @@ class Scheduling::SlotBulkEditsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "First shift", @first.reload.description
     assert_equal "Second shift", @second.reload.description
   end
+
+  test "moving slots to and from an mvr_signup_eligible position syncs thru-signup with actor" do
+    @position.update_columns(active: true, mvr_signup_eligible: false)
+    @other_position.update_columns(active: true, mvr_signup_eligible: true)
+    PersonSlot.create!(person: @outsider, slot: @first)
+
+    post scheduling_slot_bulk_edits_path(@position.id, year: 2026), params: {
+      new_position_id: @other_position.id,
+      slot_ids: [@first.id]
+    }
+
+    row = PersonAuthorization.find_by(
+      person_id: @outsider.id, year: 2026,
+      authorization_type: PersonAuthorization::MVR_ELIGIBLE,
+      authorized_thru: PersonAuthorization::THRU_SIGNUP,
+      entity_id: @first.id
+    )
+    assert_not_nil row
+    assert_equal @editor.id, row.authorized_by_id
+
+    post scheduling_slot_bulk_edits_path(@other_position.id, year: 2026), params: {
+      new_position_id: @position.id,
+      slot_ids: [@first.id]
+    }
+    assert_not PersonAuthorization.exists?(row.id)
+  end
 end
