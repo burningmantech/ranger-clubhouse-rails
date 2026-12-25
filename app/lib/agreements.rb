@@ -88,8 +88,9 @@ class Agreements
   #
   # @param [Person] person
   # @param [String] tag
+  # @param [Document, nil] document the document shown when the member signed
   # @raise [ActiveRecord::RecordNotFound, ArgumentError]
-  def self.sign_agreement(person, tag)
+  def self.sign_agreement(person, tag, document: Document.find_agreement(tag))
     paper = DOCUMENTS[tag]
     raise ActiveRecord::RecordNotFound, "Agreement not found" unless paper
 
@@ -97,7 +98,8 @@ class Agreements
       raise ArgumentError, "Document not available to sign"
     end
 
-    write_signature(person:, tag:, paper:, signed: true, actor: person, target_person_id: nil)
+    write_signature(person:, tag:, paper:, signed: true, actor: person, target_person_id: nil,
+                    agreement_version: document&.updated_at)
   end
 
   # Administratively set or clear an agreement signature for the current year.
@@ -111,8 +113,10 @@ class Agreements
     paper = DOCUMENTS[tag]
     raise ActiveRecord::RecordNotFound, "Agreement not found" unless paper
 
-    write_signature(person:, tag:, paper:, signed: signed ? true : false,
-                    actor: Current.person, target_person_id: person.id)
+    flag = signed ? true : false
+    write_signature(person:, tag:, paper:, signed: flag,
+                    actor: Current.person, target_person_id: person.id,
+                    agreement_version: flag ? Document.find_agreement(tag)&.updated_at : nil)
   end
 
   # Check to see if an agreement has been signed.
@@ -171,7 +175,7 @@ class Agreements
     true
   end
 
-  def self.write_signature(person:, tag:, paper:, signed:, actor:, target_person_id:)
+  def self.write_signature(person:, tag:, paper:, signed:, actor:, target_person_id:, agreement_version:)
     year = (paper[:term] == TERM_LIFETIME) ? PersonAgreement::LIFETIME_YEAR : Current.year
     key = { person_id: person.id, agreement_tag: tag, year: }
 
@@ -187,7 +191,7 @@ class Agreements
           year:,
           signed_at: Current.time,
           signed_by_id: actor&.id,
-          agreement_version: Document.find_agreement(tag)&.updated_at
+          agreement_version:
         )
       else
         next unless existing

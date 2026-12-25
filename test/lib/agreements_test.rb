@@ -124,6 +124,19 @@ class AgreementsTest < ActiveSupport::TestCase
     assert_not Agreements.did_sign_document?(@person, Document::MOTORPOOL_POLICY_TAG)
   end
 
+  test "sign_agreement records the checked document's updated_at even if the document changes afterwards" do
+    document = Document.find_agreement(Document::BEHAVIORAL_STANDARDS_AGREEMENT_TAG)
+    checked_at = document.updated_at
+    Document.where(id: document.id).update_all(updated_at: checked_at + 1.hour)
+
+    Agreements.sign_agreement(@person, Document::BEHAVIORAL_STANDARDS_AGREEMENT_TAG, document:)
+
+    row = PersonAgreement.find_by!(person_id: @person.id,
+                                   agreement_tag: Document::BEHAVIORAL_STANDARDS_AGREEMENT_TAG,
+                                   year: PersonAgreement::LIFETIME_YEAR)
+    assert_equal checked_at, row.agreement_version
+  end
+
   test "sign_agreement records a null agreement_version when no document exists" do
     Document.find_agreement(Document::BEHAVIORAL_STANDARDS_AGREEMENT_TAG).destroy!
 

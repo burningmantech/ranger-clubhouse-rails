@@ -1,0 +1,29 @@
+<%# locals: (agreements:, can_edit:, current:, person:, year:) %>
+<%= ui_table full_width: true do |t| %>
+  <%= t.header do %>
+    <%= t.heading "Agreement", width: "36%" %>
+    <%= t.heading "Status", width: "16%" %>
+    <%= t.heading "Signed On", width: "17%" %>
+    <%= t.heading "Signed By", width: "9%" %>
+    <%= t.heading "Document Version", width: "10%" %>
+    <%= t.heading "Action", width: "12%" if can_edit %>
+  <% end %>
+  <%= t.body do %>
+    <% agreements.each do |agreement| %>
+      <%= t.row do %>
+        <%= t.row_header class: "whitespace-normal" do %>
+          <%= agreement.title %>
+          <%= ui_badge "Hidden from Ranger", :warning, icon: "eye-slash", icon_type: :solid,
+                       class: "whitespace-nowrap" unless agreement.visible %>
+        <% end %>
+        <%= t.cell agreement_status_badge(agreement, current:) %>
+        <%= t.cell value_or_dash(datetime_format(agreement.signature&.signed_at, year: true)) %>
+        <%= t.cell agreement_signed_by(agreement, person) %>
+        <%= t.cell value_or_dash(mdy_format(agreement.signature&.agreement_version)) %>
+        <% if can_edit %>
+          <%= t.cell agreement_action_button(agreement, person, year:) %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

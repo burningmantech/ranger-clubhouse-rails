@@ -54,7 +54,7 @@ class Person::VehiclesController < ApplicationController
   private
 
   def load_index_data
-    @years = available_years
+    @years = person_event_years
     @is_current_year = (@year == Current.year)
     @person_event ||= PersonEvent.first_or_new_for_person_year(@person.id, @year)
     @can_edit = @is_current_year && can?(:manage_vehicles)
@@ -88,14 +88,6 @@ class Person::VehiclesController < ApplicationController
 
   def vehicles_deny_path
     person_vehicles_path(@person, year: @year)
-  end
-
-  def available_years
-    event_years = PersonEvent.where(person_id: @person.id).distinct.pluck(:year).compact
-    agreement_years = PersonAgreement.where(person_id: @person.id)
-                                     .where.not(year: PersonAgreement::LIFETIME_YEAR)
-                                     .distinct.pluck(:year)
-    years_with_current(event_years | agreement_years)
   end
 
   def redirect_index(**flash_hash)

@@ -21,7 +21,13 @@ class Me::AgreementsController < ApplicationController
   end
 
   def sign
-    Agreements.sign_agreement(current_user, @agreement.tag)
+    if params[:version].blank? || params[:version].to_s != @document.updated_at.to_i.to_s
+      redirect_to me_agreement_path(@agreement.tag),
+                  error: "This agreement changed after you opened it. Read it again before you sign."
+      return
+    end
+
+    Agreements.sign_agreement(current_user, @agreement.tag, document: @document)
     redirect_to me_agreement_path(@agreement.tag), success: "Agreement signed."
   end
 
