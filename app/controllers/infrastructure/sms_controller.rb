@@ -50,14 +50,32 @@ class Infrastructure::SmsController < ApplicationController
   # Twilio's report of what became of a text the Clubhouse sent, posted to the
   # address that text carried, its row's id in the query -- never read from
   # the body, which is Twilio's. Signed like an incoming text, and answered
-  # with no body whatever it said.
+  # with no body whatever it said. The Action Log notes a receipt that changed
+  # its text's row, and one for a text the Clubhouse does not have -- not the
+  # Error Log, where a broadcast's worth would push every real error out of the
+  # daily report. Any other that changed nothing is not noted.
   def receipt
     callback = SmsService.process_status_callback(params, request.query_parameters[:message])
-    BroadcastMessage.record_receipt(callback.row_id, callback.sid, callback.status)
+    moved = BroadcastMessage.record_receipt(callback.row_id, callback.sid, callback.status)
+    if moved.positive?
+      log_receipt(BroadcastMessage.find(callback.row_id))
+    elsif BroadcastMessage.receipt_unmatched?(callback.row_id, callback.sid)
+      ActionLog.record(nil, "sms-status-not-found", callback.status,
+                       { broadcast_message_id: callback.row_id, message_id: callback.sid, status: callback.status })
+    end
     head :no_content
   end
 
   private
+
+  def log_receipt(message)
+    ActionLog.record(nil, "sms-status-update", message.status, {
+      broadcast_message_id: message.id,
+      broadcast_id: message.broadcast_id,
+      message_id: message.message_id,
+      status: message.status
+    }, message.person_id)
+  end
 
   def parse_incoming
     SmsService.process_incoming(params)
