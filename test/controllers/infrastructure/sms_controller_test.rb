@@ -247,10 +247,10 @@ class Infrastructure::SmsControllerTest < ActionDispatch::IntegrationTest
   # Delivery receipts
   # =========================================================================
 
-  test "a receipt moves a sent text to delivered, with one update and no other query of the messages" do
+  test "a receipt moves a sent text to delivered, with one update and one read of the messages" do
     row = sent_text
 
-    assert_queries_match(/broadcast_message/i, count: 1) do
+    assert_queries_match(/(UPDATE|FROM) `broadcast_message`/i, count: 2) do
       post_receipt(row, receipt(row.message_id, "delivered"))
     end
 
@@ -275,13 +275,30 @@ class Infrastructure::SmsControllerTest < ActionDispatch::IntegrationTest
     assert_predicate broadcast, :retryable?
   end
 
+  test "a receipt that changes a text is noted in the Action Log, under its person" do
+    broadcast = Broadcast.create!(sender_id: @person.id, alert_id: Alert::SHIFT_CHANGE, sms_message: "Muster",
+                                  subject: "Muster", recipient_count: 1, sent_sms: true)
+    row = sent_text(broadcast:)
+
+    post_receipt(row, receipt(row.message_id, "undelivered", "30006"))
+
+    log = ActionLog.find_by!(event: "sms-status-update")
+    assert_nil log.person_id
+    assert_equal [@person.id, Broadcast::STATUS_BOUNCED], [log.target_person_id, log.message]
+    assert_equal({ "broadcast_message_id" => row.id, "broadcast_id" => broadcast.id, "message_id" => row.message_id,
+                   "status" => Broadcast::STATUS_BOUNCED }, log.data)
+  end
+
   test "a receipt never moves a text back, and a repeat changes nothing" do
     row = sent_text
 
-    post_receipt(row, receipt(row.message_id, "delivered"))
-    post_receipt(row, receipt(row.message_id, "sent"))
-    post_receipt(row, receipt(row.message_id, "failed", "30008"))
-    post_receipt(row, receipt(row.message_id, "delivered"))
+    assert_difference({ -> { ActionLog.where(event: "sms-status-update").count } => 1,
+                        -> { ActionLog.where(event: "sms-status-not-found").count } => 0 }) do
+      post_receipt(row, receipt(row.message_id, "delivered"))
+      post_receipt(row, receipt(row.message_id, "sent"))
+      post_receipt(row, receipt(row.message_id, "failed", "30008"))
+      post_receipt(row, receipt(row.message_id, "delivered"))
+    end
 
     assert_response :no_content
     assert_equal Broadcast::STATUS_DELIVERED, row.reload.status
@@ -290,16 +307,22 @@ class Infrastructure::SmsControllerTest < ActionDispatch::IntegrationTest
   test "a receipt moves a confirmation code on, and leaves a text not yet settled alone" do
     code = sent_text(status: Broadcast::STATUS_VERIFY)
     queued = sent_text(status: Broadcast::STATUS_QUEUED, sid: nil)
+    # A Retry's row keeps its last SID until Twilio answers the new text.
+    retried = sent_text(status: Broadcast::STATUS_SEND_UNCONFIRMED, sid: "SM#{'2' * 32}")
 
-    post_receipt(code, receipt(code.message_id, "delivered"))
-    post_receipt(queued, receipt("SM#{'1' * 32}", "delivered"))
+    assert_no_difference(-> { ActionLog.where(event: "sms-status-not-found").count }) do
+      post_receipt(code, receipt(code.message_id, "delivered"))
+      post_receipt(queued, receipt("SM#{'1' * 32}", "delivered"))
+      post_receipt(retried, receipt("SM#{'3' * 32}", "sent"))
+    end
 
-    assert_equal [Broadcast::STATUS_DELIVERED, Broadcast::STATUS_QUEUED], [code.reload.status, queued.reload.status]
+    assert_equal [Broadcast::STATUS_DELIVERED, Broadcast::STATUS_QUEUED, Broadcast::STATUS_SEND_UNCONFIRMED],
+                 [code, queued, retried].map { |row| row.reload.status }
   end
 
   # The id rides in the signed address, so a receipt for one text cannot be
   # moved to another; the SID must be that row's too.
-  test "a receipt whose SID is not the text's, or for no text at all, changes nothing" do
+  test "a receipt whose SID is not the text's, or for no text at all, changes nothing and is recorded" do
     row = sent_text
 
     post_receipt(row, receipt("SM#{'9' * 32}", "delivered"))
@@ -310,6 +333,11 @@ class Infrastructure::SmsControllerTest < ActionDispatch::IntegrationTest
     assert_response :no_content
 
     assert_equal Broadcast::STATUS_SENT, row.reload.status
+    assert_equal [{ "broadcast_message_id" => row.id.to_s, "message_id" => "SM#{'9' * 32}", "status" => "delivered" },
+                  { "broadcast_message_id" => missing.id.to_s, "message_id" => row.message_id, "status" => "delivered" }],
+                 ActionLog.where(event: "sms-status-not-found").order(:id).map(&:data)
+    # A broadcast's worth there would fill the daily report's error list.
+    assert_equal 0, ErrorLog.count
   end
 
   test "a receipt Twilio did not sign is refused, and changes nothing" do

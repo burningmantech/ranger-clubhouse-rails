@@ -184,6 +184,17 @@ class BroadcastMessage < ApplicationRecord
       moved
     end
 
+    # Whether a delivery receipt names a text the Clubhouse does not have: no
+    # row of that id, or one holding another text's SID. A row still being sent
+    # has no SID yet, or on a Retry its last one's, so it counts as found.
+    #
+    # @param id [String] the row's id, from the receipt address
+    # @param sid [String] the SID Twilio gave the text
+    def receipt_unmatched?(id, sid)
+      in_flight = [Broadcast::STATUS_QUEUED, Broadcast::STATUS_SEND_UNCONFIRMED]
+      where(message_id: sid).or(where(status: in_flight)).where(id:).none?
+    end
+
     # When the newest text Twilio has reported on was sent, among the latest
     # RECEIPT_LOOKBACK texts the Clubhouse sent; nil when none of them has a
     # receipt. One query, newest rows first.
