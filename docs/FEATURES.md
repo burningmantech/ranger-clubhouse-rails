@@ -77,18 +77,18 @@ Trap: a 404 always draws the Me sidebar, also for an address under `/admin` or `
 ### Present instant & Groundhog Day server (Current, GroundHogDay)
 Used by: everything reading `Current.time` / `Current.year` / `Current.today` / `Current.person`; `prevent_if_ghd_server` in Communication Management › Ranger Broadcast (send and retry), Administration › Legacy Clubhouse 1 Log, Me/Person › Alerts SMS number and verification, Me › Online Course account setup; `Current.is_ghd_server?` in Administration › Online Courses LMS lookups (`Admin::OnlineCoursesController#moodle_lookup`); `ApplicationMailer#hold_mail_on_training_server`; `RoleManager` (NDA exemption); `RegisterController` (registration closed); `bin/rails clubhouse:groundhog_day` and the recurring `GroundHogDay.reload_training_database!` (`config/recurring.yml`); `Current.copy_of_real_accounts?` (training server or staging) in `Moodle#request_web_service` and `Salesforce#obj_update`
 Owner: `Current` (`app/models/current.rb`), `GroundHogDay` (`app/lib/ground_hog_day.rb`)
-Touches: `timesheet` (w), `timesheet_note` (w), `timesheet_log` (w), `timesheet_missing` (w), `person` (w), `person_on_site` (w), `person_slot` (w), `slot` (w), `position` (w), `position_credit` (w), `person_event` (w), `person_role` (w), `trainee_status` (w), `trainer_status` (w), `asset` (w), `person_asset` (w), `motd` (w), `setting` (w)
+Touches: `timesheet` (w), `timesheet_note` (w), `timesheet_log` (w), `timesheet_missing` (w), `person` (w), `person_on_site` (w), `person_agreement` (w), `person_slot` (w), `slot` (w), `position` (w), `position_credit` (w), `person_event`, `person_role` (w), `trainee_status` (w), `trainer_status` (w), `asset` (w), `person_asset` (w), `motd` (w), `setting` (w)
 Verify: `test/models/current_test.rb`, `test/lib/ground_hog_day_test.rb`, `test/mailers/application_mailer_test.rb`, `test/lib/role_manager_test.rb`, `test/controllers/register_controller_test.rb`
 Trap: `Time.zone.now` / `Date.today` ignore `RANGER_CLUBHOUSE_GROUNDHOG_DAY_TIME` — use `Current.time` / `Current.year` / `Current.today`; setting that variable at all (even unparseable) makes `Current.is_ghd_server?` true, which holds every email.
 Trap: `Current.reset` does not clear `Current.person`, `session` or `roles_manager` (plain `attr_accessor`s) — a "nobody signed in" test sets `Current.person = nil`.
 
 ### Role resolution (RoleManager)
-Used by: every request (`ApplicationController#set_current_user` → `Current.roles_manager`, read by `Current.has_role?`, menus and every gate); `Person#has_role?` for anyone but the viewer; Person › Overview (`PersonController`); Admin › Permissions (`RoleManager.purge_all`); cache purges from `PersonRole`, `PersonTeam`, `Timesheet`, `TraineeStatus`, `TrainerStatus`, `Slot`, `Document`, `Setting`, `RosterAction`
+Used by: every request (`ApplicationController#set_current_user` → `Current.roles_manager`, read by `Current.has_role?`, menus and every gate); `Person#has_role?` for anyone but the viewer; Person › Overview (`PersonController`); Admin › Permissions (`RoleManager.purge_all`); cache purges from `PersonRole`, `PersonTeam`, `PersonAgreement`, `Timesheet`, `TraineeStatus`, `TrainerStatus`, `Slot`, `Document`, `Setting`, `RosterAction`
 Owner: `RoleManager` (`app/lib/role_manager.rb`), `PersonPermissionPresenter` (`app/presenters/person_permission_presenter.rb`)
-Touches: `person_role`, `person_position`, `position`, `position_role`, `person_team`, `team_role`, `timesheet`, `trainee_status`, `trainer_status`, `person_event`, `document`, `setting`
+Touches: `person_role`, `person_position`, `position`, `position_role`, `person_team`, `team_role`, `timesheet`, `trainee_status`, `trainer_status`, `person_agreement`, `document`, `setting`
 Verify: `test/lib/role_manager_test.rb`, `test/models/role_cache_invalidation_test.rb`, `test/presenters/person_permission_presenter_test.rb`, `test/controllers/person/permissions_controller_test.rb`
 Trap: Role sets are cached per person and present year (`RoleManager.cache_key`) with no expiry, and the test cache is `:null_store` — a new grant/revoke path must call `RoleManager.purge_person`, tested inside `CacheTestHelper#with_cache_store`.
-Trap: An Event Management holder without Tech Ninja or a signed NDA gets an empty role set while the dept NDA document exists (not on the Groundhog Day server) — ask `has_raw_role?`, as `Agreements.can_sign_document?` does, for the pre-wipe set.
+Trap: An Event Management holder without Tech Ninja or a current-year `dept-nda` row in `person_agreement` gets an empty role set while the dept NDA document exists (not on the Groundhog Day server) — ask `has_raw_role?`, as `Agreements.can_sign_document?` does, for the pre-wipe set.
 
 ### Settings (feature switches)
 Used by: Administration › Admin Menu › Settings (`Admin::SettingsController`); menu items with `visible_if: { setting: }`; `HqConcern` (`HQ_WINDOW_INTERFACE_ENABLED`); `RoleManager` (setting-gated and conferred roles); `Milestones`; `Rbs` sandboxes; most reports and dashboards
@@ -120,9 +120,9 @@ Trap: the email banner in `person/_banners` (person page and HQ shell) reads the
 Trap: `HqConcern#load_hq_shell` consumes `session[:hq_warned_person_id]` — turbo-stream, redirect and download actions must `skip_before_action :load_hq_shell`; prefix new shell ivars `hq_`, since shared-concern pages assign `@summary` and friends.
 
 ### Person event info (PersonEventInfo)
-Used by: every HQ › page shell (`HqConcern#load_hq_shell` → `@event_info`, read by HQ › Shift Check In/Out, On-Site Registration and Training / ARTs), Me › Operational Summary (`Me::OperationalSummaryController`), Person › Training / ARTs (`Person::TrainingController`)
+Used by: every HQ › page shell (`HqConcern#load_hq_shell` → `@event_info`, read by HQ › Shift Check In/Out, On-Site Registration, Asset Check In/Out and Training / ARTs), Me › Operational Summary (`Me::OperationalSummaryController`), Person › Training / ARTs (`Person::TrainingController`)
 Owner: `PersonEventInfo` (`app/lib/person_event_info.rb`), `Training.retrieve_education` (`app/lib/training.rb`), `VehicleEligibility` (`app/lib/vehicle_eligibility.rb`)
-Touches: `person_position`, `position`, `slot`, `person_slot`, `trainee_status`, `trainer_status`, `provision`, `bmid`, `event_dates`, `timesheet`, `person_online_course`, `vehicle`, `person_event`, `person_team`, `setting`
+Touches: `person_position`, `position`, `slot`, `person_slot`, `trainee_status`, `trainer_status`, `provision`, `bmid`, `event_dates`, `timesheet`, `person_online_course`, `vehicle`, `person_event`, `person_agreement`, `person_team`, `setting`
 Verify: `test/controllers/hq/training_controller_test.rb`, `test/controllers/person/training_controller_test.rb`, `test/controllers/hq/site_registration_controller_test.rb`, `test/controllers/hq/shift_manage_controller_test.rb`
 Trap: `PersonEventInfo.find_for_person_year` assumes In-Person Training (`Position::TRAINING`) is among the person's training positions: with none it `Position.find`s that id (no fixture; tests create it), with only an ART one `delete_at(nil)` raises TypeError.
 Trap: Radio eligibility (`Provision.retrieve_usable_for_person_ids`), `event_period` (`EventDate.retrieve_event_ops_period`) and `is_binary` (`Timesheet.person_binary?`) ignore the year — a past-year caller (only `Person::TrainingController`) must not read them.
@@ -130,7 +130,7 @@ Trap: Radio eligibility (`Provision.retrieve_usable_for_person_ids`), `event_per
 ### Dashboard tasks (Milestones → DashboardFacts → Dashboard)
 Used by: Me › Clubhouse Dashboard (`Me::DashboardController`), Person › Dashboard (`Person::DashboardController`)
 Owner: `Dashboard` (`app/lib/dashboard.rb`), `DashboardTask` + `DashboardTasks::*` (`app/lib/dashboard_task.rb`, `app/lib/dashboard_tasks.rb`, `app/lib/dashboard_tasks/`), `Milestones` → `DashboardFacts` (`app/lib/milestones.rb`, `app/lib/dashboard_facts.rb`)
-Touches: `person_event`, `person_slot`, `slot`, `position`, `person_position`, `timesheet`, `person_photo`, `survey`, `trainee_status`, `person_online_course`, `access_document`, `provision`, `bmid`, `vehicle`, `document`, `event_dates`, `setting`
+Touches: `person_event`, `person_agreement`, `person_slot`, `slot`, `position`, `person_position`, `timesheet`, `person_photo`, `survey`, `trainee_status`, `person_online_course`, `access_document`, `provision`, `bmid`, `vehicle`, `document`, `event_dates`, `setting`
 Verify: `test/lib/dashboard_test.rb`, `test/lib/dashboard_tasks/partial_coverage_test.rb`, `test/controllers/me/dashboard_controller_test.rb`, `test/controllers/person/dashboard_controller_test.rb`, `test/lib/dashboard_facts_test.rb`, `test/helpers/partials_render_test.rb` (the ARTs card's virtual badge)
 Trap: A task's `partial:` (`app/views/dashboard_tasks/_<name>.html.erb`) is checked only by `test/lib/dashboard_tasks/partial_coverage_test.rb`; unit tests never render — render-test with a `DashboardFactsFactory` archetype (bonked, past-prospective: no groups).
 Trap: `period` / `skip_period` apply only on the ranger/echelon path (`Dashboard#process_step_group`), inert on applicant and auditor groups; a new task runs only once listed in `RANGER_STEPS`, `ECHELON_STEPS`, `APPLICANT_TASK_GROUPS` or the auditor step lists.
@@ -138,7 +138,7 @@ Trap: `period` / `skip_period` apply only on the ranger/echelon path (`Dashboard
 ### Signup intake (Scheduling::Signup)
 Used by: Me/Person/HQ › Schedule / Sign-Ups (`AvailableSignUpsConcern#create`/`#destroy`, `ScheduleConcern#destroy`), Training › Sessions roster (`Training::Sessions::RostersController`), Mentoring › Alpha Schedule roster (`Mentoring::AlphaSchedule::RostersController`); bulk future-signup removal on status change (`PersonStatusManagement`) and position revocation (`PersonPosition`) via `Signup::Bulk`
 Owner: `Scheduling::Signup` (`app/lib/scheduling/signup.rb`; `Signup::Bulk`, `ActiveRecordSlotStore`, `Verdict`, `EmailNotification` also in `app/lib/scheduling/`), `Scheduling::SlotCapacity` (`app/lib/scheduling/slot_capacity.rb`) (not `Scheduling::Management`, a forwarding shim for old tests)
-Touches: `person_slot` (w), `slot` (w), `action_logs` (w), `person` (w), `person_position`, `position`, `person_event`, `person_online_course`, `document`, `setting`
+Touches: `person_slot` (w), `slot` (w), `action_logs` (w), `person` (w), `person_position`, `position`, `person_event`, `person_agreement`, `person_online_course`, `document`, `setting`
 Verify: `test/lib/scheduling/signup_characterization_test.rb`, `test/lib/scheduling/capacity_characterization_test.rb`, `test/lib/scheduling/signup_bulk_characterization_test.rb`, `test/lib/scheduling/verdict_test.rb`, `test/controllers/me/available_sign_ups_controller_test.rb`
 Trap: `slot.signed_up` is a counter only `Scheduling::ActiveRecordSlotStore` maintains — a direct `PersonSlot.create!` (tests too) leaves it stale; reports count `person_slot` rows instead.
 Trap: `can_force_schedule_change` (public as `Signup.can_force?(slot)`, for adds) reads the actor's roles (`Current.has_role?`), not the subject's: Admin anywhere, Mentor or Mentor Interface Event on Alpha slots, the composed ART trainer role on ART slots; In-Person Training: Trainer force-adds, Trainer or Training Seasonal force-removes.
@@ -181,7 +181,7 @@ Trap: `TicketingInfo#sap_selectable_dates` silently returns no dates, rather tha
 ### Shift check in/out (ShiftManage, SignInBlocker)
 Used by: Me › Self Check In/Out (`Me::ShiftManageController`), HQ › Shift Check In/Out (`Hq::ShiftManageController`), Person › Timesheets (`Person::TimesheetsController`), all through `ShiftManageConcern`; Shift Operations › Roll Call, Mass Sign-Out, Bulk Sign In/Out (`BulkSignInOut`); Mentoring › Alpha Sign-Out (`AlphaSignOut`); `PersonPosition` eligibility (`SignInBlocker`)
 Owner: `ShiftManage` (`app/lib/shift_manage.rb`), `SignInBlocker` (`app/lib/sign_in_blocker.rb`), `ShiftManageConcern` (`app/controllers/concerns/shift_manage_concern.rb`)
-Touches: `timesheet` (w), `timesheet_log` (w), `person_event` (w), `person` (w), `person_status` (w), `person_position` (w), `person_role` (w), `person_pod` (w), `pod` (w), `action_logs` (w), `position`, `slot`, `person_slot`, `trainee_status`, `trainer_status`, `setting`
+Touches: `timesheet` (w), `timesheet_log` (w), `person_event` (w), `person` (w), `person_status` (w), `person_position` (w), `person_role` (w), `person_pod` (w), `pod` (w), `action_logs` (w), `person_agreement`, `position`, `slot`, `person_slot`, `trainee_status`, `trainer_status`, `setting`
 Verify: `test/lib/shift_manage_test.rb`, `test/lib/sign_in_blocker_test.rb`, `test/controllers/me/shift_manage_controller_test.rb`, `test/controllers/hq/shift_manage_controller_test.rb`, `test/controllers/person/timesheets_controller_test.rb`
 Trap: `ShiftManage.sign_in` passes the backdated check-in time to `SignInBlocker.check(now:)` so slot timing and training year are judged at the real start (the New Year's Eve case) — do not swap in `Current.time`.
 Trap: `ShiftManage.sign_off` ends with `convert_inactive_to_active` (Inactive → Active plus an email, unless the shift is training or Cheetah Cub) — a new shift-closing path must call it too, as `BulkSignInOut` does.
@@ -373,13 +373,14 @@ Verify: `test/lib/id_list_test.rb`, `test/controllers/person/memberships_control
 Trap: `IdList.parse` silently drops all but whole positive numbers, so in a set-replace editor "abc" revokes — first refuse junk with `IdList.clean?` (400) like `Person::MembershipsController#membership_params` and `Person::PermissionsController#permission_params`.
 Trap: `scoped_params` answers `{}` for a malformed scope, which a set-replace editor reads as an empty list and revokes everything — use `params.expect`.
 
-### Agreements (signature flags)
-Used by: Me › Agreements (`Me::AgreementsController`), Person › Agreements (`Person::AgreementsController`), Agreements › Bulk Record a Signature (`BulkUpload::AgreementSignatureHandler`), signup intake Sandman affidavit check (`Scheduling::Signup`), Me › Vehicle Dashboard (`VehicleDashboard`)
-Owner: `Agreements` (`app/lib/agreements.rb`)
-Touches: `person` (w), `person_event` (w), `action_logs` (w), `document`, `slot`, `setting`
-Verify: `test/lib/agreements_test.rb`, `test/controllers/me/agreements_controller_test.rb`, `test/controllers/person/agreements_controller_test.rb`, `test/controllers/agreements/bulk_signature_controller_test.rb`
-Trap: Lifetime agreements are `person` flags, annual ones present-year `person_event` (`Agreements::DOCUMENTS[:term]`); `sign_agreement` always writes `Current.year`, and Person › Agreements' admin corrections are present-year only (`require_current_year_for`).
-Trap: The dept NDA is offered by `has_raw_role?(EVENT_MANAGEMENT)` (the pre-wipe set); its writers (`sign_agreement`, `admin_set_signature`) call `PersonRole.clear_cache` after changing it so roles recompute — a new NDA writer must too.
+### Agreements (PersonAgreement)
+Used by: Me › Agreements (`Me::AgreementsController`), Person › Agreements (`Person::AgreementsController`), Person › Assets (`Person::AssetsController`), Person › Vehicles (`Person::VehiclesController`), Agreements › Bulk Record a Signature and Vehicles › Bulk Vehicle Paperwork (`BulkUpload::AgreementSignatureHandler`), locked-status radio revocation (`PersonStatusManagement`), signup intake Sandman and motorpool checks (`Scheduling::Signup`), shift check-in Sandman check (`SignInBlocker`), Me › Vehicle Dashboard (`VehicleDashboard`), `Milestones`, `PersonEventInfo`, `RoleManager`
+Owner: `Agreements` (`app/lib/agreements.rb`), `PersonAgreement` (`app/models/person_agreement.rb`)
+Touches: `person_agreement` (w), `action_logs` (w), `person_event`, `document`, `slot`, `setting`
+Verify: `test/models/person_agreement_test.rb`, `test/lib/agreements_test.rb`, `test/migrations/create_person_agreement_test.rb`, `test/controllers/me/agreements_controller_test.rb`, `test/controllers/person/agreements_controller_test.rb`, `test/system/person/agreements_test.rb`, `test/controllers/agreements/bulk_signature_controller_test.rb`, `test/controllers/vehicles/bulk_paperwork_controller_test.rb`
+Trap: Signatures are rows in `person_agreement` (`year = 0` / `PersonAgreement::LIFETIME_YEAR` for lifetime, event year for annual; existence = signed, removing deletes the row). `sign_agreement` and `admin_set_signature` share one transactional writer (`write_signature`) that writes the row (`signed_at`, `signed_by_id` = the person when self-signing or `Current.person&.id` when an Admin records it, `agreement_version` = the document's `updated_at`) and the `agreement-signature` action log together, rescuing `ActiveRecord::RecordNotUnique` as already signed. `PersonAgreement` leaves `audit_model` false so no duplicate audit row is written.
+Trap: The dept NDA is offered by `has_raw_role?(EVENT_MANAGEMENT)` (the pre-wipe set); `PersonAgreement`'s `after_commit :purge_role_cache` purges the person's role cache once a `dept-nda` row commits (on create or destroy), so `RoleManager` never caches the pre-commit state.
+Trap: The six old flag columns (`person.behavioral_agreement`, `person_event.signed_motorpool_agreement`, `signed_personal_vehicle_agreement`, `asset_authorized`, `sandman_affidavit`, `signed_nda`) still exist and are listed in `ignored_columns` on `Person` and `PersonEvent` until Release 2 (`DropAgreementFlags`), which must not merge before this release runs in PRODUCTION — never read or write them.
 
 ### Vehicle eligibility (VehicleEligibility)
 Used by: every request (`ApplicationController#build_menu_items` → `@me_show_vehicles`, which shows the Vehicle Dashboard menu item), Me › Vehicle Dashboard (`VehicleDashboard`), Person › Vehicles (`Person::VehiclesController`), dashboard vehicle tasks (`Milestones`), `PersonEventInfo` (Operational Summary, HQ shell, Person › Training), signup intake MVR notice (`Scheduling::Signup`), personal vehicle agreement offer (`Agreements`)
@@ -793,13 +794,14 @@ Trap: `Me::PasswordResetController` (`GET`/`POST /me/profile/password-reset`) ha
 Trap: `update`'s `current_user.save!` runs every `Person` validation, so a record failing an unrelated one (blank `home_phone`, missing address) raises an unrescued `ActiveRecord::RecordInvalid`, not a form error.
 
 ### Me › Agreements
-Reach it: `GET /me/agreements` → My Clubhouse › Pre-Event › Agreements; read `GET /me/agreements/:id` (`:id` = the agreement's tag, a key of `Agreements::DOCUMENTS`); sign `PATCH /me/agreements/:id/sign`; a team's row under Ranger Team Info Documents → `GET /me/teams/:id/document?from=agreements` (Me › Team Document)
+Reach it: `GET /me/agreements` → My Clubhouse › Pre-Event › Agreements; read `GET /me/agreements/:id` (`:id` = the agreement's tag, a key of `Agreements::DOCUMENTS`); sign `PATCH /me/agreements/:id/sign?version=<updated_at.to_i>`; a team's row under Ranger Team Info Documents → `GET /me/teams/:id/document?from=agreements` (Me › Team Document)
 Gate: any signed-in person; `find_agreement` refuses a tag that is unknown, not `available`, or has no `Document` (menu: Pre-Event hidden for `is_auditor?`)
 Controller: `app/controllers/me/agreements_controller.rb` (`index`, `show`, `sign`)
-Owner: `Agreements` (`app/lib/agreements.rb`), `Document` (`app/models/document.rb`; `find_agreement`, and `listed_for_teams` for the team documents block), `PersonEvent` (`app/models/person_event.rb`)
-Touches: `person_event` (w), `person` (w), `action_logs` (w), `document`, `setting`, `slot`, `team`, `person_team`
+Owner: `Agreements` (`app/lib/agreements.rb`), `PersonAgreement` (`app/models/person_agreement.rb`), `Document` (`app/models/document.rb`; `find_agreement`, and `listed_for_teams` for the team documents block), `PersonEvent` (`app/models/person_event.rb`)
+Touches: `person_agreement` (w), `action_logs` (w), `person_event`, `document`, `setting`, `slot`, `team`, `person_team`
 Verify: `test/controllers/me/agreements_controller_test.rb`, `test/lib/agreements_test.rb`, `test/lib/role_manager_test.rb`
-Trap: `RoleManager` strips every role from an Event Management holder until the dept NDA is signed (then `sign_agreement` calls `PersonRole.clear_cache`) — the NDA is listed and signable only for a raw holder (`Agreements::DOCUMENTS[:role]`, checked in `is_document_visible?` and `can_sign_document?`), so test it with `has_raw_role?(Role::EVENT_MANAGEMENT)`, never `has_role?`.
+Trap: `show` carries `version: @document.updated_at.to_i` on the sign button and `sign` refuses a missing or mismatched `version` without writing a row or log ("This agreement changed after you opened it. Read it again before you sign."), then hands that checked `@document` to `Agreements.sign_agreement` so `agreement_version` records the text the member actually read.
+Trap: `RoleManager` strips every role from an Event Management holder until the dept NDA is signed (`PersonAgreement`'s `after_commit :purge_role_cache` clears the role cache once the row commits) — the NDA is listed and signable only for a raw holder (`Agreements::DOCUMENTS[:role]`, checked in `is_document_visible?` and `can_sign_document?`), so test it with `has_raw_role?(Role::EVENT_MANAGEMENT)`, never `has_role?`.
 Trap: Ranger Team Info Documents (`@publishing_teams`, shown only when one of the person's teams publishes) lists through `Document.listed_for_teams` — `LIST_COLUMNS` only, never `document.body` (see Me › Team Document).
 
 ### Me › Service Recognition (awards)
@@ -878,7 +880,7 @@ Reach it: `GET /me/operational-summary` → My Clubhouse › Pre-Event › Opera
 Gate: every status except AUDITOR, BONKED and UBERBONKED (`authorize_status except:`) (menu: Pre-Event hidden only from `is_auditor?`)
 Controller: `app/controllers/me/operational_summary_controller.rb` (`index`)
 Owner: `PersonEventInfo` (`app/lib/person_event_info.rb`), `Membership` (`app/lib/membership.rb`), `MealInfo` (`app/lib/meal_info.rb`)
-Touches: `person_position`, `position`, `person_team`, `team`, `team_manager`, `person_certification`, `certification`, `trainee_status`, `trainer_status`, `slot`, `person_slot`, `provision`, `bmid`, `access_document`, `person_online_course`, `vehicle`, `person_event`, `event_dates`, `timesheet`, `setting`, `document`
+Touches: `person_position`, `position`, `person_team`, `team`, `team_manager`, `person_certification`, `certification`, `trainee_status`, `trainer_status`, `slot`, `person_slot`, `provision`, `bmid`, `access_document`, `person_online_course`, `vehicle`, `person_event`, `person_agreement`, `event_dates`, `timesheet`, `setting`, `document`
 Verify: `test/controllers/me/team_documents_controller_test.rb` (the Teams & Positions document links), `test/helpers/partials_render_test.rb` (the ART table's virtual badge, the Training table's In-Person Training status and session)
 Trap: Advanced Ranger Training is its own section (`_advanced_ranger_training`), rendered only when the person holds an ART position; the Training section's In-Person Training row prints a missing sign-up as an error where an ART row prints it neutral, and reads every other status from `common/training/_status_badge`.
 Trap: `PersonEventInfo.find_for_person_year` assumes `Position::TRAINING` is among the person's training positions: with none it `Position.find`s that row (unfixtured; tests must create it), and with only an ART one `delete_at(nil)` raises TypeError.
@@ -977,7 +979,7 @@ Reach it: `GET /me/shift-manage` → My Clubhouse › Essentials › Self Check 
 Gate: `ADMIN`, `SHIFT_MANAGEMENT_SELF` (RoleManager drops it unless `setting: SHIFT_MANAGEMENT_SELF_ENABLED`; menu: same roles AND that setting, so an Admin can open the page the menu hides)
 Controller: `app/controllers/me/shift_manage_controller.rb` (`index`), `app/controllers/concerns/shift_manage_concern.rb` (`start_shift`, `end_shift`, `resignin`, `correct_position`, `update_position`, `delete_mistake`)
 Owner: `ShiftManage` (`app/lib/shift_manage.rb`), `SignInBlocker` (`app/lib/sign_in_blocker.rb`), `TimesheetManagement` (`app/lib/timesheet_management.rb`)
-Touches: `timesheet` (w), `timesheet_log` (w), `person_event` (w), `person` (w), `person_status` (w), `person_position` (w), `person_role` (w), `person_pod` (w), `pod` (w), `action_logs` (w), `position`, `slot`, `person_slot`, `trainee_status`, `trainer_status`, `setting`
+Touches: `timesheet` (w), `timesheet_log` (w), `person_event` (w), `person` (w), `person_status` (w), `person_position` (w), `person_role` (w), `person_pod` (w), `pod` (w), `action_logs` (w), `person_agreement`, `position`, `slot`, `person_slot`, `trainee_status`, `trainer_status`, `setting`
 Verify: `test/controllers/me/shift_manage_controller_test.rb`, `test/lib/shift_manage_test.rb`, `test/lib/sign_in_blocker_test.rb`, `test/controllers/person/timesheets_controller_test.rb`
 Trap: `RoleManager` drops `Role::SHIFT_MANAGEMENT_SELF` (`SETTING_GATED_ROLES`) unless setting `ShiftManagementSelfEnabled` is on (default false) — a test granting the role must create that setting row or be redirected home.
 Trap: `Timesheet`'s `after_update :log_updates`/`after_destroy :log_deletion` write timesheet_log, so `ShiftManage.update_position`/`resignin` log nothing and `sign_off`/`delete_mistake` add just a SIGNOFF/DELETE_MISTAKE row — never log a change twice.
@@ -1016,7 +1018,7 @@ Reach it: `GET /me/vehicles` → My Clubhouse › Pre-Event › Vehicle Dashboar
 Gate: `status: Person::WORKING_STATUSES` and `VehicleDashboard#any_eligible?`, else sent home (menu: computed `show_vehicles`, eligible only)
 Controller: `app/controllers/me/vehicles_dashboard_controller.rb` (`index`, `mvr_submit`)
 Owner: `VehicleDashboard` (`app/models/vehicle_dashboard.rb`), `VehicleEligibility` (`app/lib/vehicle_eligibility.rb`), `Agreements` (`app/lib/agreements.rb`)
-Touches: `person_event`, `person_team`, `person_slot`, `slot`, `person_position`, `position`, `vehicle`, `document`, `setting`
+Touches: `person_event`, `person_agreement`, `person_team`, `person_slot`, `slot`, `person_position`, `position`, `vehicle`, `document`, `setting`
 Verify: `test/lib/vehicle_eligibility_test.rb`, `test/helpers/partials_render_test.rb`
 Trap: Menu `show_vehicles` (`VehicleEligibility.is_person_eligible?`, cached per person and year) ignores `mvr_potential?`/`pvr_potential?`, which `VehicleDashboard#any_eligible?` admits — a potential-only person gets the page, no menu item.
 Trap: `VehicleDashboard#days_until_mvr_deadline` counts from `Time.current`, but `mvr_deadline_passed?` uses `Current.time` (via `VehicleEligibility.retrieve_mvr_deadline`), so its days-left text disagrees under the Groundhog Day clock.
@@ -1103,9 +1105,9 @@ Reach it: `GET /person/:person_id/status/edit` → Person › Overview › Edit 
 Gate: `ADMIN`, `VC`, `MENTOR` (`can_manage_callsign_or_status?` before_action on top of VIEW_ROLES)
 Controller: `app/controllers/person/statuses_controller.rb` (`edit`, `update`)
 Owner: `PersonStatusManagement.change` (`app/lib/person_status_management.rb`), `Person#log_status_change` (`app/models/person.rb`), `StatusChangeWarnings` (`app/lib/status_change_warnings.rb`)
-Touches: `person` (w), `person_status` (w), `person_position` (w), `person_role` (w), `person_team` (w), `person_slot` (w), `person_event` (w), `handle_reservation` (w), `action_logs` (w), `slot` (w), `person_position_log` (w), `person_team_log` (w), `person_fka` (w)
+Touches: `person` (w), `person_status` (w), `person_position` (w), `person_role` (w), `person_team` (w), `person_slot` (w), `person_agreement` (w), `handle_reservation` (w), `action_logs` (w), `slot` (w), `person_position_log` (w), `person_team_log` (w), `person_fka` (w)
 Verify: `test/system/person/statuses_edit_test.rb`, `test/lib/person_status_management_test.rb`, `test/lib/status_change_warnings_test.rb`, `test/helpers/person/statuses_helper_test.rb`
-Trap: status side effects (`person_status` row, positions/roles/teams, future sign-ups, `asset_authorized`) run in the `Person#log_status_change` after_save → `PersonStatusManagement.change`; `update_column(:status, …)` or `update_all` skips them all.
+Trap: status side effects (`person_status` row, positions/roles/teams, future sign-ups, removing this year's `radio-checkout-agreement` row through `Agreements.admin_set_signature` on locked statuses) run in the `Person#log_status_change` after_save → `PersonStatusManagement.change`; `update_column(:status, …)` or `update_all` skips them all.
 Trap: `StatusChangeWarnings` modals are client-side only (`status-warning` Stimulus controller via `Person::StatusesHelper#status_warning_modals_for`) — the PATCH applies any `Person::ALL_STATUSES` status unconfirmed.
 
 ### Status History
@@ -1332,7 +1334,7 @@ Reach it: `GET /person/:person_id/training` → Person › Training & History �
 Gate: PersonConcern list; online-course actions also need `TECH_NINJA` or `TRAINER` (`authorize_ability :manage_online_course, admin: false` — plain `ADMIN` is view-only); mark-completed, sync and reset-password also need the present year (`require_current_year_for`)
 Controller: `app/controllers/person/training_controller.rb` (`index`, `update_online_course`, `mark_online_course_completed`, `sync_online_course_info`, `reset_online_course_password`)
 Owner: `PersonEventInfo` (`app/lib/person_event_info.rb`), `PersonOnlineCourse` (`app/models/person_online_course.rb`), `Moodle` (`app/lib/moodle.rb`) (not `Hq::TrainingController`, the read-only HQ twin)
-Touches: `person_online_course` (w), `person` (w: Moodle sync stores `lms_username`), `online_course`, `person_event`, `trainee_status`, `trainer_status`, `slot`, `person_position`, `position`, `action_logs` (w)
+Touches: `person_online_course` (w), `person` (w: Moodle sync stores `lms_username`), `online_course`, `person_event`, `person_agreement`, `trainee_status`, `trainer_status`, `slot`, `person_position`, `position`, `action_logs` (w)
 Verify: `test/controllers/person/training_controller_test.rb`, `test/helpers/partials_render_test.rb` (`person/training/_moodle_account`), `test/lib/moodle_test.rb`
 Trap: `sync_online_course_info` and `reset_online_course_password` are refused on the training server and on staging (since 2026-11-06 `Moodle#request_web_service` raises `Moodle::WriteRefusedError` for any `POST`, shown as the flash); the Account Info read still runs there.
 Trap: `update_online_course` only repoints `person_online_course.online_course_id` (no Moodle enrollment) and skips `require_current_year_for`, so it writes whatever year arrives in `?year=`.
@@ -1348,15 +1350,15 @@ Verify: `test/controllers/person/certifications_controller_test.rb`
 Trap: `create` never checks for an existing row (no uniqueness validation, non-unique (person_id, certification_id) index), so re-adding duplicates it and `Certification#total_people` double-counts — `BulkUpload::CertificationHandler` updates instead.
 
 ### Person › Agreements
-Reach it: `GET /person/:person_id/agreements` → Person › Account & Admin › Agreements; save `PATCH /person/:person_id/agreements`
+Reach it: `GET /person/:person_id/agreements` → Person › Account & Admin › Agreements; record or delete one signature `PATCH /person/:person_id/agreements` (`agreements[<tag>]=1|0`)
 Gate: `ADMIN`, `EVENT_MANAGEMENT` to view (`authorize_ability :view_agreements`); update `ADMIN` only (`:manage_agreements`), present year only (`require_current_year_for`)
 Controller: `app/controllers/person/agreements_controller.rb` (`index`, `update`)
-Owner: `Agreements` (`app/lib/agreements.rb`, `retrieve`, `admin_set_signature`) (not `Agreements::BulkSignatureController`, the bulk-signature page)
-Touches: `person_event` (w), `person` (w), `document`, `setting`, `action_logs` (w)
-Verify: `test/controllers/person/agreements_controller_test.rb`, `test/lib/agreements_test.rb`, `test/controllers/person_controller_test.rb`
-Trap: Unchecking Dept NDA (`signed_nda`) for an `EVENT_MANAGEMENT` holder without `TECH_NINJA` wipes all their roles next request (`RoleManager#retrieve_roles`; `admin_set_signature` clears the role cache).
-Trap: A test creating the `dept-nda` Document must give its EM users a signed `person_event` row, or they bounce to /me.
-Trap: `Agreements::DOCUMENTS` maps each flag's home — annual on `person_event` (per year), lifetime (`behavioral_agreement`) on `person`, Radio Checkout = column `person_event.asset_authorized` — read it before adding or querying a flag.
+Owner: `Agreements` (`app/lib/agreements.rb`, `retrieve`, `admin_set_signature`), `PersonAgreement` (`app/models/person_agreement.rb`), `Person::AgreementsHelper` (`app/helpers/person/agreements_helper.rb`) (not `Agreements::BulkSignatureController`, the bulk-signature page)
+Touches: `person_agreement` (w), `action_logs` (w), `person_event`, `person`, `document`, `setting`
+Verify: `test/controllers/person/agreements_controller_test.rb`, `test/system/person/agreements_test.rb`, `test/lib/agreements_test.rb`, `test/controllers/person_controller_test.rb`
+Trap: Each row carries its own `Record Signature` / `Delete Signature` button behind a confirm modal sending a single tag to `update`, so acting on a stale page cannot delete another agreement signed in the meantime; anything other than one known tag with value `"0"` or `"1"` answers 400.
+Trap: Deleting the Dept NDA for an `EVENT_MANAGEMENT` holder without `TECH_NINJA` wipes all their roles next request (`RoleManager#retrieve_roles`; `PersonAgreement`'s `after_commit :purge_role_cache` clears the role cache). A test creating the `dept-nda` Document must give its EM users a current-year `person_agreement` row for `dept-nda`, or they bounce to `/me`.
+Trap: The year selector (`PersonConcern#person_event_years`, shared with Person › Vehicles and Person › Training) unions `person_event` years with annual (`year > 0`) `person_agreement` years so signing-only years appear and lifetime year `0` never does.
 
 ## Person Manage: event records
 
@@ -1412,21 +1414,21 @@ Verify: none — no test exercises this feature
 Trap: The controller never calls `authorize_role`, so a Quartermaster without a `PersonConcern::VIEW_ROLES` role is bounced to /me, though `swag_manager?` and `SearchBarPolicy::SWAG_MODE_ROLES` both name `QUARTERMASTER`.
 
 ### Person › Assets
-Reach it: `GET /person/:person_id/assets` → Person › Essentials › Assets; checkout `POST /person/:person_id/assets`; check in `PATCH /person/:person_id/assets/:id/check_in`; attachment `GET /person/:person_id/assets/:id/change_attachment` → `PATCH /person/:person_id/assets/:id/update_attachment`; authorization `PATCH /person/:person_id/assets/authorization`; history modal `GET /person/:person_id/assets/:id/history`
-Gate: `ADMIN`, `EVENT_MANAGEMENT`, `EVENT_MANAGEMENT_ON_PLAYA` on every action (`authorize_ability :manage_assets`, atop VIEW_ROLES); `destroy` and `update_authorization` `ADMIN` only; `create` and `update_authorization` present year only (menu: no visible_if, so all VIEW_ROLES see it)
-Controller: `app/controllers/person/assets_controller.rb` (`index`, `create`, `check_in`, `change_attachment`, `update_attachment`, `update_authorization`, `history`, `destroy`), checkout logic in `app/controllers/concerns/asset_management_concern.rb`
-Owner: `AssetManagementConcern` (`app/controllers/concerns/asset_management_concern.rb`), `PersonAsset` (`app/models/person_asset.rb`), `PersonEvent` (`app/models/person_event.rb`)
-Touches: `person_asset` (w), `person_event` (w), `action_logs` (w), `asset`, `asset_attachment`, `person`
+Reach it: `GET /person/:person_id/assets` → Person › Essentials › Assets; checkout `POST /person/:person_id/assets`; check in `PATCH /person/:person_id/assets/:id/check_in`; attachment `GET /person/:person_id/assets/:id/change_attachment` → `PATCH /person/:person_id/assets/:id/update_attachment`; history modal `GET /person/:person_id/assets/:id/history`
+Gate: `ADMIN`, `EVENT_MANAGEMENT`, `EVENT_MANAGEMENT_ON_PLAYA` on every action (`authorize_ability :manage_assets`, atop VIEW_ROLES); `destroy` `ADMIN` only; `create` present year only (menu: no visible_if, so all VIEW_ROLES see it)
+Controller: `app/controllers/person/assets_controller.rb` (`index`, `create`, `check_in`, `change_attachment`, `update_attachment`, `history`, `destroy`), checkout logic in `app/controllers/concerns/asset_management_concern.rb`
+Owner: `AssetManagementConcern` (`app/controllers/concerns/asset_management_concern.rb`), `PersonAsset` (`app/models/person_asset.rb`), `Agreements` (`app/lib/agreements.rb`, read-only radio agreement status; edited only on Person › Agreements)
+Touches: `person_asset` (w), `action_logs` (w), `person_agreement`, `asset`, `asset_attachment`, `person`
 Verify: `test/controllers/person/assets_controller_test.rb`, `test/models/person_asset_test.rb`, `test/controllers/hq/assets_controller_test.rb`, `test/models/asset_test.rb`
 Trap: `authorize_ability :manage_assets` has no `only:`, so the unconditional "Assets" menu item bounces Mentors, Trainers, VCs and Shift Management from `index` to `person_path` ("You are not authorized to manage assets."), test-pinned.
 Trap: `AssetManagementConcern`'s barcode guards also serve `Hq::AssetsController`, `Hq::ShiftManageController` and `Hq::SiteRegistrationController` — person-only checkout behaviour goes in this controller's `assets_*` hooks (`assets_person` and five paths).
 
 ### Person › Vehicles
-Reach it: `GET /person/:person_id/vehicles` → Person › Event & Credentials › Vehicles (also the search bar's `!` search, for an owned vehicle); writes `PATCH /person/:person_id/vehicles/update_mvr_flags`, `PATCH /person/:person_id/vehicles/update_pvr_flags`, `PATCH /person/:person_id/vehicles/update_agreements`, `PATCH /person/:person_id/vehicles/update_blacklist`
-Gate: page `PersonConcern::VIEW_ROLES`; every write is `ADMIN` only (`authorize_ability :manage_vehicles`, as Clubhouse 2's event-info page and `PersonFilter::RANGER_ADMIN_FIELDS` — `VEHICLE_MANAGEMENT` only reads here); flag and agreement updates also need the present year, `update_blacklist` has no year gate
-Controller: `app/controllers/person/vehicles_controller.rb` (`index`, `update_mvr_flags`, `update_pvr_flags`, `update_agreements`, `update_blacklist`)
-Owner: `VehicleEligibility` (`app/lib/vehicle_eligibility.rb`), `PersonEvent` (`app/models/person_event.rb`)
-Touches: `person_event` (w), `person` (w), `action_logs` (w), `position`, `person_position`, `team`, `person_team`, `person_slot`, `slot`
+Reach it: `GET /person/:person_id/vehicles` → Person › Event & Credentials › Vehicles (also the search bar's `!` search, for an owned vehicle); writes `PATCH /person/:person_id/vehicles/update_mvr_flags`, `PATCH /person/:person_id/vehicles/update_pvr_flags`, `PATCH /person/:person_id/vehicles/update_blacklist`
+Gate: page `PersonConcern::VIEW_ROLES`; every write is `ADMIN` only (`authorize_ability :manage_vehicles`, as Clubhouse 2's event-info page and `PersonFilter::RANGER_ADMIN_FIELDS` — `VEHICLE_MANAGEMENT` only reads here); flag updates also need the present year, `update_blacklist` has no year gate
+Controller: `app/controllers/person/vehicles_controller.rb` (`index`, `update_mvr_flags`, `update_pvr_flags`, `update_blacklist`)
+Owner: `VehicleEligibility` (`app/lib/vehicle_eligibility.rb`), `PersonEvent` (`app/models/person_event.rb`), `PersonAgreement` (`app/models/person_agreement.rb`, read-only agreement status; edited only on Person › Agreements)
+Touches: `person_event` (w), `person` (w), `action_logs` (w), `person_agreement`, `position`, `person_position`, `team`, `person_team`, `person_slot`, `slot`
 Verify: `test/controllers/person/vehicles_controller_test.rb`, `test/lib/vehicle_eligibility_test.rb`
 Trap: `person_team`/`person_position` carry no year, so past years show today's MVR/PVR teams and positions beside that year's sign-ups and `person_event` flags, and `VehicleEligibility.is_mvr_eligible?(…, @year)` is true for any year if on an MVR team today.
 Trap: The `!` search (`Autocomplete::VehicleAdapter`) lands here with no `year` (`!ABC:2024` still shows the present year), and this page never reads `vehicle` — registrations live at `/vehicles/registry`.
@@ -1546,10 +1548,10 @@ Reach it: `GET /hq/:person_id/shift-manage` → HQ sidebar › HQ Window › Shi
 Gate: `ADMIN`, `SHIFT_MANAGEMENT`; setting: HQ_WINDOW_INTERFACE_ENABLED; forcing a blocked check-in or position change: `ADMIN`, `CAN_FORCE_SHIFT` (`ShiftManage::FORCE_ROLES`)
 Controller: `app/controllers/hq/shift_manage_controller.rb` (`index`, `verify_timesheet`, `unverify_timesheet`, `correction_form`, `submit_correction`, `new_missing_request`, `create_missing_request`, `new_pog`, `create_pog`, `edit_pog`, `cancel_pog_form`, `update_pog`, `mark_off_site`), `app/controllers/concerns/shift_manage_concern.rb` (`start_shift`, `end_shift`, `resignin`, `correct_position`, `update_position`, `delete_mistake`), `app/controllers/concerns/asset_management_concern.rb` (`asset_checkout`, `asset_check_in`, `asset_change_attachment`, `asset_update_attachment`), `app/javascript/controllers/hq_shift_controller.js` (checklist chips, Skip Review flags, leave-page guards)
 Owner: `ShiftManage` (`app/lib/shift_manage.rb`), `RadioAccounting` (`app/lib/radio_accounting.rb`), `HqTodo` (`app/lib/hq_todo.rb`)
-Touches: `timesheet` (w), `timesheet_log` (w), `timesheet_note` (w), `timesheet_missing` (w), `timesheet_missing_note` (w), `person_pog` (w), `person_asset` (w), `person` (w), `person_on_site` (w), `person_status` (w), `person_position` (w), `person_position_log` (w), `person_role` (w), `person_event` (w), `person_pod` (w), `pod` (w), `action_logs` (w), `asset`, `asset_attachment`, `slot`, `position`
+Touches: `timesheet` (w), `timesheet_log` (w), `timesheet_note` (w), `timesheet_missing` (w), `timesheet_missing_note` (w), `person_pog` (w), `person_asset` (w), `person` (w), `person_on_site` (w), `person_status` (w), `person_position` (w), `person_position_log` (w), `person_role` (w), `person_event` (w), `person_pod` (w), `pod` (w), `action_logs` (w), `person_agreement`, `asset`, `asset_attachment`, `slot`, `position`
 Verify: `test/controllers/hq/shift_manage_controller_test.rb`, `test/lib/shift_manage_test.rb`, `test/lib/radio_accounting_test.rb`, `test/models/person_pog_test.rb`, `test/models/person_asset_test.rb`
 Trap: the "Unread Messages" callout and the Deliver Messages task both read the shell's `@unread_message_count`, which `HqConcern#load_hq_shell` sets to 0 for an applicant, whose mailbox the window does not open (HQ › Messages). The task's label is on the page either way, in the `hq-shift` controller's label map: assert on the chip row, not the body.
-Trap: stream actions here read the shell's `@event_info`, `@event_periods`, `@person_event` (`pog_issue_warnings`, `load_assets`) — never `skip_before_action :load_hq_shell` here, or pogs and radios break.
+Trap: stream actions here read the shell's `@event_info` and `@event_periods` (`pog_issue_warnings`, `load_assets`, `@event_info.signed_radio_checkout_agreement`; `@person_event` is no longer set by the shell) — never `skip_before_action :load_hq_shell` here, or pogs and radios break.
 Trap: an action changing timesheets, assets or pogs leaves the folded section rows on stale counts — also stream `section_summary_streams`/`pogs_summary_stream`, with `replace`.
 
 ### HQ › On-Site Registration (site registration)
@@ -1557,9 +1559,9 @@ Reach it: `GET /hq/:person_id/site-registration` → HQ sidebar › HQ Window �
 Gate: `ADMIN`, `SHIFT_MANAGEMENT`; setting: HQ_WINDOW_INTERFACE_ENABLED; emergency-contact save: `can_edit_emergency_contact?` (`ADMIN`/`VC`, or `EVENT_MANAGEMENT`/`EVENT_MANAGEMENT_ON_PLAYA` with setting EVENT_MANAGEMENT_ON_PLAYA_ENABLED, or `EDIT_EMERGENCY_CONTACT`); no step saves once on site (`block_when_on_site`)
 Controller: `app/controllers/hq/site_registration_controller.rb` (`show`, `save_camp_info`, `save_emergency_contact`, `radio_check`, `mark_on_site`), `app/controllers/concerns/asset_management_concern.rb` (`asset_checkout`, `asset_check_in`, `asset_change_attachment`, `asset_update_attachment`; outcomes via this controller's `assets_outcome` override, a Turbo Stream into `hq-step-radios`), `app/javascript/controllers/hq_wizard_controller.js` (client-side step engine)
 Owner: inline in controller over `Person`/`PersonAsset`; `AssetManagementConcern` (`app/controllers/concerns/asset_management_concern.rb`); `PersonEventInfo` (`app/lib/person_event_info.rb`)
-Touches: `person` (w), `person_on_site` (w), `person_asset` (w), `action_logs` (w), `asset`, `asset_attachment`, `person_event`, `bmid`, `provision`
+Touches: `person` (w), `person_on_site` (w), `person_asset` (w), `action_logs` (w), `asset`, `asset_attachment`, `person_event`, `person_agreement`, `bmid`, `provision`
 Verify: `test/controllers/hq/site_registration_controller_test.rb`, `test/models/person_on_site_test.rb`, `test/models/person_asset_test.rb`
-Trap: `radio_check` (`allowed_event_radio?`) and the `assets_outcome` override read the shell's `@event_info`/`@person_event` — keep `load_hq_shell` on its stream actions or they raise on nil.
+Trap: `radio_check` (`allowed_event_radio?`) and the `assets_outcome` override read the shell's `@event_info` (`signed_radio_checkout_agreement`, `signed_motorpool_agreement`; `@person_event` is no longer set by the shell) — keep `load_hq_shell` on its stream actions or they raise on nil.
 Trap: `Person#log_on_site_change` (`after_save`) writes `person_on_site` history — flip `on_site` with `save(validate: false)` as `mark_on_site`/`Hq::ShiftManageController#mark_off_site` do, never `update_column`/`update_all`.
 Trap: the wizard's `<dialog>` sits inside `.hq-shell`, so it takes the shell's zoom (`components/hq-window.css`: ×1.15 from 1800px wide, ×1.35 from 2400px), and daisyUI's `modal-box` cap (`100vh - 5em`) is drawn that much larger: a box taller than the window divided by the zoom runs off screen, and at its cap the box's foot, where a step's buttons sit, lands 51px below a 1080px window at ×1.15 and 222px below a 1440px one at ×1.35. Measured 2026-10-30, nothing comes near it: the tallest step, Verify Camp Information, is 360px against about 940 at 1920×1080 and 1070 at 2560×1440 (the radios step grows with each asset checked out); the other dialogs inside the shell -- the warning modals, no radios, the inline correction -- are shorter, and the rest open in the layout's `modal` frame, outside the zoom. So no rule caps it; a taller dialog inside the shell needs its height divided by `var(--zoom, 1)`, as `components/review-pane.css` does.
 
@@ -1630,9 +1632,9 @@ Reach it: `GET /hq/:person_id/assets` → HQ sidebar › HQ Window › Asset Che
 Gate: `ADMIN`, `SHIFT_MANAGEMENT`; setting: HQ_WINDOW_INTERFACE_ENABLED
 Controller: `app/controllers/hq/assets_controller.rb` (`index`), `app/controllers/concerns/asset_management_concern.rb` (`asset_checkout`, `asset_check_in`, `asset_change_attachment`, `asset_update_attachment`)
 Owner: `AssetManagementConcern` (`app/controllers/concerns/asset_management_concern.rb`), `PersonAsset` (`app/models/person_asset.rb`), `Asset` (`app/models/asset.rb`)
-Touches: `person_asset` (w), `action_logs` (w), `asset`, `asset_attachment`, `person_event`
+Touches: `person_asset` (w), `action_logs` (w), `asset`, `asset_attachment`, `person_agreement`
 Verify: `test/controllers/hq/assets_controller_test.rb`, `test/models/person_asset_test.rb`, `test/models/asset_test.rb`, `test/controllers/person/assets_controller_test.rb`
-Trap: `AssetManagementConcern#asset_checkout` never checks the Radio Checkout Agreement (`person_event.asset_authorized`); only `app/views/hq/assets/index.html.erb` hides the form, so a direct `POST /hq/:person_id/assets` still checks gear out.
+Trap: `AssetManagementConcern#asset_checkout` never checks the Radio Checkout Agreement (`@event_info.signed_radio_checkout_agreement` from `person_agreement`); only `Hq::AssetsController#index` and `app/views/hq/assets/index.html.erb` hide the form, so a direct `POST /hq/:person_id/assets` still checks gear out.
 
 ### HQ › Training / ARTs
 Reach it: `GET /hq/:person_id/training` → HQ sidebar › HQ Window › Training / ARTs
@@ -2165,7 +2167,7 @@ Reach it: `GET /scheduling/shift-lead` → Scheduling › Forecast Reports › S
 Gate: `ADMIN`, `EVENT_MANAGEMENT`
 Controller: `app/controllers/scheduling/shift_lead_controller.rb` (`index`, `print_sheet`; filters and sorts inline)
 Owner: `ShiftLeadReport` (`app/lib/reports/shift_lead_report.rb`), `OnDutyShiftLeadReport` (`app/lib/reports/on_duty_shift_lead_report.rb`), `Slot.retrieve_dirt_times` (`app/models/slot.rb`)
-Touches: `slot`, `person_slot`, `person`, `position`, `person_position`, `certification`, `person_certification`, `person_event`, `trainee_status`, `trainer_status`, `timesheet`
+Touches: `slot`, `person_slot`, `person`, `position`, `person_position`, `certification`, `person_certification`, `person_event`, `person_agreement`, `trainee_status`, `trainer_status`, `timesheet`
 Verify: `test/controllers/scheduling/shift_lead_controller_test.rb`, `test/lib/reports/shift_lead_report_test.rb`, `test/lib/reports/on_duty_shift_lead_report_test.rb`, `test/lib/scheduling_menu_test.rb`, `test/lib/summarize_gender_test.rb`
 Trap: `?year=` only fills the shift picker — `?mode=on-duty` runs `OnDutyShiftLeadReport.execute` at `Current.time`, and the scheduled report takes its year from the picked slot's `begins`, not `@year`.
 Trap: `ShiftLeadReport.below_min_for` (short-staffed list) compares the denormalized `slot.signed_up` counter with `slot.min`, not `person_slot` rows — a test creating `PersonSlot` rows must also set `signed_up`.
@@ -2224,7 +2226,7 @@ Reach it: `GET /scheduling/sandman-qualified` → Scheduling › Forecast Report
 Gate: `ADMIN`, `EVENT_MANAGEMENT`
 Controller: `app/controllers/scheduling/sandman_qualified_controller.rb` (`index`)
 Owner: `SandmanQualifiedReport` (`app/lib/reports/sandman_qualified_report.rb`)
-Touches: `person`, `person_position`, `setting`, `slot`, `trainee_status`, `trainer_status`, `person_event`, `timesheet`, `person_slot`
+Touches: `person`, `person_position`, `setting`, `slot`, `trainee_status`, `trainer_status`, `person_agreement`, `timesheet`, `person_slot`
 Verify: `test/controllers/scheduling/sandman_qualified_controller_test.rb`, `test/lib/scheduling_menu_test.rb`
 Trap: A blank `SANDMAN_REQUIRE_PERIMETER_EXP_WITHIN_YEARS` reads as 0 via `Setting.get_value`, so the experience check stays on (viewed year as cutoff); affidavit/experience rules mirror `SignInBlocker` (`app/lib/sign_in_blocker.rb`) — change both.
 Trap: `sandpeople` is today's `Person::ACTIVE` Sandman-position holders, so an earlier year shows today's sandmen against that year's training, affidavit and sign-ups.
@@ -2234,7 +2236,7 @@ Reach it: `GET /scheduling/early-arrivals` → Scheduling › Forecast Reports �
 Gate: `ADMIN`, `EDIT_ACCESS_DOCS`
 Controller: `app/controllers/scheduling/early_arrivals_controller.rb` (`index`; filtering inline)
 Owner: `EarlyArrivalReport` (`app/lib/reports/early_arrival_report.rb`), `AccessDocument.retrieve_saps_prior_to` (`app/models/access_document.rb`), `Scheduling::EarlyArrivalsHelper` (`app/helpers/scheduling/early_arrivals_helper.rb`)
-Touches: `event_dates`, `access_document`, `person_slot`, `slot`, `position`, `person`, `bmid`, `provision`, `person_asset`, `asset`, `asset_group`, `person_event`, `vehicle`
+Touches: `event_dates`, `access_document`, `person_slot`, `slot`, `position`, `person`, `bmid`, `provision`, `person_asset`, `asset`, `asset_group`, `person_agreement`, `vehicle`
 Verify: `test/controllers/scheduling/early_arrivals_controller_test.rb`
 Trap: Passes (`access_document`), radios (`provision`) and `person.on_site` load only when `live = (year == Current.year)`; earlier years use shifts alone and ignore `sap`/`arrival`/`site`; no `event_dates` row shows a callout and the CSV redirects.
 Trap: Radio allowances come from one grouped query in `EarlyArrivalReport.radios_allowed`: `event_radio` rows land under the `nil` key (`Row#radios_allowed`) and `radio_group` rows under their group title, read by a left join (`Row#group_radios`, title => count), the largest `item_count` per person per group, a blank count read as 1. The query groups by `type` as well, so the type decides the kind: a `radio_group` row with no group is dropped, never read as an event radio. A `radio_group` row counts only while `Provision.unexpired` (`expires_on` this year or later), the scope `Provision.radio_grants` shares; `radio_shift` is not shown. The stat boxes (`Result#event_radio_total`, `#group_radio_totals`) sum those per-person maximums and exist only for groups somebody on the list is granted. A held radio is labelled with its group title only when it is not shift-only and the person holds a grant for that group with a count above zero (the `RadioAccounting` `granted_radios` rule, which has no count); otherwise it stays event/shift. The label is not capped at the count: compare the allowed line with the radios listed, as for event radios. The CSV `Specialized Radios` column is last on purpose, so the older columns keep their positions.
@@ -2684,10 +2686,10 @@ Reach it: `GET /agreements/bulk-signature` → Agreements › Agreements Menu �
 Gate: `ADMIN`
 Controller: `app/controllers/agreements/bulk_signature_controller.rb` (`ACTIONS`; `index`, `preview`, `apply` from `app/controllers/concerns/bulk_upload_page.rb`)
 Owner: `BulkUpload::AgreementSignatureHandler` (`app/lib/bulk_upload/agreement_signature_handler.rb`), `Agreements.admin_set_signature` (`app/lib/agreements.rb`)
-Touches: `person`, `person_event` (w), `action_logs` (w)
+Touches: `person`, `person_agreement` (w), `action_logs` (w)
 Verify: `test/controllers/agreements/bulk_signature_controller_test.rb`, `test/lib/agreements_test.rb`
 Trap: Signatures always land in the present year (`BulkUpload::Handler#year` is `Current.year`, announced via `year_scoped: true`) — this page cannot record another year.
-Trap: Never set `person_event.sandman_affidavit` directly — `Agreements.admin_set_signature` writes the per-person `agreement-signature` row in `action_logs`, and `person_event` keeps no history.
+Trap: Always record through `Agreements.admin_set_signature` rather than inserting into `person_agreement` directly — `PersonAgreement` is unaudited, and `admin_set_signature` writes both the row and the per-person `agreement-signature` row in `action_logs`.
 
 ## Teams & Positions
 
@@ -3321,7 +3323,7 @@ Reach it: `GET /vehicles/registry` → Vehicles › Vehicles Menu › Vehicle Re
 Gate: view and permit: `ADMIN`, has_event_management? (`EVENT_MANAGEMENT`, `EVENT_MANAGEMENT_ON_PLAYA`); `new`/`create`/`edit`/`update` add `VEHICLE_INFO_UPDATE` (or `ADMIN`); `destroy`: `ADMIN` only
 Controller: `app/controllers/vehicles/registry_controller.rb` (`index` with CSV, `new`, `create`, `edit`, `update`, `destroy`, `permit`, `update_permit`)
 Owner: `VehicleRegistry` (`app/lib/vehicle_registry.rb`), `Vehicle` (`app/models/vehicle.rb`), `Vehicles::RegistryHelper` (`app/helpers/vehicles/registry_helper.rb`)
-Touches: `vehicle` (w), `person`, `person_event`, `access_document`, `team`, `person_team`, `position`, `person_position`, `person_slot`, `slot`
+Touches: `vehicle` (w), `person`, `person_event`, `person_agreement`, `access_document`, `team`, `person_team`, `position`, `person_position`, `person_slot`, `slot`
 Verify: `test/controllers/vehicles/registry_controller_test.rb`, `test/models/vehicle_test.rb`, `test/lib/vehicles_menu_test.rb`
 Trap: `:view_registry` has no `only:` and runs before `:edit_registry`, so a `VEHICLE_INFO_UPDATE` holder without event management is bounced to `/me` — editing needs both.
 Trap: `VehicleRegistry.for_year` enriches rows (Setup Access Pass arrival, MVR/PVR teams, positions, sign-ups) only for `Current.year`; other years leave them empty with `enriched?` false — show "not checked", not "none".
@@ -3331,7 +3333,7 @@ Reach it: `GET /vehicles/paperwork` → Vehicles › Vehicles Menu › Vehicle P
 Gate: `ADMIN`, `EVENT_MANAGEMENT`, `VEHICLE_INFO_UPDATE`
 Controller: `app/controllers/vehicles/paperwork_controller.rb` (`index`, CSV)
 Owner: `VehiclePaperworkReport` (`app/lib/reports/vehicle_paperwork_report.rb`, top-level), `Vehicles::PaperworkHelper` (`app/helpers/vehicles/paperwork_helper.rb`)
-Touches: `person_event`, `person_team`, `team`, `person_position`, `position`, `person_slot`, `slot`, `person`
+Touches: `person_event`, `person_agreement`, `person_team`, `team`, `person_position`, `position`, `person_slot`, `slot`, `person`
 Verify: `test/controllers/vehicles/paperwork_controller_test.rb`, `test/lib/reports/vehicle_paperwork_report_test.rb`, `test/lib/vehicles_menu_test.rb`
 Trap: `person_team` and `person_position` have no year column, so `build_rows` reads memberships and granted positions only for `Current.year`; other years are empty with `memberships_checked?` false — render "not checked", not absence.
 Trap: MVR positions are held grants (`granted_mvr_positions_by_person_id`, `person_position`), PVR positions the year's sign-ups (`signup_positions_by_person_id`, `person_slot`) — never swap in `Position.vehicle_eligible_for_person` for PVR.
@@ -3340,11 +3342,11 @@ Trap: MVR positions are held grants (`granted_mvr_positions_by_person_id`, `pers
 Reach it: `GET /vehicles/bulk-paperwork` → Vehicles › Vehicles Menu › Bulk Vehicle Paperwork; preview `POST /vehicles/bulk-paperwork/preview`; apply `POST /vehicles/bulk-paperwork`; back to form `POST /vehicles/bulk-paperwork/edit`
 Gate: `ADMIN`, `VEHICLE_MANAGEMENT`
 Controller: `app/controllers/vehicles/bulk_paperwork_controller.rb` (`index`, `preview`, `apply` from `BulkUploadPage`; own `ACTIONS` list), `app/controllers/concerns/bulk_upload_page.rb` (every POST renders 422)
-Owner: `BulkUpload::EventFlagHandler` (`app/lib/bulk_upload/event_flag_handler.rb`), `BulkUpload::Batch` (`app/lib/bulk_upload/batch.rb`), `BulkUploadPage` (`app/controllers/concerns/bulk_upload_page.rb`)
-Touches: `person`, `person_event` (w), `action_logs` (w)
+Owner: `BulkUpload::AgreementSignatureHandler` (`app/lib/bulk_upload/agreement_signature_handler.rb`, for `signed_motorpool_agreement`), `BulkUpload::EventFlagHandler` (`app/lib/bulk_upload/event_flag_handler.rb`, for the three `person_event` flags), `BulkUpload::Batch` (`app/lib/bulk_upload/batch.rb`), `BulkUploadPage` (`app/controllers/concerns/bulk_upload_page.rb`)
+Touches: `person`, `person_agreement` (w), `person_event` (w), `action_logs` (w)
 Verify: `test/controllers/vehicles/bulk_paperwork_controller_test.rb`, `test/lib/vehicles_menu_test.rb`
-Trap: `EventFlagHandler#apply` only sets flags to true, on the `Current.year` `person_event` row (`BulkUpload::Handler#year`) — clear flags on Person › Vehicles (`PATCH /person/:person_id/vehicles/update_mvr_flags` and siblings).
-Trap: `PersonEvent` is not an `audit_model`, so the single `bulk-upload` action_logs row written by `Batch#record_commit` is the whole audit trail of a run.
+Trap: `signed_motorpool_agreement` goes through `BulkUpload::AgreementSignatureHandler` → `Agreements.admin_set_signature` (writing `person_agreement` and a per-person `agreement-signature` log row; cleared on Person › Agreements), while `org_vehicle_insurance`, `mvr_eligible` and `may_request_stickers` go through `EventFlagHandler` on the `Current.year` `person_event` row (cleared on Person › Vehicles).
+Trap: `PersonEvent` is not an `audit_model`, so for the three `person_event` flags the single `bulk-upload` action_logs row written by `Batch#record_commit` is the whole audit trail of a run.
 
 ## Pogs
 
