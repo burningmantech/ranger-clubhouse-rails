@@ -31,6 +31,7 @@ class Person::AgreementsController < ApplicationController
     @can_edit = @is_current_year && @can_admin
     @annual_agreements, @lifetime_agreements =
       Agreements.retrieve(@person, year: @year, include_hidden: @can_admin)
+                .sort_by { |agreement| agreement.title.downcase }
                 .partition { |agreement| agreement.term == Agreements::TERM_ANNUAL }
   end
 

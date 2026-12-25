@@ -147,6 +147,17 @@ class Person::AgreementsControllerTest < ActionDispatch::IntegrationTest
                      version: "—")
   end
 
+  test "agreements are listed by title, whatever their case" do
+    Document.find_agreement(Document::RADIO_CHECKOUT_AGREEMENT_TAG).update!(description: "equipment Checkout")
+    sign_in_as(@admin)
+
+    get person_agreements_path(@target, year: Current.year)
+
+    titles = css_select("th[scope='row']").map { |cell| cell.xpath("text()").text.strip }
+    assert_equal ["Dept Nda", "equipment Checkout", "Motorpool Policy", "Personal Vehicle Agreement",
+                  "Sandman Affidavit", "Behavioral Standards"], titles
+  end
+
   test "event manager gets a read-only table without Action column or hidden agreements" do
     sign_in_as(@event_manager)
 
