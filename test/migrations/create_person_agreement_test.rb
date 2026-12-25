@@ -6,6 +6,8 @@ require Rails.root.join("db/migrate/20261225000001_create_person_agreement.rb")
 # The table is there already, so only the conversion and down's flag restoration
 # are run.
 class CreatePersonAgreementTest < ActiveSupport::TestCase
+  include AgreementFlagTestHelper
+
   MIGRATION = CreatePersonAgreement
 
   setup do
@@ -13,12 +15,14 @@ class CreatePersonAgreementTest < ActiveSupport::TestCase
     PersonEvent.delete_all
     ActionLog.delete_all
     Document.delete_all
-    MIGRATION::MigrationPerson.update_all(behavioral_agreement: false)
+    add_agreement_flags
 
     @ranger = person(:active_ranger)
     @other = person(:echelon_ranger)
     @admin = person(:inactive_ranger)
   end
+
+  teardown { remove_agreement_flags }
 
   test "converts every log shape including string ids, string years, and mixed flag values" do
     t_event_create = Time.zone.local(2020, 6, 1, 10, 0, 0)
@@ -290,26 +294,6 @@ class CreatePersonAgreementTest < ActiveSupport::TestCase
   def convert = ActiveRecord::Migration.suppress_messages { MIGRATION.new.send(:convert_agreements) }
 
   def restore = ActiveRecord::Migration.suppress_messages { MIGRATION.new.send(:restore_flags) }
-
-  def flag_behavioral(person)
-    MIGRATION::MigrationPerson.where(id: person.id).update_all(behavioral_agreement: true)
-  end
-
-  def flag_event(person, year, **flags)
-    MIGRATION::MigrationPersonEvent.insert_all([{ person_id: person.id, year: }])
-    MIGRATION::MigrationPersonEvent.where(person_id: person.id, year:).update_all(flags) if flags.any?
-  end
-
-  def log_row(event, person_id:, created_at:, data:, target_person_id: nil)
-    MIGRATION::MigrationActionLog.create!(
-      event:,
-      person_id:,
-      target_person_id:,
-      message: "",
-      data: data.to_json,
-      created_at:
-    )
-  end
 
   def insert_raw_log(event, data:)
     MIGRATION::MigrationActionLog.create!(
