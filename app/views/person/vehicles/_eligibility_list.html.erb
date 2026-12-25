@@ -1,19 +1,16 @@
-<%# locals: (list:, title:, name:, is_position: false, is_signups: false, no_advisory: false) %>
+<%# locals: (list:, title:, name:, is_position: false, is_signups: false) %>
 <div class="mt-2">
   <% if list.present? %>
     <strong><%= pluralize(list.length, title) %></strong>
-    <p>
-      <% if is_position %>
-        <% unless no_advisory %>
-          Note: if this person is not a member of a <%= name %>-eligible team, at least one shift of the
-          following position(s) must be signed up for first before they may become <%= name %> eligible.
-        <% end %>
-      <% elsif is_signups %>
+    <% if is_signups %>
+      <p>
         This person is MVR eligible because the following shift(s) were signed up:
-      <% else %>
+      </p>
+    <% elsif !is_position %>
+      <p>
         This person is automatically <%= name %> eligible because they are a member of the following team(s):
-      <% end %>
-    </p>
+      </p>
+    <% end %>
 
     <% if is_signups %>
       <%= ui_table full_width: false, striped: false, responsive: false do |t| %>

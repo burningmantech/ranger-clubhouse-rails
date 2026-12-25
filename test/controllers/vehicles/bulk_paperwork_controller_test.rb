@@ -77,8 +77,9 @@ class Vehicles::BulkPaperworkControllerTest < ActionDispatch::IntegrationTest
   # --------------------------------------------------------------- preview
 
   test "preview writes nothing" do
-    assert_no_difference ["PersonEvent.count", "PersonAgreement.count"] do
+    assert_no_difference ["PersonAuthorization.count", "PersonAgreement.count"] do
       post vehicles_preview_bulk_paperwork_path, params: preview_params(@target.callsign)
+      post vehicles_preview_bulk_paperwork_path, params: preview_params(@target.callsign, action: "mvr_eligible")
     end
 
     assert_response :unprocessable_entity
@@ -88,13 +89,22 @@ class Vehicles::BulkPaperworkControllerTest < ActionDispatch::IntegrationTest
 
   # ----------------------------------------------------------------- apply
 
-  test "apply records each flag on the person's event year" do
-    %w[org_vehicle_insurance mvr_eligible may_request_stickers].each do |flag|
-      post vehicles_bulk_paperwork_path, params: preview_params(@target.callsign, action: flag)
+  test "apply records each authorization as a manual row for the current year" do
+    {
+      "org_vehicle_insurance" => PersonAuthorization::ORG_VEHICLE_INSURANCE,
+      "mvr_eligible" => PersonAuthorization::MVR_ELIGIBLE,
+      "may_request_stickers" => PersonAuthorization::PERSONAL_VEHICLE
+    }.each do |action_id, type|
+      post vehicles_bulk_paperwork_path, params: preview_params(@target.callsign, action: action_id, reason: "batch")
 
       assert_response :unprocessable_entity
-      assert PersonEvent.find_for_person_year(@target.id, Current.year).public_send(flag),
-             "#{flag} should be recorded"
+      row = PersonAuthorization.find_by(
+        person_id: @target.id, year: Current.year,
+        authorization_type: type, authorized_thru: PersonAuthorization::MANUAL,
+        entity_id: PersonAuthorization::NO_ENTITY
+      )
+      assert_not_nil row, "#{action_id} should record a manual #{type} authorization"
+      assert_equal @admin.id, row.authorized_by_id
     end
   end
 
@@ -110,12 +120,20 @@ class Vehicles::BulkPaperworkControllerTest < ActionDispatch::IntegrationTest
     assert_equal @admin.id, log.person_id
   end
 
-  test "apply creates the event row for someone who has none" do
-    assert_nil PersonEvent.find_for_person_year(@target.id, Current.year)
+  test "apply still records a manual authorization for someone already eligible through a team" do
+    PersonAuthorization.create!(
+      person: @target, year: Current.year,
+      authorization_type: PersonAuthorization::MVR_ELIGIBLE,
+      authorized_thru: PersonAuthorization::THRU_TEAM, entity_id: 99
+    )
 
-    post vehicles_bulk_paperwork_path, params: preview_params(@target.callsign, action: "org_vehicle_insurance")
+    post vehicles_bulk_paperwork_path, params: preview_params(@target.callsign, action: "mvr_eligible")
 
-    assert PersonEvent.find_for_person_year(@target.id, Current.year).org_vehicle_insurance
+    assert PersonAuthorization.exists?(
+      person_id: @target.id, year: Current.year,
+      authorization_type: PersonAuthorization::MVR_ELIGIBLE,
+      authorized_thru: PersonAuthorization::MANUAL
+    )
   end
 
   test "a motorpool signature already recorded reads as no change, writes no log, and keeps the banner amber" do

@@ -67,24 +67,6 @@ class PersonTeam < ApplicationRecord
         .order(:title)
   end
 
-  # Is the person a member of a MVR eligible team?
-  def self.have_mvr_eligible_for_person(person_id)
-    Team.joins(:person_team)
-        .where(person_team: { person_id: person_id })
-        .where(active: true)
-        .where(mvr_eligible: true)
-        .exists?
-  end
-
-  # Is the person a member of a PVR eligible team?
-  def self.have_pvr_eligible_team(person_id)
-    Team.joins(:person_team)
-        .where(person_team: { person_id: person_id })
-        .where(active: true)
-        .where(pvr_eligible: true)
-        .exists?
-  end
-
   # Is the person a team member?
   def self.have_team(team_id, person_id)
     exists?(team_id: team_id, person_id: person_id)

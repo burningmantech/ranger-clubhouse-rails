@@ -59,16 +59,6 @@ class PersonSlot < ApplicationRecord
       where(slot_id: slot_id).delete_all
     end
 
-    # Is the person signed up for a Motor Vehicle Request eligible shift?
-    #
-    # @param person_id [Integer]
-    # @param year [Integer]
-    # @return [Boolean]
-    def mvr_eligible_signups?(person_id, year)
-      common_vehicle_eligibility?(person_id, year, :mvr_eligible) ||
-        common_vehicle_eligibility?(person_id, year, :mvr_signup_eligible)
-    end
-
     # Retrieve all MVR signup-eligible shifts for a person
     #
     # @param person_id [Integer]
@@ -91,30 +81,6 @@ class PersonSlot < ApplicationRecord
           timezone: row.timezone
         )
       end
-    end
-
-    # Is the person signed up for a Personal Vehicle Request eligible shift?
-    #
-    # @param person_id [Integer]
-    # @param year [Integer]
-    # @return [Boolean]
-    def pvr_eligible_signups?(person_id, year)
-      common_vehicle_eligibility?(person_id, year, :pvr_eligible)
-    end
-
-    # Does the person have a vehicle (MVR or PVR) qualification?
-    #
-    # @param person_id [Integer]
-    # @param year [Integer]
-    # @param column [Symbol] The position column to check
-    # @return [Boolean]
-    def common_vehicle_eligibility?(person_id, year, column)
-      Position.joins(slot: :person_slot)
-              .where(active: true)
-              .where(column => true)
-              .where(slot: { active: true, begins_year: year })
-              .where(person_slot: { person_id: person_id })
-              .exists?
     end
   end
 

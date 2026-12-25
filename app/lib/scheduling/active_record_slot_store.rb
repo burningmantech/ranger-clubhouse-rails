@@ -33,7 +33,6 @@ module Scheduling
         update_slot.signed_up += 1
         update_slot.save!
         VehicleEligibility.sync_slots([update_slot.id], person_ids: [person_id], authorized_by_id: Current.person&.id)
-        VehicleEligibility.purge_cache(person_id, update_slot.begins_year)
       rescue ActiveRecord::RecordNotUnique
         status = STATUS_EXISTS
         raise ActiveRecord::Rollback
@@ -59,7 +58,6 @@ module Scheduling
             person_slot.destroy!
             slot.update!(signed_up: PersonSlot.where(slot_id: slot.id).count)
             VehicleEligibility.sync_slots([slot.id], person_ids: [person_id], authorized_by_id: Current.person&.id)
-            VehicleEligibility.purge_cache(person_id, slot.begins_year)
           rescue ActiveRecord::StatementInvalid, ActiveRecord::LockWaitTimeout
             status = STATUS_DB_FAILURE
             raise ActiveRecord::Rollback

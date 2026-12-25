@@ -32,13 +32,13 @@ class Vehicles::BulkPaperworkController < ApplicationController
                            help: "callsign", handler: BulkUpload::AgreementSignatureHandler),
     BulkUpload::Action.new(id: "org_vehicle_insurance",
                            label: "Has Org Vehicle Insurance (MVR)",
-                           help: "callsign", handler: BulkUpload::EventFlagHandler),
+                           help: "callsign", handler: BulkUpload::AuthorizationHandler),
     BulkUpload::Action.new(id: "mvr_eligible",
                            label: "May Submit a MVR Request",
-                           help: "callsign", handler: BulkUpload::EventFlagHandler),
+                           help: "callsign", handler: BulkUpload::AuthorizationHandler),
     BulkUpload::Action.new(id: "may_request_stickers",
                            label: "May Request Vehicle Use Items",
-                           help: "callsign", handler: BulkUpload::EventFlagHandler)
+                           help: "callsign", handler: BulkUpload::AuthorizationHandler)
   ].freeze
 
   private

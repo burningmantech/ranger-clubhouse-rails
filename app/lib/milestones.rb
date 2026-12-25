@@ -26,7 +26,6 @@ class Milestones
                 :motorpool_agreement_available,
                 :motorpool_agreement_signed,
                 :mvr_eligible,
-                :mvr_potential,
                 :nda_required,
                 :needs_full_training,
                 :online_course_enabled,
@@ -36,7 +35,6 @@ class Milestones
                 :period,
                 :photo,
                 :pvr_eligible,
-                :pvr_potential,
                 :radio_checkout_agreement_enabled,
                 :sandman_affidavit_signed,
                 :sandman_affidavit_required,
@@ -208,20 +206,17 @@ class Milestones
     # Burn weekend!
     milestones.burn_weekend_signup = Scheduling::Query.burn_weekend_signup?(person)
 
-    milestones.org_vehicle_insurance = event.org_vehicle_insurance
+    authorizations = PersonAuthorization.types_for(person_id, year)
+    milestones.org_vehicle_insurance = authorizations.include?(PersonAuthorization::ORG_VEHICLE_INSURANCE)
 
     milestones.ignore_pvr = event.ignore_pvr
-    if VehicleEligibility.is_pvr_eligible?(person_id, event, year)
+    if authorizations.include?(PersonAuthorization::PERSONAL_VEHICLE)
       milestones.pvr_eligible = true
       milestones.vehicle_requests = Vehicle.retrieve_all_for_person_year(person_id, year)
     end
 
-    # Person might not be eligible until an PVR eligible position is signed up for.
-    milestones.pvr_potential = Position.vehicle_potential?("pvr", person_id)
     milestones.ignore_mvr = event.ignore_mvr
-    milestones.mvr_eligible = VehicleEligibility.is_mvr_eligible?(person_id, event, year)
-    # Person might not be eligible until an MVR eligible position is signed up for.
-    milestones.mvr_potential = Position.vehicle_potential?("mvr", person_id)
+    milestones.mvr_eligible = authorizations.include?(PersonAuthorization::MVR_ELIGIBLE)
 
     if !is_echelon && PersonPosition.have_position?(person_id, Position::SANDMAN)
       if signed.include?(Document::SANDMAN_AFFIDAVIT_TAG)

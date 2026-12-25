@@ -5,6 +5,7 @@ require "test_helper"
 class AgreementsTest < ActiveSupport::TestCase
   include ActiveSupport::Testing::TimeHelpers
   include AgreementTestHelper
+  include AuthorizationTestHelper
   include TimesheetAdminTestHelper
 
   setup do
@@ -238,5 +239,20 @@ class AgreementsTest < ActiveSupport::TestCase
     assert_raises(ActiveRecord::RecordNotFound) do
       Agreements.did_sign_document?(@person, "no-such-agreement")
     end
+  end
+
+  test "personal vehicle agreement is visible only when both personal-vehicle and org-vehicle-insurance are held" do
+    PersonAuthorization.where(person_id: @person.id).delete_all
+    visible = -> { Agreements.retrieve(@person, year: @year).map(&:tag) }
+
+    assert_not_includes visible.call, Document::PERSONAL_VEHICLE_AGREEMENT_TAG
+
+    record_authorization(@person, PersonAuthorization::PERSONAL_VEHICLE, year: @year)
+    assert_not_includes visible.call, Document::PERSONAL_VEHICLE_AGREEMENT_TAG
+
+    record_authorization(@person, PersonAuthorization::ORG_VEHICLE_INSURANCE, year: @year)
+    assert_includes visible.call, Document::PERSONAL_VEHICLE_AGREEMENT_TAG
+    assert_not_includes Agreements.retrieve(@person, year: @year - 1).map(&:tag),
+                        Document::PERSONAL_VEHICLE_AGREEMENT_TAG
   end
 end

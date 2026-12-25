@@ -6,6 +6,7 @@ require "test_helper"
 # of report it renders.
 class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include AuthorizationTestHelper
   include DomIdTestHelper
   include TimesheetAdminTestHelper # ensure_role / grant_role
   include TrainingSlotTestHelper
@@ -853,7 +854,7 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
       PersonAgreement.create!(person:, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: YEAR)
     end
     if insurance
-      PersonEvent.create!(person_id: person.id, year: YEAR, org_vehicle_insurance: true)
+      record_authorization(person, PersonAuthorization::ORG_VEHICLE_INSURANCE, year: YEAR)
     end
 
     sign_up(person, @slot)

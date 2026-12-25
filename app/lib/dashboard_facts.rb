@@ -21,8 +21,8 @@ class DashboardFacts
     ticketing_period ticketing_package
     photo missing_bpguid bmid_qualified has_reviewed_pi behavioral_agreement nda_required
     asset_authorized radio_checkout_agreement_enabled
-    mvr_eligible mvr_potential ignore_mvr
-    pvr_eligible pvr_potential ignore_pvr
+    mvr_eligible ignore_mvr
+    pvr_eligible ignore_pvr
     org_vehicle_insurance motorpool_agreement_available motorpool_agreement_signed
     vehicle_requests
     sandman_affidavit_signed sandman_affidavit_required

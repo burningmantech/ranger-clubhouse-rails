@@ -5,6 +5,7 @@ require "test_helper"
 class Person::AgreementsControllerTest < ActionDispatch::IntegrationTest
   include AgreementTestHelper
   include AuthenticationTestHelper
+  include AuthorizationTestHelper
   include TimesheetAdminTestHelper
   include ActiveSupport::Testing::TimeHelpers
 
@@ -287,12 +288,14 @@ class Person::AgreementsControllerTest < ActionDispatch::IntegrationTest
   test "year selector includes years known only from person_agreement and excludes lifetime year 0" do
     record_agreement(@target, Document::BEHAVIORAL_STANDARDS_AGREEMENT_TAG)
     record_agreement(@target, Document::MOTORPOOL_POLICY_TAG, year: 2023)
+    record_authorization(@target, PersonAuthorization::MVR_ELIGIBLE, year: 2022)
     sign_in_as(@admin)
 
     get person_agreements_path(@target, year: Current.year)
 
     assert_response :success
     assert_select "select[name='year'] option[value='2023']", minimum: 1
+    assert_select "select[name='year'] option[value='2022']", minimum: 1
     assert_select "select[name='year'] option[value='0']", count: 0
   end
 

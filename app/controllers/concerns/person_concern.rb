@@ -83,11 +83,12 @@ module PersonConcern
     (years + [Current.year]).uniq.sort.reverse
   end
 
-  # Event years this person has person_event or annual person_agreement rows for.
+  # Event years this person has person_event, annual person_agreement, or person_authorization rows for.
   def person_event_years
     event_years = PersonEvent.where(person_id: @person.id).distinct.pluck(:year).compact
     agreement_years = PersonAgreement.where(person_id: @person.id, year: (PersonAgreement::LIFETIME_YEAR + 1)..)
                                      .distinct.pluck(:year)
-    years_with_current(event_years | agreement_years)
+    authorization_years = PersonAuthorization.where(person_id: @person.id).distinct.pluck(:year)
+    years_with_current(event_years | agreement_years | authorization_years)
   end
 end

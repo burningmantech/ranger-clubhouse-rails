@@ -11,12 +11,15 @@ module VehicleEligibility
     PersonAuthorization::THRU_SIGNUP
   ].freeze
 
-  def self.is_person_eligible?(person_id, year, person_event = nil)
+  def self.is_person_eligible?(person_id, year)
     key = cache_key(person_id, year)
     return cache_read(key) if cache_exist?(key)
 
-    person_event ||= PersonEvent.first_or_new_for_person_year(person_id, year)
-    eligible = is_mvr_eligible?(person_id, person_event, year) || is_pvr_eligible?(person_id, person_event, year)
+    eligible = PersonAuthorization.exists?(
+      person_id:,
+      year:,
+      authorization_type: [PersonAuthorization::MVR_ELIGIBLE, PersonAuthorization::PERSONAL_VEHICLE]
+    )
     cache_write(key, eligible)
     eligible
   end
@@ -34,26 +37,27 @@ module VehicleEligibility
   # Is the person MVR eligible?
   #
   # @param [Integer] person_id
-  # @param [PersonEvent, nil] person_event
   # @param [Integer] year
   # @return [Boolean]
-
-  def self.is_mvr_eligible?(person_id, person_event, year)
-    return true if person_event&.mvr_eligible
-
-    PersonTeam.have_mvr_eligible_for_person(person_id) || PersonSlot.mvr_eligible_signups?(person_id, year)
+  def self.is_mvr_eligible?(person_id, year)
+    PersonAuthorization.exists?(
+      person_id:,
+      year:,
+      authorization_type: PersonAuthorization::MVR_ELIGIBLE
+    )
   end
 
   # Is the person Personal Vehicle eligible?
   #
   # @param person_id [Integer]
-  # @param event [PersonEvent, nil]
   # @param year [Integer]
   # @return [Boolean]
-  def self.is_pvr_eligible?(person_id, event, year)
-    return true if event&.may_request_stickers
-
-    PersonTeam.have_pvr_eligible_team(person_id) || PersonSlot.pvr_eligible_signups?(person_id, year)
+  def self.is_pvr_eligible?(person_id, year)
+    PersonAuthorization.exists?(
+      person_id:,
+      year:,
+      authorization_type: PersonAuthorization::PERSONAL_VEHICLE
+    )
   end
 
   # Return the MVR submission deadline, and has it past?

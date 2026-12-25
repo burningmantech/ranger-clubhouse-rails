@@ -7,6 +7,7 @@ require "test_helper"
 # created a fleet vehicle, or a personal vehicle from a callsign, through the
 # ActiveRecord layer.
 class VehicleTest < ActiveSupport::TestCase
+  include AuthorizationTestHelper
   include PersonTestFactory
 
   test "a fleet vehicle saves without an owner" do
@@ -126,5 +127,41 @@ class VehicleTest < ActiveSupport::TestCase
     unsigned_vehicle.load_relationships
     assert_equal true, signed_vehicle.signed_motorpool_agreement
     assert_equal false, unsigned_vehicle.signed_motorpool_agreement
+  end
+
+  test "a person with both a manual and an automatic insurance row has each vehicle listed once" do
+    owner = create_person("DoubleInsured")
+    other = create_person("Uninsured")
+    insured_vehicle = Vehicle.create!(person: owner, type: Vehicle::PERSONAL, status: Vehicle::APPROVED,
+                                      event_year: 2026, license_number: "INS26",
+                                      vehicle_make: "Ford", vehicle_model: "Ranger", vehicle_color: "White")
+    uninsured_vehicle = Vehicle.create!(person: other, type: Vehicle::PERSONAL, status: Vehicle::APPROVED,
+                                        event_year: 2026, license_number: "NOINS26",
+                                        vehicle_make: "Ford", vehicle_model: "Ranger", vehicle_color: "Black")
+
+    record_authorization(owner, PersonAuthorization::ORG_VEHICLE_INSURANCE, year: 2026,
+                         thru: PersonAuthorization::MANUAL)
+    record_authorization(owner, PersonAuthorization::ORG_VEHICLE_INSURANCE, year: 2026,
+                         thru: PersonAuthorization::AUTOMATIC)
+    # Prior-year insurance must not count for 2026.
+    record_authorization(other, PersonAuthorization::ORG_VEHICLE_INSURANCE, year: 2025,
+                         thru: PersonAuthorization::MANUAL)
+
+    found = Vehicle.find_for_query(person_id: owner.id, event_year: 2026)
+    assert_equal [insured_vehicle.id], found.map(&:id)
+    assert_equal true, found.sole.org_vehicle_insurance
+
+    per_person = Vehicle.retrieve_all_for_person_year(owner.id, 2026)
+    assert_equal [insured_vehicle.id], per_person.map(&:id)
+    assert_equal true, per_person.sole.org_vehicle_insurance
+
+    other_found = Vehicle.find_for_query(person_id: other.id, event_year: 2026)
+    assert_equal false, other_found.sole.org_vehicle_insurance
+    assert_equal false, Vehicle.retrieve_all_for_person_year(other.id, 2026).sole.org_vehicle_insurance
+
+    insured_vehicle.load_relationships
+    uninsured_vehicle.load_relationships
+    assert_equal true, insured_vehicle.org_vehicle_insurance
+    assert_equal false, uninsured_vehicle.org_vehicle_insurance
   end
 end

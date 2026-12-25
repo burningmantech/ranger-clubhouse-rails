@@ -1,40 +1,19 @@
 # frozen_string_literal: true
 
 class VehicleDashboard
-  attr_reader :person, :year, :person_event
+  attr_reader :person, :year
 
   def initialize(person, year)
     @person = person
     @year = year
-    @person_event = PersonEvent.first_or_new_for_person_year(person.id, year)
   end
 
   def mvr_eligible?
-    @mvr_eligible ||= VehicleEligibility.is_mvr_eligible?(person.id, person_event, year)
-  end
-
-  def mvr_potential?
-    @mvr_potential ||= Position.vehicle_potential?("mvr", person.id)
-  end
-
-  def mvr_eligible_positions
-    return [] unless !mvr_eligible? && mvr_potential?
-
-    @mvr_eligible_positions ||= Position.vehicle_eligible_for_person("mvr", person.id)
+    authorization_types.include?(PersonAuthorization::MVR_ELIGIBLE)
   end
 
   def pvr_eligible?
-    @pvr_eligible ||= VehicleEligibility.is_pvr_eligible?(person.id, person_event, year)
-  end
-
-  def pvr_potential?
-    @pvr_potential ||= Position.vehicle_potential?("pvr", person.id)
-  end
-
-  def pvr_eligible_positions
-    return [] unless !pvr_eligible? && pvr_potential?
-
-    @pvr_eligible_positions ||= Position.vehicle_eligible_for_person("pvr", person.id)
+    authorization_types.include?(PersonAuthorization::PERSONAL_VEHICLE)
   end
 
   def motorpool_agreement_signed?
@@ -50,7 +29,7 @@ class VehicleDashboard
   end
 
   def mvr_approved?
-    person_event.org_vehicle_insurance
+    authorization_types.include?(PersonAuthorization::ORG_VEHICLE_INSURANCE)
   end
 
   def mvr_deadline_info
@@ -70,7 +49,7 @@ class VehicleDashboard
   end
 
   def any_eligible?
-    mvr_eligible? || mvr_potential? || pvr_eligible? || pvr_potential?
+    mvr_eligible? || pvr_eligible?
   end
 
   # ADHD-friendly progress tracking
@@ -79,7 +58,7 @@ class VehicleDashboard
   end
 
   def pvr_complete?
-    return true unless pvr_eligible? || pvr_potential?
+    return true unless pvr_eligible?
 
     personal_vehicle_agreement_signed? && vehicles.any?
   end
@@ -87,14 +66,14 @@ class VehicleDashboard
   def total_tasks
     count = 0
     count += 1 if mvr_eligible?
-    count += 1 if pvr_eligible? || pvr_potential?
+    count += 1 if pvr_eligible?
     count
   end
 
   def completed_tasks
     count = 0
     count += 1 if mvr_eligible? && mvr_approved?
-    count += 1 if (pvr_eligible? || pvr_potential?) && personal_vehicle_agreement_signed?
+    count += 1 if pvr_eligible? && personal_vehicle_agreement_signed?
     count
   end
 
@@ -115,5 +94,11 @@ class VehicleDashboard
     return :warning if days <= 30
 
     :normal
+  end
+
+  private
+
+  def authorization_types
+    @authorization_types ||= PersonAuthorization.types_for(person.id, year)
   end
 end

@@ -477,17 +477,6 @@ class Position < ApplicationRecord
       .load
   end
 
-  # Check if person has any positions with vehicle eligibility
-  def self.vehicle_potential?(vehicle_type, person_id)
-    eligible_column = "#{vehicle_type}_eligible"
-
-    joins(:person_position)
-      .where(person_position: { person_id: person_id })
-      .where(active: true)
-      .where(eligible_column => true)
-      .exists?
-  end
-
   # Instance Methods
 
   # Load role IDs from position_roles association

@@ -12,8 +12,6 @@ class PersonEvent < ApplicationRecord
 
   belongs_to :person
 
-  after_save -> { VehicleEligibility.purge_cache(person_id, year) }
-
   # Find records based on given query parameters
   # @param query [Hash] optional keys: :person_id, :year
   # @return [Array<PersonEvent>] records sorted by person callsign

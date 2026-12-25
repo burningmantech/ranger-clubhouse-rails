@@ -64,12 +64,12 @@ class Person::VehiclesController < ApplicationController
       PersonAgreement.where(person_id: @person.id, year: @year).includes(:signed_by).index_by(&:agreement_tag)
                      .values_at(Document::MOTORPOOL_POLICY_TAG, Document::PERSONAL_VEHICLE_AGREEMENT_TAG)
 
-    @mvr_eligible = VehicleEligibility.is_mvr_eligible?(@person.id, @person_event, @year)
+    @mvr_eligible = VehicleEligibility.is_mvr_eligible?(@person.id, @year)
     @mvr_positions = Position.vehicle_eligible_for_person("mvr", @person.id)
     @mvr_signups = PersonSlot.retrieve_mvr_signups(@person.id, @year)
     @mvr_teams = PersonTeam.retrieve_mvr_eligible_for_person(@person.id)
 
-    @pvr_eligible = VehicleEligibility.is_pvr_eligible?(@person.id, @person_event, @year)
+    @pvr_eligible = VehicleEligibility.is_pvr_eligible?(@person.id, @year)
     @pvr_positions = Position.vehicle_eligible_for_person("pvr", @person.id)
     @pvr_teams = PersonTeam.retrieve_pvr_eligible_for_person(@person.id)
   end

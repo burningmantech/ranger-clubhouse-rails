@@ -159,12 +159,7 @@ module Scheduling
         end
       end
 
-      if slot.position.mvr_signup_eligible
-        person_event = PersonEvent.find_by(person_id: person.id, year:)
-        is_mvr_eligible = VehicleEligibility.is_mvr_eligible?(person.id, person_event, year)
-      else
-        is_mvr_eligible = false
-      end
+      is_mvr_eligible = slot.position.mvr_signup_eligible && VehicleEligibility.is_mvr_eligible?(person.id, year)
 
       is_forcing = confirm_force && can_force
       if slot.has_started && !is_forcing

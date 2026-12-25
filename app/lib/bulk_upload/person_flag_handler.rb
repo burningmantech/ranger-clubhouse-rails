@@ -3,7 +3,7 @@
 # Sets one boolean on the person's own row: today only the vintage flag.
 #
 # Upstream's PersonColumnHandler, whitelist and all. The whitelist is kept for
-# the reason upstream states and EventFlagHandler repeats: a page only ever hands
+# the reason upstream states and AuthorizationHandler repeats: a page only ever hands
 # over an id from its own frozen list, so this is the difference between a
 # mistyped action id raising at boot and it writing an arbitrary person column.
 #

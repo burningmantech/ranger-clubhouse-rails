@@ -5,6 +5,7 @@ require "test_helper"
 # The scheduled Shift Lead Report: the overlap window, the three rosters, the
 # Green Dot rules, the sort, and the below-minimum list.
 class ShiftLeadReportTest < ActiveSupport::TestCase
+  include AuthorizationTestHelper
   include TrainingSlotTestHelper
   include PersonTestFactory
   include ActiveSupport::Testing::TimeHelpers
@@ -274,7 +275,7 @@ class ShiftLeadReportTest < ActiveSupport::TestCase
     signer = create_person("Signer")
     PersonAgreement.create!(person: signer, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: YEAR)
     insured = create_person("Insured")
-    PersonEvent.create!(person_id: insured.id, year: YEAR, org_vehicle_insurance: true)
+    record_authorization(insured, PersonAuthorization::ORG_VEHICLE_INSURANCE, year: YEAR)
     slot = slot_over(12.hours, 18.hours)
     sign_up(signer, slot)
     sign_up(insured, slot)
@@ -301,7 +302,7 @@ class ShiftLeadReportTest < ActiveSupport::TestCase
     person = create_person("Grounded")
     person.update!(vehicle_blacklisted: true)
     PersonAgreement.create!(person:, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: YEAR)
-    PersonEvent.create!(person_id: person.id, year: YEAR, org_vehicle_insurance: true)
+    record_authorization(person, PersonAuthorization::ORG_VEHICLE_INSURANCE, year: YEAR)
     sign_up(person, slot_over(12.hours, 18.hours))
 
     row = report.dirt.sole

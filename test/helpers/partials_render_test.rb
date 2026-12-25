@@ -9,23 +9,10 @@ require "test_helper"
 class PartialsRenderTest < ActionView::TestCase
   include ApplicationController._helpers
 
-  test "eligible positions lists each qualifying position" do
-    positions = [Struct.new(:title).new("Green Dot"), Struct.new(:title).new("Sandman")]
-
-    render partial: "me/vehicles_dashboard/eligible_positions",
-           locals: { full_name: "Personal Vehicle Request", name: "PVR", positions: }
-
-    assert_select "li", text: "Sandman"
-  end
-
-  # Stands in for VehicleDashboard, answering what the PVR partials ask. As in the
-  # model, positions to sign up for are listed only to a Ranger who holds one but
-  # isn't eligible.
-  PvrDashboard = Data.define(:pvr_eligible?, :pvr_potential?, :personal_vehicle_agreement_signed?, :mvr_approved?,
-                             :pvr_eligible_positions, :vehicles) do
-    def self.for(eligible: false, potential: false, signed: false, mvr_approved: true)
-      positions = !eligible && potential ? [Struct.new(:title).new("Green Dot")] : []
-      new(eligible, potential, signed, mvr_approved, positions, [])
+  # Stands in for VehicleDashboard, answering what the PVR partials ask.
+  PvrDashboard = Data.define(:pvr_eligible?, :personal_vehicle_agreement_signed?, :mvr_approved?, :vehicles) do
+    def self.for(eligible: false, signed: false, mvr_approved: true)
+      new(eligible, signed, mvr_approved, [])
     end
   end
 
@@ -33,28 +20,15 @@ class PartialsRenderTest < ActionView::TestCase
     # The partials render theirs by bare name, resolved against the controller's path: "" in a view test.
     controller.controller_path = "me/vehicles_dashboard"
 
-    { "action needed" => [PvrDashboard.for(potential: true), "Agreement Required"],
+    { "action needed" => [PvrDashboard.for(eligible: true), "Agreement Required"],
       "pending" => [PvrDashboard.for(eligible: true, mvr_approved: false), "MVR Approval Required First"],
       "eligible to submit" => [PvrDashboard.for(eligible: true, signed: true), "Add Vehicle Request"],
-      "not yet eligible" => [PvrDashboard.for(potential: true, signed: true), "Not Yet Eligible"],
       "not permitted" => [PvrDashboard.for(signed: true), "Not Authorized"] }.each do |word, (dashboard, body)|
       render partial: "me/vehicles_dashboard/pvr_info", locals: { dashboard: }
 
       assert_select "[role=heading] .badge", text: word
       assert_includes rendered, body
     end
-  end
-
-  test "a Ranger who holds a PVR position but isn't eligible reads not yet eligible, once" do
-    # The partials render theirs by bare name, resolved against the controller's path: "" in a view test.
-    controller.controller_path = "me/vehicles_dashboard"
-
-    render partial: "me/vehicles_dashboard/pvr_info",
-           locals: { dashboard: PvrDashboard.for(potential: true, signed: true) }
-
-    assert_select "[role=heading] .badge.badge-warning", text: "not yet eligible"
-    assert_select ".badge", count: 1
-    assert_not_includes rendered, "eligible to submit"
   end
 
   test "moodle account renders every shape" do
