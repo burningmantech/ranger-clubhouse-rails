@@ -26,7 +26,11 @@ class Person::AgreementsController < ApplicationController
                            message: "Agreements may only be changed for the current year."
 
   def index
-    @years = years_with_current(PersonEvent.where(person_id: @person.id).distinct.pluck(:year).compact)
+    event_years = PersonEvent.where(person_id: @person.id).distinct.pluck(:year).compact
+    agreement_years = PersonAgreement.where(person_id: @person.id)
+                                     .where.not(year: PersonAgreement::LIFETIME_YEAR)
+                                     .distinct.pluck(:year)
+    @years = years_with_current(event_years | agreement_years)
     @can_admin = can?(:manage_agreements)
     @can_edit = @is_current_year && @can_admin
     @annual_agreements, @lifetime_agreements =
@@ -35,9 +39,8 @@ class Person::AgreementsController < ApplicationController
   end
 
   def update
-    person_event = PersonEvent.first_or_new_for_person_year(@person.id, @year)
     agreement_params.each do |tag, value|
-      Agreements.admin_set_signature(@person, tag, value == "1", person_event:)
+      Agreements.admin_set_signature(@person, tag, value == "1")
     end
 
     redirect_to agreements_index_path, success: "Agreements updated."

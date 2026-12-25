@@ -1,0 +1,51 @@
+# Lifetime behavioral-standards signatures for the person fixtures that hold one.
+
+active_ranger_behavioral:
+  person: active_ranger
+  agreement_tag: "behavioral-standards"
+  year: 0
+
+ranger_with_custom_gender_behavioral:
+  person: ranger_with_custom_gender
+  agreement_tag: "behavioral-standards"
+  year: 0
+
+prospective_ranger_behavioral:
+  person: prospective_ranger
+  agreement_tag: "behavioral-standards"
+  year: 0
+
+auditor_ranger_behavioral:
+  person: auditor_ranger
+  agreement_tag: "behavioral-standards"
+  year: 0
+
+echelon_ranger_behavioral:
+  person: echelon_ranger
+  agreement_tag: "behavioral-standards"
+  year: 0
+
+past_prospective_ranger_behavioral:
+  person: past_prospective_ranger
+  agreement_tag: "behavioral-standards"
+  year: 0
+
+alpha_ranger_behavioral:
+  person: alpha_ranger
+  agreement_tag: "behavioral-standards"
+  year: 0
+
+inactive_ranger_behavioral:
+  person: inactive_ranger
+  agreement_tag: "behavioral-standards"
+  year: 0
+
+retired_ranger_behavioral:
+  person: retired_ranger
+  agreement_tag: "behavioral-standards"
+  year: 0
+
+plate_collision_ranger_behavioral:
+  person: plate_collision_ranger
+  agreement_tag: "behavioral-standards"
+  year: 0

@@ -6,8 +6,7 @@
 # write side of the read-only Vehicle Paperwork audit: the audit says who is
 # missing a signature, and this is how a stack of signed forms gets entered.
 #
-# All four flags live on the person's event-year row, so a run here changes this
-# year and nothing before it.
+# Each action applies to the current event year and nothing before it.
 class Vehicles::BulkPaperworkController < ApplicationController
   include BulkUploadPage
 
@@ -30,7 +29,7 @@ class Vehicles::BulkPaperworkController < ApplicationController
   ACTIONS = [
     BulkUpload::Action.new(id: "signed_motorpool_agreement",
                            label: "Signed Motorpool Agreement (gators/golf carts)",
-                           help: "callsign", handler: BulkUpload::EventFlagHandler),
+                           help: "callsign", handler: BulkUpload::AgreementSignatureHandler),
     BulkUpload::Action.new(id: "org_vehicle_insurance",
                            label: "Has Org Vehicle Insurance (MVR)",
                            help: "callsign", handler: BulkUpload::EventFlagHandler),

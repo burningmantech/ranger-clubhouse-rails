@@ -77,7 +77,7 @@ class Vehicles::BulkPaperworkControllerTest < ActionDispatch::IntegrationTest
   # --------------------------------------------------------------- preview
 
   test "preview writes nothing" do
-    assert_no_difference "PersonEvent.count" do
+    assert_no_difference ["PersonEvent.count", "PersonAgreement.count"] do
       post vehicles_preview_bulk_paperwork_path, params: preview_params(@target.callsign)
     end
 
@@ -89,7 +89,7 @@ class Vehicles::BulkPaperworkControllerTest < ActionDispatch::IntegrationTest
   # ----------------------------------------------------------------- apply
 
   test "apply records each flag on the person's event year" do
-    %w[signed_motorpool_agreement org_vehicle_insurance mvr_eligible may_request_stickers].each do |flag|
+    %w[org_vehicle_insurance mvr_eligible may_request_stickers].each do |flag|
       post vehicles_bulk_paperwork_path, params: preview_params(@target.callsign, action: flag)
 
       assert_response :unprocessable_entity
@@ -98,18 +98,32 @@ class Vehicles::BulkPaperworkControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "apply records motorpool agreement in person_agreement with an agreement-signature log" do
+    assert_difference -> { ActionLog.where(target_person_id: @target.id, event: "agreement-signature").count }, 1 do
+      post vehicles_bulk_paperwork_path, params: preview_params(@target.callsign)
+    end
+
+    assert_response :unprocessable_entity
+    assert Agreements.did_sign_document?(@target, Document::MOTORPOOL_POLICY_TAG, year: Current.year)
+    log = ActionLog.where(target_person_id: @target.id, event: "agreement-signature").order(:id).last
+    assert_equal({ "tag" => Document::MOTORPOOL_POLICY_TAG, "signature" => true }, log.data)
+    assert_equal @admin.id, log.person_id
+  end
+
   test "apply creates the event row for someone who has none" do
     assert_nil PersonEvent.find_for_person_year(@target.id, Current.year)
 
-    post vehicles_bulk_paperwork_path, params: preview_params(@target.callsign)
+    post vehicles_bulk_paperwork_path, params: preview_params(@target.callsign, action: "org_vehicle_insurance")
 
-    assert PersonEvent.find_for_person_year(@target.id, Current.year).signed_motorpool_agreement
+    assert PersonEvent.find_for_person_year(@target.id, Current.year).org_vehicle_insurance
   end
 
-  test "a flag already recorded reads as no change and the banner stays amber" do
-    PersonEvent.create!(person_id: @target.id, year: Current.year, signed_motorpool_agreement: true)
+  test "a motorpool signature already recorded reads as no change, writes no log, and keeps the banner amber" do
+    PersonAgreement.create!(person: @target, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: Current.year)
 
-    post vehicles_bulk_paperwork_path, params: preview_params(@target.callsign)
+    assert_no_difference -> { ActionLog.where(event: "agreement-signature").count } do
+      post vehicles_bulk_paperwork_path, params: preview_params(@target.callsign)
+    end
 
     assert_select "body", /Nothing was changed/
   end
@@ -119,8 +133,8 @@ class Vehicles::BulkPaperworkControllerTest < ActionDispatch::IntegrationTest
 
     post vehicles_bulk_paperwork_path, params: preview_params(@target.callsign)
 
-    assert_not PersonEvent.find_for_person_year(@target.id, Current.year - 1).signed_motorpool_agreement
-    assert PersonEvent.find_for_person_year(@target.id, Current.year).signed_motorpool_agreement
+    assert_not Agreements.did_sign_document?(@target, Document::MOTORPOOL_POLICY_TAG, year: Current.year - 1)
+    assert Agreements.did_sign_document?(@target, Document::MOTORPOOL_POLICY_TAG, year: Current.year)
   end
 
   # ------------------------------------------------------------------ edit

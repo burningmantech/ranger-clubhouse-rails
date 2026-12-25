@@ -327,8 +327,7 @@ class Vehicles::PaperworkControllerTest < ActionDispatch::IntegrationTest
   test "a past year reads teams and grants as not checked rather than showing today's" do
     teams(:khaki_team).update!(mvr_eligible: true)
     positions(:khaki_supervisor).update!(mvr_eligible: true)       # held by vehicle_editor
-    PersonEvent.create!(person_id: @vehicle_editor.id, year: YEAR - 1,
-                        signed_motorpool_agreement: true)
+    PersonAgreement.create!(person: @vehicle_editor, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: YEAR - 1)
     sign_in_as(@event_manager)
 
     get vehicles_paperwork_path(year: YEAR - 1)
@@ -396,8 +395,7 @@ class Vehicles::PaperworkControllerTest < ActionDispatch::IntegrationTest
                         ends: Time.zone.local(YEAR, 8, 26, 22, 45, 0),
                         max: 10, active: true)
     PersonSlot.create!(person: @vehicle_editor, slot:)
-    PersonEvent.create!(person_id: @vehicle_editor.id, year: YEAR,
-                        signed_motorpool_agreement: true)
+    PersonAgreement.create!(person: @vehicle_editor, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: YEAR)
 
     sign_in_as(@event_manager)
 
@@ -447,8 +445,7 @@ class Vehicles::PaperworkControllerTest < ActionDispatch::IntegrationTest
 
   test "a past year's export says the team and granted-position columns were never checked" do
     teams(:khaki_team).update!(mvr_eligible: true, pvr_eligible: true)
-    PersonEvent.create!(person_id: @vehicle_editor.id, year: YEAR - 1,
-                        signed_motorpool_agreement: true)
+    PersonAgreement.create!(person: @vehicle_editor, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: YEAR - 1)
     sign_in_as(@event_manager)
 
     get vehicles_paperwork_path(format: :csv, year: YEAR - 1)

@@ -12,8 +12,11 @@ class PersonAgreement < ApplicationRecord
   belongs_to :person
   belongs_to :signed_by, class_name: "Person", optional: true
 
-  validates :agreement_tag, presence: true, uniqueness: { scope: [:person_id, :year] }
+  validates :agreement_tag, presence: true
   validates :year, presence: true, numericality: { only_integer: true, greater_than_or_equal_to: LIFETIME_YEAR }
+
+  # RoleManager caches effective roles and gates Event Management on the NDA.
+  after_commit :purge_role_cache
 
   # Agreement tags this person signed for the given year or for life.
   def self.signed_tags(person_id, year)
@@ -26,5 +29,11 @@ class PersonAgreement < ApplicationRecord
     return Set.new if person_ids.blank?
 
     where(agreement_tag: tag, year:, person_id: person_ids).pluck(:person_id).to_set
+  end
+
+  private
+
+  def purge_role_cache
+    RoleManager.purge_person(person_id) if agreement_tag == Document::DEPT_NDA_TAG
   end
 end

@@ -148,9 +148,10 @@ class VehiclePaperworkReportTest < ActiveSupport::TestCase
     assert_empty VehiclePaperworkReport.for_year(YEAR).rows
   end
 
-  test "each Event Info flag on its own puts a person on the list" do
-    %i[signed_motorpool_agreement org_vehicle_insurance mvr_eligible may_request_stickers].each do |flag|
+  test "each Event Info flag and motorpool signature on its own puts a person on the list" do
+    %i[org_vehicle_insurance mvr_eligible may_request_stickers].each do |flag|
       PersonEvent.delete_all
+      PersonAgreement.delete_all
       PersonEvent.create!(person_id: @ranger.id, year: YEAR, flag => true)
 
       rows = VehiclePaperworkReport.for_year(YEAR).rows
@@ -159,6 +160,15 @@ class VehiclePaperworkReportTest < ActiveSupport::TestCase
       assert_empty rows.first.mvr_teams
       assert_empty rows.first.mvr_signups
     end
+
+    PersonEvent.delete_all
+    PersonAgreement.delete_all
+    PersonAgreement.create!(person: @ranger, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: YEAR)
+
+    rows = VehiclePaperworkReport.for_year(YEAR).rows
+
+    assert_equal 1, rows.size, "motorpool-policy signature should list the person"
+    assert rows.first.signed_vup
   end
 
   test "an Event Info record with no flags set lists no one" do
@@ -198,8 +208,8 @@ class VehiclePaperworkReportTest < ActiveSupport::TestCase
   end
 
   test "the protocol and an approved record are not by themselves eligibility" do
-    PersonEvent.create!(person_id: @ranger.id, year: YEAR,
-                        signed_motorpool_agreement: true, org_vehicle_insurance: true)
+    PersonAgreement.create!(person: @ranger, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: YEAR)
+    PersonEvent.create!(person_id: @ranger.id, year: YEAR, org_vehicle_insurance: true)
 
     row = only_row
 
@@ -214,8 +224,8 @@ class VehiclePaperworkReportTest < ActiveSupport::TestCase
   test "the approval filters keep each side of the yes/no split" do
     teams(:khaki_team).update!(mvr_eligible: true)          # active_ranger
     teams(:green_dot_cadre).update!(mvr_eligible: true)     # prospective_ranger
-    PersonEvent.create!(person_id: @ranger.id, year: YEAR, org_vehicle_insurance: true,
-                        signed_personal_vehicle_agreement: true)
+    PersonEvent.create!(person_id: @ranger.id, year: YEAR, org_vehicle_insurance: true)
+    PersonAgreement.create!(person: @ranger, agreement_tag: Document::PERSONAL_VEHICLE_AGREEMENT_TAG, year: YEAR)
 
     approved = VehiclePaperworkReport.for_year(YEAR, mvr_approval: VehiclePaperworkReport::APPROVED)
     unapproved = VehiclePaperworkReport.for_year(YEAR, mvr_approval: VehiclePaperworkReport::NOT_APPROVED)
@@ -302,9 +312,9 @@ class VehiclePaperworkReportTest < ActiveSupport::TestCase
   test "the counts describe the whole year, not the filtered rows" do
     teams(:khaki_team).update!(mvr_eligible: true)
     teams(:green_dot_cadre).update!(pvr_eligible: true)
-    PersonEvent.create!(person_id: @ranger.id, year: YEAR,
-                        signed_motorpool_agreement: true, org_vehicle_insurance: true,
-                        signed_personal_vehicle_agreement: true)
+    PersonEvent.create!(person_id: @ranger.id, year: YEAR, org_vehicle_insurance: true)
+    PersonAgreement.create!(person: @ranger, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: YEAR)
+    PersonAgreement.create!(person: @ranger, agreement_tag: Document::PERSONAL_VEHICLE_AGREEMENT_TAG, year: YEAR)
 
     result = VehiclePaperworkReport.for_year(YEAR, pvr_eligible: VehiclePaperworkReport::ELIGIBLE)
 
@@ -318,8 +328,7 @@ class VehiclePaperworkReportTest < ActiveSupport::TestCase
   end
 
   test "signing the personal vehicle agreement is not by itself a reason to be listed" do
-    PersonEvent.create!(person_id: @ranger.id, year: YEAR,
-                        signed_personal_vehicle_agreement: true)
+    PersonAgreement.create!(person: @ranger, agreement_tag: Document::PERSONAL_VEHICLE_AGREEMENT_TAG, year: YEAR)
 
     assert_empty VehiclePaperworkReport.for_year(YEAR).rows
   end

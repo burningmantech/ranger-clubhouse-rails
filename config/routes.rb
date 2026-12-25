@@ -1618,10 +1618,6 @@ Rails.application.routes.draw do
       patch "agreements", to: "agreements#update"
 
       resources :assets, only: [:index, :create, :destroy] do
-        collection do
-          patch :authorization, action: :update_authorization
-        end
-
         member do
           patch :check_in
           get :change_attachment
@@ -1634,7 +1630,6 @@ Rails.application.routes.draw do
         collection do
           patch :update_mvr_flags
           patch :update_pvr_flags
-          patch :update_agreements
           patch :update_blacklist
         end
       end

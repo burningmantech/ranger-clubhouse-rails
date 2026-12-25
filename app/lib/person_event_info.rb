@@ -14,6 +14,7 @@ class PersonEventInfo
                 :radio_info_available,
                 :showers,
                 :signed_motorpool_agreement,
+                :signed_radio_checkout_agreement,
                 :event_radio_count,
                 :shift_radio_count,
                 :radio_groups,
@@ -93,15 +94,13 @@ class PersonEventInfo
     # Vehicles
     info.vehicles = Vehicle.retrieve_all_for_person_year(person_id, year)
 
-    # Person event info (insurance and motorpool agreement)
+    # Person event info (insurance) and signed agreements
     event = PersonEvent.find_for_person_year(person_id, year)
-    if event
-      info.org_vehicle_insurance = event.org_vehicle_insurance
-      info.signed_motorpool_agreement = event.signed_motorpool_agreement
-    else
-      info.org_vehicle_insurance = false
-      info.signed_motorpool_agreement = false
-    end
+    info.org_vehicle_insurance = event ? event.org_vehicle_insurance : false
+
+    signed = PersonAgreement.signed_tags(person_id, year)
+    info.signed_motorpool_agreement = signed.include?(Document::MOTORPOOL_POLICY_TAG)
+    info.signed_radio_checkout_agreement = signed.include?(Document::RADIO_CHECKOUT_AGREEMENT_TAG)
 
     # MVR and PVR eligibility (only for active statuses or echelon)
     if Person::ACTIVE_STATUSES.include?(person.status) || person.status == Person::ECHELON
@@ -126,6 +125,7 @@ class PersonEventInfo
     @radio_info_available = false
     @showers = false
     @signed_motorpool_agreement = false
+    @signed_radio_checkout_agreement = false
     @event_radio_count = 0
     @shift_radio_count = 0
     @radio_groups = []

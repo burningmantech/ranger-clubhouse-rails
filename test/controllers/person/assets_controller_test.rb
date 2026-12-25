@@ -4,6 +4,7 @@ require "test_helper"
 
 class Person::AssetsControllerTest < ActionDispatch::IntegrationTest
   # rubocop:disable Metrics/ClassLength
+  include AgreementTestHelper
   include AuthenticationTestHelper
   include ActiveSupport::Testing::TimeHelpers
 
@@ -33,7 +34,8 @@ class Person::AssetsControllerTest < ActionDispatch::IntegrationTest
 
     Current.person = @admin
     PersonEvent.where(person_id: @target.id).delete_all
-    PersonEvent.create!(person_id: @target.id, year: Current.year, asset_authorized: true)
+    PersonAgreement.where(person_id: @target.id).delete_all
+    record_agreement(@target, Document::RADIO_CHECKOUT_AGREEMENT_TAG, year: Current.year)
   end
 
   teardown do
@@ -51,39 +53,51 @@ class Person::AssetsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "You are not authorized to manage assets.", flash[:error]
   end
 
-  test "admin current-year page shows asset authorization form" do
+  test "admin current-year page shows read-only asset authorization status and View Agreements link" do
     sign_in_as(@admin)
-    disclaimer = "Recording a signature on someone else's behalf may expose the organization to legal liability"
 
     get person_assets_path(@target, year: Current.year)
 
     assert_response :success
-    assert_select "body", text: /Asset authorization/i
-    assert_select "body", text: /#{Regexp.escape(disclaimer)}/
-    assert_select "input[name='person_event[asset_authorized]'][type='checkbox']", count: 1
-    assert_select "input[type='submit'][value='Save']", count: 1
+    assert_select "body", text: /Asset Authorization/
+    assert_select "input[name='person_event[asset_authorized]']", count: 0
+    assert_select "form[action*='authorization']", count: 0
+    assert_select "body", text: /Before You Save/, count: 0
+    assert_select "p", text: /signed\s+the #{Current.year} Radio Checkout Agreement\./
+    assert_select "a[href=?]", person_agreements_path(@target, year: Current.year), text: "View Agreements"
+    assert_select "body", text: /Is Not Asset Authorized/, count: 0
   end
 
-  test "event management current-year page does not show asset authorization form" do
+  test "unsigned current-year page shows the red not asset authorized callout and not signed badge" do
+    PersonAgreement.where(person_id: @target.id, agreement_tag: Document::RADIO_CHECKOUT_AGREEMENT_TAG).delete_all
     sign_in_as(@event_manager)
 
     get person_assets_path(@target, year: Current.year)
 
     assert_response :success
-    assert_select "body", text: /Asset authorization/i, count: 0
-    assert_select "input[name='person_event[asset_authorized]'][type='checkbox']", count: 0
-    assert_select "input[type='submit'][value='Save asset authorization']", count: 0
+    assert_select "body", text: /#{@target.callsign} Is Not Asset Authorized/
+    assert_select "p", text: /not signed\s+the #{Current.year} Radio Checkout Agreement\./
+    assert_select "a[href=?]", person_agreements_path(@target, year: Current.year), text: "View Agreements"
   end
 
-  test "admin past-year page does not show asset authorization form" do
+  test "admin past-year page shows read-only status for that year without checkout form" do
     sign_in_as(@admin)
 
     get person_assets_path(@target, year: @past_year)
 
     assert_response :success
-    assert_select "body", text: /Asset authorization/i, count: 0
-    assert_select "input[name='person_event[asset_authorized]'][type='checkbox']", count: 0
-    assert_select "input[type='submit'][value='Save asset authorization']", count: 0
+    assert_select "p", text: /not signed\s+the #{@past_year} Radio Checkout Agreement\./
+    assert_select "a[href=?]", person_agreements_path(@target, year: @past_year), text: "View Agreements"
+    assert_select "input[name='person_asset[barcode]']", count: 0
+  end
+
+  test "authorization route is removed" do
+    assert_not respond_to?(:authorization_person_assets_path)
+    sign_in_as(@admin)
+
+    patch "/person/#{@target.id}/assets/authorization", params: { year: Current.year }
+
+    assert_response :not_found
   end
 
   test "event management can check out and check in an asset" do
@@ -130,85 +144,6 @@ class Person::AssetsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to person_assets_path(@target, year: Current.year)
     assert_equal "Admin permission required to delete asset records.", flash[:error]
     assert PersonAsset.exists?(checkout.id)
-  end
-
-  test "admin can set asset authorization for the current year" do
-    PersonEvent.find_for_person_year(@target.id, Current.year).update!(asset_authorized: false)
-    sign_in_as(@admin)
-
-    patch authorization_person_assets_path(@target, year: Current.year), params: {
-      person_event: {
-        asset_authorized: "1"
-      }
-    }
-
-    assert_redirected_to person_assets_path(@target, year: Current.year)
-    assert PersonEvent.find_for_person_year(@target.id, Current.year).asset_authorized
-  end
-
-  test "admin can clear asset authorization for the current year" do
-    sign_in_as(@admin)
-
-    patch authorization_person_assets_path(@target, year: Current.year), params: {
-      person_event: {
-        asset_authorized: "0"
-      }
-    }
-
-    assert_redirected_to person_assets_path(@target, year: Current.year)
-    assert_not PersonEvent.find_for_person_year(@target.id, Current.year).asset_authorized
-  end
-
-  test "admin current-year authorization patch creates a person event when missing" do
-    PersonEvent.where(person_id: @target.id, year: Current.year).delete_all
-    sign_in_as(@admin)
-
-    assert_difference(
-      -> { PersonEvent.where(person_id: @target.id, year: Current.year).count },
-      1
-    ) do
-      patch authorization_person_assets_path(@target, year: Current.year), params: {
-        person_event: {
-          asset_authorized: "1"
-        }
-      }
-    end
-
-    assert_redirected_to person_assets_path(@target, year: Current.year)
-    assert PersonEvent.find_for_person_year(@target.id, Current.year).asset_authorized
-  end
-
-  test "non admin cannot update asset authorization" do
-    sign_in_as(@event_manager)
-
-    patch authorization_person_assets_path(@target, year: Current.year), params: {
-      person_event: {
-        asset_authorized: "0"
-      }
-    }
-
-    assert_redirected_to person_assets_path(@target, year: Current.year)
-    assert_equal "Admin permission required to update asset authorization.", flash[:error]
-    assert PersonEvent.find_for_person_year(@target.id, Current.year).asset_authorized
-  end
-
-  test "past-year authorization update is rejected" do
-    past_event = PersonEvent.create!(
-      person_id: @target.id,
-      year: @past_year,
-      asset_authorized: false
-    )
-    sign_in_as(@admin)
-
-    patch authorization_person_assets_path(@target, year: @past_year), params: {
-      person_event: {
-        asset_authorized: "1"
-      }
-    }
-
-    assert_redirected_to person_assets_path(@target, year: @past_year)
-    assert_equal "Asset authorization may only be changed for the current year.", flash[:error]
-    assert_not past_event.reload.asset_authorized
   end
 
   test "expired asset renders the force interstitial and can then be forced" do

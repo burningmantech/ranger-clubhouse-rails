@@ -8,6 +8,9 @@ class Person < ApplicationRecord
   self.table_name = "person"
   self.audit_model = true
 
+  # Dropped in Release 2 (DropAgreementFlags); signatures now live in person_agreement.
+  self.ignored_columns += %w[behavioral_agreement]
+
   # Never copied into the action log: the secrets, the sign-in timestamps, and
   # the two lookup columns that only repeat the callsign in another shape.
   #

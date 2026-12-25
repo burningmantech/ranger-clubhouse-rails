@@ -1,55 +1,45 @@
 # frozen_string_literal: true
 
-# TODO: Move to a flag/certificate/agreement tracking system to layer on top of. This is intended to be a
-#       temporary abstraction.
-
 require "ostruct"
 
 class Agreements
-  TERM_LIFETIME = "lifetime" # column stored in person
-  TERM_ANNUAL = "annual" # column stored in person_event
+  TERM_LIFETIME = "lifetime" # stored in person_agreement with year = 0
+  TERM_ANNUAL = "annual" # stored in person_agreement with the event year
 
   # A document list available to most Rangers and Applicants.
   #
-  # key: the document tag identifier (see App/Models/Document)
-  # term: indicates the agreement is lifetime (person table col.) or annual (person_event table col.)
+  # key: the document tag identifier (see Document)
+  # term: indicates the agreement is lifetime (year 0) or annual (event year)
   # setting: the Clubhouse setting indicating if the document is available to sign by all non-auditor accounts.
-  # person_event: the person_event column indicating if the document is available to the user to sign.
   # role: the role (raw, before the NDA wipe) the person must hold to see or sign the document.
   #
-  # NOTE: if neither setting nor person_event is present, this indicates the document is available at all times.
+  # NOTE: if no setting is present, the document is available at all times.
 
   DOCUMENTS = {
     Document::BEHAVIORAL_STANDARDS_AGREEMENT_TAG => {
-      term: TERM_LIFETIME,
-      column: "behavioral_agreement"
+      term: TERM_LIFETIME
     },
 
     Document::MOTORPOOL_POLICY_TAG => {
       term: TERM_ANNUAL,
-      setting: Setting::MOTOR_POOL_PROTOCOL_ENABLED,
-      column: "signed_motorpool_agreement"
+      setting: Setting::MOTOR_POOL_PROTOCOL_ENABLED
     },
 
     Document::PERSONAL_VEHICLE_AGREEMENT_TAG => {
-      term: TERM_ANNUAL,
-      column: "signed_personal_vehicle_agreement"
+      term: TERM_ANNUAL
     },
 
     Document::RADIO_CHECKOUT_AGREEMENT_TAG => {
       setting: Setting::RADIO_CHECKOUT_AGREEMENT_ENABLED,
-      term: TERM_ANNUAL,
-      column: "asset_authorized"
+      term: TERM_ANNUAL
     },
 
     Document::SANDMAN_AFFIDAVIT_TAG => {
-      term: TERM_ANNUAL,
-      column: "sandman_affidavit"
+      term: TERM_ANNUAL
     },
 
     Document::DEPT_NDA_TAG => {
       term: TERM_ANNUAL,
-      column: "signed_nda",
       role: Role::EVENT_MANAGEMENT # Only show if the effective role has been granted
     }
   }.freeze
@@ -57,13 +47,15 @@ class Agreements
   # Retrieve all available agreements the person may see but not necessarily sign (yet).
   #
   # @param [Person] person
-  # @param [Integer] year viewed year for annual flags, defaults to the current year
+  # @param [Integer] year viewed year for annual agreements, defaults to the current year
   # @param [Boolean] include_hidden include documents failing the visibility rules (admin view)
-  # @return [Array<Hash>]
-  # @raise [ArgumentError]
+  # @return [Array<OpenStruct>]
   def self.retrieve(person, year: Current.year, include_hidden: false)
     agreements = []
     person_event = PersonEvent.first_or_new_for_person_year(person.id, year)
+    signatures = PersonAgreement.where(person_id: person.id, year: [PersonAgreement::LIFETIME_YEAR, year].uniq)
+                                .includes(:signed_by)
+                                .index_by { |row| [row.agreement_tag, row.year] }
 
     DOCUMENTS.each do |tag, paper|
       term = paper[:term]
@@ -72,16 +64,18 @@ class Agreements
       next unless visible || include_hidden
 
       document = Document.find_agreement(tag)
-
       next unless document
 
-      col = paper[:column]
+      agreement_year = (term == TERM_LIFETIME) ? PersonAgreement::LIFETIME_YEAR : year
+      signature = signatures[[tag, agreement_year]]
+
       agreements << OpenStruct.new(
         tag:,
         title: document.description,
         term:,
-        signed: ((term == TERM_LIFETIME) ? person.public_send(col) : person_event.public_send(col)),
-        available: can_sign_document?(person, tag, person_event),
+        signed: signature.present?,
+        signature:,
+        available: can_sign_document?(person, tag),
         visible:
       )
     end
@@ -94,105 +88,63 @@ class Agreements
   #
   # @param [Person] person
   # @param [String] tag
-  # @raise [ArgumentError]
+  # @raise [ActiveRecord::RecordNotFound, ArgumentError]
   def self.sign_agreement(person, tag)
     paper = DOCUMENTS[tag]
     raise ActiveRecord::RecordNotFound, "Agreement not found" unless paper
 
-    person_event = PersonEvent.first_or_new_for_person_year(person.id, Current.year)
-
-    unless can_sign_document?(person, tag, person_event)
+    unless can_sign_document?(person, tag)
       raise ArgumentError, "Document not available to sign"
     end
 
-    col = paper[:column]
-    if paper[:term] == TERM_LIFETIME
-      person.public_send("#{col}=", true)
-      person.save(validate: false)
-    else
-      person_event.public_send("#{col}=", true)
-      person_event.save(validate: false)
-    end
-
-    if tag == Document::DEPT_NDA_TAG
-      PersonRole.clear_cache(person.id)
-    end
-
-    ActionLog.record(person, "agreement-signature", nil, { tag:, signature: true })
+    write_signature(person:, tag:, paper:, signed: true, actor: person, target_person_id: nil)
   end
 
-  # Administratively set or clear an agreement signature flag for the current year.
+  # Administratively set or clear an agreement signature for the current year.
   # Bypasses the availability check — this is for corrections; the person signs
   # for themself through sign_agreement.
   #
   # @param [Person] person
   # @param [String] tag
   # @param [Boolean] signed
-  # @param [PersonEvent, nil] person_event preloaded event row for annual flags (avoids a re-fetch per tag)
-  def self.admin_set_signature(person, tag, signed, person_event: nil)
+  def self.admin_set_signature(person, tag, signed)
     paper = DOCUMENTS[tag]
     raise ActiveRecord::RecordNotFound, "Agreement not found" unless paper
 
-    col = paper[:column]
-    person_event ||= PersonEvent.first_or_new_for_person_year(person.id, Current.year) if paper[:term] == TERM_ANNUAL
-    record = (paper[:term] == TERM_LIFETIME) ? person : person_event
-
-    return if (record.public_send(col) ? true : false) == signed
-
-    record.public_send("#{col}=", signed)
-    record.save(validate: false)
-
-    if tag == Document::DEPT_NDA_TAG
-      PersonRole.clear_cache(person.id)
-    end
-
-    ActionLog.record(Current.person, "agreement-signature", nil, { tag:, signature: signed }, person.id)
+    write_signature(person:, tag:, paper:, signed: signed ? true : false,
+                    actor: Current.person, target_person_id: person.id)
   end
 
   # Check to see if an agreement has been signed.
   #
   # @param [Person] person
   # @param [String] tag
-  # @param [PersonEvent, nil] person_event
+  # @param [Integer] year
   # @return [Boolean]
-  # @raise [ArgumentError]
-  def self.did_sign_document?(person, tag, person_event = nil)
+  # @raise [ActiveRecord::RecordNotFound]
+  def self.did_sign_document?(person, tag, year: Current.year)
     paper = DOCUMENTS[tag]
     raise ActiveRecord::RecordNotFound, "Document tag not found" unless paper
 
-    col = paper[:column]
-    if paper[:term] == TERM_LIFETIME
-      person.public_send(col)
-    else
-      person_event ||= PersonEvent.first_or_new_for_person_year(person.id, Current.year)
-      person_event.public_send(col)
-    end
+    agreement_year = (paper[:term] == TERM_LIFETIME) ? PersonAgreement::LIFETIME_YEAR : year
+    PersonAgreement.exists?(person_id: person.id, agreement_tag: tag, year: agreement_year)
   end
 
   # Check to see if the agreement can be signed.
   #
   # @param [Person] person
   # @param [String] tag
-  # @param [PersonEvent] person_event
   # @return [Boolean]
   # @raise [ArgumentError]
-  def self.can_sign_document?(person, tag, person_event)
+  def self.can_sign_document?(person, tag)
     paper = DOCUMENTS[tag]
     raise ArgumentError, "Document tag not found" unless paper
 
-    setting_name = paper[:setting]
-    pe_column = paper[:person_event]
     role = paper[:role]
-
     return false if role && !person.has_raw_role?(role)
 
-    if setting_name
-      Setting.get_value(setting_name)
-    elsif pe_column
-      person_event.public_send(pe_column)
-    else
-      true
-    end
+    setting_name = paper[:setting]
+    setting_name ? Setting.get_value(setting_name) : true
   end
 
   # Is the document visible? (however, it may not be ready to be signed)
@@ -216,14 +168,37 @@ class Agreements
       return VehicleEligibility.is_pvr_eligible?(person.id, person_event, year) && person_event.org_vehicle_insurance
     end
 
-    pe_column = doc[:person_event]
-
-    if doc[:setting]
-      true
-    elsif pe_column
-      person_event.public_send(pe_column)
-    else
-      true
-    end
+    true
   end
+
+  def self.write_signature(person:, tag:, paper:, signed:, actor:, target_person_id:)
+    year = (paper[:term] == TERM_LIFETIME) ? PersonAgreement::LIFETIME_YEAR : Current.year
+    key = { person_id: person.id, agreement_tag: tag, year: }
+
+    PersonAgreement.transaction do
+      existing = PersonAgreement.find_by(key)
+
+      if signed
+        next if existing
+
+        PersonAgreement.create!(
+          person:,
+          agreement_tag: tag,
+          year:,
+          signed_at: Current.time,
+          signed_by_id: actor&.id,
+          agreement_version: Document.find_agreement(tag)&.updated_at
+        )
+      else
+        next unless existing
+
+        existing.destroy!
+      end
+
+      ActionLog.record(actor, "agreement-signature", nil, { tag:, signature: signed }, target_person_id)
+    end
+  rescue ActiveRecord::RecordNotUnique
+    nil
+  end
+  private_class_method :write_signature
 end

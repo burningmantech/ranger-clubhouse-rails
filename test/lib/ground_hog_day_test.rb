@@ -185,14 +185,35 @@ class GroundHogDayTest < ActiveSupport::TestCase
     assert_empty PersonSlot.where(slot_id: next_year.id)
   end
 
-  test "build marks the people who were there as on site" do
+  test "build marks the people who were there as on site and grants training agreements" do
+    PersonAgreement.delete_all
     create_timesheet(on_duty: @moment - 2.days, off_duty: @moment - 2.days + 4.hours)
+    event_only = person(:retired_ranger)
+    PersonEvent.create!(person_id: event_only.id, year: YEAR)
 
     GroundHogDay.build(@moment)
 
     assert @person.reload.on_site
-    assert @person.behavioral_agreement
-    assert PersonEvent.find_by(person_id: @person.id, year: YEAR).asset_authorized
+    assert_not event_only.reload.on_site
+
+    behavioral = PersonAgreement.find_by!(person_id: @person.id,
+                                          agreement_tag: Document::BEHAVIORAL_STANDARDS_AGREEMENT_TAG,
+                                          year: PersonAgreement::LIFETIME_YEAR)
+    assert_nil behavioral.signed_at
+    assert_nil behavioral.signed_by_id
+    assert_nil behavioral.agreement_version
+    assert_nil PersonAgreement.find_by(person_id: event_only.id,
+                                       agreement_tag: Document::BEHAVIORAL_STANDARDS_AGREEMENT_TAG,
+                                       year: PersonAgreement::LIFETIME_YEAR)
+
+    [@person, event_only].each do |p|
+      [Document::MOTORPOOL_POLICY_TAG, Document::RADIO_CHECKOUT_AGREEMENT_TAG].each do |tag|
+        row = PersonAgreement.find_by!(person_id: p.id, agreement_tag: tag, year: YEAR)
+        assert_nil row.signed_at
+        assert_nil row.signed_by_id
+        assert_nil row.agreement_version
+      end
+    end
   end
 
   # put_people_on_site marks people on site with update_all, which skips

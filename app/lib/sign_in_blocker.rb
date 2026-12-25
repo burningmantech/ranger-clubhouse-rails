@@ -39,8 +39,7 @@ module SignInBlocker
     # Sandman blocker - must be qualified
     if position_id == Position::SANDMAN
       if Setting.get_value(Setting::SANDMAN_REQUIRE_AFFIDAVIT)
-        event = PersonEvent.find_for_person_year(person.id, now.year)
-        unless event&.sandman_affidavit
+        unless Agreements.did_sign_document?(person, Document::SANDMAN_AFFIDAVIT_TAG, year: now.year)
           blockers << { blocker: Timesheet::BLOCKED_UNSIGNED_SANDMAN_AFFIDAVIT }
         end
       end

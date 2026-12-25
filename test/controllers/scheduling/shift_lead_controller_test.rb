@@ -849,9 +849,11 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
     person.update!(gender_identity: gender) if gender
     person.update!(vehicle_blacklisted: true) if blacklisted
 
-    if motorpool || insurance
-      PersonEvent.create!(person_id: person.id, year: YEAR,
-                          signed_motorpool_agreement: motorpool, org_vehicle_insurance: insurance)
+    if motorpool
+      PersonAgreement.create!(person:, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: YEAR)
+    end
+    if insurance
+      PersonEvent.create!(person_id: person.id, year: YEAR, org_vehicle_insurance: true)
     end
 
     sign_up(person, @slot)

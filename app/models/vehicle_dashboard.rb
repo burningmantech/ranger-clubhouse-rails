@@ -38,11 +38,15 @@ class VehicleDashboard
   end
 
   def motorpool_agreement_signed?
-    @motorpool_signed ||= Agreements.did_sign_document?(person, Document::MOTORPOOL_POLICY_TAG, person_event)
+    return @motorpool_signed if defined?(@motorpool_signed)
+
+    @motorpool_signed = Agreements.did_sign_document?(person, Document::MOTORPOOL_POLICY_TAG, year:)
   end
 
   def personal_vehicle_agreement_signed?
-    @pv_agreement_signed ||= Agreements.did_sign_document?(person, Document::PERSONAL_VEHICLE_AGREEMENT_TAG, person_event)
+    return @pv_agreement_signed if defined?(@pv_agreement_signed)
+
+    @pv_agreement_signed = Agreements.did_sign_document?(person, Document::PERSONAL_VEHICLE_AGREEMENT_TAG, year:)
   end
 
   def mvr_approved?

@@ -25,7 +25,7 @@ class Hq::AssetsController < ApplicationController
                  .partition { |ap| ap.checked_in.nil? }
 
     # The barcode form only renders once the radio agreement is signed.
-    return unless @person_event.asset_authorized
+    return unless @event_info.signed_radio_checkout_agreement
 
     @checkout_form = AssetCheckoutForm.new
     @attachments = AssetAttachment.find_all

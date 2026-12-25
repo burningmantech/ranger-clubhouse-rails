@@ -13,11 +13,11 @@ class Person::VehiclesController < ApplicationController
   # event-info page; PersonFilter's RANGER_ADMIN_FIELDS for the blacklist), and its
   # Vehicle Management role only reads vehicles.
   authorize_ability :manage_vehicles,
-                    only: %i[update_mvr_flags update_pvr_flags update_agreements update_blacklist],
+                    only: %i[update_mvr_flags update_pvr_flags update_blacklist],
                     deny_to: :vehicles_deny_path,
                     message: "Admin permission required to update vehicle records."
 
-  require_current_year_for only: %i[update_mvr_flags update_pvr_flags update_agreements],
+  require_current_year_for only: %i[update_mvr_flags update_pvr_flags],
                            deny_to: :vehicles_deny_path,
                            message: "Vehicle authorizations may only be changed for the current year."
 
@@ -43,15 +43,6 @@ class Person::VehiclesController < ApplicationController
     end
   end
 
-  def update_agreements
-    @person_event = PersonEvent.first_or_new_for_person_year(@person.id, @year)
-    if @person_event.update(agreement_params)
-      redirect_index(success: "Vehicle agreements updated.")
-    else
-      render_index(status: :unprocessable_entity)
-    end
-  end
-
   def update_blacklist
     if @person.update(blacklist_params)
       redirect_index(success: "Vehicle blacklist updated.")
@@ -68,6 +59,10 @@ class Person::VehiclesController < ApplicationController
     @person_event ||= PersonEvent.first_or_new_for_person_year(@person.id, @year)
     @can_edit = @is_current_year && can?(:manage_vehicles)
     @can_admin = can?(:manage_vehicles)
+
+    signed = PersonAgreement.signed_tags(@person.id, @year)
+    @motorpool_agreement_signed = signed.include?(Document::MOTORPOOL_POLICY_TAG)
+    @personal_vehicle_agreement_signed = signed.include?(Document::PERSONAL_VEHICLE_AGREEMENT_TAG)
 
     @mvr_eligible = VehicleEligibility.is_mvr_eligible?(@person.id, @person_event, @year)
     @mvr_positions = Position.vehicle_eligible_for_person("mvr", @person.id)
@@ -87,10 +82,6 @@ class Person::VehiclesController < ApplicationController
     params.expect(person_event: [:may_request_stickers, :ignore_pvr])
   end
 
-  def agreement_params
-    params.expect(person_event: [:signed_motorpool_agreement, :signed_personal_vehicle_agreement])
-  end
-
   def blacklist_params
     params.expect(person: [:vehicle_blacklisted])
   end
@@ -100,8 +91,11 @@ class Person::VehiclesController < ApplicationController
   end
 
   def available_years
-    years = PersonEvent.where(person_id: @person.id).distinct.pluck(:year).compact
-    years_with_current(years)
+    event_years = PersonEvent.where(person_id: @person.id).distinct.pluck(:year).compact
+    agreement_years = PersonAgreement.where(person_id: @person.id)
+                                     .where.not(year: PersonAgreement::LIFETIME_YEAR)
+                                     .distinct.pluck(:year)
+    years_with_current(event_years | agreement_years)
   end
 
   def redirect_index(**flash_hash)

@@ -13,7 +13,7 @@ class CreatePersonAgreementTest < ActiveSupport::TestCase
     PersonEvent.delete_all
     ActionLog.delete_all
     Document.delete_all
-    Person.update_all(behavioral_agreement: false)
+    MIGRATION::MigrationPerson.update_all(behavioral_agreement: false)
 
     @ranger = person(:active_ranger)
     @other = person(:echelon_ranger)
@@ -245,8 +245,8 @@ class CreatePersonAgreementTest < ActiveSupport::TestCase
 
   test "down copies rows back into flags, creates missing person_event rows, clears removed flags, and leaves updated_at" do
     old_updated_at = Time.zone.local(2021, 1, 15, 8, 30, 0)
-    @ranger.update_columns(behavioral_agreement: false, updated_at: old_updated_at)
-    @other.update_columns(behavioral_agreement: true, updated_at: old_updated_at)
+    MIGRATION::MigrationPerson.where(id: @ranger.id).update_all(behavioral_agreement: false, updated_at: old_updated_at)
+    MIGRATION::MigrationPerson.where(id: @other.id).update_all(behavioral_agreement: true, updated_at: old_updated_at)
 
     # @ranger has behavioral-standards now; @other's was removed.
     PersonAgreement.create!(person: @ranger, agreement_tag: "behavioral-standards", year: 0)
@@ -263,18 +263,20 @@ class CreatePersonAgreementTest < ActiveSupport::TestCase
 
     restore
 
-    assert @ranger.reload.behavioral_agreement
-    assert_equal old_updated_at, @ranger.updated_at
-    assert_not @other.reload.behavioral_agreement
-    assert_equal old_updated_at, @other.updated_at
+    ranger_row = MIGRATION::MigrationPerson.find(@ranger.id)
+    other_row = MIGRATION::MigrationPerson.find(@other.id)
+    assert ranger_row.behavioral_agreement
+    assert_equal old_updated_at, ranger_row.updated_at
+    assert_not other_row.behavioral_agreement
+    assert_equal old_updated_at, other_row.updated_at
 
-    ranger_event = PersonEvent.find_for_person_year(@ranger.id, 2026)
+    ranger_event = MIGRATION::MigrationPersonEvent.find_by(person_id: @ranger.id, year: 2026)
     assert ranger_event.signed_motorpool_agreement
     assert ranger_event.signed_nda
     assert_not ranger_event.asset_authorized
     assert ranger_event.org_vehicle_insurance
 
-    other_event = PersonEvent.find_for_person_year(@other.id, 2027)
+    other_event = MIGRATION::MigrationPersonEvent.find_by(person_id: @other.id, year: 2027)
     assert_not_nil other_event
     assert other_event.signed_personal_vehicle_agreement
     assert other_event.sandman_affidavit
@@ -290,12 +292,12 @@ class CreatePersonAgreementTest < ActiveSupport::TestCase
   def restore = ActiveRecord::Migration.suppress_messages { MIGRATION.new.send(:restore_flags) }
 
   def flag_behavioral(person)
-    Person.where(id: person.id).update_all(behavioral_agreement: true)
+    MIGRATION::MigrationPerson.where(id: person.id).update_all(behavioral_agreement: true)
   end
 
   def flag_event(person, year, **flags)
-    PersonEvent.insert_all([{ person_id: person.id, year: }])
-    PersonEvent.where(person_id: person.id, year:).update_all(flags) if flags.any?
+    MIGRATION::MigrationPersonEvent.insert_all([{ person_id: person.id, year: }])
+    MIGRATION::MigrationPersonEvent.where(person_id: person.id, year:).update_all(flags) if flags.any?
   end
 
   def log_row(event, person_id:, created_at:, data:, target_person_id: nil)

@@ -42,8 +42,9 @@ class VehiclePaperworkReport
 
   Signup = Struct.new(:position_title, :begins, :timezone, keyword_init: true)
 
-  # One person's paperwork. The five flags come from person_event; the five
-  # lists from teams, position grants and shift sign-ups.
+  # One person's paperwork. The three flags come from person_event, the two
+  # agreement statuses from person_agreement, and the five lists from teams,
+  # position grants and shift sign-ups.
   Row = Struct.new(:person, :signed_vup, :record_approved, :pvr_approved,
                    :mvr_checkbox, :pvr_checkbox,
                    :mvr_teams, :mvr_positions, :mvr_signups,
@@ -122,18 +123,22 @@ class VehiclePaperworkReport
       pvr_positions = signup_positions_by_person_id(year, :pvr_eligible)
       mvr_signups = signups_by_person_id(year)
       events = event_flags_by_person_id(year)
+      motorpool_ids = PersonAgreement.where(agreement_tag: Document::MOTORPOOL_POLICY_TAG, year:)
+                                     .pluck(:person_id).to_set
 
       ids = (mvr_teams.keys + pvr_teams.keys + mvr_positions.keys +
-             pvr_positions.keys + mvr_signups.keys + events.keys).uniq
+             pvr_positions.keys + mvr_signups.keys + events.keys + motorpool_ids.to_a).uniq
       return [] if ids.empty?
+
+      pvr_signed_ids = PersonAgreement.signed_person_ids(Document::PERSONAL_VEHICLE_AGREEMENT_TAG, year, ids)
 
       people(ids).map do |person|
         event = events[person.id]
 
         Row.new(person:,
-                signed_vup: event&.signed_motorpool_agreement || false,
+                signed_vup: motorpool_ids.include?(person.id),
                 record_approved: event&.org_vehicle_insurance || false,
-                pvr_approved: event&.signed_personal_vehicle_agreement || false,
+                pvr_approved: pvr_signed_ids.include?(person.id),
                 mvr_checkbox: event&.mvr_eligible || false,
                 pvr_checkbox: event&.may_request_stickers || false,
                 mvr_teams: mvr_teams[person.id] || [],
@@ -221,16 +226,16 @@ class VehiclePaperworkReport
                 .where(position: { active: true, flag => true })
     end
 
-    # Upstream only reads person_event rows where at least one of the four flags
-    # is set, which is also what puts a person in the report on flags alone.
-    # signed_personal_vehicle_agreement is read for the PVR Approval column but
-    # is deliberately NOT one of them: signing the agreement is not by itself a
-    # reason to be on a report about who may request a vehicle.
+    # Only reads person_event rows where at least one of the three vehicle
+    # flags is set. A motorpool-policy signature on its own also puts a person
+    # on the report (via motorpool_ids above); a personal-vehicle-agreement
+    # signature is read for the PVR Approval column but is deliberately NOT a
+    # reason to be listed: signing the agreement is not by itself a reason to
+    # be on a report about who may request a vehicle.
     def event_flags_by_person_id(year)
       base = PersonEvent.where(year: year)
 
-      base.where(signed_motorpool_agreement: true)
-          .or(base.where(org_vehicle_insurance: true))
+      base.where(org_vehicle_insurance: true)
           .or(base.where(mvr_eligible: true))
           .or(base.where(may_request_stickers: true))
           .index_by(&:person_id)

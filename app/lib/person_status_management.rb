@@ -58,11 +58,7 @@ module PersonStatusManagement
 
     return unless Person::LOCKED_STATUSES.include?(new_status)
 
-    event = PersonEvent.find_for_person_year(person_id, Current.year)
-    return unless event
-
-    event.asset_authorized = false
-    event.save(validate: false)
+    Agreements.admin_set_signature(person, Document::RADIO_CHECKOUT_AGREEMENT_TAG, false)
   end
 
   def grant_active_defaults(person_id, reason)

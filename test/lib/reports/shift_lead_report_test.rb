@@ -272,7 +272,7 @@ class ShiftLeadReportTest < ActiveSupport::TestCase
   # vehicle out when all they have signed is the Vehicle Use Protocol.
   test "the motorpool agreement and the insurance flag do not cross over" do
     signer = create_person("Signer")
-    PersonEvent.create!(person_id: signer.id, year: YEAR, signed_motorpool_agreement: true)
+    PersonAgreement.create!(person: signer, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: YEAR)
     insured = create_person("Insured")
     PersonEvent.create!(person_id: insured.id, year: YEAR, org_vehicle_insurance: true)
     slot = slot_over(12.hours, 18.hours)
@@ -300,8 +300,8 @@ class ShiftLeadReportTest < ActiveSupport::TestCase
   test "a vehicle blacklist overrides both columns" do
     person = create_person("Grounded")
     person.update!(vehicle_blacklisted: true)
-    PersonEvent.create!(person_id: person.id, year: YEAR, signed_motorpool_agreement: true,
-                        org_vehicle_insurance: true)
+    PersonAgreement.create!(person:, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: YEAR)
+    PersonEvent.create!(person_id: person.id, year: YEAR, org_vehicle_insurance: true)
     sign_up(person, slot_over(12.hours, 18.hours))
 
     row = report.dirt.sole

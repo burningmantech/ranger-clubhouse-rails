@@ -3,6 +3,7 @@
 require "test_helper"
 
 class PersonAgreementTest < ActiveSupport::TestCase
+  include CacheTestHelper
   include PersonTestFactory
 
   setup do
@@ -36,7 +37,7 @@ class PersonAgreementTest < ActiveSupport::TestCase
     assert_predicate agreement, :valid?
   end
 
-  test "validates required columns and uniqueness per person, tag and year" do
+  test "validates required columns and unique index rejects duplicate person, tag and year" do
     missing_person = PersonAgreement.new(agreement_tag: Document::DEPT_NDA_TAG, year: 2026)
     assert_not missing_person.valid?
     assert_predicate missing_person.errors[:person], :any?
@@ -55,9 +56,9 @@ class PersonAgreementTest < ActiveSupport::TestCase
 
     PersonAgreement.create!(person: @ranger, agreement_tag: Document::DEPT_NDA_TAG, year: 2026)
 
-    duplicate = PersonAgreement.new(person: @ranger, agreement_tag: Document::DEPT_NDA_TAG, year: 2026)
-    assert_not duplicate.valid?
-    assert_predicate duplicate.errors[:agreement_tag], :any?
+    assert_raises(ActiveRecord::RecordNotUnique) do
+      PersonAgreement.create!(person: @ranger, agreement_tag: Document::DEPT_NDA_TAG, year: 2026)
+    end
 
     next_year = PersonAgreement.new(person: @ranger, agreement_tag: Document::DEPT_NDA_TAG, year: 2027)
     assert_predicate next_year, :valid?
@@ -66,10 +67,26 @@ class PersonAgreementTest < ActiveSupport::TestCase
     assert_predicate other_person, :valid?
   end
 
+  test "purges role cache after commit only for the Department NDA" do
+    with_cache_store do |cache|
+      key = RoleManager.cache_key(@ranger.id)
+      cache.write(key, [[Role::EVENT_MANAGEMENT], [], []])
+
+      PersonAgreement.create!(person: @ranger, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: Current.year)
+      assert cache.exist?(key), "non-NDA agreements must not purge the role cache"
+
+      nda = PersonAgreement.create!(person: @ranger, agreement_tag: Document::DEPT_NDA_TAG, year: Current.year)
+      assert_not cache.exist?(key), "creating the NDA must purge the role cache"
+
+      cache.write(key, [[Role::EVENT_MANAGEMENT], [], []])
+      nda.destroy!
+      assert_not cache.exist?(key), "destroying the NDA must purge the role cache"
+    end
+  end
+
   test "does not write action logs when created or destroyed" do
     ActionLog.delete_all
 
-    agreement = nil
     assert_no_difference -> { ActionLog.count } do
       agreement = PersonAgreement.create!(
         person: @ranger,

@@ -131,7 +131,7 @@ class Hq::SiteRegistrationController < ApplicationController
   def radios_step_stream(notice: nil, notice_type: nil)
     turbo_stream.update("hq-step-#{RADIOS_STEP.name}",
                         partial: "hq/site_registration/radios_step",
-                        locals: { person: @person, person_event: @person_event,
+                        locals: { person: @person,
                                   event_info: @event_info, active_assets: @active_assets,
                                   attachments: @attachments, checkout_form: @checkout_form,
                                   notice:, notice_type: })
@@ -178,7 +178,7 @@ class Hq::SiteRegistrationController < ApplicationController
 
   # Upstream allowedEventRadio — eligible, agreement signed, and a positive cap.
   def allowed_event_radio?
-    @event_info.radio_eligible && @person_event.asset_authorized &&
+    @event_info.radio_eligible && @event_info.signed_radio_checkout_agreement &&
       @event_info.event_radio_count.to_i.positive?
   end
 

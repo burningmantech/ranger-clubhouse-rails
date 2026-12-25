@@ -118,20 +118,24 @@ class PersonStatusManagementTest < ActiveSupport::TestCase
     assert_not PersonSlot.have_slot?(person.id, slot.id)
   end
 
-  test "active to suspended clears asset authorization without removing memberships" do
+  test "active to suspended clears radio checkout agreement and logs it without removing memberships" do
     person = person(:ranger_with_custom_gender)
     PersonTeam.create!(person_id: person.id, team_id: teams(:mentor_cadre).id)
     PersonPosition.create!(person_id: person.id, position_id: @special_position.id)
     PersonRole.create!(person_id: person.id, role_id: @special_role.id)
-    event = PersonEvent.create!(person_id: person.id, year: Current.year, asset_authorized: true)
+    PersonAgreement.create!(person:, agreement_tag: Document::RADIO_CHECKOUT_AGREEMENT_TAG, year: Current.year)
 
     person.status = Person::SUSPENDED
-    PersonStatusManagement.change(person: person, old_status: Person::ACTIVE, reason: "suspended")
+    assert_difference -> { ActionLog.where(event: "agreement-signature", target_person_id: person.id).count }, 1 do
+      PersonStatusManagement.change(person: person, old_status: Person::ACTIVE, reason: "suspended")
+    end
 
     assert PersonTeam.exists?(person_id: person.id, team_id: teams(:mentor_cadre).id)
     assert PersonPosition.have_position?(person.id, @special_position.id)
     assert_includes PersonRole.find_role_ids_for_person(person.id), @special_role.id
-    assert_not event.reload.asset_authorized
+    assert_not Agreements.did_sign_document?(person, Document::RADIO_CHECKOUT_AGREEMENT_TAG)
+    log = ActionLog.where(event: "agreement-signature", target_person_id: person.id).order(:id).last
+    assert_equal({ "tag" => Document::RADIO_CHECKOUT_AGREEMENT_TAG, "signature" => false }, log.data)
   end
 
   test "active to deceased reserves approved non-vintage handle and removes destructive state" do

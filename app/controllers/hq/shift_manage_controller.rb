@@ -289,7 +289,7 @@ class Hq::ShiftManageController < ApplicationController
   # here. Rendering it open also keeps that field in the DOM for the refocus
   # that every scan depends on; a collapsed re-render would break the scan loop.
   def assets_section_locals
-    { person: @person, person_event: @person_event, event_info: @event_info,
+    { person: @person, event_info: @event_info,
       radio_accounting: @radio_accounting, on_duty_entry: @on_duty_entry,
       assets_checked_out: @assets_checked_out, attachments: @attachments,
       checkout_form: @checkout_form, state: :current }

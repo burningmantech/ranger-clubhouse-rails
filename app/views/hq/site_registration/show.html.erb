@@ -20,9 +20,9 @@
 
 <%= ui_section "Agreements" do %>
   <%= render "hq/site_registration/radio_authorization_status",
-             variant: :agreement, person_event: @person_event,
+             variant: :agreement,
              event_info: @event_info, callsign: @person.callsign %>
-  <% if @person_event.signed_motorpool_agreement %>
+  <% if @event_info.signed_motorpool_agreement %>
     <h3 class="heading-title text-success">
       <%= fa_icon "check", :solid, end: 2 %>Vehicle Use Protocol Signed
     </h3>
@@ -41,7 +41,7 @@
 
 <%= ui_section "Provisions Summary" do %>
   <%= render "hq/site_registration/radio_authorization_status",
-             variant: :summary, person_event: @person_event,
+             variant: :summary,
              event_info: @event_info, callsign: @person.callsign %>
   <div class="ruled-off">
     <%= render "hq/shared/provision_info",
@@ -84,7 +84,7 @@
                 <div id="hq-step-<%= step.name %>">
                   <% if step.name == "radios" %>
                     <%= render "hq/site_registration/radios_step",
-                               person: @person, person_event: @person_event,
+                               person: @person,
                                event_info: @event_info, active_assets: @active_assets,
                                attachments: @attachments, checkout_form: @checkout_form %>
                   <% else %>

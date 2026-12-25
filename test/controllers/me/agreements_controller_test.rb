@@ -3,6 +3,7 @@
 require "test_helper"
 
 class Me::AgreementsControllerTest < ActionDispatch::IntegrationTest
+  include AgreementTestHelper
   include AuthenticationTestHelper
   include TeamDocumentTestHelper
 
@@ -10,6 +11,7 @@ class Me::AgreementsControllerTest < ActionDispatch::IntegrationTest
 
   setup do
     @person = person(:active_ranger)
+    PersonAgreement.where(person_id: @person.id).delete_all
     sign_in_as(@person)
   end
 
@@ -37,7 +39,7 @@ class Me::AgreementsControllerTest < ActionDispatch::IntegrationTest
 
   test "index lists an agreement already signed" do
     create_agreement_document
-    @person.update_column(:behavioral_agreement, true)
+    record_agreement(@person, TAG)
 
     get me_agreements_path
 
@@ -64,7 +66,7 @@ class Me::AgreementsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to me_agreement_path(TAG)
     follow_redirect!
     assert_select "[data-controller=toast]", text: /Agreement signed\./
-    assert @person.reload.behavioral_agreement
+    assert Agreements.did_sign_document?(@person, TAG)
   end
 
   test "an unknown agreement returns to the list, which says why" do

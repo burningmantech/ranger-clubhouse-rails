@@ -256,9 +256,7 @@ class Scheduling::EarlyArrivalsControllerTest < ActionDispatch::IntegrationTest
 
   test "the radio agreement reads unsigned when no record says otherwise" do
     person = pass_holder("Signed", any_time: true)
-    event = PersonEvent.first_or_new_for_person_year(person.id, YEAR)
-    event.asset_authorized = true
-    event.save!(validate: false)
+    PersonAgreement.create!(person:, agreement_tag: Document::RADIO_CHECKOUT_AGREEMENT_TAG, year: YEAR)
     pass_holder("Unsigned", any_time: true)
 
     get scheduling_early_arrivals_path(year: YEAR)

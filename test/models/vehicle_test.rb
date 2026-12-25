@@ -100,4 +100,31 @@ class VehicleTest < ActiveSupport::TestCase
     assert_includes pending.map(&:id), kept.id
     assert_not_includes pending.map(&:id), orphan.id
   end
+
+  test "find_for_query and retrieve_all_for_person_year report boolean motorpool signature for the vehicle year" do
+    owner = create_person("Driver")
+    other = create_person("UnsignedDriver")
+    signed_vehicle = Vehicle.create!(person: owner, type: Vehicle::PERSONAL, status: Vehicle::APPROVED,
+                                     event_year: 2026, license_number: "SIGN26",
+                                     vehicle_make: "Ford", vehicle_model: "Ranger", vehicle_color: "Red")
+    unsigned_vehicle = Vehicle.create!(person: other, type: Vehicle::PERSONAL, status: Vehicle::APPROVED,
+                                       event_year: 2026, license_number: "UNSG26",
+                                       vehicle_make: "Ford", vehicle_model: "Ranger", vehicle_color: "Blue")
+
+    # Signature in 2025 must not count for 2026.
+    PersonAgreement.create!(person: other, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: 2025)
+    PersonAgreement.create!(person: owner, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: 2026)
+
+    found = Vehicle.find_for_query(event_year: 2026).index_by(&:id)
+    assert_equal true, found[signed_vehicle.id].signed_motorpool_agreement
+    assert_equal false, found[unsigned_vehicle.id].signed_motorpool_agreement
+
+    assert_equal true, Vehicle.retrieve_all_for_person_year(owner.id, 2026).sole.signed_motorpool_agreement
+    assert_equal false, Vehicle.retrieve_all_for_person_year(other.id, 2026).sole.signed_motorpool_agreement
+
+    signed_vehicle.load_relationships
+    unsigned_vehicle.load_relationships
+    assert_equal true, signed_vehicle.signed_motorpool_agreement
+    assert_equal false, unsigned_vehicle.signed_motorpool_agreement
+  end
 end

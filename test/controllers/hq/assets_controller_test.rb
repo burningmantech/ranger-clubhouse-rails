@@ -149,7 +149,9 @@ class Hq::AssetsControllerTest < ActionDispatch::IntegrationTest
   private
 
   def authorize_assets!
-    PersonEvent.create!(person_id: @subject.id, year: Current.year, asset_authorized: true)
+    PersonAgreement.create!(person: @subject,
+                            agreement_tag: Document::RADIO_CHECKOUT_AGREEMENT_TAG,
+                            year: Current.year)
   end
 
   def create_asset!(barcode:, year: 2026)

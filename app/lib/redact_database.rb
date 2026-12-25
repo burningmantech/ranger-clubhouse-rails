@@ -11,7 +11,6 @@ class RedactDatabase
   PERSON_DETAILS = {
     alt_phone: "+17755550100",
     apt: "",
-    behavioral_agreement: false,
     bpguid: "DEAD-BEEF",
     camp_location: "D-Lot",
     city: "Springfield",
@@ -64,6 +63,7 @@ class RedactDatabase
     oauth_client
     oauth_code
     online_course
+    person_agreement
     person_banner
     person_event
     person_intake

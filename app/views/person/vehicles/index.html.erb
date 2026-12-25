@@ -101,36 +101,25 @@
 <% end %>
 
 <%= ui_section "Vehicle Agreements", icon: "file-signature", icon_type: :solid do %>
-  <% if @can_edit %>
-    <%= ui_callout_box :warning, title: "Before You Save" do %>
-      Do not sign agreements on someone else's behalf. Doing so may expose the organization
-      to legal liability.
+  <p>
+    <% if @motorpool_agreement_signed %>
+      <%= ui_badge "signed", :success %>
+    <% else %>
+      <%= ui_badge "not signed", :warning %>
     <% end %>
-    <%= ui_form(@person_event, update_agreements_person_vehicles_path(@person, year: @year), method: :patch) do |f| %>
-      <%= f.check_box :signed_motorpool_agreement,
-                      label: "Signed Vehicle Use Protocol" %>
-      <%= f.check_box :signed_personal_vehicle_agreement,
-                      label: "Signed Personal Vehicle Policy Agreement" %>
-      <%= button_row do %>
-        <%= f.submit "Save Agreements" %>
-      <% end %>
+    the <%= @year %> Vehicle Use Protocol.
+  </p>
+  <p>
+    <% if @personal_vehicle_agreement_signed %>
+      <%= ui_badge "signed", :success %>
+    <% else %>
+      <%= ui_badge "not signed", :warning %>
     <% end %>
-  <% else %>
-    <p>
-      <% if @person_event.signed_motorpool_agreement %>
-        <%= ui_badge "signed", :success %>
-      <% else %>
-        <%= ui_badge "not signed", :warning %>
-      <% end %>
-      the <%= @year %> Vehicle Use Protocol.
-    </p>
-    <p>
-      <% if @person_event.signed_personal_vehicle_agreement %>
-        <%= ui_badge "signed", :success %>
-      <% else %>
-        <%= ui_badge "not signed", :warning %>
-      <% end %>
-      the <%= @year %> Personal Vehicle Agreement.
+    the <%= @year %> Personal Vehicle Agreement.
+  </p>
+  <% if has_role?([Role::ADMIN, Role::EVENT_MANAGEMENT]) %>
+    <p class="mt-2">
+      <%= link_to "View Agreements", person_agreements_path(@person, year: @year), class: "tap-target-link" %>
     </p>
   <% end %>
 <% end %>

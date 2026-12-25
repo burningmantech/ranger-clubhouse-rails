@@ -210,15 +210,21 @@ class GroundHogDay
     end
 
     def put_people_on_site(people_ids, year)
-      Person.where(id: people_ids).update_all(on_site: true, behavioral_agreement: true)
+      Person.where(id: people_ids).update_all(on_site: true)
 
-      if people_ids.any?
-        PersonEvent.insert_all(people_ids.map do |id|
-          { person_id: id, year: year, signed_motorpool_agreement: true, asset_authorized: true }
-        end)
+      annual_ids = people_ids | PersonEvent.where(year:).pluck(:person_id)
+
+      rows = people_ids.map do |person_id|
+        { person_id:, agreement_tag: Document::BEHAVIORAL_STANDARDS_AGREEMENT_TAG,
+          year: PersonAgreement::LIFETIME_YEAR }
       end
 
-      PersonEvent.where(year: year).update_all(signed_motorpool_agreement: true, asset_authorized: true)
+      annual_ids.each do |person_id|
+        rows << { person_id:, agreement_tag: Document::MOTORPOOL_POLICY_TAG, year: }
+        rows << { person_id:, agreement_tag: Document::RADIO_CHECKOUT_AGREEMENT_TAG, year: }
+      end
+
+      rows.each_slice(1_000) { |batch| PersonAgreement.insert_all(batch) }
     end
 
     def add_welcome_announcement(moment, year)

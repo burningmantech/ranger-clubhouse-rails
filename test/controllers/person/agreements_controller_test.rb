@@ -3,6 +3,7 @@
 require "test_helper"
 
 class Person::AgreementsControllerTest < ActionDispatch::IntegrationTest
+  include AgreementTestHelper
   include AuthenticationTestHelper
   include TimesheetAdminTestHelper
   include ActiveSupport::Testing::TimeHelpers
@@ -27,7 +28,7 @@ class Person::AgreementsControllerTest < ActionDispatch::IntegrationTest
     grant_role(@viewer, Role::MENTOR_INTERFACE)
 
     PersonEvent.where(person_id: @target.id).delete_all
-    @target.update_columns(behavioral_agreement: false)
+    PersonAgreement.where(person_id: @target.id).delete_all
 
     Agreements::DOCUMENTS.each_key do |tag|
       Document.create!(association_type: Document::TYPE_AGREEMENT, association_key: tag,
@@ -37,9 +38,7 @@ class Person::AgreementsControllerTest < ActionDispatch::IntegrationTest
 
     # RoleManager kills all roles for EVENT_MANAGEMENT holders who have not
     # signed the Department NDA once the dept-nda document exists.
-    nda = PersonEvent.first_or_new_for_person_year(@event_manager.id, Current.year)
-    nda.signed_nda = true
-    nda.save!(validate: false)
+    record_agreement(@event_manager, Document::DEPT_NDA_TAG, year: Current.year)
     RoleManager.purge_person(@event_manager.id.to_s)
   end
 
@@ -106,14 +105,14 @@ class Person::AgreementsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to person_agreements_path(@target, year: Current.year)
-    assert @target.reload.behavioral_agreement
-    assert PersonEvent.find_for_person_year(@target.id, Current.year).signed_motorpool_agreement
+    assert Agreements.did_sign_document?(@target, Document::BEHAVIORAL_STANDARDS_AGREEMENT_TAG)
+    assert Agreements.did_sign_document?(@target, Document::MOTORPOOL_POLICY_TAG, year: Current.year)
 
     patch person_agreements_path(@target, year: Current.year), params: {
       agreements: { Document::BEHAVIORAL_STANDARDS_AGREEMENT_TAG => "0" }
     }
 
-    assert_not @target.reload.behavioral_agreement
+    assert_not Agreements.did_sign_document?(@target, Document::BEHAVIORAL_STANDARDS_AGREEMENT_TAG)
   end
 
   test "unchanged flags do not write audit logs" do
@@ -135,7 +134,7 @@ class Person::AgreementsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to person_agreements_path(@target, year: Current.year)
     assert_equal "Admin permission required to update agreements.", flash[:error]
-    assert_not @target.reload.behavioral_agreement
+    assert_not Agreements.did_sign_document?(@target, Document::BEHAVIORAL_STANDARDS_AGREEMENT_TAG)
   end
 
   test "past-year update is rejected even for admin" do
@@ -147,6 +146,18 @@ class Person::AgreementsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to person_agreements_path(@target, year: @past_year)
     assert_equal "Agreements may only be changed for the current year.", flash[:error]
-    assert_nil PersonEvent.find_for_person_year(@target.id, @past_year)
+    assert_not Agreements.did_sign_document?(@target, Document::MOTORPOOL_POLICY_TAG, year: @past_year)
+  end
+
+  test "year selector includes years known only from person_agreement and excludes lifetime year 0" do
+    record_agreement(@target, Document::BEHAVIORAL_STANDARDS_AGREEMENT_TAG)
+    record_agreement(@target, Document::MOTORPOOL_POLICY_TAG, year: 2023)
+    sign_in_as(@admin)
+
+    get person_agreements_path(@target, year: Current.year)
+
+    assert_response :success
+    assert_select "select[name='year'] option[value='2023']", minimum: 1
+    assert_select "select[name='year'] option[value='0']", count: 0
   end
 end
