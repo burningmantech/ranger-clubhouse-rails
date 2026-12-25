@@ -6,8 +6,9 @@
 # the check Clubhouse 2's scheduler made) runs the tasks that send mail, talk to
 # another service, or delete records. Staging runs on a copy of the real database
 # and would email the same people at the same minute; the training server runs
-# on a copy too, and reloads it each morning instead. Everywhere else only the
-# queue's own housekeeping runs.
+# on a copy too, and reloads it each morning instead. Everywhere else runs only
+# the queue's own housekeeping and database-only maintenance tasks that touch
+# nothing outside this machine.
 # Only the tasks that touch nothing outside this machine. The rest are left out
 # on purpose: the dev database is a copy of the real one, so they would email
 # real addresses, talk to the live learning site, or delete records from the
@@ -18,11 +19,17 @@ development:
   clear_solid_queue_finished_jobs:
     command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
     schedule: every hour at minute 12
+  sync_vehicle_authorizations:
+    class: SyncVehicleAuthorizationsJob
+    schedule: every hour at minute 5
 
 production:
   clear_solid_queue_finished_jobs:
     command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
     schedule: every hour at minute 12
+  sync_vehicle_authorizations:
+    class: SyncVehicleAuthorizationsJob
+    schedule: every hour at minute 5
 <% if ENV["RANGER_CLUBHOUSE_GROUNDHOG_DAY_TIME"].present? %>
   reload_training_database:
     command: "GroundHogDay.reload_training_database!"

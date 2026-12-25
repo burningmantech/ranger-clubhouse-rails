@@ -128,6 +128,10 @@ class RedactDatabaseTest < ActiveSupport::TestCase
     assert_includes RedactDatabase::EMPTIED_TABLES, "person_agreement"
   end
 
+  test "a copy empties person_authorization" do
+    assert_includes RedactDatabase::EMPTIED_TABLES, "person_authorization"
+  end
+
   test "every setting it turns on is one the Clubhouse knows" do
     assert_empty RedactDatabase::DEFAULT_SETTINGS.keys - Setting::DESCRIPTIONS.keys
   end

@@ -52,7 +52,7 @@ class Agreements
   # @return [Array<OpenStruct>]
   def self.retrieve(person, year: Current.year, include_hidden: false)
     agreements = []
-    person_event = PersonEvent.first_or_new_for_person_year(person.id, year)
+    authorization_types = PersonAuthorization.types_for(person.id, year)
     signatures = PersonAgreement.where(person_id: person.id, year: [PersonAgreement::LIFETIME_YEAR, year].uniq)
                                 .includes(:signed_by)
                                 .index_by { |row| [row.agreement_tag, row.year] }
@@ -60,7 +60,7 @@ class Agreements
     DOCUMENTS.each do |tag, paper|
       term = paper[:term]
 
-      visible = is_document_visible?(tag, paper, person_event, person, year)
+      visible = is_document_visible?(tag, paper, person, year, authorization_types:)
       next unless visible || include_hidden
 
       document = Document.find_agreement(tag)
@@ -155,11 +155,11 @@ class Agreements
   #
   # @param [String] tag
   # @param [Hash] doc
-  # @param [PersonEvent] person_event
   # @param [Person] person
   # @param [Integer] year
+  # @param [Set<String>, nil] authorization_types preloaded PersonAuthorization.types_for
   # @return [Boolean]
-  def self.is_document_visible?(tag, doc, person_event, person, year)
+  def self.is_document_visible?(tag, doc, person, year, authorization_types: nil)
     role = doc[:role]
     return false if role && !person.has_raw_role?(role)
 
@@ -169,7 +169,9 @@ class Agreements
       return Person::ACTIVE_STATUSES.include?(person.status) &&
              Slot.have_active_for_position([Position::SANDMAN_TRAINING, Position::SANDMAN], year:)
     elsif tag == Document::PERSONAL_VEHICLE_AGREEMENT_TAG
-      return VehicleEligibility.is_pvr_eligible?(person.id, person_event, year) && person_event.org_vehicle_insurance
+      types = authorization_types || PersonAuthorization.types_for(person.id, year)
+      return types.include?(PersonAuthorization::PERSONAL_VEHICLE) &&
+             types.include?(PersonAuthorization::ORG_VEHICLE_INSURANCE)
     end
 
     true

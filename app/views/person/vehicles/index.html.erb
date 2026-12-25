@@ -1,5 +1,5 @@
 <%= hero_panel icon: "car", heading_level: :h1, id: "person-vehicles-header",
-               description: "Manage MVR/PVR flags, vehicle agreements, and lifetime vehicle status for this person.",
+               description: "Review and manage vehicle authorizations, agreements, and blacklist status for this person.",
                back_to: [@person.callsign, person_path(@person)] do |panel| %>
   <% panel.title do %>
     <%= @year %> Driving Privileges &amp; Vehicle Agreements &mdash; <%= @person.callsign %>
@@ -14,89 +14,68 @@
   <% end %>
 <% end %>
 
-<%= ui_section "MVR & PVR Eligible Positions", icon: "list-check", icon_type: :solid do %>
-  <%= render "eligibility_list",
-             list: @mvr_signups,
-             title: "MVR Sign-Up",
-             name: "MVR",
-             is_signups: true
-  %>
-  <%= render "eligibility_list",
-             list: @mvr_teams,
-             title: "MVR Eligible Team",
-             name: "MVR"
-  %>
-  <%= render "eligibility_list",
-             list: @mvr_positions,
-             title: "MVR Eligible Position",
-             name: "MVR",
-             is_position: true
-  %>
-  <div class="ruled-off">
-    <%= render "eligibility_list",
-               list: @pvr_teams,
-               title: "Personal Vehicle Eligible Team",
-               name: "Personal Vehicle"
-    %>
-    <%= render "eligibility_list",
-               list: @pvr_positions,
-               title: "Personal Vehicle Eligible Position",
-               name: "Personal Vehicle",
-               is_position: true,
-               no_advisory: true
-    %>
-  </div>
-<% end %>
-
-<%= ui_section "Motor Vehicle Record (MVR) Flags", icon: "id-card", icon_type: :solid do %>
-  <% if @can_edit %>
-    <%= ui_form(@person_event, update_mvr_flags_person_vehicles_path(@person, year: @year), method: :patch) do |f| %>
-      <%= f.check_box :org_vehicle_insurance,
-                      label: "MVR request has been approved (aka BMP insurance)" %>
-      <%= f.check_box :mvr_eligible,
-                      label: "May submit an MVR request",
-                      help_text: "Use only if this person does not have an MVR-eligible cadre/team and is not signed up for an eligible shift." %>
-      <%= f.check_box :ignore_mvr,
-                      label: "Mute the MVR request step on the Clubhouse Dashboard" %>
-      <%= button_row do %>
-        <%= f.submit "Save MVR Flags" %>
-      <% end %>
+<% unless @is_current_year %>
+  <%= ui_callout_box :secondary, icon: "clock-rotate-left" do %>
+    Viewing a previous event year. Vehicle authorizations may only be changed for the current year.
+    <% if @year < 2024 %>
+      Teams, positions, and sign-ups were first recorded in 2024.
     <% end %>
-  <% else %>
-    <p>
-      <% if @person_event.org_vehicle_insurance %>
-        <%= ui_badge "authorized", :success %>
-      <% else %>
-        <%= ui_badge "not authorized", :error %>
-      <% end %>
-      for the <%= @year %> event to drive Ranger vehicles on playa for Ranger business.
-      Vehicle must have a valid Burning Man driving permit. Note: any personal vehicles
-      driven on behalf of the department must be pre-approved prior to arrival on playa.
-    </p>
   <% end %>
 <% end %>
 
-<%= ui_section "Personal Vehicle Request (PVR) Flags", icon: "truck-pickup", icon_type: :solid do %>
-  <% if @can_edit %>
-    <%= ui_form(@person_event, update_pvr_flags_person_vehicles_path(@person, year: @year), method: :patch) do |f| %>
-      <%= f.check_box :may_request_stickers,
-                      label: "Personal Vehicle Use Requests allowed",
-                      help_text: "Use only if this person does not have a PVR-eligible cadre/team and is not signed up for an eligible shift." %>
+<%= ui_disclosure "How This Page Works", variant: :card, class: "my-4" do %>
+  <dl class="instruction-list">
+    <dt>What is required to drive on playa?</dt>
+    <dd>
+      Driving a Ranger vehicle on playa for Ranger business requires an approved Motor Vehicle Record for the event year and a valid Burning Man driving permit. Any personal vehicle driven on behalf of the department must be pre-approved prior to arrival on playa.
+    </dd>
+    <dt>Which authorizations are granted automatically?</dt>
+    <dd>
+      Members of an eligible team and anyone holding an eligible position receive the matching Motor Vehicle Record or personal vehicle authorization automatically. A sign-up-eligible position grants Motor Vehicle Record authorization only when the person signs up for one of its active shifts.
+    </dd>
+    <dt>What happens when a team, position, or sign-up ends?</dt>
+    <dd>
+      Automatic team, position, and sign-up rows are removed when the person leaves the team, loses the position, drops the sign-up, or the team, position, or shift is deactivated. Manual authorizations stay until an admin deletes them.
+    </dd>
+  </dl>
+<% end %>
+
+<%= ui_section "#{@year} Vehicle Authorizations", icon: "id-card", icon_type: :solid do %>
+  <%= ui_table full_width: true do |t| %>
+    <%= t.header do %>
+      <%= t.heading "Authorization" %>
+      <%= t.heading "Granted Through" %>
+      <%= t.heading "Authorized On" %>
+      <%= t.heading "Authorized By" %>
+      <%= t.heading "Action" if @can_edit %>
+    <% end %>
+    <%= t.body do %>
+      <% @authorization_rows.each do |row| %>
+        <%= t.row do %>
+          <%= t.row_header row.label, class: "whitespace-normal" %>
+          <%= t.cell authorization_granted_through(row) %>
+          <%= t.cell value_or_dash(datetime_format(row.record&.authorized_at, year: true)) %>
+          <%= t.cell authorization_authorized_by(row, @person) %>
+          <% if @can_edit %>
+            <%= t.cell authorization_action_button(row, @person, year: @year) %>
+          <% end %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>
+
+<% if @can_edit %>
+  <%= ui_section "Dashboard Steps", icon: "sliders", icon_type: :solid do %>
+    <%= ui_form(@person_event, update_muted_steps_person_vehicles_path(@person, year: @year), method: :patch) do |f| %>
+      <%= f.check_box :ignore_mvr,
+                      label: "Mute the Motor Vehicle Record request step on the Clubhouse Dashboard" %>
       <%= f.check_box :ignore_pvr,
                       label: "Mute the Personal Vehicle Request step on the Clubhouse Dashboard" %>
       <%= button_row do %>
-        <%= f.submit "Save PVR Flags" %>
+        <%= f.submit "Save Dashboard Steps" %>
       <% end %>
     <% end %>
-  <% else %>
-    <p>
-      <% if @pvr_eligible %>
-        <%= ui_badge "permitted", :success %>
-      <% else %>
-        <%= ui_badge "not permitted", :error %>
-      <% end %>
-      to submit Personal Vehicle Requests.
-    </p>
   <% end %>
 <% end %>
 
@@ -142,4 +121,3 @@
     <em>No blacklisted vehicle</em>
   <% end %>
 <% end %>
-

@@ -67,24 +67,6 @@ class PersonTeam < ApplicationRecord
         .order(:title)
   end
 
-  # Is the person a member of a MVR eligible team?
-  def self.have_mvr_eligible_for_person(person_id)
-    Team.joins(:person_team)
-        .where(person_team: { person_id: person_id })
-        .where(active: true)
-        .where(mvr_eligible: true)
-        .exists?
-  end
-
-  # Is the person a member of a PVR eligible team?
-  def self.have_pvr_eligible_team(person_id)
-    Team.joins(:person_team)
-        .where(person_team: { person_id: person_id })
-        .where(active: true)
-        .where(pvr_eligible: true)
-        .exists?
-  end
-
   # Is the person a team member?
   def self.have_team(team_id, person_id)
     exists?(team_id: team_id, person_id: person_id)
@@ -110,6 +92,12 @@ class PersonTeam < ApplicationRecord
     create!(team_id: team_id, person_id: person_id)
     PersonTeamLog.add_person(team_id, person_id)
     ActionLog.record(Current.person, "person-team-add", reason, { team_id: team_id }, person_id)
+    VehicleEligibility.sync(
+      year: Current.year,
+      person_ids: [person_id],
+      sources: { PersonAuthorization::THRU_TEAM => [team_id] },
+      authorized_by_id: Current.person&.id
+    )
     # Team membership carries team_role grants into the cached role set.
     RoleManager.purge_person(person_id)
   end
@@ -119,6 +107,12 @@ class PersonTeam < ApplicationRecord
     where(team_id: team_id, person_id: person_id).delete_all
     PersonTeamLog.remove_person(team_id, person_id)
     ActionLog.record(Current.person, "person-team-remove", reason, { team_id: team_id }, person_id)
+    VehicleEligibility.sync(
+      year: Current.year,
+      person_ids: [person_id],
+      sources: { PersonAuthorization::THRU_TEAM => [team_id] },
+      authorized_by_id: Current.person&.id
+    )
     RoleManager.purge_person(person_id)
   end
 

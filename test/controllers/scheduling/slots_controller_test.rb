@@ -430,4 +430,67 @@ class Scheduling::SlotsControllerTest < ActionDispatch::IntegrationTest
                   "[data-frame-refresh-fields-param=?]",
                   %w[position_id trainer_slot_id parent_signup_slot_id].to_json
   end
+
+  test "update, destroy, bulk_destroy, and set_active_all sync thru-signup authorizations with actor" do
+    eligible_pos = positions(:ood_position)
+    eligible_pos.update_columns(active: true, mvr_signup_eligible: true)
+    other_pos = positions(:training_lead)
+    other_pos.update_columns(active: true, mvr_signup_eligible: false)
+    ranger = person(:echelon_ranger)
+
+    # set_active_all activates -> creates row; deactivates -> removes row.
+    slot = create_slot(position: eligible_pos, active: false)
+    PersonSlot.create!(person: ranger, slot:)
+
+    post scheduling_slots_position_active_path(eligible_pos.id, active: 1, year: 2026)
+    row = PersonAuthorization.find_by(person_id: ranger.id, year: 2026,
+                                      authorization_type: PersonAuthorization::MVR_ELIGIBLE,
+                                      authorized_thru: PersonAuthorization::THRU_SIGNUP, entity_id: slot.id)
+    assert_not_nil row
+    assert_equal @editor.id, row.authorized_by_id
+
+    post scheduling_slots_position_active_path(eligible_pos.id, active: 0, year: 2026)
+    assert_not PersonAuthorization.exists?(row.id)
+
+    # update: activate, move year to 2027, then change position to non-eligible.
+    patch scheduling_slot_path(slot), params: { slot: { active: "1" } }
+    assert PersonAuthorization.exists?(person_id: ranger.id, year: 2026,
+                                       authorized_thru: PersonAuthorization::THRU_SIGNUP, entity_id: slot.id)
+
+    patch scheduling_slot_path(slot), params: {
+      slot: { begins: "2027-08-25 06:45", ends: "2027-08-25 12:00" }
+    }
+    assert_not PersonAuthorization.exists?(person_id: ranger.id, year: 2026,
+                                           authorized_thru: PersonAuthorization::THRU_SIGNUP, entity_id: slot.id)
+    moved = PersonAuthorization.find_by(person_id: ranger.id, year: 2027,
+                                        authorized_thru: PersonAuthorization::THRU_SIGNUP, entity_id: slot.id)
+    assert_not_nil moved
+    assert_equal @editor.id, moved.authorized_by_id
+
+    patch scheduling_slot_path(slot), params: { slot: { position_id: other_pos.id } }
+    assert_not PersonAuthorization.exists?(moved.id)
+
+    # destroy removes thru-signup row.
+    slot2 = create_slot(position: eligible_pos, active: true)
+    PersonSlot.create!(person: ranger, slot: slot2)
+    VehicleEligibility.sync_slots([slot2.id], authorized_by_id: @editor.id)
+    assert PersonAuthorization.exists?(person_id: ranger.id, year: 2026,
+                                       authorized_thru: PersonAuthorization::THRU_SIGNUP, entity_id: slot2.id)
+
+    delete scheduling_slot_path(slot2, year: 2026)
+    assert_not PersonAuthorization.exists?(person_id: ranger.id, year: 2026,
+                                           authorized_thru: PersonAuthorization::THRU_SIGNUP, entity_id: slot2.id)
+
+    # bulk_destroy removes thru-signup row.
+    slot3 = create_slot(position: eligible_pos, active: true)
+    PersonSlot.create!(person: ranger, slot: slot3)
+    VehicleEligibility.sync_slots([slot3.id], authorized_by_id: @editor.id)
+    assert PersonAuthorization.exists?(person_id: ranger.id, year: 2026,
+                                       authorized_thru: PersonAuthorization::THRU_SIGNUP, entity_id: slot3.id)
+
+    delete scheduling_slots_position_bulk_delete_path(eligible_pos.id, year: 2026),
+           params: { slot_ids: [slot3.id] }
+    assert_not PersonAuthorization.exists?(person_id: ranger.id, year: 2026,
+                                           authorized_thru: PersonAuthorization::THRU_SIGNUP, entity_id: slot3.id)
+  end
 end

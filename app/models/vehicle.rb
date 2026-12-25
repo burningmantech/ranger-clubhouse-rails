@@ -137,9 +137,8 @@ class Vehicle < ApplicationRecord
     number = query[:number]
 
     scope = self.select("vehicle.*",
-                        "COALESCE(person_event.org_vehicle_insurance, FALSE) AS org_vehicle_insurance",
+                        org_vehicle_insurance_select,
                         "person_agreement.id IS NOT NULL AS signed_motorpool_agreement")
-                .joins("LEFT JOIN person_event ON person_event.year = vehicle.event_year AND person_event.person_id = vehicle.person_id")
                 .joins(motorpool_agreement_join)
                 .order(:event_year)
                 .includes(:person)
@@ -172,14 +171,26 @@ class Vehicle < ApplicationRecord
 
   def self.retrieve_all_for_person_year(person_id, year)
     self.select("vehicle.*",
-                "COALESCE(person_event.org_vehicle_insurance, FALSE) AS org_vehicle_insurance",
+                org_vehicle_insurance_select,
                 "person_agreement.id IS NOT NULL AS signed_motorpool_agreement")
-        .joins("LEFT JOIN person_event ON person_event.year = vehicle.event_year AND person_event.person_id = vehicle.person_id")
         .joins(motorpool_agreement_join)
         .where(person_id: person_id, event_year: year)
         .order(:license_number)
         .load
   end
+
+  # EXISTS rather than a LEFT JOIN: a person can hold both a manual and an
+  # automatic insurance row, and a join would list the vehicle twice.
+  def self.org_vehicle_insurance_select
+    PersonAuthorization.where("person_authorization.person_id = vehicle.person_id")
+                       .where("person_authorization.year = vehicle.event_year")
+                       .where(authorization_type: PersonAuthorization::ORG_VEHICLE_INSURANCE)
+                       .select(1)
+                       .arel
+                       .exists
+                       .as("org_vehicle_insurance")
+  end
+  private_class_method :org_vehicle_insurance_select
 
   def self.motorpool_agreement_join
     sanitize_sql_array([
@@ -205,8 +216,11 @@ class Vehicle < ApplicationRecord
   end
 
   def load_relationships
-    pv = PersonEvent.find_for_person_year(person_id, event_year)
-    self.org_vehicle_insurance = pv ? pv.org_vehicle_insurance : false
+    self.org_vehicle_insurance = person_id.present? && PersonAuthorization.exists?(
+      person_id:,
+      year: event_year,
+      authorization_type: PersonAuthorization::ORG_VEHICLE_INSURANCE
+    )
     self.signed_motorpool_agreement = person_id.present? && PersonAgreement.exists?(
       person_id:,
       agreement_tag: Document::MOTORPOOL_POLICY_TAG,

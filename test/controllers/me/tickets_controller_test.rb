@@ -428,6 +428,8 @@ class Me::TicketsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "an applicant signed up for In-Person Training is told they get a SAP" do
+    # A session a week from the last days of December falls in the next event year.
+    travel_to Time.zone.local(Current.year, 6, 15, 12)
     close_ticketing_as_applicant
     sign_up(person(:prospective_ranger), create_slot(Position.find(Position::TRAINING), begins: Current.time + 1.week))
 

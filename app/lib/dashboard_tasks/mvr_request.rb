@@ -11,7 +11,7 @@ module DashboardTasks
     end
 
     def self.check(facts)
-      if !facts.motorpool_agreement_available || (!facts.mvr_eligible && !facts.mvr_potential)
+      if !facts.motorpool_agreement_available || !facts.mvr_eligible
         return skip_task
       end
 

@@ -87,6 +87,7 @@ class GroundHogDay
       add_welcome_announcement(moment, year)
       apply_settings
       set_up_hq_training(year)
+      VehicleEligibility.sync(year:)
     end
 
     # Sign every active Ranger up for a training session and pass them, so

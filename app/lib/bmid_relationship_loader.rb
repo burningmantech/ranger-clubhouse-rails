@@ -43,10 +43,11 @@ class BmidRelationshipLoader
   end
 
   def load_org_vehicle_insurance
-    person_events = PersonEvent.find_all_for_ids_year(person_ids, year).index_by(&:person_id)
+    insured_ids = PersonAuthorization.person_ids_with(
+      PersonAuthorization::ORG_VEHICLE_INSURANCE, year, person_ids
+    )
     bmids.each do |bmid|
-      event = person_events[bmid.person_id]
-      bmid.org_vehicle_insurance = event&.org_vehicle_insurance || false
+      bmid.org_vehicle_insurance = insured_ids.include?(bmid.person_id)
     end
   end
 

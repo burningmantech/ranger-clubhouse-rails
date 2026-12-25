@@ -68,17 +68,32 @@ class Scheduling::SlotsController < ApplicationController
   def update
     if params[:save_as_new]
       save_as_new
-    elsif @slot.update(slot_params)
-      redirect_to slot_position_path(@slot), success: "Slot updated."
     else
-      load_form_collections
-      render :edit, status: :unprocessable_entity
+      updated = Slot.transaction do
+        next false unless @slot.update(slot_params)
+
+        if @slot.saved_change_to_active? || @slot.saved_change_to_position_id? || @slot.saved_change_to_begins_year?
+          VehicleEligibility.sync_slots([@slot.id], authorized_by_id: Current.person&.id)
+        end
+        true
+      end
+
+      if updated
+        redirect_to slot_position_path(@slot), success: "Slot updated."
+      else
+        load_form_collections
+        render :edit, status: :unprocessable_entity
+      end
     end
   end
 
   def destroy
     position_id = @slot.position_id
-    @slot.destroy!
+    slot_id = @slot.id
+    Slot.transaction do
+      @slot.destroy!
+      VehicleEligibility.sync_slots([slot_id], authorized_by_id: Current.person&.id)
+    end
 
     redirect_to scheduling_slots_position_path(position_id, year: @year),
                 success: "Slot deleted."
@@ -109,7 +124,11 @@ class Scheduling::SlotsController < ApplicationController
                          error: "Select at least one slot to delete."
     end
 
-    Slot.transaction { slots.each(&:destroy!) }
+    slot_ids = slots.map(&:id)
+    Slot.transaction do
+      slots.each(&:destroy!)
+      VehicleEligibility.sync_slots(slot_ids, authorized_by_id: Current.person&.id)
+    end
 
     redirect_to scheduling_slots_position_path(@position.id, year: @year),
                 success: "#{slots.size} #{"slot".pluralize(slots.size)} deleted."
@@ -118,7 +137,11 @@ class Scheduling::SlotsController < ApplicationController
   def set_active_all
     active = params[:active] == "1"
     slot_ids = Slot.for_year(@year).for_position(@position.id).where.not(active:).ids
-    count = Slot.where(id: slot_ids).update_all(active:)
+    count = Slot.transaction do
+      updated = Slot.where(id: slot_ids).update_all(active:)
+      VehicleEligibility.sync_slots(slot_ids, authorized_by_id: Current.person&.id)
+      updated
+    end
     # update_all skips Slot's callbacks, and an active trainer's slot is what counts as teaching.
     Slot.purge_training_role_caches(slot_ids)
 

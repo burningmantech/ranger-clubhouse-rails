@@ -7,14 +7,14 @@ class DashboardTasks::MvrRequestTest < ActiveSupport::TestCase
 
   test "skips when motorpool agreement unavailable" do
     result = DashboardTasks::MvrRequest.check(
-      facts(motorpool_agreement_available: false, mvr_eligible: true, mvr_potential: true)
+      facts(motorpool_agreement_available: false, mvr_eligible: true)
     )
     assert_equal DashboardTask::STATUS_SKIP, result.result
   end
 
-  test "skips when neither mvr_eligible nor mvr_potential" do
+  test "skips when not mvr_eligible" do
     result = DashboardTasks::MvrRequest.check(
-      facts(motorpool_agreement_available: true, mvr_eligible: false, mvr_potential: false)
+      facts(motorpool_agreement_available: true, mvr_eligible: false)
     )
     assert_equal DashboardTask::STATUS_SKIP, result.result
   end
@@ -24,7 +24,6 @@ class DashboardTasks::MvrRequestTest < ActiveSupport::TestCase
       facts(
         motorpool_agreement_available: true,
         mvr_eligible: true,
-        mvr_potential: false,
         org_vehicle_insurance: true
       )
     )
@@ -36,8 +35,7 @@ class DashboardTasks::MvrRequestTest < ActiveSupport::TestCase
     result = DashboardTasks::MvrRequest.check(
       facts(
         motorpool_agreement_available: true,
-        mvr_eligible: false,
-        mvr_potential: true,
+        mvr_eligible: true,
         org_vehicle_insurance: false,
         ignore_mvr: true
       )
@@ -51,7 +49,6 @@ class DashboardTasks::MvrRequestTest < ActiveSupport::TestCase
       facts(
         motorpool_agreement_available: true,
         mvr_eligible: true,
-        mvr_potential: false,
         org_vehicle_insurance: false,
         ignore_mvr: false
       )

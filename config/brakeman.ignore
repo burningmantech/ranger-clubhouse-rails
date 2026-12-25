@@ -45,29 +45,6 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "57b86c2b4dae60c3a4f1fb4590d1355dfef909f82957bf54fdefef3df3fed50e",
-      "check_name": "SQL",
-      "message": "Possible SQL injection",
-      "file": "app/models/position.rb",
-      "line": 486,
-      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "joins(:person_position).where(:person_position => ({ :person_id => person_id })).where(:active => true).where(\"#{vehicle_type}_eligible\" => true)",
-      "render_path": null,
-      "location": {
-        "type": "method",
-        "class": "Position",
-        "method": "Position.vehicle_potential?"
-      },
-      "user_input": "vehicle_type",
-      "confidence": "Weak",
-      "cwe_id": [
-        89
-      ],
-      "note": "vehicle_type is the literal \"mvr\" or \"pvr\" at every call site, and the hash form quotes the column."
-    },
-    {
-      "warning_type": "SQL Injection",
-      "warning_code": 0,
       "fingerprint": "85501b90392c751431f22745d955e36f46e5299a5fecbb105cb235625adbb6f7",
       "check_name": "SQL",
       "message": "Possible SQL injection",

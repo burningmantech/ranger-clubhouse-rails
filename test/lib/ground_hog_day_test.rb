@@ -271,6 +271,25 @@ class GroundHogDayTest < ActiveSupport::TestCase
     assert Setting.get_value(Setting::EVENT_MANAGEMENT_ON_PLAYA_ENABLED)
   end
 
+  test "build syncs vehicle authorizations for that year with no actor" do
+    PersonAuthorization.delete_all
+    team = teams(:council_cadre)
+    team.update_columns(active: true, mvr_eligible: true)
+    PersonTeam.find_or_create_by!(person: @person, team:)
+
+    GroundHogDay.build(@moment)
+
+    row = PersonAuthorization.find_by(
+      person_id: @person.id,
+      year: YEAR,
+      authorization_type: PersonAuthorization::MVR_ELIGIBLE,
+      authorized_thru: PersonAuthorization::THRU_TEAM,
+      entity_id: team.id
+    )
+    assert_not_nil row
+    assert_nil row.authorized_by_id
+  end
+
   # Everybody active is passed, so training can be practised from any account.
   test "train_actives signs up and passes every active Ranger" do
     Position.create!(id: Position::TRAINING, title: "Training", type: Position::TYPE_TRAINING, active: true)

@@ -195,8 +195,9 @@ class ShiftLeadReport
       return {} if person_ids.empty?
 
       motorpool = PersonAgreement.signed_person_ids(Document::MOTORPOOL_POLICY_TAG, year, person_ids)
-      insurance = PersonEvent.where(person_id: person_ids, year:, org_vehicle_insurance: true)
-                             .pluck(:person_id).to_set
+      insurance = PersonAuthorization.person_ids_with(
+        PersonAuthorization::ORG_VEHICLE_INSURANCE, year, person_ids
+      )
 
       (motorpool | insurance).index_with { |person_id| [motorpool.include?(person_id), insurance.include?(person_id)] }
     end

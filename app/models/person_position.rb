@@ -101,6 +101,12 @@ class PersonPosition < ApplicationRecord
       Current.person, "person-position-add", reason, { position_ids: added_ids }, person_id
     )
     added_ids.each { |id| PersonPositionLog.add_person(id, person_id) }
+    VehicleEligibility.sync(
+      year: Current.year,
+      person_ids: [person_id],
+      sources: { PersonAuthorization::THRU_POSITION => added_ids },
+      authorized_by_id: Current.person&.id
+    )
     PersonRole.clear_cache(person_id)
   end
 
@@ -121,6 +127,12 @@ class PersonPosition < ApplicationRecord
       Scheduling::Signup::Bulk.remove_future_sign_ups_for_position(person_id, id, "position revoked")
     end
 
+    VehicleEligibility.sync(
+      year: Current.year,
+      person_ids: [person_id],
+      sources: { PersonAuthorization::THRU_POSITION => existing_ids },
+      authorized_by_id: Current.person&.id
+    )
     PersonRole.clear_cache(person_id)
   end
 

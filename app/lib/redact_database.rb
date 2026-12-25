@@ -64,6 +64,7 @@ class RedactDatabase
     oauth_code
     online_course
     person_agreement
+    person_authorization
     person_banner
     person_event
     person_intake

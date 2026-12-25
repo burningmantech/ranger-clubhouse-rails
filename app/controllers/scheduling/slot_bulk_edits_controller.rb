@@ -30,7 +30,12 @@ class Scheduling::SlotBulkEditsController < ApplicationController
     end
 
     begin
-      Slot.transaction { slots.each { |slot| slot.update!(columns) } }
+      Slot.transaction do
+        slots.each { |slot| slot.update!(columns) }
+        if columns.key?("position_id")
+          VehicleEligibility.sync_slots(slots.map(&:id), authorized_by_id: Current.person&.id)
+        end
+      end
     rescue ActiveRecord::RecordInvalid => e
       @refusal =
         "Could not update slot ##{e.record.id}: #{e.record.errors.full_messages.join(" ")} No slots were changed."

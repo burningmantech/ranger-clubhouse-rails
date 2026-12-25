@@ -94,18 +94,17 @@ class PersonEventInfo
     # Vehicles
     info.vehicles = Vehicle.retrieve_all_for_person_year(person_id, year)
 
-    # Person event info (insurance) and signed agreements
-    event = PersonEvent.find_for_person_year(person_id, year)
-    info.org_vehicle_insurance = event ? event.org_vehicle_insurance : false
+    # Vehicle authorizations (insurance for everyone; MVR/PVR for active statuses or echelon)
+    authorizations = PersonAuthorization.types_for(person_id, year)
+    info.org_vehicle_insurance = authorizations.include?(PersonAuthorization::ORG_VEHICLE_INSURANCE)
 
     signed = PersonAgreement.signed_tags(person_id, year)
     info.signed_motorpool_agreement = signed.include?(Document::MOTORPOOL_POLICY_TAG)
     info.signed_radio_checkout_agreement = signed.include?(Document::RADIO_CHECKOUT_AGREEMENT_TAG)
 
-    # MVR and PVR eligibility (only for active statuses or echelon)
     if Person::ACTIVE_STATUSES.include?(person.status) || person.status == Person::ECHELON
-      info.mvr_eligible = VehicleEligibility.is_mvr_eligible?(person.id, event, year)
-      info.may_request_stickers = VehicleEligibility.is_pvr_eligible?(person_id, event, year)
+      info.mvr_eligible = authorizations.include?(PersonAuthorization::MVR_ELIGIBLE)
+      info.may_request_stickers = authorizations.include?(PersonAuthorization::PERSONAL_VEHICLE)
     end
 
     info

@@ -10,9 +10,10 @@ class PersonEvent < ApplicationRecord
   self.table_name = "person_event"
   self.primary_key = [:person_id, :year]
 
-  belongs_to :person
+  # Dropped in Release 2 (DropVehicleAuthorizationFlags); authorizations now live in person_authorization.
+  self.ignored_columns += %w[may_request_stickers org_vehicle_insurance mvr_eligible]
 
-  after_save -> { VehicleEligibility.purge_cache(person_id, year) }
+  belongs_to :person
 
   # Find records based on given query parameters
   # @param query [Hash] optional keys: :person_id, :year
