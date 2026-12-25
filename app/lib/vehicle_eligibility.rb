@@ -3,8 +3,8 @@
 module VehicleEligibility
   include BasicCacheHelper
 
-  # Bump when eligibility rules change so cached answers in persistent Redis do not outlive a deploy.
-  CACHE_PREFIX = "person-vehicle-v2-"
+  # Bump when eligibility rules change or a migration adds rows behind the cache so persistent Redis answers do not outlive a deploy.
+  CACHE_PREFIX = "person-vehicle-v3-"
   BATCH_SIZE = 1_000
   THRU_SOURCES = [
     PersonAuthorization::THRU_TEAM,

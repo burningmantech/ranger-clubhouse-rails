@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
-# PersonEvent tracks event-year specific data for a person such as agreements signed,
-# authorizations, and timesheet confirmation status.
+# PersonEvent tracks event-year specific state for a person: timesheet
+# confirmation, ticketing and PII workflow progress, LMS enrollment, and
+# muted vehicle dashboard steps.
 #
 # Uses a composite primary key of [person_id, year].
 class PersonEvent < ApplicationRecord
@@ -9,9 +10,6 @@ class PersonEvent < ApplicationRecord
 
   self.table_name = "person_event"
   self.primary_key = [:person_id, :year]
-
-  # Dropped in Release 2 (DropVehicleAuthorizationFlags); authorizations now live in person_authorization.
-  self.ignored_columns += %w[may_request_stickers org_vehicle_insurance mvr_eligible]
 
   belongs_to :person
 

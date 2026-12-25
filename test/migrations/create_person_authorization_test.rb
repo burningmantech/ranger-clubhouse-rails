@@ -7,6 +7,7 @@ require Rails.root.join("db/migrate/20261226000001_create_person_authorization.r
 # down's flag restoration are exercised here.
 class CreatePersonAuthorizationTest < ActiveSupport::TestCase
   include ActiveSupport::Testing::TimeHelpers
+  include VehicleFlagTestHelper
 
   MIGRATION = CreatePersonAuthorization
 
@@ -23,6 +24,7 @@ class CreatePersonAuthorizationTest < ActiveSupport::TestCase
     ActionLog.delete_all
     Team.update_all(active: true, mvr_eligible: false, pvr_eligible: false)
     Position.update_all(active: true, mvr_eligible: false, pvr_eligible: false, mvr_signup_eligible: false)
+    add_vehicle_flags
 
     @ranger = person(:active_ranger)
     @other = person(:echelon_ranger)
@@ -34,6 +36,7 @@ class CreatePersonAuthorizationTest < ActiveSupport::TestCase
   end
 
   teardown do
+    remove_vehicle_flags
     Current.reset
     travel_back
   end
@@ -542,22 +545,6 @@ class CreatePersonAuthorizationTest < ActiveSupport::TestCase
   def convert = ActiveRecord::Migration.suppress_messages { MIGRATION.new.send(:convert_authorizations) }
 
   def restore = ActiveRecord::Migration.suppress_messages { MIGRATION.new.send(:restore_flags) }
-
-  def flag_event(person, year, **flags)
-    MIGRATION::MigrationPersonEvent.insert_all([{ person_id: person.id, year: }])
-    MIGRATION::MigrationPersonEvent.where(person_id: person.id, year:).update_all(flags) if flags.any?
-  end
-
-  def log_row(event, person_id:, created_at:, data:, target_person_id: nil)
-    MIGRATION::MigrationActionLog.create!(
-      event:,
-      person_id:,
-      target_person_id:,
-      message: "",
-      data: data.to_json,
-      created_at:
-    )
-  end
 
   def insert_raw_log(event, data:)
     MIGRATION::MigrationActionLog.create!(

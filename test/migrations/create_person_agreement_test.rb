@@ -256,7 +256,7 @@ class CreatePersonAgreementTest < ActiveSupport::TestCase
     PersonAgreement.create!(person: @ranger, agreement_tag: "behavioral-standards", year: 0)
 
     # @ranger has an existing person_event row where radio was cleared and motorpool + nda were added.
-    flag_event(@ranger, 2026, asset_authorized: true, org_vehicle_insurance: true)
+    flag_event(@ranger, 2026, asset_authorized: true, ignore_mvr: true)
     PersonAgreement.create!(person: @ranger, agreement_tag: "motorpool-policy", year: 2026)
     PersonAgreement.create!(person: @ranger, agreement_tag: "dept-nda", year: 2026)
 
@@ -278,7 +278,7 @@ class CreatePersonAgreementTest < ActiveSupport::TestCase
     assert ranger_event.signed_motorpool_agreement
     assert ranger_event.signed_nda
     assert_not ranger_event.asset_authorized
-    assert ranger_event.org_vehicle_insurance
+    assert ranger_event.ignore_mvr
 
     other_event = MIGRATION::MigrationPersonEvent.find_by(person_id: @other.id, year: 2027)
     assert_not_nil other_event
