@@ -73,7 +73,6 @@ module HqConcern
   def load_hq_shell
     year = Current.year
 
-    @person_event = PersonEvent.first_or_new_for_person_year(@person.id, year)
     @event_info = PersonEventInfo.find_for_person_year(@person, year)
     @event_periods = build_event_periods(@event_info)
     @banners = PersonBanner.find_for_query(person_id: @person.id, active: true)

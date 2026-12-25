@@ -18,7 +18,8 @@
     <%= fa_icon "check", :solid, { end: 2 } %> Agreement has been signed.
   <% else %>
     <div class="flex gap-4">
-      <%= button_link "I Agree / Sign Agreement", :primary, sign_me_agreement_path(@agreement.tag),
+      <%= button_link "I Agree / Sign Agreement", :primary,
+                      sign_me_agreement_path(@agreement.tag, version: @document.updated_at.to_i),
                       method: :patch, icon: "pencil", icon_type: :solid, data: { turbo_stream: true } %>
       <%= back_to "Agreements", me_agreements_path %>
     </div>

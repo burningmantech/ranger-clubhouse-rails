@@ -185,10 +185,8 @@ class SandmanQualifiedReport
       Slot.active.for_year(year).for_position(position_id).pluck(:id)
     end
 
-    # A missing row for the year means the affidavit was never signed.
     def affidavit_person_ids(year:, person_ids:)
-      PersonEvent.where(year:, person_id: person_ids, sandman_affidavit: true)
-                 .pluck(:person_id).to_set
+      PersonAgreement.signed_person_ids(Document::SANDMAN_AFFIDAVIT_TAG, year, person_ids)
     end
 
     # Anyone who has stood a burn perimeter shift, or one of its neighbours,

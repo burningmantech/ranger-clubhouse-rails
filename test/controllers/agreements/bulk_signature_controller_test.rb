@@ -89,7 +89,7 @@ class Agreements::BulkSignatureControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "preview reports an already-recorded agreement as no change" do
-    PersonEvent.create!(person_id: @target.id, year: Current.year, sandman_affidavit: true)
+    PersonAgreement.create!(person: @target, agreement_tag: Document::SANDMAN_AFFIDAVIT_TAG, year: Current.year)
 
     post agreements_preview_bulk_signature_path, params: preview_params(@target.callsign)
 
@@ -144,7 +144,7 @@ class Agreements::BulkSignatureControllerTest < ActionDispatch::IntegrationTest
     post agreements_bulk_signature_path, params: preview_params(@target.callsign)
 
     assert_response :unprocessable_entity
-    assert PersonEvent.find_for_person_year(@target.id, Current.year).sandman_affidavit
+    assert Agreements.did_sign_document?(@target, Document::SANDMAN_AFFIDAVIT_TAG, year: Current.year)
     assert_select "[data-controller=scroll-to-top]"
     assert_select "body", /applied to 1 person/
     # The list survives the apply so a correction does not mean re-typing it.
@@ -156,7 +156,7 @@ class Agreements::BulkSignatureControllerTest < ActionDispatch::IntegrationTest
 
     post agreements_bulk_signature_path, params: preview_params(locked.callsign)
 
-    assert_nil PersonEvent.find_for_person_year(locked.id, Current.year)
+    assert_not Agreements.did_sign_document?(locked, Document::SANDMAN_AFFIDAVIT_TAG, year: Current.year)
     assert_select "body", /Nothing was changed/
   end
 
@@ -202,8 +202,6 @@ class Agreements::BulkSignatureControllerTest < ActionDispatch::IntegrationTest
     assert_not_nil row, "a bulk signature must appear in the agreement history"
     assert_equal Document::SANDMAN_AFFIDAVIT_TAG, row.data["tag"]
     assert row.data["signature"]
-    assert person_event_for(@target).sandman_affidavit
+    assert Agreements.did_sign_document?(@target, Document::SANDMAN_AFFIDAVIT_TAG, year: Current.year)
   end
-
-  def person_event_for(person) = PersonEvent.find_by(person_id: person.id, year: Current.year)
 end

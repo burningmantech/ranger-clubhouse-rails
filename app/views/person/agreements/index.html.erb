@@ -17,30 +17,30 @@
   <% end %>
 <% end %>
 
-<%= ui_form(nil, person_agreements_path(@person, year: @year), method: :patch, scope: :agreements) do |f| %>
-  <%= ui_section "Annual Agreements - #{@year}", icon: "calendar-check", icon_type: :solid do %>
-    <% if @annual_agreements.any? %>
-      <%= render partial: "agreement_row", collection: @annual_agreements, as: :agreement,
-                 locals: { f:, can_edit: @can_edit, show_availability: @is_current_year } %>
-    <% else %>
-      <%= ui_empty_state "No annual agreements for this year." %>
-    <% end %>
-  <% end %>
+<%= ui_disclosure "How This Page Works", variant: :card, class: "my-4" do %>
+  <dl class="instruction-list">
+    <dt>What is the document version?</dt>
+    <dd>The date the document was last edited before it was signed. A dash means no version was recorded.</dd>
+    <dt>Does an edited document need a new signature?</dt>
+    <dd>No. A signature stands even when the document changes later.</dd>
+  </dl>
+<% end %>
 
-  <%= ui_section "Lifetime Agreements", icon: "infinity", icon_type: :solid do %>
-    <p class="text-stone-muted mb-3">Signed once and applies to every event year.</p>
-    <% if @lifetime_agreements.any? %>
-      <%= render partial: "agreement_row", collection: @lifetime_agreements, as: :agreement,
-                 locals: { f:, can_edit: @can_edit, show_availability: @is_current_year } %>
-    <% else %>
-      <%= ui_empty_state "No lifetime agreements." %>
-    <% end %>
+<%= ui_section "Annual Agreements - #{@year}", icon: "calendar-check", icon_type: :solid do %>
+  <% if @annual_agreements.any? %>
+    <%= render "table", agreements: @annual_agreements, can_edit: @can_edit,
+               current: @is_current_year, person: @person, year: @year %>
+  <% else %>
+    <%= ui_empty_state "No annual agreements for this year." %>
   <% end %>
+<% end %>
 
-  <% if @can_edit %>
-    <%= button_row do %>
-      <%= f.submit "Save Agreements" %>
-      <%= cancel_button person_path(@person) %>
-    <% end %>
+<%= ui_section "Lifetime Agreements", icon: "infinity", icon_type: :solid do %>
+  <p class="text-stone-muted mb-3">Signed once and applies to every event year.</p>
+  <% if @lifetime_agreements.any? %>
+    <%= render "table", agreements: @lifetime_agreements, can_edit: @can_edit,
+               current: @is_current_year, person: @person, year: @year %>
+  <% else %>
+    <%= ui_empty_state "No lifetime agreements." %>
   <% end %>
 <% end %>

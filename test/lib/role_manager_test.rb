@@ -5,6 +5,7 @@ require "test_helper"
 # The rules RoleManager lays over the granted roles that turn on the season and
 # on the Department NDA.
 class RoleManagerTest < ActiveSupport::TestCase
+  include AgreementTestHelper
   include CacheTestHelper
   include TimesheetAdminTestHelper
   include TrainingSlotTestHelper
@@ -19,6 +20,7 @@ class RoleManagerTest < ActiveSupport::TestCase
 
     @person = person(:active_ranger)
     PersonEvent.where(person_id: @person.id).delete_all
+    PersonAgreement.where(person_id: @person.id).delete_all
     grant_role(@person, Role::MENTOR_INTERFACE)
     set_on_playa(false)
   end
@@ -191,9 +193,7 @@ class RoleManagerTest < ActiveSupport::TestCase
     create_nda
     year = Current.year
     travel_to Time.zone.local(year, 12, 30, 12)
-    event = PersonEvent.first_or_new_for_person_year(@person.id, year)
-    event.signed_nda = true
-    event.save!(validate: false)
+    record_agreement(@person, Document::DEPT_NDA_TAG, year:)
 
     with_cache_store do |cache|
       assert RoleManager.retrieve(@person).has_role?(Role::EVENT_MANAGEMENT), "signed this year's NDA"
@@ -202,6 +202,17 @@ class RoleManagerTest < ActiveSupport::TestCase
       travel_to Time.zone.local(year + 1, 1, 2, 12)
       assert RoleManager.retrieve(@person).nda_blocked?, "last year's signature answered for the new year"
     end
+  end
+
+  test "last year's NDA signature does not satisfy the current year" do
+    grant_role(@person, Role::EVENT_MANAGEMENT)
+    create_nda
+    record_agreement(@person, Document::DEPT_NDA_TAG, year: Current.year - 1)
+
+    roles = RoleManager.retrieve(@person)
+
+    assert roles.nda_blocked?
+    assert_not roles.has_role?(Role::EVENT_MANAGEMENT)
   end
 
   # A purge landing between an exist? and a read used to leave the roles nil,

@@ -22,13 +22,13 @@ class Person::AssetsController < ApplicationController
 
   authorize_ability :admin_assets,
                     roles: [], admin: true,
-                    only: %i[destroy update_authorization],
+                    only: %i[destroy],
                     deny_to: :assets_deny_path,
-                    message: :admin_permission_error
+                    message: "Admin permission required to delete asset records."
 
-  require_current_year_for only: %i[create update_authorization],
+  require_current_year_for only: %i[create],
                            deny_to: :assets_deny_path,
-                           message: :current_year_error
+                           message: "Checkouts are only allowed for the current year."
 
   # The person routes dispatch the shared checkout/check-in/attachment
   # actions under their original REST names.
@@ -39,16 +39,6 @@ class Person::AssetsController < ApplicationController
 
   def index
     load_index_data
-  end
-
-  def update_authorization
-    @person_event = PersonEvent.first_or_new_for_person_year(@person.id, @year)
-
-    if @person_event.update(person_event_params)
-      redirect_index(success: "Asset authorization updated.")
-    else
-      render_index(status: :unprocessable_entity)
-    end
   end
 
   def history
@@ -89,14 +79,9 @@ class Person::AssetsController < ApplicationController
     @person_assets = PersonAsset.find_for_query(person_id: @person.id, year: @year)
     @checkout_form = AssetCheckoutForm.new
     @attachments = AssetAttachment.find_all
-    if @person_event.nil?
-      @person_event = PersonEvent.first_or_new_for_person_year(@person.id, @year)
-    end
-  end
-
-  def render_index(status:)
-    load_index_data
-    render :index, status:
+    @radio_agreement_signed = Agreements.did_sign_document?(
+      @person, Document::RADIO_CHECKOUT_AGREEMENT_TAG, year: @year
+    )
   end
 
   def set_person_asset
@@ -105,38 +90,12 @@ class Person::AssetsController < ApplicationController
                                .find(params[:id])
   end
 
-  def person_event_params
-    params.expect(person_event: [:asset_authorized])
-  end
-
   def assets_manager_deny_path
     person_path(@person)
   end
 
   def assets_deny_path
     person_assets_path(@person, year: @year)
-  end
-
-  def admin_permission_error
-    case action_name
-    when "destroy"
-      "Admin permission required to delete asset records."
-    when "update_authorization"
-      "Admin permission required to update asset authorization."
-    else
-      "Admin permission required."
-    end
-  end
-
-  def current_year_error
-    case action_name
-    when "create"
-      "Checkouts are only allowed for the current year."
-    when "update_authorization"
-      "Asset authorization may only be changed for the current year."
-    else
-      "Updates are only allowed for the current year."
-    end
   end
 
   def available_years

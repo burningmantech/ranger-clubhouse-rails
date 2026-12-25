@@ -145,7 +145,9 @@ class RoleManager
     if have_manage && !roles_by_id[Role::TECH_NINJA]
       # Kill the roles if the NDA is not signed, the NDA document exists and this is not a Ground Hog Day server
       # Document#purge_role_cache flushes this cache when that document comes or goes.
-      if !Current.is_ghd_server? && !PersonEvent.is_column_set?(person.id, "signed_nda") && Document.have_agreement?(Document::DEPT_NDA_TAG)
+      if !Current.is_ghd_server? &&
+         !PersonAgreement.exists?(person_id: person.id, agreement_tag: Document::DEPT_NDA_TAG, year: Current.year) &&
+         Document.have_agreement?(Document::DEPT_NDA_TAG)
         # Don 't allow the person to do anything until the NDA is signed.
         @raw_roles = roles_by_id.keys
         roles_by_id = {}

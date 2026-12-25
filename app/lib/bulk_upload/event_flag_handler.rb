@@ -1,19 +1,14 @@
 # frozen_string_literal: true
 
-# Sets one of the vehicle paperwork booleans on a person's record for the event
-# year.
-#
-# Upstream's EventColumnHandler, which serves five ids from the one page. Four
-# of them are here; the fifth, the Sandman affidavit, is a signature rather than
-# a flag and goes through BulkUpload::AgreementSignatureHandler so that the
-# application's agreement history records it.
+# Sets one of the vehicle paperwork booleans on a person's event-year row.
+# Agreements go through BulkUpload::AgreementSignatureHandler instead so they
+# are recorded in person_agreement and action_logs.
 #
 # The column whitelist is kept even though a page only ever hands over an id
 # from its own frozen list: it is the difference between a mistyped action id
 # raising at boot and it writing an arbitrary column.
 class BulkUpload::EventFlagHandler < BulkUpload::Handler
-  COLUMNS = %w[org_vehicle_insurance signed_motorpool_agreement may_request_stickers
-               mvr_eligible].freeze
+  COLUMNS = %w[org_vehicle_insurance may_request_stickers mvr_eligible].freeze
 
   def initialize(...)
     super

@@ -303,15 +303,16 @@ class Hq::SiteRegistrationControllerTest < ActionDispatch::IntegrationTest
   private
 
   # Makes @subject radio-eligible with the Radio Checkout Agreement signed:
-  # radio info posted, a usable event-radio provision, and asset_authorized on
-  # the person event (upstream allowedEventRadio inputs).
+  # radio info posted, a usable event-radio provision, and a radio-checkout-agreement
+  # signature (upstream allowedEventRadio inputs).
   def authorize_subject_for_event_radios(item_count: 1)
     Setting.find_or_create_by(name: Setting::RADIO_INFO_AVAILABLE).update!(value: "true")
     Provision.create!(person_id: @subject.id, type: Provision::EVENT_RADIO,
                       status: Provision::AVAILABLE, is_allocated: false,
                       item_count: item_count, source_year: Current.year,
                       expires_on: "#{Current.year}-09-15")
-    PersonEvent.first_or_new_for_person_year(@subject.id, Current.year)
-               .update!(asset_authorized: true)
+    PersonAgreement.find_or_create_by!(person_id: @subject.id,
+                                       agreement_tag: Document::RADIO_CHECKOUT_AGREEMENT_TAG,
+                                       year: Current.year)
   end
 end

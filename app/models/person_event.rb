@@ -10,6 +10,12 @@ class PersonEvent < ApplicationRecord
   self.table_name = "person_event"
   self.primary_key = [:person_id, :year]
 
+  # Dropped in Release 2 (DropAgreementFlags); signatures now live in person_agreement.
+  self.ignored_columns += %w[
+    signed_motorpool_agreement signed_personal_vehicle_agreement
+    asset_authorized sandman_affidavit signed_nda
+  ]
+
   belongs_to :person
 
   after_save -> { VehicleEligibility.purge_cache(person_id, year) }

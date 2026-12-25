@@ -98,7 +98,7 @@ class Person::TrainingController < ApplicationController
 
   def load_index_data
     @is_current_year = (@year == Current.year)
-    @years = available_years
+    @years = person_event_years
     @can_manage = can?(:manage_online_course)
 
     @event_info = PersonEventInfo.find_for_person_year(@person, @year)
@@ -161,11 +161,6 @@ class Person::TrainingController < ApplicationController
 
   def account_not_set_up_message
     "#{@person.callsign}'s online course account is not set up or linked."
-  end
-
-  def available_years
-    years = PersonEvent.where(person_id: @person.id).distinct.pluck(:year).compact
-    years_with_current(years)
   end
 
   def training_deny_path

@@ -184,8 +184,7 @@ class EarlyArrivalReport
       bmids = Bmid.where(year:, person_id: person_ids).pluck(:person_id, :status).to_h
       allowed = live ? radios_allowed(person_ids) : {}
       issued = radios_issued(year:, person_ids:, allowed:)
-      signed = PersonEvent.where(year:, person_id: person_ids, asset_authorized: true)
-                          .pluck(:person_id).to_set
+      signed = PersonAgreement.signed_person_ids(Document::RADIO_CHECKOUT_AGREEMENT_TAG, year, person_ids)
       # A vehicle is stamped with its event year, so unlike a pass it can be
       # read back for an earlier event. A pending or denied request has nothing
       # to issue, and a fleet vehicle belongs to no person.

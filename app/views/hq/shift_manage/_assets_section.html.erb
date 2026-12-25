@@ -1,4 +1,4 @@
-<%# locals: (person:, person_event:, event_info:, radio_accounting:, on_duty_entry:,
+<%# locals: (person:, event_info:, radio_accounting:, on_duty_entry:,
              assets_checked_out:, attachments:, checkout_form:, state:) %>
 <%# Radios & Gear section (Ember port/templates/hq/shift.hbs @id="assets").
     Its own partial because every asset action streams it back in place
@@ -10,7 +10,7 @@
                      title: "Radios & Gear",
                      state: state,
                      summary: hq_assets_summary(radio_accounting, assets_checked_out) } do %>
-  <% unless person_event.asset_authorized %>
+  <% unless event_info.signed_radio_checkout_agreement %>
     <%= render "common/assets/radio_agreement_warning", person: person %>
   <% end %>
 
@@ -71,7 +71,7 @@
     <% end %>
   </div>
 
-  <% if person_event.asset_authorized %>
+  <% if event_info.signed_radio_checkout_agreement %>
     <%= render "common/assets/checkout_form", checkout_form: checkout_form,
                attachments: attachments, autofocus: false %>
   <% end %>

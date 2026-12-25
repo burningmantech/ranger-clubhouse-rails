@@ -26,21 +26,26 @@ class Person::AgreementsController < ApplicationController
                            message: "Agreements may only be changed for the current year."
 
   def index
-    @years = years_with_current(PersonEvent.where(person_id: @person.id).distinct.pluck(:year).compact)
+    @years = person_event_years
     @can_admin = can?(:manage_agreements)
     @can_edit = @is_current_year && @can_admin
     @annual_agreements, @lifetime_agreements =
       Agreements.retrieve(@person, year: @year, include_hidden: @can_admin)
+                .sort_by { |agreement| agreement.title.downcase }
                 .partition { |agreement| agreement.term == Agreements::TERM_ANNUAL }
   end
 
   def update
-    person_event = PersonEvent.first_or_new_for_person_year(@person.id, @year)
-    agreement_params.each do |tag, value|
-      Agreements.admin_set_signature(@person, tag, value == "1", person_event:)
-    end
+    entries = agreement_params.to_h
+    return head :bad_request unless entries.size == 1
 
-    redirect_to agreements_index_path, success: "Agreements updated."
+    tag, value = entries.first
+    return head :bad_request unless value.in?(%w[0 1])
+
+    signed = (value == "1")
+    Agreements.admin_set_signature(@person, tag, signed)
+
+    redirect_to agreements_index_path, success: signed ? "Signature recorded." : "Signature deleted."
   end
 
   private

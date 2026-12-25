@@ -93,10 +93,7 @@ class Scheduling::SandmanQualifiedControllerTest < ActionDispatch::IntegrationTe
   end
 
   def sign_affidavit(person, year: YEAR)
-    event = PersonEvent.first_or_new_for_person_year(person.id, year)
-    event.sandman_affidavit = true
-    event.save!(validate: false)
-    event
+    PersonAgreement.find_or_create_by!(person:, agreement_tag: Document::SANDMAN_AFFIDAVIT_TAG, year:)
   end
 
   # A burn perimeter shift, which is what counts as experience.

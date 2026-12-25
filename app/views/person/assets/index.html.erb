@@ -6,8 +6,7 @@
 <% end %>
 
 <% if @is_current_year %>
-
-  <% if !@person_event.asset_authorized %>
+  <% unless @radio_agreement_signed %>
     <%= ui_callout_box :error, title: "#{@person.callsign} Is Not Asset Authorized" do %>
       Have them sign the appropriate paperwork before issuing equipment.
     <% end %>
@@ -34,17 +33,18 @@
   <% end %>
 <% end %>
 
-<% if Current.admin? && @is_current_year %>
-  <%= ui_section "Asset Authorization", icon: "file-signature", icon_type: :solid do %>
-    <%= ui_callout_box :warning, title: "Before You Save" do %>
-      Recording a signature on someone else's behalf may expose the organization to legal liability.
+<%= ui_section "Asset Authorization", icon: "file-signature", icon_type: :solid do %>
+  <p>
+    <% if @radio_agreement_signed %>
+      <%= ui_badge "signed", :success %>
+    <% else %>
+      <%= ui_badge "not signed", :warning %>
     <% end %>
-
-    <%= ui_form(@person_event, authorization_person_assets_path(@person, year: @year), method: :patch) do |f| %>
-      <%= f.check_box :asset_authorized, label: "#{Current.year} Asset Authorization Agreement signed" %>
-      <%= button_row do %>
-        <%= f.submit "Save" %>
-      <% end %>
-    <% end %>
+    the <%= @year %> Radio Checkout Agreement.
+  </p>
+  <% if has_role?([Role::ADMIN, Role::EVENT_MANAGEMENT]) %>
+    <p class="mt-2">
+      <%= link_to "View Agreements", person_agreements_path(@person, year: @year), class: "tap-target-link" %>
+    </p>
   <% end %>
 <% end %>

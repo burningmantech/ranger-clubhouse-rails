@@ -100,38 +100,31 @@
   <% end %>
 <% end %>
 
-<%= ui_section "Vehicle Agreements", icon: "file-signature", icon_type: :solid do %>
-  <% if @can_edit %>
-    <%= ui_callout_box :warning, title: "Before You Save" do %>
-      Do not sign agreements on someone else's behalf. Doing so may expose the organization
-      to legal liability.
+<%= ui_section "#{@year} Vehicle Agreements", icon: "file-signature", icon_type: :solid,
+               link: (link_to("View Agreements", person_agreements_path(@person, year: @year), class: "tap-target-link") if has_role?([Role::ADMIN, Role::EVENT_MANAGEMENT])) do %>
+  <%= ui_table full_width: true do |t| %>
+    <%= t.header do %>
+      <%= t.heading "Agreement", width: "34%" %>
+      <%= t.heading "Status", width: "18%" %>
+      <%= t.heading "Signed On", width: "26%" %>
+      <%= t.heading "Signed By", width: "22%" %>
     <% end %>
-    <%= ui_form(@person_event, update_agreements_person_vehicles_path(@person, year: @year), method: :patch) do |f| %>
-      <%= f.check_box :signed_motorpool_agreement,
-                      label: "Signed Vehicle Use Protocol" %>
-      <%= f.check_box :signed_personal_vehicle_agreement,
-                      label: "Signed Personal Vehicle Policy Agreement" %>
-      <%= button_row do %>
-        <%= f.submit "Save Agreements" %>
+    <%= t.body do %>
+      <%# In title order, as on Person › Agreements. %>
+      <% [["Personal Vehicle Agreement", @personal_vehicle_signature],
+          ["Vehicle Use Protocol", @motorpool_signature]].each do |title, signature| %>
+        <%= t.row do %>
+          <%= t.row_header title %>
+          <% if signature %>
+            <%= t.cell ui_badge("Signed", :success, icon: "circle-check", icon_type: :solid, class: "whitespace-nowrap") %>
+          <% else %>
+            <%= t.cell ui_badge("Not signed", :warning, icon: "circle-minus", icon_type: :solid, class: "whitespace-nowrap") %>
+          <% end %>
+          <%= t.cell value_or_dash(datetime_format(signature&.signed_at, year: true)) %>
+          <%= t.cell agreement_signed_by(signature, @person) %>
+        <% end %>
       <% end %>
     <% end %>
-  <% else %>
-    <p>
-      <% if @person_event.signed_motorpool_agreement %>
-        <%= ui_badge "signed", :success %>
-      <% else %>
-        <%= ui_badge "not signed", :warning %>
-      <% end %>
-      the <%= @year %> Vehicle Use Protocol.
-    </p>
-    <p>
-      <% if @person_event.signed_personal_vehicle_agreement %>
-        <%= ui_badge "signed", :success %>
-      <% else %>
-        <%= ui_badge "not signed", :warning %>
-      <% end %>
-      the <%= @year %> Personal Vehicle Agreement.
-    </p>
   <% end %>
 <% end %>
 

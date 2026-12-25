@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_24_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_25_000001) do
   create_table "access_document", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "person_id", null: false
     t.column "type", "enum('gift_ticket','lsd_ticket','special_price_ticket','staff_credential','vehicle_pass_sp','vehicle_pass_gift','vehicle_pass_lsd','work_access_pass','work_access_pass_so')", null: false
@@ -562,6 +562,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_000001) do
     t.check_constraint "json_valid(`years_of_service`)", name: "years_of_service"
     t.check_constraint "json_valid(`years_of_signups`)", name: "years_of_signups"
     t.check_constraint "json_valid(`years_seen`)", name: "years_seen"
+  end
+
+  create_table "person_agreement", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
+    t.bigint "person_id", null: false
+    t.string "agreement_tag", null: false
+    t.integer "year", null: false
+    t.datetime "signed_at"
+    t.bigint "signed_by_id"
+    t.datetime "agreement_version"
+    t.index ["agreement_tag", "year"], name: "index_person_agreement_on_agreement_tag_and_year"
+    t.index ["person_id", "agreement_tag", "year"], name: "index_person_agreement_on_person_id_and_agreement_tag_and_year", unique: true
   end
 
   create_table "person_alert", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
@@ -1721,6 +1732,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_000001) do
   add_foreign_key "person", "swag", column: "long_sleeve_swag_id", on_delete: :nullify
   add_foreign_key "person", "swag", column: "tshirt_secondary_swag_id", on_delete: :nullify
   add_foreign_key "person", "swag", column: "tshirt_swag_id", on_delete: :nullify
+  add_foreign_key "person_agreement", "person"
   add_foreign_key "person_alert", "alert"
   add_foreign_key "person_alert", "person"
   add_foreign_key "person_asset", "asset"

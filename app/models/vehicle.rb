@@ -138,8 +138,9 @@ class Vehicle < ApplicationRecord
 
     scope = self.select("vehicle.*",
                         "COALESCE(person_event.org_vehicle_insurance, FALSE) AS org_vehicle_insurance",
-                        "COALESCE(person_event.signed_motorpool_agreement, FALSE) AS signed_motorpool_agreement")
+                        "person_agreement.id IS NOT NULL AS signed_motorpool_agreement")
                 .joins("LEFT JOIN person_event ON person_event.year = vehicle.event_year AND person_event.person_id = vehicle.person_id")
+                .joins(motorpool_agreement_join)
                 .order(:event_year)
                 .includes(:person)
 
@@ -172,12 +173,22 @@ class Vehicle < ApplicationRecord
   def self.retrieve_all_for_person_year(person_id, year)
     self.select("vehicle.*",
                 "COALESCE(person_event.org_vehicle_insurance, FALSE) AS org_vehicle_insurance",
-                "COALESCE(person_event.signed_motorpool_agreement, FALSE) AS signed_motorpool_agreement")
+                "person_agreement.id IS NOT NULL AS signed_motorpool_agreement")
         .joins("LEFT JOIN person_event ON person_event.year = vehicle.event_year AND person_event.person_id = vehicle.person_id")
+        .joins(motorpool_agreement_join)
         .where(person_id: person_id, event_year: year)
         .order(:license_number)
         .load
   end
+
+  def self.motorpool_agreement_join
+    sanitize_sql_array([
+      "LEFT JOIN person_agreement ON person_agreement.person_id = vehicle.person_id " \
+      "AND person_agreement.year = vehicle.event_year AND person_agreement.agreement_tag = ?",
+      Document::MOTORPOOL_POLICY_TAG
+    ])
+  end
+  private_class_method :motorpool_agreement_join
 
   # Personal vehicle requests waiting for a reviewer this year, by callsign.
   # A request whose owner account is gone is skipped: there is no one to tell a
@@ -195,13 +206,12 @@ class Vehicle < ApplicationRecord
 
   def load_relationships
     pv = PersonEvent.find_for_person_year(person_id, event_year)
-    if pv
-      self.signed_motorpool_agreement = pv.signed_motorpool_agreement
-      self.org_vehicle_insurance = pv.org_vehicle_insurance
-    else
-      self.signed_motorpool_agreement = false
-      self.org_vehicle_insurance = false
-    end
+    self.org_vehicle_insurance = pv ? pv.org_vehicle_insurance : false
+    self.signed_motorpool_agreement = person_id.present? && PersonAgreement.exists?(
+      person_id:,
+      agreement_tag: Document::MOTORPOOL_POLICY_TAG,
+      year: event_year
+    )
   end
 
   def driving_sticker_label

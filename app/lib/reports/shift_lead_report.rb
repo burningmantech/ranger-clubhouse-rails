@@ -191,13 +191,14 @@ class ShiftLeadReport
     end
 
     # The motorpool agreement and insurance flags for a year, keyed by person id.
-    # A person with no person_event row for the year has signed nothing.
     def event_flags(person_ids, year)
       return {} if person_ids.empty?
 
-      PersonEvent.where(person_id: person_ids, year:)
-                 .pluck(:person_id, :signed_motorpool_agreement, :org_vehicle_insurance)
-                 .to_h { |person_id, motorpool, insurance| [person_id, [motorpool, insurance]] }
+      motorpool = PersonAgreement.signed_person_ids(Document::MOTORPOOL_POLICY_TAG, year, person_ids)
+      insurance = PersonEvent.where(person_id: person_ids, year:, org_vehicle_insurance: true)
+                             .pluck(:person_id).to_set
+
+      (motorpool | insurance).index_with { |person_id| [motorpool.include?(person_id), insurance.include?(person_id)] }
     end
 
     def passed_green_dot_training(person_ids, year)

@@ -1,4 +1,4 @@
-<%# locals: (person:, person_event:, event_info:, active_assets:, attachments:, checkout_form:, notice: nil, notice_type: nil) %>
+<%# locals: (person:, event_info:, active_assets:, attachments:, checkout_form:, notice: nil, notice_type: nil) %>
 <%# Wizard step — Radios (site-checkin.hbs step 3; never rendered for
     Alphas/Prospectives). Eligibility branches mirror the upstream template;
     the checkout form and asset table are the shared common/assets partials
@@ -12,7 +12,7 @@
 <% end %>
 <% if event_info.radio_info_available %>
   <% if event_info.radio_eligible %>
-    <% if person_event.asset_authorized %>
+    <% if event_info.signed_radio_checkout_agreement %>
       <p class="font-semibold text-success">
         <%= fa_icon "tower-broadcast", :solid, end: 2 %>Authorized for <%= pluralize(event_info.event_radio_count, "Event Radio") %>
       </p>

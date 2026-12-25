@@ -66,6 +66,7 @@ class Milestones
     year = Current.year
 
     event = PersonEvent.first_or_new_for_person_year(person_id, year)
+    signed = PersonAgreement.signed_tags(person_id, year)
     period = EventDate.calculate_period
     full_training, is_binary = Training.requires_training_full_day?(person)
 
@@ -79,11 +80,11 @@ class Milestones
     milestones.trainings_available = Slot.have_active_for_position(Position::TRAINING, year: year)
     milestones.needs_full_training = full_training
 
-    milestones.behavioral_agreement = person.behavioral_agreement
+    milestones.behavioral_agreement = signed.include?(Document::BEHAVIORAL_STANDARDS_AGREEMENT_TAG)
 
     milestones.has_reviewed_pi = event.pii_finished_at&.year == year
 
-    milestones.asset_authorized = event.asset_authorized
+    milestones.asset_authorized = signed.include?(Document::RADIO_CHECKOUT_AGREEMENT_TAG)
     milestones.radio_checkout_agreement_enabled = Setting.get_value(Setting::RADIO_CHECKOUT_AGREEMENT_ENABLED)
 
     milestones.surveys = Survey.retrieve_unanswered_for_person_year(person_id, year, status)
@@ -154,7 +155,7 @@ class Milestones
     milestones.contacts = Document.content_by_tag(contact_tag)
 
     milestones.motorpool_agreement_available = Setting.get_value(Setting::MOTOR_POOL_PROTOCOL_ENABLED)
-    milestones.motorpool_agreement_signed = event.signed_motorpool_agreement
+    milestones.motorpool_agreement_signed = signed.include?(Document::MOTORPOOL_POLICY_TAG)
 
     unless Person::ACTIVE_STATUSES.include?(status) || is_echelon
       return milestones
@@ -168,7 +169,7 @@ class Milestones
     # Starting late 2022 - All (effective) login management roles require annual NDA signature.
     # MOAR PAPERWERKS! MOAR WINZ!
     # Don't require the NDA if the agreement does not exist.
-    if person.has_raw_role?(Role::EVENT_MANAGEMENT) && !event.signed_nda && Document.have_agreement?(Document::DEPT_NDA_TAG)
+    if person.has_raw_role?(Role::EVENT_MANAGEMENT) && !signed.include?(Document::DEPT_NDA_TAG) && Document.have_agreement?(Document::DEPT_NDA_TAG)
       milestones.nda_required = true
     end
 
@@ -223,7 +224,7 @@ class Milestones
     milestones.mvr_potential = Position.vehicle_potential?("mvr", person_id)
 
     if !is_echelon && PersonPosition.have_position?(person_id, Position::SANDMAN)
-      if event.sandman_affidavit
+      if signed.include?(Document::SANDMAN_AFFIDAVIT_TAG)
         milestones.sandman_affidavit_signed = true
       elsif TraineeStatus.did_person_pass_for_year?(person_id, Position::SANDMAN_TRAINING, year) || TrainerStatus.taught?(person_id, Position::SANDMAN_TRAINING, year)
         # Sandpeople! Put the affidavit in your walk, head-to-toe let your whole body talk.

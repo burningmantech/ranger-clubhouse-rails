@@ -148,8 +148,7 @@ module Scheduling
       is_sandman_shift = [Position::SANDMAN_TRAINING, Position::SANDMAN, Position::SANDMAN_TRAINER].include?(position_id)
 
       if is_sandman_shift
-        person_event = PersonEvent.find_or_initialize_by(person_id: person.id, year:)
-        did_sign_sandman_affidavit = Agreements.did_sign_document?(person, Document::SANDMAN_AFFIDAVIT_TAG, person_event)
+        did_sign_sandman_affidavit = Agreements.did_sign_document?(person, Document::SANDMAN_AFFIDAVIT_TAG, year:)
 
         if !did_sign_sandman_affidavit && !confirm_force
           return Scheduling::Verdict::MissingRequirements.new(
@@ -215,7 +214,7 @@ module Scheduling
         mvr = Scheduling::Verdict::MvrInfo.new(
           deadline: deadline,
           past_deadline: past_deadline,
-          signed_motorpool_agreement: person_event&.signed_motorpool_agreement
+          signed_motorpool_agreement: Agreements.did_sign_document?(person, Document::MOTORPOOL_POLICY_TAG, year:)
         )
       end
 

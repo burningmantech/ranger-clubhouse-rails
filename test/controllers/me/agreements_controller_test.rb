@@ -3,6 +3,7 @@
 require "test_helper"
 
 class Me::AgreementsControllerTest < ActionDispatch::IntegrationTest
+  include AgreementTestHelper
   include AuthenticationTestHelper
   include TeamDocumentTestHelper
 
@@ -10,6 +11,7 @@ class Me::AgreementsControllerTest < ActionDispatch::IntegrationTest
 
   setup do
     @person = person(:active_ranger)
+    PersonAgreement.where(person_id: @person.id).delete_all
     sign_in_as(@person)
   end
 
@@ -37,7 +39,7 @@ class Me::AgreementsControllerTest < ActionDispatch::IntegrationTest
 
   test "index lists an agreement already signed" do
     create_agreement_document
-    @person.update_column(:behavioral_agreement, true)
+    record_agreement(@person, TAG)
 
     get me_agreements_path
 
@@ -45,26 +47,56 @@ class Me::AgreementsControllerTest < ActionDispatch::IntegrationTest
     assert_select "article[aria-labelledby=?]", "agreement-#{TAG}-title"
   end
 
-  test "show renders an agreement that is available to sign" do
-    create_agreement_document
+  test "show renders an agreement that is available to sign with version on the sign button" do
+    document = create_agreement_document
 
     get me_agreement_path(TAG)
 
     assert_response :success
     assert_match "Be excellent.", response.body
+    assert_select "a[href=?][data-turbo-method='patch']",
+                  sign_me_agreement_path(TAG, version: document.updated_at.to_i),
+                  text: /I Agree \/ Sign Agreement/
   end
 
   # Each redirect used to put its message in the query string, where nothing
   # reads it, rather than in the flash.
-  test "signing an agreement returns to it and says it was signed" do
-    create_agreement_document
+  test "signing an agreement with the shown version stores that version and says it was signed" do
+    document = create_agreement_document
 
-    patch sign_me_agreement_path(TAG)
+    patch sign_me_agreement_path(TAG, version: document.updated_at.to_i)
 
     assert_redirected_to me_agreement_path(TAG)
     follow_redirect!
     assert_select "[data-controller=toast]", text: /Agreement signed\./
-    assert @person.reload.behavioral_agreement
+    row = PersonAgreement.find_by!(person_id: @person.id, agreement_tag: TAG, year: PersonAgreement::LIFETIME_YEAR)
+    assert_equal document.updated_at, row.agreement_version
+  end
+
+  test "signing after the document changed signs nothing, logs nothing, and asks to read again" do
+    document = create_agreement_document
+    shown_version = document.updated_at.to_i
+    document.update_columns(body: "<p>Updated terms.</p>", updated_at: document.updated_at + 1.minute)
+
+    assert_no_difference -> { ActionLog.where(event: "agreement-signature").count } do
+      patch sign_me_agreement_path(TAG, version: shown_version)
+    end
+
+    assert_redirected_to me_agreement_path(TAG)
+    assert_equal "This agreement changed after you opened it. Read it again before you sign.", flash[:error]
+    assert_not Agreements.did_sign_document?(@person, TAG)
+  end
+
+  test "signing with a missing version signs nothing, logs nothing, and asks to read again" do
+    create_agreement_document
+
+    assert_no_difference -> { ActionLog.where(event: "agreement-signature").count } do
+      patch sign_me_agreement_path(TAG)
+    end
+
+    assert_redirected_to me_agreement_path(TAG)
+    assert_equal "This agreement changed after you opened it. Read it again before you sign.", flash[:error]
+    assert_not Agreements.did_sign_document?(@person, TAG)
   end
 
   test "an unknown agreement returns to the list, which says why" do
