@@ -2,6 +2,7 @@
 
 class Scheduling::SlotsController < ApplicationController
   include PositionLookupConcern
+  include SlotPagesConcern
 
   layout "scheduling"
 
@@ -27,6 +28,7 @@ class Scheduling::SlotsController < ApplicationController
     @positions = Position.where(id: @slot_counts.keys).select(:id, :title).ordered_by_title
     @total_slots = @slot_counts.values.sum
     @event_date = EventDate.find_for_year(@year)
+    @years = EventYearSpan.years(2008, year_ceiling)
   end
 
   def position
@@ -41,6 +43,8 @@ class Scheduling::SlotsController < ApplicationController
              .includes(:position, trainer_slot: :position,
                        parent_signup_slot: :position, child_signup_slot: :position)
              .load
+    # Only scroll to a slot on the rendered page; to_s first so ?slot_id[]=1 does not raise.
+    @focus_slot_id = @slots.map(&:id).find { |id| id == params[:slot_id].to_s.to_i }
     PositionCredit.warm_year_cache(@year, [@position.id])
   end
 
@@ -152,10 +156,12 @@ class Scheduling::SlotsController < ApplicationController
   # Turbo Frame endpoint: re-renders the trainer/parent link fieldsets when the
   # position select changes on the slot form.
   def link_options
-    @slot = Slot.new(position_id: params[:position_id].presence,
+    # Back on its own position, a saved slot shows its stored links again.
+    @slot = Slot.find_by(id: params[:id].to_s, position_id: params[:position_id].to_s) ||
+            Slot.new(position_id: params[:position_id].presence,
                      trainer_slot_id: params[:trainer_slot_id].presence,
                      parent_signup_slot_id: params[:parent_signup_slot_id].presence)
-    @link_slots = link_slots_for(@slot.position)
+    @link_slots = link_slots_for(@slot)
 
     render layout: false
   end
@@ -186,10 +192,6 @@ class Scheduling::SlotsController < ApplicationController
     scope
   end
 
-  def slot_position_path(slot)
-    scheduling_slots_position_path(slot.position_id, year: slot.begins_year, anchor: "slot-#{slot.id}")
-  end
-
   # The "Create New Slot From This One" submit on the edit form: saves the
   # current form values as a brand new slot, dropping the trainer/parent links.
   def save_as_new
@@ -208,7 +210,7 @@ class Scheduling::SlotsController < ApplicationController
 
   def load_form_collections
     @positions = Position.ordered_by_title.select(:id, :title, :active).to_a
-    @link_slots = link_slots_for(@slot.position)
+    @link_slots = link_slots_for(@slot)
     @cancel_path = if @slot.position_id
                      scheduling_slots_position_path(@slot.position_id, year: @year)
                    else
@@ -216,13 +218,26 @@ class Scheduling::SlotsController < ApplicationController
                    end
   end
 
-  # Slots eligible as trainer/parent links: the slots belonging to the
-  # position's parent position for the year being viewed.
-  def link_slots_for(position)
-    parent_id = position&.parent_position_id
-    return [] unless parent_id
+  # Slots eligible as trainer/parent links: the parent position's slots for
+  # the year being viewed, plus any link a persisted slot has or had.
+  def link_slots_for(slot)
+    parent_id = slot.position&.parent_position_id
+    slots = if parent_id
+              Slot.for_year(@year).for_position(parent_id).ordered_by_begins.includes(:position).to_a
+            else
+              []
+            end
+    return slots unless slot.persisted?
 
-    Slot.for_year(@year).for_position(parent_id).ordered_by_begins.includes(:position)
+    kept_ids = [
+      slot.trainer_slot_id,
+      slot.parent_signup_slot_id,
+      slot.trainer_slot_id_in_database,
+      slot.parent_signup_slot_id_in_database
+    ].compact.uniq - slots.map(&:id)
+    return slots if kept_ids.empty?
+
+    slots + Slot.where(id: kept_ids).includes(:position).to_a
   end
 
   def slot_params

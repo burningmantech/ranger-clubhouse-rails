@@ -108,7 +108,7 @@ class Training::CapacityReport
       return [{}, 0] if trainer_position_ids.empty? || counted_slots.empty?
 
       trainer_slots = Slot.for_position(trainer_position_ids).for_year(year)
-                          .active.order(:id).to_a
+                          .active.to_a
       trainer_rosters = ids_by_slot(PersonSlot.where(slot_id: trainer_slots.map(&:id))
                                               .pluck(:slot_id, :person_id))
       candidates_by_position = trainer_slots.group_by(&:position_id)
@@ -116,9 +116,7 @@ class Training::CapacityReport
       unique_ids = Set.new
       counts = counted_slots.to_h do |slot|
         trainer_ids = trainer_position_ids.flat_map do |trainer_position_id|
-          matched = (candidates_by_position[trainer_position_id] || []).find do |candidate|
-            Training::SessionList.trainer_slot_match?(slot, candidate)
-          end
+          matched = Training::SessionList.trainer_slot_for(slot, candidates_by_position[trainer_position_id] || [])
           matched ? trainer_rosters.fetch(matched.id, []) : []
         end
         unique_ids.merge(trainer_ids)

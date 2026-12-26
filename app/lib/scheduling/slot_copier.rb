@@ -1,24 +1,24 @@
 # frozen_string_literal: true
 
 module Scheduling
-  # Bulk-copies slots into new slots with their times shifted by a delta
-  # (the Ember ops/slots "Copy Slots" tool). Trainer/parent/trainee links and
-  # training linkage are never carried over to the copies.
+  # Bulk-copies slots into new slots with their times shifted by a delta.
+  # When a slot and the mentor/trainer slot its trainer_slot_id points to are
+  # both in the batch, the copy is linked to the copied mentor slot; parent and
+  # training links are never carried over.
   class SlotCopier
     COPY_ATTRS = %w[description max url timezone position_id venue].freeze
 
-    Result = Struct.new(:slots, :errors, keyword_init: true) do
+    Result = Struct.new(:slots, :unlinked_count, :errors, keyword_init: true) do
       def success?
         errors.empty?
       end
     end
 
     class << self
-      # Slots eligible for copying. Training and mentor/mentee-linked slots
-      # cannot be copied yet (mirrors the Ember rule).
+      # Slots eligible for copying. Training-linked slots cannot be copied yet.
       def copyable_slots(year, position_id: nil)
         scope = Slot.for_year(year)
-                    .where(training_id: 0, trainee_slot_id: nil, trainer_slot_id: nil)
+                    .where(training_id: 0)
                     .includes(:position)
                     .ordered_by_begins
         position_id ? scope.for_position(position_id) : scope
@@ -48,7 +48,8 @@ module Scheduling
           return Result.new(slots: [], errors: ["Multiple positions cannot be copied into a single position."])
         end
 
-        created = []
+        copies = {}
+        unlinked_count = 0
         Slot.transaction do
           sources.each do |source|
             slot = Slot.new(source.attributes.slice(*COPY_ATTRS))
@@ -58,11 +59,16 @@ module Scheduling
             slot.assign_attributes(overrides)
             slot.active = activate
             slot.save!
-            created << slot
+            copies[source.id] = slot
           end
+
+          linked, unlinked = sources.select(&:trainer_slot_id)
+                                    .partition { |source| copies.key?(source.trainer_slot_id) }
+          linked.each { |source| copies[source.id].update!(trainer_slot_id: copies[source.trainer_slot_id].id) }
+          unlinked_count = unlinked.size
         end
 
-        Result.new(slots: created, errors: [])
+        Result.new(slots: copies.values, unlinked_count:, errors: [])
       rescue ActiveRecord::RecordInvalid => e
         record = e.record
         label = record.description.presence || "slot"

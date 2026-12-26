@@ -132,6 +132,52 @@ class Training::CompletedReportTest < ActiveSupport::TestCase
     assert_equal 0, report.trainer_count
   end
 
+  test "back-to-back sessions with one description each list only the nearest trainer slot" do
+    morning = create_slot(@training, begins: Time.zone.local(YEAR, 6, 1, 10, 0, 0),
+                          ends: Time.zone.local(YEAR, 6, 1, 13, 0, 0), description: "Bright Eyes")
+    afternoon = create_slot(@training, begins: Time.zone.local(YEAR, 6, 1, 13, 0, 0),
+                            ends: Time.zone.local(YEAR, 6, 1, 16, 0, 0), description: "Bright Eyes")
+
+    # Created first so the afternoon trainer slot has the lower id.
+    afternoon_trainers = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 6, 1, 12, 30, 0),
+                                     ends: Time.zone.local(YEAR, 6, 1, 16, 30, 0), description: "Bright Eyes")
+    morning_trainers = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 6, 1, 9, 30, 0),
+                                   ends: Time.zone.local(YEAR, 6, 1, 13, 30, 0), description: "Bright Eyes")
+
+    morning_trainer = attend(person(:active_ranger), morning, morning_trainers)
+    afternoon_trainer = attend(person(:retired_ranger), afternoon, afternoon_trainers)
+
+    report = Training::CompletedReport.execute(@training, YEAR)
+    by_slot = report.sessions.index_by { |session| session.slot.id }
+
+    assert_equal [morning_trainer.id], by_slot[morning.id].trainers.map(&:id)
+    assert_equal [afternoon_trainer.id], by_slot[afternoon.id].trainers.map(&:id)
+  end
+
+  test "a session with slots of two trainer positions lists both and dedupes a person on both" do
+    dirt = Position.create!(id: Position::TRAINING, title: "Training",
+                            type: Position::TYPE_TRAINING, active: true)
+    trainer_pos = Position.create!(id: Position::TRAINER, title: "Trainer",
+                                   type: Position::TYPE_TRAINING, active: true)
+    associate_pos = Position.create!(id: Position::TRAINER_ASSOCIATE, title: "Trainer Associate",
+                                     type: Position::TYPE_TRAINING, active: true)
+
+    slot = create_slot(dirt, begins: Time.zone.local(YEAR, 6, 1, 10, 0, 0),
+                       ends: Time.zone.local(YEAR, 6, 1, 13, 0, 0), description: "Playa")
+    primary_slot = create_slot(trainer_pos, begins: Time.zone.local(YEAR, 6, 1, 9, 30, 0),
+                               ends: Time.zone.local(YEAR, 6, 1, 13, 30, 0), description: "Playa")
+    associate_slot = create_slot(associate_pos, begins: Time.zone.local(YEAR, 6, 1, 9, 30, 0),
+                                 ends: Time.zone.local(YEAR, 6, 1, 13, 30, 0), description: "Playa")
+
+    both = attend(person(:active_ranger), slot, primary_slot)
+    attend(both, associate_slot, associate_slot)
+    helper = attend(person(:retired_ranger), slot, associate_slot)
+
+    session = Training::CompletedReport.execute(dirt, YEAR).sessions.sole
+
+    assert_equal [both.id, helper.id].sort, session.trainers.map(&:id).sort
+  end
+
   private
 
   def pass(trainee, slot)

@@ -2,6 +2,7 @@
 
 class Scheduling::SlotBulkEditsController < ApplicationController
   include PositionLookupConcern
+  include SlotPagesConcern
 
   layout "scheduling"
 

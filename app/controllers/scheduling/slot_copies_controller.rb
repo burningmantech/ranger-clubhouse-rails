@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class Scheduling::SlotCopiesController < ApplicationController
+  include SlotPagesConcern
+
   layout "scheduling"
 
   authorize_role [Role::ADMIN, Role::EDIT_SLOTS],
@@ -26,7 +28,7 @@ class Scheduling::SlotCopiesController < ApplicationController
 
     if result.success?
       redirect_to scheduling_slots_path(year: @year),
-                  success: "#{result.slots.size} #{"slot".pluralize(result.slots.size)} copied."
+                  success: copy_success_message(result)
     else
       @refusal = result.errors.join(" ")
       render :new, status: :unprocessable_entity
@@ -48,9 +50,10 @@ class Scheduling::SlotCopiesController < ApplicationController
     @filtering = @filter.any?
     @copy_groups = filtered.group_by(&:position)
                            .sort_by { |position, _slots| position.title }
+    @to_year = [@year, current_year].max
     @from_labor_day = EventDate.first_monday_of_september(@year)
-    @to_labor_day = EventDate.first_monday_of_september(current_year)
-    @labor_day_diff = Scheduling::SlotCopier.default_delta_days(@year, current_year)
+    @to_labor_day = EventDate.first_monday_of_september(@to_year)
+    @labor_day_diff = Scheduling::SlotCopier.default_delta_days(@year, @to_year)
     @delta = {
       days: delta_param(:delta_days, @labor_day_diff),
       hours: delta_param(:delta_hours, 0),
@@ -89,6 +92,16 @@ class Scheduling::SlotCopiesController < ApplicationController
     slots = slots.select { |slot| slot.begins.strftime(DateTimeHelper::HOUR_MINS) == filters[:time] } if filters[:time]
     slots = slots.select { |slot| slot.begins.iso8601 == filters[:datetime] } if filters[:datetime]
     slots
+  end
+
+  def copy_success_message(result)
+    base = "#{result.slots.size} #{"slot".pluralize(result.slots.size)} copied."
+    case result.unlinked_count
+    when 0 then base
+    when 1 then "#{base} 1 was copied without its mentor slot: set the Sign-Up Multiplier on its edit page."
+    else "#{base} #{result.unlinked_count} were copied without their mentor slot: " \
+         "set the Sign-Up Multiplier on each one's edit page."
+    end
   end
 
   def override_params

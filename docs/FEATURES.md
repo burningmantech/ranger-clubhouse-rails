@@ -1683,7 +1683,7 @@ Owner: `TrainingSession` (`app/lib/training_session.rb`), `TrainingSession::Grad
 Touches: `slot`, `person_slot`, `person`, `person_photo`, `trainee_status`, `trainee_note`, `person_status`, `person_intake`, `person_position`, `position`, `person_fka`, `trainer_status`
 Verify: `test/controllers/training/session_page_test.rb`, `test/lib/training_session_test.rb`
 Trap: `TrainingSession::Trainee#status` is the person's status at `slot.ends` (`person_status` history) and `#current_status` today's — the trainer's verdict is `#training_status`, never `status`.
-Trap: `Training::SessionList.trainer_slot_match?` (exact description match, trainer slot begins in [session begins − 1 hour, session ends]) groups trainers for the landing page and `TrainingSession#build_trainer_groups` — change it there only.
+Trap: `Training::SessionList.trainer_slot_match?` (exact description match, trainer slot begins in [session begins − 1 hour, session ends]) groups trainers for the landing page, `TrainingSession#build_trainer_groups`, and the training reports, and `trainer_slot_for` / `session_for` choose when several match so a caller never picks for itself — change them there only.
 
 ### Score Trainee (score dialog, trainer notes)
 Reach it: `GET /training/:slug/session/:slot_id/score/:person_id` → Score on a Training Session trainee card (modal); save `POST /training/:slug/session/:slot_id/score/:person_id`; notes `GET /training/:slug/session/:slot_id/notes/:note_id/edit`, `PATCH`/`DELETE /training/:slug/session/:slot_id/notes/:note_id`
@@ -2103,35 +2103,38 @@ Trap: `AlphaMentorAssignment#row_error` and the Result select read `PersonMentor
 
 ## Scheduling: slots & position credits
 
-All five controllers use `layout "scheduling"` and `setup_year`: the year comes from `?year=`, and a missing, malformed or later year falls back to the present year. Slot pages are gated on `ADMIN` or `EDIT_SLOTS`, position credit pages on `ADMIN` alone.
+All six controllers use `layout "scheduling"` and `setup_year`: the year comes from `?year=`, falling back to the present year when missing, malformed or past the ceiling (`current_year + 1` on the four slot controllers via `SlotPagesConcern`, `current_year` on position credits). Slot pages are gated on `ADMIN` or `EDIT_SLOTS`, position credit pages on `ADMIN` alone.
 
 ### Slots
-Reach it: `GET /scheduling/slots` → Scheduling › Scheduling Administration › Slots; drill-down `GET /scheduling/slots/position/:position_id`; form `GET /scheduling/slots/new`, `POST /scheduling/slots`, `GET /scheduling/slots/:id/edit`, `PATCH /scheduling/slots/:id`; delete `DELETE /scheduling/slots/:id` (edit form); repeat `POST /scheduling/slots/:id/repeat`; activate/deactivate all `POST /scheduling/slots/position/:position_id/active`; bulk delete `DELETE /scheduling/slots/position/:position_id/bulk-delete`; link fields `GET /scheduling/slots/link-options`
+Reach it: `GET /scheduling/slots` → Scheduling › Scheduling Administration › Slots; drill-down `GET /scheduling/slots/position/:position_id`; form `GET /scheduling/slots/new`, `POST /scheduling/slots`, `GET /scheduling/slots/:id/edit`, `PATCH /scheduling/slots/:id`; slot pair `GET /scheduling/slots/pair`, `POST /scheduling/slots/pair`, partner select `GET /scheduling/slots/pair/partner-options`; delete `DELETE /scheduling/slots/:id` (edit form); repeat `POST /scheduling/slots/:id/repeat`; activate/deactivate all `POST /scheduling/slots/position/:position_id/active`; bulk delete `DELETE /scheduling/slots/position/:position_id/bulk-delete`; link fields `GET /scheduling/slots/link-options`
 Gate: `ADMIN`, `EDIT_SLOTS`
-Controller: `app/controllers/scheduling/slots_controller.rb` (`index`, `position`, `new`, `create`, `edit`, `update`, `destroy`, `repeat`, `bulk_destroy`, `set_active_all`, `link_options`), `app/controllers/concerns/position_lookup_concern.rb`, `app/javascript/controllers/frame_refresh_controller.js`
-Owner: `Slot` (`app/models/slot.rb`), `Scheduling::SlotsHelper` (`app/helpers/scheduling/slots_helper.rb`); filters, repeat, save-as-new (`CLONE_ATTRS`) inline in controller
+Controller: `app/controllers/scheduling/slots_controller.rb` (`index`, `position`, `new`, `create`, `edit`, `update`, `destroy`, `repeat`, `bulk_destroy`, `set_active_all`, `link_options`), `app/controllers/scheduling/slot_pairs_controller.rb` (`new`, `create`, `partner_options`), `app/controllers/concerns/position_lookup_concern.rb`, `app/controllers/concerns/slot_pages_concern.rb`, `app/javascript/controllers/frame_refresh_controller.js`
+Owner: `Slot` (`app/models/slot.rb`), `Scheduling::SlotPairForm` (`app/forms/scheduling/slot_pair_form.rb`), `Scheduling::SlotsHelper` (`app/helpers/scheduling/slots_helper.rb`); filters, repeat, save-as-new (`CLONE_ATTRS`) inline in controller
 Touches: `slot` (w), `position`, `position_credit`, `event_dates`, `person_slot` (w), `trainer_status` (w), `trainee_status` (w), `trainee_note` (w), `person` (w), `action_logs` (w); `timesheet.slot_id`, `pod.slot_id`, `survey_answer.slot_id` and the other slots' `trainer_slot_id`, `trainee_slot_id`, `parent_signup_slot_id` are set NULL by their foreign keys
-Verify: `test/controllers/scheduling/slots_controller_test.rb`, `test/system/scheduling/slot_form_test.rb`, `test/models/role_cache_invalidation_test.rb`
+Verify: `test/controllers/scheduling/slots_controller_test.rb`, `test/controllers/scheduling/slot_pairs_controller_test.rb`, `test/forms/scheduling/slot_pair_form_test.rb`, `test/system/scheduling/slot_form_test.rb`, `test/models/role_cache_invalidation_test.rb`
 Trap: `update_all` skips Slot's `after_commit :purge_training_role_caches` (only on `active`/`begins_year`/`position_id` changes) — bulk writes must call `Slot.purge_training_role_caches(ids)`, as `set_active_all` does, or RoleManager goes stale.
-Trap: `setup_year` maps later years to the present, so a next-year slot saves (`compute_time_fields` sets `begins_year` from `begins`) but the `slot_position_path` redirect to `year: slot.begins_year` shows a list without it until the year rolls over.
+Trap: `SlotPagesConcern` sets `year_ceiling` to `current_year + 1`, so next-year slots save and land on next year's list; a slot two or more years out still saves with its `begins_year` but redirects into the present year's list until the year rolls over.
 Trap: `slot.venue` is a MariaDB enum (`Slot::VENUE_LABELS`) under strict mode: a value outside the list that skips `Slot`'s inclusion validation (`update_all`, `insert_all`) is a 500. Nothing re-derives it after `20261111000001_add_venue_to_slot.rb` classified the existing slots: `new` preselects multisite for `Slot::MULTISITE_POSITION_IDS` and Event Season otherwise, so a new training slot stays Event Season until an admin picks Off-Season or Virtual.
 Trap: `CLONE_ATTRS` (Repeat, Save as New) is `Scheduling::SlotCopier::COPY_ATTRS` plus `begins`, `ends` and `active`: a slot column that should survive duplication goes into `COPY_ATTRS`, and `attributes.slice` silently drops one left out of it.
+Trap: `SlotPairForm#save` copies blank partner times from the first slot before validating, and restores those inherited times to `nil` when `save` returns `false` so a 422 re-render does not fill the inputs with copies that go stale when the user corrects the first slot.
+Trap: `frame-refresh` reads the first field whose name ends in `[position_id]`, so the Training/Mentee fieldset on `scheduling/slot_pairs/new` must precede the Trainer/Mentor fieldset.
+Trap: `SlotPairForm` enforces two start-time rules — a partner in `Position::TRAINERS[slot.position_id]` must fall inside `Training::SessionList.trainer_slot_match?` (at most 1 hour before start and before end), while every other pair (Mentee + Mentor or a Trainer outside `Position::TRAINERS`) must start within `MAX_START_GAP` (12 hours) of each other; any Trainer position is allowed by owner ruling, and `_partner_position` shows a help text naming the `Position::TRAINERS` titles so admins know which trainers the training pages display.
 
 ### Copy Slots
 Reach it: `GET /scheduling/slots/copy` → Slots (Copy Slots), position's slots page (Bulk Copy); preview/commit `POST /scheduling/slots/copy` (`preview` re-renders only)
 Gate: `ADMIN`, `EDIT_SLOTS`
-Controller: `app/controllers/scheduling/slot_copies_controller.rb` (`new`, `create`)
+Controller: `app/controllers/scheduling/slot_copies_controller.rb` (`new`, `create`), `app/controllers/concerns/slot_pages_concern.rb`
 Owner: `Scheduling::SlotCopier` (`app/lib/scheduling/slot_copier.rb`); `filter[...]` narrowing inline in controller
 Touches: `slot` (w), `position`
 Verify: `test/controllers/scheduling/slot_copies_controller_test.rb`
-Trap: `SlotCopier.default_delta_days` shifts the viewed year's Labor Day to `Current.year`'s, so copying while viewing the present year shifts 0 days, duplicating the slots in place — the page only warns.
-Trap: `SlotCopier.copyable_slots` drops slots with a nonzero `training_id`, a `trainer_slot_id` or a `trainee_slot_id` even when posted, and `COPY_ATTRS` never carries trainer or parent links to the copies.
+Trap: `SlotCopier.default_delta_days` shifts the viewed year's Labor Day to `[@year, current_year].max`'s, so copying while viewing the present year or next year shifts 0 days, duplicating the slots in place — the page only warns.
+Trap: `SlotCopier.copyable_slots` drops slots with a nonzero `training_id` even when posted. A mentee slot's `trainer_slot_id` is re-linked to the copied mentor slot when both are in the same batch (otherwise left blank, with the flash reporting the unlinked count); `parent_signup_slot_id` is never carried over.
 Trap: The page has no venue override, so a copy moved to another position (`new_position_id`) keeps its source's venue; change it afterwards in Bulk Edit Slots.
 
 ### Bulk Edit Slots
 Reach it: `GET /scheduling/slots/position/:position_id/bulk-edit` → position's slots page (Bulk Edit); commit `POST /scheduling/slots/position/:position_id/bulk-edit`
 Gate: `ADMIN`, `EDIT_SLOTS`
-Controller: `app/controllers/scheduling/slot_bulk_edits_controller.rb` (`new`, `create`), `app/controllers/concerns/position_lookup_concern.rb`
+Controller: `app/controllers/scheduling/slot_bulk_edits_controller.rb` (`new`, `create`), `app/controllers/concerns/position_lookup_concern.rb`, `app/controllers/concerns/slot_pages_concern.rb`
 Owner: `Slot` (`app/models/slot.rb`); inline in controller: `Slot#update!` per selected slot, one transaction
 Touches: `slot` (w), `position`, `trainee_status`, `trainer_status`
 Verify: `test/controllers/scheduling/slot_bulk_edits_controller_test.rb`

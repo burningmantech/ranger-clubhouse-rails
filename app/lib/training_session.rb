@@ -250,19 +250,20 @@ class TrainingSession
     end
   end
 
-  # The retrieveTrainers port; the slot matching itself is
-  # Training::SessionList.trainer_slot_match?, shared with the landing table.
+  # The retrieveTrainers port; slot matching and nearest-slot choice live in
+  # Training::SessionList, shared with the landing table.
   def build_trainer_groups
     trainer_position_ids = Position::TRAINERS[slot.position_id] || []
     return [] if trainer_position_ids.empty?
 
+    candidates_by_position = Slot.for_position(trainer_position_ids)
+                                 .for_year(slot.begins_year)
+                                 .to_a
+                                 .group_by(&:position_id)
     titles = Position.titles_by_id(trainer_position_ids)
 
     trainer_position_ids.filter_map do |trainer_position_id|
-      trainer_slot = Slot.for_position(trainer_position_id)
-                         .for_year(slot.begins_year)
-                         .order(:id)
-                         .detect { |candidate| Training::SessionList.trainer_slot_match?(slot, candidate) }
+      trainer_slot = Training::SessionList.trainer_slot_for(slot, candidates_by_position[trainer_position_id] || [])
       next unless trainer_slot
 
       people = PersonSlot.where(slot_id: trainer_slot.id)

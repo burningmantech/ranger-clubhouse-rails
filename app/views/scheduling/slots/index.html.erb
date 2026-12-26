@@ -3,7 +3,7 @@
   <% panel.description do %>
     Create and manage the shift slots volunteers can sign up for.
   <% end %>
-  <% panel.year_selector year: @year, min_year: 2008, skip_pandemic: true %>
+  <% panel.year_selector year: @year, years: @years %>
 <% end %>
 
 <% if @event_date&.pre_event_slot_start && @event_date&.pre_event_slot_end %>
@@ -21,9 +21,29 @@
   </div>
 <% end %>
 
+<% pair_label = "Add Trainer/Training or Mentor/Mentee Pairs" %>
+<%= ui_disclosure "How This Page Works", variant: :card, class: "my-4" do %>
+  <dl class="instruction-list">
+    <dt>What does &ldquo;<%= pair_label %>&rdquo; do?</dt>
+    <dd>
+      It adds two slots at once: a training slot with its trainer slot, or a mentee slot with its
+      mentor slot. Both get the same description, timezone and venue, and each keeps its own times
+      and sign-up limit.
+    </dd>
+    <dt>Are the two slots linked?</dt>
+    <dd>
+      A mentee slot is linked to its mentor slot, so its limit counts for each mentor signed up: a
+      limit of 2 with 3 mentors lets 6 mentees sign up. A training slot is not linked; the training
+      pages match it to its trainer slot by description and time.
+    </dd>
+  </dl>
+<% end %>
+
 <div class="my-4">
   <%= button_row do %>
     <%= button_link "Add Slot", :primary, scheduling_new_slot_path(year: @year),
+                    icon: "plus", icon_type: :solid %>
+    <%= button_link pair_label, :secondary, scheduling_new_slot_pair_path(year: @year),
                     icon: "plus", icon_type: :solid %>
     <% if @total_slots.positive? %>
       <%= button_link "Copy Slots", :secondary, scheduling_new_slot_copy_path(year: @year),

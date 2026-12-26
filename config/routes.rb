@@ -891,6 +891,12 @@ Rails.application.routes.draw do
       post ":id/repeat", action: :repeat, as: :repeat_slot
     end
 
+    scope path: "slots/pair", controller: :slot_pairs do
+      get "/", action: :new, as: :new_slot_pair
+      post "/", action: :create, as: :slot_pairs
+      get "partner-options", action: :partner_options, as: :slot_pair_partner_options
+    end
+
     scope path: "slots/copy", controller: :slot_copies do
       get "/", action: :new, as: :new_slot_copy
       post "/", action: :create, as: :slot_copies

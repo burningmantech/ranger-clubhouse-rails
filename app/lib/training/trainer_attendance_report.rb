@@ -39,9 +39,7 @@ class Training::TrainerAttendanceReport
       trainer_position_ids = Position::TRAINERS[position.id] || []
       return EMPTY if trainer_position_ids.empty?
 
-      # Ordered so that a trainer slot matching two overlapping sessions always
-      # pairs to the earlier one rather than to whatever the DB returned first.
-      sessions = Slot.for_position(position.id).for_year(year).ordered_by_begins.to_a
+      sessions = Slot.for_position(position.id).for_year(year).to_a
       return EMPTY if sessions.empty?
 
       slots = paired_trainer_slots(trainer_position_ids, year, sessions)
@@ -59,7 +57,7 @@ class Training::TrainerAttendanceReport
       Slot.for_position(trainer_position_ids).for_year(year)
           .includes(:position).ordered_by_begins
           .filter_map do |slot|
-            session = sessions.find { |candidate| Training::SessionList.trainer_slot_match?(candidate, slot) }
+            session = Training::SessionList.session_for(slot, sessions)
             [slot, session.id] if session
           end
     end
