@@ -67,6 +67,24 @@ class People::PeopleByLocationControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "a seasonal trainer reaches no level of the report" do
+    grant_seasonal_trainer(@outsider)
+    sign_in_as(@outsider)
+
+    [people_by_location_path, people_by_location_path(format: :csv), people_by_location_country_path("US")].each do |path|
+      get path
+      assert_redirected_to me_root_path, "#{path} opened"
+    end
+  end
+
+  test "a trainer who also holds the seasonal permission still reaches the report" do
+    grant_seasonal_trainer(@trainer)
+    sign_in_as(@trainer)
+    get people_by_location_path
+
+    assert_response :success
+  end
+
   # The menu advertises this page to mentors, so the gate has to admit them.
   test "a mentor reaches the report" do
     sign_in_as(@mentor)

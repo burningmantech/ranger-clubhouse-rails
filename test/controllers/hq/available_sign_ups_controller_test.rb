@@ -441,6 +441,23 @@ class Hq::AvailableSignUpsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "an operator forces a full In-Person Training session as a trainer, not as a seasonal trainer" do
+    training = Position.find(Position::TRAINING)
+    PersonPosition.find_or_create_by!(person: @subject, position: training)
+    full = create_slot(training, begins: 3.days.from_now, signed_up: 10)
+    path = hq_scheduling_sign_ups_slot_path(@subject, position_id: training.id, slot_id: full.id)
+    grant_seasonal_trainer(@viewer)
+
+    get hq_scheduling_sign_ups_position_path(@subject, training.id)
+    assert_select slot_card(full), "a", { text: /Add to Schedule/, count: 0 }
+    post path, params: { force: "1" }, as: :turbo_stream
+    assert_not PersonSlot.have_slot?(@subject.id, full.id)
+
+    grant_role(@viewer, Role::TRAINING_INTERFACE)
+    post path, params: { force: "1" }, as: :turbo_stream
+    assert PersonSlot.have_slot?(@subject.id, full.id)
+  end
+
   test "a shift that has not been activated is not listed, even to an admin" do
     ensure_role(Role::ADMIN, "Admin")
     grant_role(@viewer, Role::ADMIN)

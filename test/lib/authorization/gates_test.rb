@@ -6,15 +6,16 @@ require "test_helper"
 # HTTP, no Current, no fixtures. This is the testability the hand-rolled require_*! predicates
 # never had.
 class Authorization::GatesTest < ActiveSupport::TestCase
-  Ctx = Struct.new(:admin, :roles, :event_mgmt, :current_year, keyword_init: true) do
+  Ctx = Struct.new(:admin, :roles, :granted, :event_mgmt, :current_year, keyword_init: true) do
     def admin? = admin
     def has_role?(wanted) = (Array(roles) & Array(wanted)).any?
+    def has_granted_role?(wanted) = (Array(granted) & Array(wanted)).any?
     def has_event_management? = event_mgmt
     def current_year? = current_year
   end
 
-  def ctx(admin: false, roles: [], event_mgmt: false, current_year: true)
-    Ctx.new(admin:, roles:, event_mgmt:, current_year:)
+  def ctx(admin: false, roles: [], granted: roles, event_mgmt: false, current_year: true)
+    Ctx.new(admin:, roles:, granted:, event_mgmt:, current_year:)
   end
 
   test "RoleGate: admin passes implicitly" do
@@ -32,6 +33,12 @@ class Authorization::GatesTest < ActiveSupport::TestCase
     gate = Authorization::RoleGate.new(roles: [1, 2], deny_to: :x, message: "m")
     assert gate.permits?(ctx(roles: [2]))
     assert_not gate.permits?(ctx(roles: [3]))
+  end
+
+  test "RoleGate: granted_only refuses a role that came along with another" do
+    gate = Authorization::RoleGate.new(roles: [1], granted_only: true, deny_to: :x, message: "m")
+    assert gate.permits?(ctx(roles: [1]))
+    assert_not gate.permits?(ctx(roles: [1], granted: []))
   end
 
   test "RoleGate: extra predicate is OR'd in" do

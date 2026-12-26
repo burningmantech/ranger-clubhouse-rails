@@ -7,6 +7,7 @@ module AuthorizeHelper
     if respond_to?(:class_attribute)
       class_attribute :authorized_roles, instance_accessor: false, default: nil
       class_attribute :authorized_roles_message, instance_accessor: false, default: nil
+      class_attribute :authorized_roles_granted_only, instance_accessor: false, default: false
       class_attribute :authorized_statuses, instance_accessor: false, default: nil
       class_attribute :authorized_statuses_except, instance_accessor: false, default: nil
       class_attribute :authorized_statuses_message, instance_accessor: false, default: nil
@@ -20,9 +21,12 @@ module AuthorizeHelper
   end
 
   class_methods do
-    def authorize_role(roles, message: nil)
+    # granted_only: a role that only came along with another permission does not count
+    # (RoleManager#has_granted_role?), so Trainer in the list leaves the seasonal trainer out.
+    def authorize_role(roles, message: nil, granted_only: false)
       self.authorized_roles = Array.wrap(roles).freeze
       self.authorized_roles_message = message
+      self.authorized_roles_granted_only = granted_only
     end
 
     def authorize_status(statuses = nil, except: nil, message: nil)

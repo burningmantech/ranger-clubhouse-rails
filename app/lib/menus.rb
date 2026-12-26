@@ -313,7 +313,9 @@ module Menus
           { title: "People by Location", path: :people_by_location_path,
             active_prefix: true, year_scoped: true,
             description: "Where everyone lives, grouped by country and state",
-            visible_if: { roles: [Role::ADMIN, Role::MENTOR_INTERFACE, Role::TRAINING_INTERFACE, Role::VC_INTERFACE] } },
+            visible_if: { roles: [Role::ADMIN, Role::MENTOR_INTERFACE, Role::TRAINING_INTERFACE, Role::VC_INTERFACE],
+                          # Not a seasonal trainer: the page's gate is granted_only.
+                          proc: ->(_context) { Current.has_granted_role?(People::PeopleByLocationController.authorized_roles) } } },
           { title: "People by Status", path: :people_by_status_path,
             active_prefix: true,
             description: "Every account, grouped by the status it holds right now",
@@ -1239,6 +1241,9 @@ module Menus
     ]
   }.freeze
 
+  # The person pages with no gate but PersonConcern's, which a seasonal trainer does not pass.
+  PERSON_SUBPAGE = { proc: ->(_context) { Current.can_view_person_subpages? } }.freeze
+
   # Grouped by task domain and ordered by frequency of use within each group,
   # rather than kept as one flat list, so the year-round essentials stay
   # scannable and the seasonal VC items (Tickets & Provisions, BMID) have a
@@ -1251,11 +1256,13 @@ module Menus
         submenu: true,
         items: [
           { title: "Overview", path: :person_path },
-          { title: "Dashboard", path: :person_dashboard_path, active_prefix: true },
-          { title: "Profile", path: :person_profile_path, active_prefix: true },
+          { title: "Dashboard", path: :person_dashboard_path, active_prefix: true, visible_if: PERSON_SUBPAGE },
+          { title: "Profile", path: :person_profile_path, active_prefix: true,
+            visible_if: { roles: [Role::ADMIN, Role::VC_INTERFACE, Role::EVENT_MANAGEMENT,
+                                  Role::EVENT_MANAGEMENT_ON_PLAYA, Role::VIEW_PII] } },
           { title: "Messages", path: :person_messages_path, active_prefix: true,
             visible_if: { proc: ->(context) { Current.can_view_messages? } } },
-          { title: "Schedule / Sign-Ups", path: :person_scheduling_path, active_prefix: true },
+          { title: "Schedule / Sign-Ups", path: :person_scheduling_path, active_prefix: true, visible_if: PERSON_SUBPAGE },
           { title: "Timesheets", path: :person_timesheets_path, active_prefix: true,
             visible_if: { roles: [Role::ADMIN, Role::EVENT_MANAGEMENT, Role::TIMESHEET_MANAGEMENT] } },
           { title: "Work History", path: :person_work_history_path, active_prefix: true,
@@ -1268,13 +1275,13 @@ module Menus
         items: [
           { title: "Tickets & Provisions", path: :person_tickets_provisions_path, active_prefix: true,
             visible_if: { roles: [Role::ADMIN, Role::EDIT_ACCESS_DOCS] } },
-          { title: "Assets", path: :person_assets_path, active_prefix: true },
+          { title: "Assets", path: :person_assets_path, active_prefix: true, visible_if: PERSON_SUBPAGE },
           { title: "BMID", path: :person_bmid_path, active_prefix: true,
             visible_if: { roles: [Role::ADMIN, Role::EDIT_BMIDS] } },
           { title: "Pogs", path: :person_pogs_path, active_prefix: true,
             visible_if: { roles: [Role::ADMIN, Role::EVENT_MANAGEMENT] } },
-          { title: "Swag", path: :person_swag_index_path, active_prefix: true },
-          { title: "Vehicles", path: :person_vehicles_path, active_prefix: true }
+          { title: "Swag", path: :person_swag_index_path, active_prefix: true, visible_if: PERSON_SUBPAGE },
+          { title: "Vehicles", path: :person_vehicles_path, active_prefix: true, visible_if: PERSON_SUBPAGE }
         ]
       },
       {
@@ -1283,8 +1290,9 @@ module Menus
         items: [
           { title: "Applications", path: :person_applications_path, active_prefix: true,
             visible_if: { roles: [Role::ADMIN, Role::VC_INTERFACE] } },
-          { title: "Mentoring", path: :person_mentoring_path, active_prefix: true },
-          { title: "Training / ARTs", path: :person_training_path, active_prefix: true },
+          { title: "Mentoring", path: :person_mentoring_path, active_prefix: true,
+            visible_if: { roles: [Role::ADMIN, Role::MENTOR_INTERFACE, Role::EVENT_MANAGEMENT, Role::EVENT_MANAGEMENT_ON_PLAYA] } },
+          { title: "Training / ARTs", path: :person_training_path, active_prefix: true, visible_if: PERSON_SUBPAGE },
           { title: "Unified Flagging", path: :person_unified_flagging_path, active_prefix: true,
             visible_if: { roles: [Role::ADMIN, Role::INTAKE, Role::REGIONAL_MANAGEMENT] } }
         ]
@@ -1296,8 +1304,8 @@ module Menus
           { title: "Agreements", path: :person_agreements_path, active_prefix: true,
             description: "Agreements signed by this person, with admin corrections",
             visible_if: { roles: [Role::ADMIN, Role::EVENT_MANAGEMENT] } },
-          { title: "Awards", path: :person_awards_path, active_prefix: true },
-          { title: "Certifications", path: :person_certifications_path, active_prefix: true },
+          { title: "Awards", path: :person_awards_path, active_prefix: true, visible_if: PERSON_SUBPAGE },
+          { title: "Certifications", path: :person_certifications_path, active_prefix: true, visible_if: PERSON_SUBPAGE },
           { title: "External IDs", path: :person_external_ids_path, active_prefix: true,
             visible_if: { roles: [Role::ADMIN] } },
           { title: "Geocoding", path: :person_geocoding_path, active_prefix: true,

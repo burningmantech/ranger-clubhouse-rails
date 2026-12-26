@@ -72,7 +72,7 @@
             <%= t.row do %>
               <%= t.row_header do %>
                 <%= person_display_link recipient, pog.person_id,
-                                        path: (person_pogs_path(recipient, year: @year) if recipient) %>
+                                        path: (person_pogs_path(recipient, year: @year) if recipient && Current.can_view_person_subpages?) %>
               <% end %>
               <%= t.cell datetime_format(pog.issued_at) %>
               <%= t.cell pog.pog_label %>

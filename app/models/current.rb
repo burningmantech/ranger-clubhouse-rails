@@ -59,6 +59,10 @@ class Current < ActiveSupport::CurrentAttributes
     roles_manager ? roles_manager.has_role?(role) : false
   end
 
+  def has_granted_role?(role)
+    roles_manager ? roles_manager.has_granted_role?(role) : false
+  end
+
   def has_role_base?(base)
     roles_manager ? roles_manager.has_role_base?(base) : false
   end
@@ -91,6 +95,12 @@ class Current < ActiveSupport::CurrentAttributes
   def can_view_messages?
     return true if has_role? [Role::ADMIN, Role::VC_INTERFACE]
     Setting.get_value(Setting::EVENT_MANAGEMENT_ON_PLAYA_ENABLED) && has_role?([Role::EVENT_MANAGEMENT_ON_PLAYA, Role::EVENT_MANAGEMENT])
+  end
+
+  # The pages under /person/:id, as opposed to the Overview itself. Training Interface
+  # Seasonal brings Training Interface with it, but opens the Overview alone.
+  def can_view_person_subpages?
+    has_granted_role?(PersonConcern::VIEW_ROLES)
   end
 
   def person_id

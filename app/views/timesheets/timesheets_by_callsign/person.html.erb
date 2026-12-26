@@ -60,7 +60,7 @@
                     person_timesheets_path(@person, year: @year),
                     icon: "pen-to-square", icon_type: :solid %>
   <% end %>
-  <% if can_view_person_page? %>
+  <% if Current.can_view_person_subpages? %>
     <%= button_link "Schedule", :secondary, person_scheduling_path(@person, year: @year),
                     icon: "calendar", icon_type: :solid %>
   <% end %>

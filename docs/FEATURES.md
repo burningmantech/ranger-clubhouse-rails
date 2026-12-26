@@ -60,6 +60,7 @@ Owner: `ApplicationController` + `Authentication` (`app/controllers/application_
 Touches: `sessions` (w), `person` (w), `person_page_visit` (w), `action_logs` (w)
 Verify: `test/lib/authorization/gates_test.rb`, `test/controllers/concerns/person_concern_test.rb`, `test/controllers/admin/error_logs_controller_test.rb`, `test/controllers/bmid/badges_controller_test.rb`, `test/controllers/sessions_controller_test.rb`
 Trap: `authorize_role` only sets a class_attribute, so a later call (concern or subclass) replaces the list rather than narrowing it, and it takes no `only:`/`except:` — gate per action with `authorize_ability` or a before_action calling `not_authorized_redirect`.
+Trap: a list naming `TRAINING_INTERFACE` also admits a seasonal trainer, who gets it from `TRAINING_INTERFACE_SEASONAL` (`RoleManager::CONFERRED_ROLES`). `granted_only: true` on `authorize_role` or `authorize_ability` keeps them out (`RoleManager#has_granted_role?`); a menu item or link then asks `Current.has_granted_role?`. In use on the person pages, People by Location, the People Location Map and forced In-Person Training sign-ups.
 Trap: `ApplicationController` never runs `setup_year`: without `before_action :setup_year` (`self.year_floor` before 1998, `self.allow_all_years` for "All", `year_ceiling` for a year after the current one) `@year` stays nil; `require_current_year_for` needs `current_year_selected?`, only in `PersonConcern`.
 
 ### Error pages: Page Not Found & the crash page (NotFoundPage, ErrorPages)
@@ -116,6 +117,7 @@ Owner: `PersonConcern` (`app/controllers/concerns/person_concern.rb`), `HqConcer
 Touches: `person`, `person_event`, `person_banner`, `email_suppression`, `person_message`, `person_photo`, `timesheet`, `setting`
 Verify: `test/controllers/concerns/person_concern_test.rb`, `test/controllers/hq/index_controller_test.rb`, `test/controllers/teams_positions/roster_management_controller_test.rb`
 Trap: Re-calling `authorize_role` on a person page replaces `VIEW_ROLES`, often with other roles (`EDIT_ACCESS_DOCS`, `EDIT_BMIDS`, `INTAKE`, `REGIONAL_MANAGEMENT`, `TIMESHEET_MANAGEMENT`, `VIEW_PII`); `LinkHelper#can_view_person_page?` still reads `VIEW_ROLES`.
+Trap: `TRAINING_INTERFACE_SEASONAL` passes `VIEW_ROLES` through the `TRAINING_INTERFACE` it confers, but opens the Overview alone: `PersonConcern` gates with `granted_only: true`, and `PersonController` calls `authorize_role VIEW_ROLES` again without it. A link to a page under `/person/:id` asks `Current.can_view_person_subpages?`, not `can_view_person_page?`.
 Trap: the email banner in `person/_banners` (person page and HQ shell) reads the `email_suppression` row for the person's current address (`@email_suppression` from `PersonController#show`, `@hq_email_suppression` from `HqConcern#load_hq_shell`, looked up once); it names no address, since not every page role may see contact details, and offers the clear button only to `Current.has_role?([ADMIN, TECH_NINJA])` (`Person::EmailSuppressionHelper`) — `PersonConcern#can_edit_permissions?` does not exist on HQ controllers. A row stays when the address changes, so the banner goes with the old address and comes back if the person returns to it.
 Trap: `HqConcern#load_hq_shell` consumes `session[:hq_warned_person_id]` — turbo-stream, redirect and download actions must `skip_before_action :load_hq_shell`; prefix new shell ivars `hq_`, since shared-concern pages assign `@summary` and friends.
 
@@ -141,7 +143,7 @@ Owner: `Scheduling::Signup` (`app/lib/scheduling/signup.rb`; `Signup::Bulk`, `Ac
 Touches: `person_slot` (w), `slot` (w), `action_logs` (w), `person` (w), `person_position`, `position`, `person_event`, `person_agreement`, `person_online_course`, `document`, `setting`
 Verify: `test/lib/scheduling/signup_characterization_test.rb`, `test/lib/scheduling/capacity_characterization_test.rb`, `test/lib/scheduling/signup_bulk_characterization_test.rb`, `test/lib/scheduling/verdict_test.rb`, `test/controllers/me/available_sign_ups_controller_test.rb`
 Trap: `slot.signed_up` is a counter only `Scheduling::ActiveRecordSlotStore` maintains — a direct `PersonSlot.create!` (tests too) leaves it stale; reports count `person_slot` rows instead.
-Trap: `can_force_schedule_change` (public as `Signup.can_force?(slot)`, for adds) reads the actor's roles (`Current.has_role?`), not the subject's: Admin anywhere, Mentor or Mentor Interface Event on Alpha slots, the composed ART trainer role on ART slots; In-Person Training: Trainer force-adds, Trainer or Training Seasonal force-removes.
+Trap: `can_force_schedule_change` (public as `Signup.can_force?(slot)`, for adds) reads the actor's roles (`Current.has_role?`), not the subject's: Admin anywhere, Mentor or Mentor Interface Event on Alpha slots, the composed ART trainer role on ART slots; In-Person Training: Trainer force-adds (`Current.has_granted_role?`, so not through Training Seasonal), Trainer or Training Seasonal force-removes.
 Trap: Person › Schedule Audit Log badges the `data` flags of the `person-slot-add` / `person-slot-remove` rows; renaming or adding one is covered under that entry.
 
 ### Schedule queries (Scheduling::Query, Permission, Summaries)
@@ -1040,7 +1042,7 @@ Trap: `Me::PersonalVehiclesController` skips `authorize_status` and builds no `V
 
 ## Person Manage: account & identity
 
-Every controller includes `PersonConcern`: `set_person` loads `params[:person_id] || params[:id]`; `authorize_role VIEW_ROLES` admits Person › Overview's Gate roles. `authorize_role` is last-call-wins: a controller's own call *replaces* VIEW_ROLES, while `before_action` checks stack on top. No page has a year selector (present year); only `layout "person"` controllers (or `PersonController`) show the Person sidebar (`Menus::PERSON`).
+Every controller includes `PersonConcern`: `set_person` loads `params[:person_id] || params[:id]`; `authorize_role VIEW_ROLES` admits Person › Overview's Gate roles, except that a seasonal trainer gets the Overview alone (Shared engines › Person pages). `authorize_role` is last-call-wins: a controller's own call *replaces* VIEW_ROLES, while `before_action` checks stack on top. No page has a year selector (present year); only `layout "person"` controllers (or `PersonController`) show the Person sidebar (`Menus::PERSON`).
 
 ### Person › Overview
 Reach it: `GET /person/:id` → Person sidebar › Essentials › Overview, and callsign links passing `can_view_person_page?`; Switch to HQ Interface `GET /person/:person_id/redirect_to_hq`; Teams & Positions › View History `GET /person/:person_id/membership/history`; the Overview's rail › Resend Welcome Message `POST /person/:person_id/resend_welcome`, Reset Onboarding Tour `POST /person/:person_id/reset_onboarding`; email banner › Clear Bounce Report / Clear Spam Report `POST /person/:person_id/email-suppression/clear` (also in the HQ shell); Contact Details › Geocoding › Edit Geocoding `GET /person/:person_id/geocoding` (Admin only, via `Person::GeocodingController`)
@@ -1088,7 +1090,7 @@ Trap: task bodies are Me › Dashboard's shared `app/views/dashboard_tasks/_*` p
 
 ### Person › Profile
 Reach it: `GET /person/:person_id/profile` → Person sidebar › Account & Admin › Profile; edit `GET /person/:person_id/profile/:section_id/edit`; save `PATCH /person/:person_id/profile/:section_id`
-Gate: `ADMIN`, `VC`, `EVENT_MANAGEMENT`, `EVENT_MANAGEMENT_ON_PLAYA`, `VIEW_PII` (replaces VIEW_ROLES); edit/save also `can_edit_profile?` (`ADMIN`, `VC`) plus per-section visibility (menu: no visible_if, so `MENTOR`, `TRAINER`, `SHIFT_MANAGEMENT` see it and are bounced)
+Gate: `ADMIN`, `VC`, `EVENT_MANAGEMENT`, `EVENT_MANAGEMENT_ON_PLAYA`, `VIEW_PII` (replaces VIEW_ROLES); edit/save also `can_edit_profile?` (`ADMIN`, `VC`) plus per-section visibility (menu: the same five roles)
 Controller: `app/controllers/person/profiles_controller.rb` (`show`; `edit`, `update` from `ProfileSubjectConcern`)
 Owner: `ProfileSubjectConcern` (`app/controllers/concerns/profile_subject_concern.rb`), `ProfilePolicyConcern` (`app/controllers/concerns/profile_policy_concern.rb`), `Person` (`app/models/person.rb`)
 Touches: `person` (w), `email_history` (w), `action_logs` (w), `person_event`, `person_alert`, `person_language`, `person_photo`, `swag`
@@ -1281,7 +1283,7 @@ Trap: Despite `Membership.update_positions_for_person`'s VC/Mentor comment, only
 
 ### Person › Teams & Positions History
 Reach it: `GET /person/:person_id/membership/history` → Person › Overview › Teams & Positions › View History (not in the sidebar)
-Gate: PersonConcern::VIEW_ROLES, the gate of the Overview section that links here — ruled 2026-10-28 over Clubhouse 2's `PersonTeamLogPolicy` / `PersonPositionLogPolicy` (Admin, Event Management or the person themself), since the section already shows every viewer today's lists and this page adds only the dates
+Gate: PersonConcern::VIEW_ROLES, the gate of the Overview section that links here, but not a seasonal trainer, who is not shown the link — ruled 2026-10-28 over Clubhouse 2's `PersonTeamLogPolicy` / `PersonPositionLogPolicy` (Admin, Event Management or the person themself), since the section already shows every viewer today's lists and this page adds only the dates
 Controller: `app/controllers/person/membership_history_controller.rb` (`show`)
 Owner: `MembershipHistory` (`app/lib/membership_history.rb`), `Person::MembershipHistoryHelper` (`app/helpers/person/membership_history_helper.rb`)
 Touches: `person_team_log`, `person_position_log`, `person_team`, `person_position`, `team`, `position`
@@ -1324,7 +1326,7 @@ Trap: A writer admitted on `MENTOR_INTERFACE_EVENT` alone opens no person page, 
 
 ### Person › Mentoring
 Reach it: `GET /person/:person_id/mentoring` → Person › Training & History › Mentoring; status change `PATCH /person/:person_id/mentoring`
-Gate: PersonConcern list, then `index`: `ADMIN`, `MENTOR`, `EVENT_MANAGEMENT`, `EVENT_MANAGEMENT_ON_PLAYA` (`ensure_can_view`); `update`: `ADMIN`, `MENTOR` (`ensure_can_update`) (menu: no visible_if — `TRAINER`, `VC`, `SHIFT_MANAGEMENT` see the link and are bounced)
+Gate: PersonConcern list, then `index`: `ADMIN`, `MENTOR`, `EVENT_MANAGEMENT`, `EVENT_MANAGEMENT_ON_PLAYA` (`ensure_can_view`); `update`: `ADMIN`, `MENTOR` (`ensure_can_update`) (menu: the `index` roles)
 Controller: `app/controllers/person/mentoring_controller.rb` (`update`; `index` from `MentoringConcern`)
 Owner: `PersonMentor` (`app/models/person_mentor.rb`), `PersonMentorStatusForm` (`app/forms/person_mentor_status_form.rb`), `MentoringConcern` (`app/controllers/concerns/mentoring_concern.rb`), `ArtMentoring::PersonHistory` (`app/lib/art_mentoring/person_history.rb`) for the ART sections
 Touches: `person_mentor` (w), `person`, `person_photo`, `person_fka`, `timesheet`, `position`
@@ -2536,7 +2538,7 @@ Trap: A typed-in language stores `PersonLanguage::LANGUAGE_NAME_CUSTOM` in `lang
 
 ### People by Location
 Reach it: `GET /people/people-by-location` → People › People Menu › People by Location; country `GET /people/people-by-location/country/:country` (each level exports `.csv`)
-Gate: `ADMIN`, `MENTOR`, `TRAINER`, `VC`
+Gate: `ADMIN`, `MENTOR`, `TRAINER`, `VC` (`granted_only: true`: not a seasonal trainer)
 Controller: `app/controllers/people/people_by_location_controller.rb` (`index`, `country`)
 Owner: `PeopleByLocationReport` (`app/lib/reports/people_by_location_report.rb`), `People::PeopleByLocationHelper` (`app/helpers/people/people_by_location_helper.rb`)
 Touches: `person`, `person_slot`, `slot`, `timesheet`
@@ -2555,7 +2557,7 @@ Trap: The `:status` segment is `PeopleByStatusReport.slug(status)` (`past-prospe
 
 ### People Location Map
 Reach it: `GET /people/location-map` → People › People Menu › People Location Map (filters as `filter[...]`; CSV is the same GET as `.csv`); a bubble opens `GET /people/location-map/area?lat=&lng=` (same filters) in the `modal` frame
-Gate: `PeopleLocationMapReport.viewable_by?` (`ADMIN`, `MENTOR`, `TRAINER`, `VC`, or any role composed on `ART_TRAINER_BASE`), asked by the controller and the menu item; `area` takes the People by Location roles alone (`authorize_ability :see_area_people`)
+Gate: `PeopleLocationMapReport.viewable_by?` (`ADMIN`, `MENTOR`, `TRAINER`, `VC`, or any role composed on `ART_TRAINER_BASE`; not a seasonal trainer), asked by the controller and the menu item; `area` takes the People by Location roles alone (`authorize_ability :see_area_people`)
 Controller: `app/controllers/people/location_map_controller.rb` (`index` html + csv via `CsvExportConcern`; `area`, one bubble's callsigns and statuses; `layout "people"`)
 Owner: `PeopleLocationMapReport` (`app/lib/reports/people_location_map_report.rb`), `People::LocationMapHelper` (`app/helpers/people/location_map_helper.rb`), `location_map_controller.js` (`app/javascript/controllers/location_map_controller.js`)
 Touches: `person`, `position`, `slot`, `person_slot`, `trainee_status`, `setting` (`Setting::GOOGLE_MAPS_BROWSER_KEY`, `Setting::GOOGLE_MAPS_MAP_ID`, `Setting::GOOGLE_GEOCODING_API`)

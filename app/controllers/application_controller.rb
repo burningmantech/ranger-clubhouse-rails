@@ -137,7 +137,8 @@ class ApplicationController < ActionController::Base
 
   def authorization_role_gatekeeper
     allowed_roles = self.class.authorized_roles
-    return if allowed_roles.nil? || Current.has_role?(allowed_roles)
+    return if allowed_roles.nil?
+    return if self.class.authorized_roles_granted_only ? Current.has_granted_role?(allowed_roles) : Current.has_role?(allowed_roles)
 
     not_authorized_redirect(self.class.authorized_roles_message)
   end

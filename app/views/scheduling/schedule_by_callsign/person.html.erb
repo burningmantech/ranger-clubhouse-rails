@@ -33,6 +33,8 @@
   <% if can_view_person_page? %>
     <%= button_link "Account", :secondary, person_path(@person),
                     icon: "user", icon_type: :solid %>
+  <% end %>
+  <% if Current.can_view_person_subpages? %>
     <%= button_link "Schedule", :secondary, person_scheduling_path(@person, year: @year),
                     icon: "calendar", icon_type: :solid %>
   <% end %>
