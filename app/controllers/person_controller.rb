@@ -3,6 +3,9 @@
 class PersonController < ApplicationController
   include PersonConcern
 
+  # The Overview is the one person page a seasonal trainer may open.
+  authorize_role VIEW_ROLES
+
   # admin: false -- Clubhouse 2's PersonPolicy#delete admits Tech Ninja alone, and
   # that policy has no before hook letting Admin through. The same gate answers the
   # Delete Account item in person/_actions, so the rail and the guard cannot disagree.

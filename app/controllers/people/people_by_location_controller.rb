@@ -11,8 +11,9 @@ class People::PeopleByLocationController < ApplicationController
   layout "people"
 
   # The four roles that plan, train, and recruit -- the people who need to know
-  # where the Rangers are coming from.
+  # where the Rangers are coming from. A seasonal trainer is not one of them.
   authorize_role [Role::ADMIN, Role::MENTOR_INTERFACE, Role::TRAINING_INTERFACE, Role::VC_INTERFACE],
+                 granted_only: true,
                  message: "Admin, Mentor, Trainer, or VC role required to view people by location."
 
   before_action :setup_year

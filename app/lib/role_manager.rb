@@ -81,6 +81,11 @@ class RoleManager
     (@directly_assign_roles & Array(role_or_roles)).any?
   end
 
+  # In effect and granted to the person, not brought along by another permission (CONFERRED_ROLES).
+  def has_granted_role?(role_or_roles)
+    (@roles & @granted_roles & Array(role_or_roles)).any?
+  end
+
   # Does the person hold any permission built on the given base -- any ART
   # Survey Mgmt permission, say, whichever training it was composed for?
   def has_role_base?(base)

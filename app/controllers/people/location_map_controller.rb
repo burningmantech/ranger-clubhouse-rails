@@ -12,7 +12,8 @@ class People::LocationMapController < ApplicationController
   # Names beside a place are People by Location's to show, so its roles see them
   # and an ART trainer, who reaches this page for its counts, does not.
   authorize_ability :see_area_people, only: :area,
-                    roles: People::PeopleByLocationController.authorized_roles, deny_to: :me_root_path,
+                    roles: People::PeopleByLocationController.authorized_roles, granted_only: true,
+                    deny_to: :me_root_path,
                     message: "Admin, Mentor, Trainer, or VC role required to see who is in an area."
   before_action :load_result
 

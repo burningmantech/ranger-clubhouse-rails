@@ -337,8 +337,8 @@ module Scheduling
           is_trainer = true
         elsif is_signup
           # Per TA 2023 - T.A. cadre members now only have the Trainer role, all other trainers have Training Seasonal.
-          # Allow the real Training role to force add trainees.
-          if Current.has_role?(Role::TRAINING_INTERFACE)
+          # Allow the real Training role to force add trainees, not the one Training Seasonal brings along.
+          if Current.has_granted_role?(Role::TRAINING_INTERFACE)
             return [true, true]
           end
         else

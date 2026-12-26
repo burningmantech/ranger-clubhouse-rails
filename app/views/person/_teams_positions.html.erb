@@ -1,7 +1,7 @@
 <%# locals: (person:, person_membership:) %>
 <%= ui_section "Teams & Positions", icon: "people-group", icon_type: :solid,
-               action: { partial: "person/teams_positions_actions",
-                         locals: { person: } } do %>
+               action: ({ partial: "person/teams_positions_actions",
+                          locals: { person: } } if Current.can_view_person_subpages?) do %>
   <% if person_membership.teams.empty? %>
     <%= ui_empty_state "No team memberships.", icon: "people-group", icon_type: :solid %>
   <% else %>

@@ -592,6 +592,14 @@ class Person < ApplicationRecord
     @role_manager.has_role?(role_or_roles)
   end
 
+  # Roles granted in their own right (RoleManager#has_granted_role?).
+  def has_granted_role?(role_or_roles)
+    return Current.has_granted_role?(role_or_roles) if Current.person_id == id
+
+    @role_manager ||= RoleManager.retrieve(self)
+    @role_manager.has_granted_role?(role_or_roles)
+  end
+
   # The roles before an unsigned NDA wiped them (RoleManager#has_raw_role?).
   def has_raw_role?(role_or_roles)
     return Current.has_raw_role?(role_or_roles) if Current.person_id == id

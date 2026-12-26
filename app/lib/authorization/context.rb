@@ -14,6 +14,7 @@ module Authorization
 
     def admin? = Current.admin?
     def has_role?(roles) = Current.has_role?(roles)
+    def has_granted_role?(roles) = Current.has_granted_role?(roles)
     def has_event_management? = Current.has_event_management?
     def event_management? = Current.event_management?
     def current_year? = @controller.send(:current_year_selected?)

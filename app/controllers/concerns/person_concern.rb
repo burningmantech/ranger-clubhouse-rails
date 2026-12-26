@@ -28,7 +28,8 @@ module PersonConcern
 
   included do
     before_action :set_person
-    authorize_role VIEW_ROLES
+    # granted_only keeps a seasonal trainer out; PersonController lets them in to the Overview.
+    authorize_role VIEW_ROLES, granted_only: true
     helper_method :can_manage_callsign_or_status?
     helper_method :can_see_contact_info?
     helper_method :can_edit_permissions?

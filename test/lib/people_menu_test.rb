@@ -111,6 +111,13 @@ class PeopleMenuTest < ActiveSupport::TestCase
     end
   end
 
+  test "a seasonal trainer sees nothing here" do
+    holder = person(:inactive_ranger)
+    grant_seasonal_trainer(holder)
+
+    assert_empty titles_for(Role::TRAINING_INTERFACE_SEASONAL, holder)
+  end
+
   test "an ART trainer sees the location map and nothing else here" do
     role_id = Role::ART_TRAINER_BASE | Position::GREEN_DOT_TRAINING
     ensure_role(role_id, "ART Green Dot Interface")

@@ -112,6 +112,31 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "a seasonal trainer reaches neither the report nor who is in an area" do
+    grant_seasonal_trainer(@outsider)
+    sign_in_as(@outsider)
+
+    [people_location_map_path, people_location_map_path(format: :csv), people_location_map_area_path].each do |path|
+      get path
+      assert_redirected_to me_root_path, "#{path} opened"
+    end
+  end
+
+  test "a seasonal trainer who is an ART trainer reaches the counts, not the people" do
+    role_id = Role::ART_TRAINER_BASE | Position::GREEN_DOT_TRAINING
+    ensure_role(role_id, "ART Green Dot Interface")
+    grant_role(@outsider, role_id)
+    grant_seasonal_trainer(@outsider)
+    sign_in_as(@outsider)
+
+    get people_location_map_path
+    assert_response :success
+    assert_select "a[href='#{people_by_location_path}']", count: 0
+
+    get people_location_map_area_path
+    assert_redirected_to me_root_path
+  end
+
   test "another permission composed from an ART does not open the report" do
     role_id = Role::SURVEY_MANAGEMENT_BASE | Position::GREEN_DOT_TRAINING
     ensure_role(role_id, "ART Green Dot Survey Mgmt")

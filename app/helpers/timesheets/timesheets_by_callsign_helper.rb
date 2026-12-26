@@ -30,8 +30,8 @@ module Timesheets::TimesheetsByCallsignHelper
   # Read off the controller that enforces it rather than restated here. Today
   # this page and /person/:id/timesheets admit the same three roles, and a
   # hard-coded true is a link that keeps promising the page after one of them
-  # narrows its gate. (can_view_person_page? covers the Account and Schedule
-  # links, which run on PersonConcern::VIEW_ROLES instead.)
+  # narrows its gate. (can_view_person_page? covers the Account link, and
+  # Current.can_view_person_subpages? the Schedule one.)
   def person_timesheets_readable?
     Current.has_role?(Person::TimesheetsController.authorized_roles)
   end
