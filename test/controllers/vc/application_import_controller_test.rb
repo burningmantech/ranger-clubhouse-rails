@@ -130,13 +130,13 @@ class Vc::ApplicationImportControllerTest < ActionDispatch::IntegrationTest
   test "a Salesforce sign-in failure renders the error callout" do
     sign_in_as(@admin)
 
-    # No connector stub: the test database has no SFprd* settings, so the
+    # No connector stub: the test database has no Salesforce* settings, so the
     # real connector fails auth before any network traffic.
     post vc_application_import_preview_path
 
     assert_response :unprocessable_entity
     assert_match "Could Not Sign In to Salesforce", response.body
-    assert_match "SFprdAuthUrl", response.body
+    assert_match "SalesforceAuthUrl", response.body
   end
 
   test "query failures render their table with the CSV download" do

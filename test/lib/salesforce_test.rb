@@ -60,8 +60,8 @@ class SalesforceTest < ActiveSupport::TestCase
 
     assert_not sf.auth
     assert_match "Salesforce settings are blank", sf.error_message
-    assert_match "SFprdAuthUrl", sf.error_message
-    assert_match "SFprdPassword", sf.error_message
+    assert_match "SalesforceAuthUrl", sf.error_message
+    assert_match "SalesforcePassword", sf.error_message
   end
 
   test "auth posts the password grant and stores the token" do
@@ -302,11 +302,11 @@ class SalesforceTest < ActiveSupport::TestCase
 
   def create_sf_settings(auth_url: "https://auth.example")
     {
-      Setting::SF_PRD_AUTH_URL => auth_url,
-      Setting::SF_PRD_CLIENT_ID => "client-id",
-      Setting::SF_PRD_CLIENT_SECRET => "client-secret",
-      Setting::SF_PRD_USERNAME => "sf-user",
-      Setting::SF_PRD_PASSWORD => "sf-password-token"
+      Setting::SALESFORCE_AUTH_URL => auth_url,
+      Setting::SALESFORCE_CLIENT_ID => "client-id",
+      Setting::SALESFORCE_CLIENT_SECRET => "client-secret",
+      Setting::SALESFORCE_USERNAME => "sf-user",
+      Setting::SALESFORCE_PASSWORD => "sf-password-token"
     }.each { |name, value| Setting.create!(name: name, value: value) }
   end
 

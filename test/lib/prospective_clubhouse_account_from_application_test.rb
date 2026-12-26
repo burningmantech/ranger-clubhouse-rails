@@ -594,7 +594,7 @@ class ProspectiveClubhouseAccountFromApplicationTest < ActiveSupport::TestCase
   # The dev database holds live production Salesforce credentials, so a preview
   # must never build a connector even with writebacks enabled.
   test "a preview never contacts Salesforce" do
-    enable(Setting::SF_ENABLE_WRITEBACKS)
+    enable(Setting::SALESFORCE_ENABLE_WRITEBACKS)
     fake = FakeSalesforceConnector.new
     fake.define_singleton_method(:auth) { raise "Salesforce must not be contacted" }
 
@@ -621,7 +621,7 @@ class ProspectiveClubhouseAccountFromApplicationTest < ActiveSupport::TestCase
   end
 
   test "a commit writes the account back to Salesforce" do
-    enable(Setting::SF_ENABLE_WRITEBACKS)
+    enable(Setting::SALESFORCE_ENABLE_WRITEBACKS)
     fake = FakeSalesforceConnector.new
 
     result = execute(commit: true, connector: fake).first
@@ -638,7 +638,7 @@ class ProspectiveClubhouseAccountFromApplicationTest < ActiveSupport::TestCase
   end
 
   test "converting an existing account reports an update to Salesforce" do
-    enable(Setting::SF_ENABLE_WRITEBACKS)
+    enable(Setting::SALESFORCE_ENABLE_WRITEBACKS)
     match_existing_account(person(:auditor_ranger))
     fake = FakeSalesforceConnector.new
 
@@ -648,7 +648,7 @@ class ProspectiveClubhouseAccountFromApplicationTest < ActiveSupport::TestCase
   end
 
   test "a failed writeback rolls back that account but not the batch" do
-    enable(Setting::SF_ENABLE_WRITEBACKS)
+    enable(Setting::SALESFORCE_ENABLE_WRITEBACKS)
     holder = person(:retired_ranger)
     original_callsign = holder.callsign
     prospective_application(:approved_ready).update_columns(approved_handle: original_callsign)
@@ -674,7 +674,7 @@ class ProspectiveClubhouseAccountFromApplicationTest < ActiveSupport::TestCase
   end
 
   test "a Salesforce sign-in failure abandons the whole batch" do
-    enable(Setting::SF_ENABLE_WRITEBACKS)
+    enable(Setting::SALESFORCE_ENABLE_WRITEBACKS)
     fake = FakeSalesforceConnector.new(auth_result: false)
 
     batch = nil
@@ -771,7 +771,7 @@ class ProspectiveClubhouseAccountFromApplicationTest < ActiveSupport::TestCase
   end
 
   test "with writebacks on and only web rows, no Salesforce sign-in is attempted" do
-    enable(Setting::SF_ENABLE_WRITEBACKS)
+    enable(Setting::SALESFORCE_ENABLE_WRITEBACKS)
     web_application
 
     fake = FakeSalesforceConnector.new
@@ -790,7 +790,7 @@ class ProspectiveClubhouseAccountFromApplicationTest < ActiveSupport::TestCase
   end
 
   test "a mixed batch with writebacks on writes back only the Salesforce rows" do
-    enable(Setting::SF_ENABLE_WRITEBACKS)
+    enable(Setting::SALESFORCE_ENABLE_WRITEBACKS)
     sf_app = prospective_application(:approved_ready)
     web_app = duplicate_application(email: "web.mixed@example.com", handle: "Leeward")
     web_app.update_columns(bpguid: nil, sfuid: "", salesforce_id: "", salesforce_name: "")

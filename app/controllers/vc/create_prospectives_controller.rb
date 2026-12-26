@@ -34,9 +34,9 @@ class Vc::CreateProspectivesController < ApplicationController
   # Both flags change what a commit actually does, so the page states them
   # before the operator presses the button.
   def load_settings
-    settings = Setting.get_value([Setting::SEND_WELCOME_EMAIL, Setting::SF_ENABLE_WRITEBACKS])
+    settings = Setting.get_value([Setting::SEND_WELCOME_EMAIL, Setting::SALESFORCE_ENABLE_WRITEBACKS])
     @send_welcome_email = settings[Setting::SEND_WELCOME_EMAIL]
-    @sf_writebacks = settings[Setting::SF_ENABLE_WRITEBACKS]
+    @sf_writebacks = settings[Setting::SALESFORCE_ENABLE_WRITEBACKS]
   end
 
   # Results are transient -- a GET cannot re-derive them without re-running

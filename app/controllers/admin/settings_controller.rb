@@ -16,7 +16,7 @@ class Admin::SettingsController < ApplicationController
   def index
     @form = SettingsSearchForm.new(filter: params[:filter])
     @settings = Setting.find_for_query(filter: @form.filter)
-    @groups = @settings.group_by(&:group).sort_by { |group, _| Setting::GROUPS.keys.index(group) }
+    @groups = @settings.group_by(&:group).sort_by { |group, _| Setting::GROUPS.fetch(group) }
     # The setting just saved, which the page scrolls to; any other value is ignored.
     @focus_setting = @settings.map(&:name).find { |name| name == params[:setting] }
   end

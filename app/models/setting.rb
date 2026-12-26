@@ -21,7 +21,7 @@ class Setting < ApplicationRecord
   ALLOW_SIGNUPS_WITHOUT_PHOTO = "AllowSignupsWithoutPhoto"
   ALL_YOU_CAN_EAT_EVENT_WEEK_THRESHOLD = "AllYouCanEatEventWeekThreshold"
   ALL_YOU_CAN_EAT_EVENT_PERIOD_THRESHOLD = "AllYouCanEatEventPeriodThreshold"
-  AUDITOR_REGISTRATION_DISABLED = "AuditorRegistrationDisabled"
+  AUDITOR_REGISTRATION_ENABLED = "AuditorRegistrationEnabled"
   BROADCAST_CLUBHOUSE_NOTIFY = "BroadcastClubhouseNotify"
   BROADCAST_CLUBHOUSE_SANDBOX = "BroadcastClubhouseSandbox"
   BROADCAST_MAIL_SANDBOX = "BroadcastMailSandbox"
@@ -69,12 +69,12 @@ class Setting < ApplicationRecord
   SANDMAN_REQUIRE_PERIMETER_EXP_WITHIN_YEARS = "SandmanRequirePerimeterExpWithinYears"
   SES_MAX_SEND_RATE = "SesMaxSendRate"
   SES_SNS_TOPIC_ARN = "SesSnsTopicArn"
-  SF_ENABLE_WRITEBACKS = "SFEnableWritebacks"
-  SF_PRD_AUTH_URL = "SFprdAuthUrl"
-  SF_PRD_CLIENT_ID = "SFprdClientId"
-  SF_PRD_CLIENT_SECRET = "SFprdClientSecret"
-  SF_PRD_PASSWORD = "SFprdPassword"
-  SF_PRD_USERNAME = "SFprdUsername"
+  SALESFORCE_ENABLE_WRITEBACKS = "SalesforceEnableWritebacks"
+  SALESFORCE_AUTH_URL = "SalesforceAuthUrl"
+  SALESFORCE_CLIENT_ID = "SalesforceClientId"
+  SALESFORCE_CLIENT_SECRET = "SalesforceClientSecret"
+  SALESFORCE_PASSWORD = "SalesforcePassword"
+  SALESFORCE_USERNAME = "SalesforceUsername"
   SC_TICKET_THRESHOLD = "ScTicketThreshold"
   SEND_WELCOME_EMAIL = "SendWelcomeEmail"
   SHIFT_MANAGEMENT_SELF_ENABLED = "ShiftManagementSelfEnabled"
@@ -118,8 +118,8 @@ class Setting < ApplicationRecord
   VOLUNTEER_APPLICATION_ENABLED = "VolunteerApplicationEnabled"
   EVENT_MANAGEMENT_ON_PLAYA_ENABLED = "EventManagementOnPlayaEnabled"
 
-  # The sections of the System Settings page, in page order. Every setting below
-  # names one as its group.
+  # The sections of the System Settings page, which sorts them by title. Every
+  # setting below names one as its group.
   GROUPS = {
     event_season: "Event Season & Permissions",
     accounts: "Accounts & Applications",
@@ -162,11 +162,11 @@ class Setting < ApplicationRecord
       group: :provisions,
       default: 0
     },
-    AUDITOR_REGISTRATION_DISABLED => {
-      description: "Prevent Auditors from registering for an account in the Clubhouse",
+    AUDITOR_REGISTRATION_ENABLED => {
+      description: "Allow Auditors to register for an account in the Clubhouse",
       type: TYPE_BOOL,
       group: :accounts,
-      default: false
+      default: true
     },
     BROADCAST_CLUBHOUSE_NOTIFY => {
       description: "Enable RBS notification of new Clubhouse messages",
@@ -423,36 +423,36 @@ class Setting < ApplicationRecord
       type: TYPE_STRING,
       group: :broadcasts
     },
-    SF_ENABLE_WRITEBACKS => {
+    SALESFORCE_ENABLE_WRITEBACKS => {
       description: "Enable Salesforce Object Update",
       type: TYPE_BOOL,
       group: :salesforce
     },
-    SF_PRD_AUTH_URL => {
+    SALESFORCE_AUTH_URL => {
       description: "Salesforce Production Authentication URL",
       type: TYPE_STRING,
       group: :salesforce,
       is_credential: true
     },
-    SF_PRD_CLIENT_ID => {
+    SALESFORCE_CLIENT_ID => {
       description: "Salesforce Production Client ID",
       type: TYPE_STRING,
       group: :salesforce,
       is_credential: true
     },
-    SF_PRD_CLIENT_SECRET => {
+    SALESFORCE_CLIENT_SECRET => {
       description: "Salesforce Production Client Secret",
       type: TYPE_STRING,
       group: :salesforce,
       is_credential: true
     },
-    SF_PRD_PASSWORD => {
+    SALESFORCE_PASSWORD => {
       description: "Salesforce Production Password (login password + security token)",
       type: TYPE_STRING,
       group: :salesforce,
       is_credential: true
     },
-    SF_PRD_USERNAME => {
+    SALESFORCE_USERNAME => {
       description: "Salesforce Production Username",
       type: TYPE_STRING,
       group: :salesforce,

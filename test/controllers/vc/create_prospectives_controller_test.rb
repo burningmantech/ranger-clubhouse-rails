@@ -147,7 +147,7 @@ class Vc::CreateProspectivesControllerTest < ActionDispatch::IntegrationTest
 
   test "commit with writebacks on creates web-only applications without signing in to Salesforce" do
     sign_in_as(@admin)
-    Setting.create!(name: Setting::SF_ENABLE_WRITEBACKS, value: "true")
+    Setting.create!(name: Setting::SALESFORCE_ENABLE_WRITEBACKS, value: "true")
     prospective_application(:approved_ready).update_columns(
       bpguid: nil, sfuid: "", salesforce_id: "", salesforce_name: ""
     )
@@ -167,9 +167,9 @@ class Vc::CreateProspectivesControllerTest < ActionDispatch::IntegrationTest
 
   test "a Salesforce sign-in failure renders the error callout" do
     sign_in_as(@admin)
-    Setting.create!(name: Setting::SF_ENABLE_WRITEBACKS, value: "true")
+    Setting.create!(name: Setting::SALESFORCE_ENABLE_WRITEBACKS, value: "true")
 
-    # No connector stub: the test database has no SFprd* settings, so the
+    # No connector stub: the test database has no Salesforce* settings, so the
     # real connector fails auth before any network traffic.
     assert_no_difference "Person.count" do
       post vc_create_prospectives_commit_path
@@ -177,7 +177,7 @@ class Vc::CreateProspectivesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_entity
     assert_match "Could Not Sign In to Salesforce", response.body
-    assert_match "SFprdAuthUrl", response.body
+    assert_match "SalesforceAuthUrl", response.body
   end
 
   test "an application with problems is listed with its reason" do
@@ -234,7 +234,7 @@ class Vc::CreateProspectivesControllerTest < ActionDispatch::IntegrationTest
     # A failed writeback fails an application that passed every check. A value
     # the account would refuse no longer can: it ends invalid, not ready, and
     # the page would rightly say nothing was ready.
-    Setting.create!(name: Setting::SF_ENABLE_WRITEBACKS, value: "true")
+    Setting.create!(name: Setting::SALESFORCE_ENABLE_WRITEBACKS, value: "true")
 
     assert_no_difference "Person.count" do
       with_fake_connector(FakeSalesforceConnector.new(update_results: [false])) do

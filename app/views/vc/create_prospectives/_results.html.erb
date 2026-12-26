@@ -21,7 +21,7 @@
     <%= ui_callout_box :success do %>
       <strong><%= pluralize(summary[:created], "prospective account") %> created.</strong>
       <%= send_welcome_email ? "Welcome emails were sent." : "No welcome emails were sent — the SendWelcomeEmail setting is off." %>
-      <%= sf_writebacks ? "Salesforce records were updated." : "Salesforce records were not updated — the SFEnableWritebacks setting is off." %>
+      <%= sf_writebacks ? "Salesforce records were updated." : "Salesforce records were not updated — the SalesforceEnableWritebacks setting is off." %>
     <% end %>
   <% else %>
     <%= ui_callout_box :warning do %>

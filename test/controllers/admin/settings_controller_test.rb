@@ -13,13 +13,14 @@ class Admin::SettingsControllerTest < ActionDispatch::IntegrationTest
     sign_in_as(admin)
   end
 
-  test "the list shows every setting once, under its group, in page order" do
+  test "the list shows every setting once, under its group, sorted by title" do
     get admin_settings_path
 
     assert_response :success
-    assert_equal Setting::GROUPS.values, css_select("section[id^=settings-] [role=heading]").map { |title| title.text.strip }
+    assert_equal Setting::GROUPS.values.sort, css_select("section[id^=settings-] [role=heading]").map { |title| title.text.strip }
     assert_select "section[id^=settings-] tbody tr", Setting::DESCRIPTIONS.size
     assert_select "#settings-provisions tbody tr", text: /MealDates/
+    assert_select "tr#setting-MealDates td:first-child", text: /MealDates\s+#{Regexp.escape(Setting::DESCRIPTIONS[Setting::MEAL_DATES][:description])}/
     assert_select "a[href='#settings-setup-access-passes']", text: "Setup Access Passes"
   end
 
