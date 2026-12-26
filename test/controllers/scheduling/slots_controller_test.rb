@@ -6,6 +6,7 @@ class Scheduling::SlotsControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
   include TimesheetAdminTestHelper # ensure_role / grant_role
   include CacheTestHelper
+  include ReportCardTestHelper
   include ActiveSupport::Testing::TimeHelpers
 
   setup do
@@ -63,6 +64,11 @@ class Scheduling::SlotsControllerTest < ActionDispatch::IntegrationTest
     assert_select "body", text: /1 inactive/
     assert_select "body", text: /#{Regexp.escape(@other_position.title)}/
     assert_select "body", text: /Showing 2 positions with 3 slots/
+    assert_select "a[href=?]", scheduling_new_slot_pair_path(year: 2026),
+                  text: "Add Trainer/Training or Mentor/Mentee Pairs"
+    assert_match(/adds two slots at once/,
+                 card_answer("What does “Add Trainer/Training or Mentor/Mentee Pairs” do?"))
+    assert_match(/linked to its mentor slot/, card_answer("Are the two slots linked?"))
     # No EventDate record exists for the year.
     assert_select "body", text: /Pre-Event Slot Dates Are Not Set Up/
   end
@@ -84,6 +90,8 @@ class Scheduling::SlotsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "body", text: /No slots were found for 2024/
+    assert_match(/adds two slots at once/,
+                 card_answer("What does “Add Trainer/Training or Mentor/Mentee Pairs” do?"))
   end
 
   test "position page lists slots with linked slot details" do
@@ -144,7 +152,7 @@ class Scheduling::SlotsControllerTest < ActionDispatch::IntegrationTest
     slot = Slot.order(:id).last
     assert_equal 2026, slot.begins_year
     assert slot.active
-    assert_redirected_to scheduling_slots_position_path(@position.id, year: 2026, anchor: "slot-#{slot.id}")
+    assert_redirected_to scheduling_slots_position_path(@position.id, year: 2026, slot_id: slot.id)
     assert_equal "Slot created.", flash[:success]
   end
 
@@ -198,14 +206,60 @@ class Scheduling::SlotsControllerTest < ActionDispatch::IntegrationTest
     get scheduling_new_slot_path(year: 2025)
 
     assert_response :success
-    assert_select "body", text: /Not the Current Year/
+    assert_select "main", text: /Not the Current Year/
   end
 
   test "new for the current year has no prior year warning" do
     get scheduling_new_slot_path
 
     assert_response :success
-    assert_select "body", { text: /Not the Current Year/, count: 0 }
+    assert_select "main", { text: /Not the Current Year/, count: 0 }
+  end
+
+  test "new for next year has no prior year warning" do
+    get scheduling_new_slot_path(year: 2027)
+
+    assert_response :success
+    assert_select "h1", text: "Add Slot for 2027"
+    assert_select "main", { text: /Not the Current Year/, count: 0 }
+  end
+
+  test "index reaches next year, offers it in the selector, and falls back for a later year" do
+    create_slot(position: @position, begins: "2026-08-25 06:45", ends: "2026-08-25 12:00")
+    create_slot(position: @other_position, begins: "2027-08-25 06:45", ends: "2027-08-25 12:00")
+
+    get scheduling_slots_path(year: 2027)
+
+    assert_response :success
+    assert_select "h1", text: "2027 Slots"
+    assert_select "select[name=year] option[value='2027']"
+    assert_select "main", text: /#{Regexp.escape(@other_position.title)}/
+    assert_select "main", text: /#{Regexp.escape(@position.title)}/, count: 0
+
+    get scheduling_slots_path(year: 2028)
+
+    assert_response :success
+    assert_select "h1", text: "2026 Slots"
+    assert_select "main", text: /#{Regexp.escape(@position.title)}/
+    assert_select "main", text: /#{Regexp.escape(@other_position.title)}/, count: 0
+  end
+
+  test "create refuses negative max, oversized max, and unknown timezone with 422" do
+    base = { position_id: @position.id, description: "Sunset", begins: "2026-08-27 18:00",
+             ends: "2026-08-27 20:00", timezone: "America/Los_Angeles", max: 5 }
+
+    [
+      [{ max: -1 }, /Max sign-ups must be greater than or equal to 0\./],
+      [{ max: "99999999999999999999" }, /Max sign-ups must be less than or equal to 10000\./],
+      [{ timezone: "Mars/Olympus" }, /Pick a timezone from the list\./]
+    ].each do |override, pattern|
+      assert_no_difference "Slot.count" do
+        post scheduling_slots_path, params: { slot: base.merge(override) }
+      end
+
+      assert_response :unprocessable_entity
+      assert_select "body", text: pattern
+    end
   end
 
   test "updates a slot" do
@@ -213,8 +267,50 @@ class Scheduling::SlotsControllerTest < ActionDispatch::IntegrationTest
 
     patch scheduling_slot_path(slot), params: { slot: { description: "Renamed" } }
 
-    assert_redirected_to scheduling_slots_position_path(@position.id, year: 2026, anchor: "slot-#{slot.id}")
+    assert_redirected_to scheduling_slots_position_path(@position.id, year: 2026, slot_id: slot.id)
     assert_equal "Renamed", slot.reload.description
+  end
+
+  test "clearing a multiplier link survives a validation error and clears on retry" do
+    mentor_slot = create_slot(position: @other_position, description: "Mentor shift")
+    slot = create_slot(position: @position, trainer_slot_id: mentor_slot.id)
+
+    patch scheduling_slot_path(slot, year: 2026), params: {
+      slot: { trainer_slot_id: "", begins: "2026-08-25 12:00", ends: "2026-08-25 06:00" }
+    }
+
+    assert_response :unprocessable_entity
+    assert_select "select[name='slot[trainer_slot_id]'] option[value='']", text: "(no multiplier slot)"
+    assert_select "select[name='slot[trainer_slot_id]'] option[value=?]", mentor_slot.id.to_s
+    assert_select "select[name='slot[trainer_slot_id]'] option[selected]", count: 0
+
+    patch scheduling_slot_path(slot, year: 2026), params: {
+      slot: { trainer_slot_id: "", begins: "2026-08-25 06:45", ends: "2026-08-25 12:00" }
+    }
+
+    assert_redirected_to scheduling_slots_position_path(@position.id, year: 2026, slot_id: slot.id)
+    assert_nil slot.reload.trainer_slot_id
+  end
+
+  test "clearing a parent link survives a validation error and clears on retry" do
+    parent_slot = create_slot(position: @other_position, description: "Parent shift")
+    slot = create_slot(position: @position, parent_signup_slot_id: parent_slot.id)
+
+    patch scheduling_slot_path(slot, year: 2026), params: {
+      slot: { parent_signup_slot_id: "", begins: "2026-08-25 12:00", ends: "2026-08-25 06:00" }
+    }
+
+    assert_response :unprocessable_entity
+    assert_select "select[name='slot[parent_signup_slot_id]'] option[value='']", text: "(no parent slot)"
+    assert_select "select[name='slot[parent_signup_slot_id]'] option[value=?]", parent_slot.id.to_s
+    assert_select "select[name='slot[parent_signup_slot_id]'] option[selected]", count: 0
+
+    patch scheduling_slot_path(slot, year: 2026), params: {
+      slot: { parent_signup_slot_id: "", begins: "2026-08-25 06:45", ends: "2026-08-25 12:00" }
+    }
+
+    assert_redirected_to scheduling_slots_position_path(@position.id, year: 2026, slot_id: slot.id)
+    assert_nil slot.reload.parent_signup_slot_id
   end
 
   test "save as new clones the form values without links and keeps the original" do
@@ -269,6 +365,30 @@ class Scheduling::SlotsControllerTest < ActionDispatch::IntegrationTest
     assert_select "tr#slot-#{morning.id}", count: 0
     # The dropdown lists every description for the position, filtered or not.
     assert_select "select[name='description'] option", text: "Morning"
+  end
+
+  test "position page renders scroll-to-element only for a slot shown on the page" do
+    shown = create_slot(description: "Morning")
+    filtered_out = create_slot(description: "Sunset")
+    other_pos = create_slot(position: @other_position)
+
+    get scheduling_slots_position_path(@position.id, year: 2026, description: "Morning", slot_id: shown.id)
+    assert_response :success
+    assert_select "[data-controller='scroll-to-element'][data-scroll-to-element-id-value='slot-#{shown.id}']"
+    assert_select "input[name=slot_id]", count: 0
+    assert_select "a[href*='slot_id']", count: 0
+
+    get scheduling_slots_position_path(@position.id, year: 2026, description: "Morning", slot_id: filtered_out.id)
+    assert_response :success
+    assert_select "[data-controller='scroll-to-element']", count: 0
+
+    get scheduling_slots_position_path(@position.id, year: 2026, slot_id: other_pos.id)
+    assert_response :success
+    assert_select "[data-controller='scroll-to-element']", count: 0
+
+    get "#{scheduling_slots_position_path(@position.id, year: 2026)}&slot_id[]=#{shown.id}"
+    assert_response :success
+    assert_select "[data-controller='scroll-to-element']", count: 0
   end
 
   test "position page shows an empty state when no slots match the filters" do
@@ -347,6 +467,7 @@ class Scheduling::SlotsControllerTest < ActionDispatch::IntegrationTest
     assert_equal slot.description, copy.description
     assert_equal Slot::VENUE_VIRTUAL, copy.venue
     assert_nil copy.trainer_slot_id
+    assert_redirected_to scheduling_slots_position_path(@child_position.id, year: 2026, slot_id: copy.id)
     assert_equal "The slot has been repeated.", flash[:success]
   end
 
@@ -358,6 +479,7 @@ class Scheduling::SlotsControllerTest < ActionDispatch::IntegrationTest
     copy = Slot.order(:id).last
     assert_equal slot.begins + 24.hours, copy.begins
     assert_equal slot.ends + 24.hours, copy.ends
+    assert_redirected_to scheduling_slots_position_path(@position.id, year: 2026, slot_id: copy.id)
     assert_equal "The slot has been repeated with a 24 hour addition.", flash[:success]
   end
 
@@ -417,6 +539,45 @@ class Scheduling::SlotsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "body", text: /not a child position/
+  end
+
+  test "link options with a persisted slot id restores the stored link for its own position only" do
+    mentor_slot = create_slot(position: @other_position, description: "Mentor shift")
+    slot = create_slot(position: @position, trainer_slot_id: mentor_slot.id)
+
+    get scheduling_edit_slot_path(slot, year: 2026)
+    assert_select "form[data-frame-refresh-url-value=?]",
+                  scheduling_slots_link_options_path(year: 2026, id: slot.id)
+
+    get scheduling_slots_link_options_path(id: slot.id, position_id: @position.id, year: 2026)
+    assert_response :success
+    assert_select "select[name='slot[trainer_slot_id]'] option[selected][value=?]", mentor_slot.id.to_s
+
+    get scheduling_slots_link_options_path(id: slot.id, position_id: @other_position.id,
+                                           trainer_slot_id: mentor_slot.id, year: 2026)
+    assert_response :success
+    assert_select "select[name='slot[trainer_slot_id]'] option[value=?]", mentor_slot.id.to_s, count: 0
+  end
+
+  test "edit shows a linked slot selected even when it is outside the parent position" do
+    mentor_slot = create_slot(position: @other_position, description: "Mentor shift")
+    # @position has no parent_position_id, like RSCI Mentee linked to a Mentor slot.
+    slot = create_slot(position: @position, trainer_slot_id: mentor_slot.id)
+
+    get scheduling_edit_slot_path(slot, year: 2026)
+
+    assert_response :success
+    assert_select "select[name='slot[trainer_slot_id]'] option[selected][value=?]",
+                  mentor_slot.id.to_s
+
+    parent_slot = create_slot(position: @other_position, description: "Parent shift")
+    linked_parent = create_slot(position: @position, parent_signup_slot_id: parent_slot.id)
+
+    get scheduling_edit_slot_path(linked_parent, year: 2026)
+
+    assert_response :success
+    assert_select "select[name='slot[parent_signup_slot_id]'] option[selected][value=?]",
+                  parent_slot.id.to_s
   end
 
   test "slot form wires the shared frame-refresh controller for link options" do

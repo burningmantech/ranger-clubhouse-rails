@@ -83,4 +83,67 @@ class Training::SessionListTest < ActiveSupport::TestCase
 
     assert_equal [refresher_slot.id], upcoming_sessions.map { |s| s.slot.id }
   end
+
+  test "back-to-back sessions with one description each get the nearest trainer slot" do
+    morning = create_slot(@training, begins: Time.zone.local(YEAR, 9, 1, 10, 0, 0),
+                          ends: Time.zone.local(YEAR, 9, 1, 13, 0, 0), description: "Bright Eyes")
+    afternoon = create_slot(@training, begins: Time.zone.local(YEAR, 9, 1, 13, 0, 0),
+                            ends: Time.zone.local(YEAR, 9, 1, 16, 0, 0), description: "Bright Eyes")
+
+    # Created first so the afternoon trainer slot has the lower id.
+    afternoon_trainers = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 9, 1, 12, 30, 0),
+                                     ends: Time.zone.local(YEAR, 9, 1, 16, 30, 0), description: "Bright Eyes")
+    morning_trainers = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 9, 1, 9, 30, 0),
+                                   ends: Time.zone.local(YEAR, 9, 1, 13, 30, 0), description: "Bright Eyes")
+
+    morning_trainer = person(:active_ranger)
+    afternoon_trainer = person(:retired_ranger)
+    sign_up(morning_trainer, morning_trainers)
+    sign_up(afternoon_trainer, afternoon_trainers)
+
+    upcoming_sessions, = Training::SessionList.execute(@training, YEAR)
+    by_slot = upcoming_sessions.index_by { |s| s.slot.id }
+
+    assert_equal [morning_trainer.id], by_slot[morning.id].trainer_groups.sole.trainers.map { |t| t.person.id }
+    assert_equal [afternoon_trainer.id], by_slot[afternoon.id].trainer_groups.sole.trainers.map { |t| t.person.id }
+  end
+
+  test "trainer_slot_for breaks ties toward the earlier start, then lower id, and returns nil on no match" do
+    session = create_slot(@training, begins: Time.zone.local(YEAR, 9, 1, 9, 0, 0),
+                          ends: Time.zone.local(YEAR, 9, 1, 10, 0, 0), description: "Bright Eyes")
+    later = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 9, 1, 9, 30, 0),
+                        ends: Time.zone.local(YEAR, 9, 1, 10, 30, 0), description: "Bright Eyes")
+    earlier = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 9, 1, 8, 30, 0),
+                          ends: Time.zone.local(YEAR, 9, 1, 10, 30, 0), description: "Bright Eyes")
+    same_start_higher_id = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 9, 1, 8, 30, 0),
+                                       ends: Time.zone.local(YEAR, 9, 1, 10, 30, 0), description: "Bright Eyes")
+    other = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 9, 1, 8, 30, 0),
+                        ends: Time.zone.local(YEAR, 9, 1, 10, 30, 0), description: "Other")
+
+    assert_equal earlier.id, Training::SessionList.trainer_slot_for(session, [later, earlier]).id
+    assert_equal earlier.id, Training::SessionList.trainer_slot_for(session, [same_start_higher_id, earlier]).id
+    assert_nil Training::SessionList.trainer_slot_for(session, [other])
+    assert_nil Training::SessionList.trainer_slot_for(session, [])
+  end
+
+  test "session_for breaks ties toward the later start, then lower id, and returns nil on no match" do
+    first = create_slot(@training, begins: Time.zone.local(YEAR, 9, 1, 9, 0, 0),
+                        ends: Time.zone.local(YEAR, 9, 1, 10, 0, 0), description: "Bright Eyes")
+    second = create_slot(@training, begins: Time.zone.local(YEAR, 9, 1, 10, 0, 0),
+                         ends: Time.zone.local(YEAR, 9, 1, 11, 0, 0), description: "Bright Eyes")
+    same_start_higher_id = create_slot(@training, begins: Time.zone.local(YEAR, 9, 1, 10, 0, 0),
+                                       ends: Time.zone.local(YEAR, 9, 1, 11, 0, 0), description: "Bright Eyes")
+    early_trainer = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 9, 1, 8, 30, 0),
+                                ends: Time.zone.local(YEAR, 9, 1, 10, 30, 0), description: "Bright Eyes")
+    mid_trainer = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 9, 1, 9, 30, 0),
+                              ends: Time.zone.local(YEAR, 9, 1, 11, 30, 0), description: "Bright Eyes")
+    unmatched = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 9, 1, 9, 30, 0),
+                            ends: Time.zone.local(YEAR, 9, 1, 11, 30, 0), description: "Other")
+
+    assert_equal first.id, Training::SessionList.session_for(early_trainer, [first, second]).id
+    assert_equal second.id, Training::SessionList.session_for(mid_trainer, [first, second]).id
+    assert_equal second.id, Training::SessionList.session_for(mid_trainer, [same_start_higher_id, second]).id
+    assert_nil Training::SessionList.session_for(unmatched, [first, second])
+    assert_nil Training::SessionList.session_for(mid_trainer, [])
+  end
 end

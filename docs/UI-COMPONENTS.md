@@ -2225,18 +2225,26 @@ put `change->frame-refresh#refresh` with `frame_refresh_frame_param` (the target
 `frame_refresh_fields_param` (a Ruby array of field names, which Rails serializes as JSON) on the triggering
 field. On change, the controller finds each control inside its element whose `name` ends with `[<name>]`, sends
 its current value as the query parameter `<name>` to the endpoint URL, and sets the target frame's `src`.
+Optionally pass `frame_refresh_clear_param: true` (default `false`) to clear every `<select>` inside the target
+frame to `""` after building the URL and before setting `src`, so a previous selection cannot be submitted while
+the frame is loading or if the request fails.
 
 The endpoint must answer with `render layout: false` containing a `turbo_frame_tag` with that same frame id (one
 endpoint can render several frames and Turbo swaps only the matching one). The frame's partial builds its own
 `fields` block (`fields :scope, model:, builder: AppFormBuilder`) so the initial form render and the frame
 endpoint produce the exact same markup and input names.
 
-A control inside the frame is replaced by the answer, so a value the reader changes there while the frame is
-still loading is lost and the control shows what the request carried. Keep a field the reader edits outside the
-frame where that matters.
+Without `keepPick`, a control inside the frame is replaced by the answer, so a value the reader changes there
+while the frame is still loading is lost and the control shows what the answer carries (keep a field the reader
+edits outside the frame where that matters). When paired with `frame_refresh_clear_param: true`, adding
+`data: { action: "turbo:before-frame-render->frame-refresh#keepPick" }` on the `turbo_frame_tag` keeps any
+`<select>` value picked while loading if the answer's `<select>` offers that value, and otherwise leaves the
+answer's selection alone.
 
 In use on Scheduling › Slots (`app/views/scheduling/slots/_form.html.erb`, endpoint
-`Scheduling::SlotsController#link_options`, frame `slot-link-options`) and Leadership › Leadership Ledger
+`Scheduling::SlotsController#link_options`, frame `slot-link-options`), Scheduling › Add Trainer/Training or Mentor/Mentee Pairs
+(`app/views/scheduling/slot_pairs/new.html.erb`, endpoint `Scheduling::SlotPairsController#partner_options`, frame
+`slot-pair-partner`, with `clear` and `keepPick`), and Leadership › Leadership Ledger
 (`app/views/people/leadership_ledger/_form.html.erb`, endpoint `People::LeadershipLedgerController#form_parts`, frames
 `leadership-member-ranger` and `leadership-member-cycle`).
 

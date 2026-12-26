@@ -1,3 +1,8 @@
+<% if @focus_slot_id %>
+  <div data-controller="scroll-to-element"
+       data-scroll-to-element-id-value="slot-<%= @focus_slot_id %>" hidden></div>
+<% end %>
+
 <%= hero_panel icon: "calendar-days", heading_level: :h1, id: "scheduling-position-slots-header",
                description: "Edit, repeat, or delete this position's slots, or apply bulk changes.",
                back_to: ["#{@year} Slots", scheduling_slots_path(year: @year)] do |panel| %>

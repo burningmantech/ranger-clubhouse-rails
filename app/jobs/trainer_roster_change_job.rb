@@ -21,7 +21,7 @@ class TrainerRosterChangeJob < ApplicationJob
 
     training = Position.find(training_position_id(session_slot))
     groups = TrainingSession.new(session_slot, training).trainer_groups
-    # A session lists only the first matching slot per trainer position.
+    # A session lists only the nearest matching slot per trainer position.
     group = groups.find { |candidate| candidate.slot.id == trainer_slot.id }
     return unless group
 

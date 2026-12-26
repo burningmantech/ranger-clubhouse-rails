@@ -6,11 +6,11 @@
   <% panel.title do %>Copy <%= @year %> Slots<% end %>
 <% end %>
 
-<% if @is_current_year %>
+<% if @year >= current_year %>
   <div class="my-2">
-    <%= ui_callout_box :warning, title: "Copying from the Current Year" do %>
-      You are about to copy slots from the current year (<%= @year %>) instead of a prior
-      year. Switch the year on the slots page first if you meant to copy last year's slots.
+    <%= ui_callout_box :warning, title: "Copying Within #{@year}" do %>
+      You are about to copy <%= @year %> slots into the same year. Switch the
+      year on the slots page first if you meant to copy last year's slots.
     <% end %>
   </div>
 <% end %>
@@ -63,7 +63,7 @@
   <%= ui_section "Shift Times for the New Slots", icon: "clock", icon_type: :solid do %>
     <p class="mb-3">
       Labor Day of <%= @year %> is <%= month_day_format(@from_labor_day) %>.
-      Labor Day of <%= current_year %> is <%= month_day_format(@to_labor_day) %>,
+      Labor Day of <%= @to_year %> is <%= month_day_format(@to_labor_day) %>,
       <%= pluralize @labor_day_diff, "day" %> later.
     </p>
     <%= form_row do %>
@@ -72,7 +72,7 @@
       <%= f.number_field :delta_minutes, label: "Minutes", value: @delta[:minutes], width: "w-24" %>
     <% end %>
     <p class="mt-2 text-stone-subtle">
-      Training and mentor/mentee slots cannot be copied yet, so they are not listed below.
+      A mentee slot stays linked to its mentor slot when you copy both.
     </p>
   <% end %>
 

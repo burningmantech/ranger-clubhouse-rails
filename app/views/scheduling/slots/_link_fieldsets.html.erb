@@ -13,7 +13,7 @@
     </p>
     <% if slot.parent_signup_slot_id.present? %>
       <p class="my-2">A parent slot has been set. A multiplier slot cannot be used at the same time.</p>
-    <% elsif slot.trainer_slot_id.present? || has_parent_position %>
+    <% elsif slot.trainer_slot_id.present? || slot.trainer_slot_id_in_database.present? || has_parent_position %>
       <%= f.select :trainer_slot_id, slot_link_choices(link_slots),
                    { label: "Sign-Up Multiplier Mentor/Trainer's Slot",
                      include_blank: "(no multiplier slot)" } %>
@@ -35,7 +35,7 @@
     </p>
     <% if slot.trainer_slot_id.present? %>
       <p class="my-2">A trainer multiplier slot has been set. A parent slot cannot be set at the same time.</p>
-    <% elsif slot.parent_signup_slot_id.present? || has_parent_position %>
+    <% elsif slot.parent_signup_slot_id.present? || slot.parent_signup_slot_id_in_database.present? || has_parent_position %>
       <%= f.select :parent_signup_slot_id, slot_link_choices(link_slots),
                    { label: "Link to Parent Slot", include_blank: "(no parent slot)" } %>
     <% else %>

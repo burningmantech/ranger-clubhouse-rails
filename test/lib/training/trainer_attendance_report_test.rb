@@ -144,6 +144,46 @@ class Training::TrainerAttendanceReportTest < ActiveSupport::TestCase
     assert_equal 1, Training::TrainerAttendanceReport.execute(@training, YEAR - 1).signup_count
   end
 
+  test "back-to-back sessions with one description pair each trainer slot to the nearest session" do
+    morning = create_slot(@training, begins: Time.zone.local(YEAR, 6, 1, 10, 0, 0),
+                          ends: Time.zone.local(YEAR, 6, 1, 13, 0, 0), description: "Bright Eyes")
+    afternoon = create_slot(@training, begins: Time.zone.local(YEAR, 6, 1, 13, 0, 0),
+                            ends: Time.zone.local(YEAR, 6, 1, 16, 0, 0), description: "Bright Eyes")
+
+    # Created first so the afternoon trainer slot has the lower id.
+    afternoon_trainers = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 6, 1, 12, 30, 0),
+                                     ends: Time.zone.local(YEAR, 6, 1, 16, 30, 0), description: "Bright Eyes")
+    morning_trainers = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 6, 1, 9, 30, 0),
+                                   ends: Time.zone.local(YEAR, 6, 1, 13, 30, 0), description: "Bright Eyes")
+
+    morning_trainer = sign_up(person(:active_ranger), morning_trainers)
+    afternoon_trainer = sign_up(person(:retired_ranger), afternoon_trainers)
+
+    report = Training::TrainerAttendanceReport.execute(@training, YEAR)
+    by_person = report.trainers.index_by { |trainer| trainer.person.id }
+
+    assert_equal morning.id, by_person[morning_trainer.id].rows.sole.session_slot_id
+    assert_equal afternoon.id, by_person[afternoon_trainer.id].rows.sole.session_slot_id
+  end
+
+  test "every matching trainer slot stays in the report, including a second slot of the same position" do
+    session = create_slot(@training, begins: Time.zone.local(YEAR, 6, 1, 9, 0, 0), description: "Bright Eyes")
+    first_slot = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 6, 1, 8, 30, 0),
+                             description: "Bright Eyes")
+    second_slot = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 6, 1, 9, 0, 0),
+                              description: "Bright Eyes")
+
+    first_trainer = sign_up(person(:active_ranger), first_slot)
+    second_trainer = sign_up(person(:retired_ranger), second_slot)
+
+    report = Training::TrainerAttendanceReport.execute(@training, YEAR)
+    by_person = report.trainers.index_by { |trainer| trainer.person.id }
+
+    assert_equal session.id, by_person[first_trainer.id].rows.sole.session_slot_id
+    assert_equal session.id, by_person[second_trainer.id].rows.sole.session_slot_id
+    assert_equal 2, report.signup_count
+  end
+
   private
 
   def sign_up(signee, slot)

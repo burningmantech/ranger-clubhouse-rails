@@ -198,6 +198,32 @@ class TrainingSessionTest < ActiveSupport::TestCase
     assert_not dirt_session.primary_trainers_signed_up?
   end
 
+  test "back-to-back sessions with one description each get the nearest trainer slot" do
+    morning = create_slot(@dirt, begins: Time.zone.local(YEAR, 8, 9, 10, 0, 0),
+                          ends: Time.zone.local(YEAR, 8, 9, 13, 0, 0), description: "Back to Back")
+    afternoon = create_slot(@dirt, begins: Time.zone.local(YEAR, 8, 9, 13, 0, 0),
+                            ends: Time.zone.local(YEAR, 8, 9, 16, 0, 0), description: "Back to Back")
+
+    # Created first so the afternoon trainer slot has the lower id.
+    afternoon_trainers = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 8, 9, 12, 30, 0),
+                                     ends: Time.zone.local(YEAR, 8, 9, 16, 30, 0), description: "Back to Back")
+    morning_trainers = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 8, 9, 9, 30, 0),
+                                   ends: Time.zone.local(YEAR, 8, 9, 13, 30, 0), description: "Back to Back")
+
+    morning_trainer = person(:active_ranger)
+    afternoon_trainer = person(:retired_ranger)
+    sign_up(morning_trainer, morning_trainers)
+    sign_up(afternoon_trainer, afternoon_trainers)
+
+    morning_group = TrainingSession.new(morning, @dirt).trainer_groups.sole
+    afternoon_group = TrainingSession.new(afternoon, @dirt).trainer_groups.sole
+
+    assert_equal morning_trainers.id, morning_group.slot.id
+    assert_equal [morning_trainer.id], morning_group.trainers.map { |t| t.person.id }
+    assert_equal afternoon_trainers.id, afternoon_group.slot.id
+    assert_equal [afternoon_trainer.id], afternoon_group.trainers.map { |t| t.person.id }
+  end
+
   # --- score! ----------------------------------------------------------------
 
   def score_form(trainee, **attributes)

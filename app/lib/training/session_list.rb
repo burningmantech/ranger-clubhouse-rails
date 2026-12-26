@@ -31,6 +31,25 @@ class Training::SessionList
         candidate.begins.between?(session_slot.begins - 1.hour, session_slot.ends)
     end
 
+    # Nearest start to the session's; ties go to the earlier start, then lower id.
+    # @param session_slot [Slot]
+    # @param candidates [Enumerable<Slot>] trainer slots of one position
+    # @return [Slot, nil]
+    def trainer_slot_for(session_slot, candidates)
+      candidates.select { |candidate| trainer_slot_match?(session_slot, candidate) }
+                .min_by { |candidate| [(candidate.begins - session_slot.begins).abs, candidate.begins, candidate.id] }
+    end
+
+    # Nearest start to the trainer slot's; ties go to the later start (a trainer
+    # slot opens before its session), then lower id.
+    # @param trainer_slot [Slot]
+    # @param sessions [Enumerable<Slot>]
+    # @return [Slot, nil]
+    def session_for(trainer_slot, sessions)
+      sessions.select { |session| trainer_slot_match?(session, trainer_slot) }
+              .min_by { |session| [(session.begins - trainer_slot.begins).abs, -session.begins.to_f, session.id] }
+    end
+
     # @param position [Position] the training position
     # @param year [Integer]
     # @return [Array(Array<Session>, Array<Session>)] [upcoming, past]
@@ -53,7 +72,8 @@ class Training::SessionList
       trainer_position_ids = session_position_ids.flat_map { |id| Position::TRAINERS[id] || [] }.uniq
       return slots.to_h { |slot| [slot.id, []] } if trainer_position_ids.empty?
 
-      trainer_slots = Slot.for_position(trainer_position_ids).for_year(year).order(:id).to_a
+      trainer_slots = Slot.for_position(trainer_position_ids).for_year(year).to_a
+      candidates_by_position = trainer_slots.group_by(&:position_id)
       rosters = PersonSlot.where(slot_id: trainer_slots.map(&:id))
                           .includes(:person)
                           .group_by(&:slot_id)
@@ -64,9 +84,7 @@ class Training::SessionList
 
       slots.to_h do |slot|
         groups = (Position::TRAINERS[slot.position_id] || []).filter_map do |trainer_position_id|
-          trainer_slot = trainer_slots.find do |candidate|
-            candidate.position_id == trainer_position_id && trainer_slot_match?(slot, candidate)
-          end
+          trainer_slot = trainer_slot_for(slot, candidates_by_position[trainer_position_id] || [])
           next unless trainer_slot
 
           people = (rosters[trainer_slot.id] || []).map(&:person).sort_by { |p| p.callsign.downcase }

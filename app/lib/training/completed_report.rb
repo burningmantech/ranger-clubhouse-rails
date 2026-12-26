@@ -58,11 +58,10 @@ class Training::CompletedReport
     end
 
     # { slot id => [Person] } for the trainers who ATTENDED. Trainers teach
-    # from their own slot, so the link back to the session is the shared
-    # matching rule (Training::SessionList.trainer_slot_match?): the trainer
-    # slot's description equals the session's exactly and it begins within
-    # [session.begins - 1 hour, session.ends]. One session can match several
-    # trainer slots (one per trainer position), hence the uniq.
+    # from their own slot, so each trainer position pairs through
+    # Training::SessionList.trainer_slot_for (nearest match within
+    # [session.begins - 1 hour, session.ends]). One session can match several
+    # trainer positions, hence the uniq.
     def trainers_by_slot(slots, session_position_ids, year)
       trainer_position_ids = session_position_ids.flat_map { |id| Position::TRAINERS[id] || [] }.uniq
       return {} if trainer_position_ids.empty?
@@ -70,14 +69,16 @@ class Training::CompletedReport
       trainer_slots = Slot.for_position(trainer_position_ids).for_year(year).to_a
       return {} if trainer_slots.empty?
 
+      candidates_by_position = trainer_slots.group_by(&:position_id)
       attended = TrainerStatus.where(trainer_slot_id: trainer_slots.map(&:id),
                                      status: TrainerStatus::STATUS_ATTENDED)
                               .includes(:person)
                               .group_by(&:trainer_slot_id)
 
       slots.to_h do |slot|
-        people = trainer_slots.filter_map do |candidate|
-          attended[candidate.id] if Training::SessionList.trainer_slot_match?(slot, candidate)
+        people = (Position::TRAINERS[slot.position_id] || []).filter_map do |trainer_position_id|
+          matched = Training::SessionList.trainer_slot_for(slot, candidates_by_position[trainer_position_id] || [])
+          attended[matched.id] if matched
         end
 
         [slot.id, by_callsign(people.flatten.map(&:person).uniq)]

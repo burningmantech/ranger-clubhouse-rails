@@ -1,7 +1,7 @@
 <%= ui_form(@slot,
             @slot.persisted? ? scheduling_slot_path(@slot, year: @year) : scheduling_slots_path(year: @year),
             data: { controller: "frame-refresh",
-                    frame_refresh_url_value: scheduling_slots_link_options_path(year: @year) }) do |f| %>
+                    frame_refresh_url_value: scheduling_slots_link_options_path(year: @year, id: @slot.id) }) do |f| %>
   <%= f.fieldset "Basic Information", icon: "circle-info", icon_type: :solid do %>
     <%= f.select :position_id,
                  grouped_options_for_select(slot_position_choices(@positions), @slot.position_id),

@@ -128,6 +128,30 @@ class Training::CapacityReportTest < ActiveSupport::TestCase
     assert_equal 2, report.unique_trainers
   end
 
+  test "back-to-back sessions with one description each count the nearest trainer slot" do
+    morning = create_slot(@training, begins: Time.zone.local(YEAR, 6, 1, 10, 0, 0),
+                          ends: Time.zone.local(YEAR, 6, 1, 13, 0, 0), description: "Bright Eyes")
+    afternoon = create_slot(@training, begins: Time.zone.local(YEAR, 6, 1, 13, 0, 0),
+                            ends: Time.zone.local(YEAR, 6, 1, 16, 0, 0), description: "Bright Eyes")
+    sign_up(person(:alpha_ranger), morning)
+    sign_up(person(:prospective_ranger), afternoon)
+
+    # Created first so the afternoon trainer slot has the lower id.
+    afternoon_trainers = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 6, 1, 12, 30, 0),
+                                     ends: Time.zone.local(YEAR, 6, 1, 16, 30, 0), description: "Bright Eyes")
+    morning_trainers = create_slot(@trainer_position, begins: Time.zone.local(YEAR, 6, 1, 9, 30, 0),
+                                   ends: Time.zone.local(YEAR, 6, 1, 13, 30, 0), description: "Bright Eyes")
+
+    sign_up(person(:active_ranger), morning_trainers)
+    sign_up(person(:auditor_ranger), morning_trainers)
+    sign_up(person(:retired_ranger), afternoon_trainers)
+
+    report = Training::CapacityReport.execute(@training, YEAR)
+
+    assert_equal [2, 1], report.rows.map(&:trainer_count)
+    assert_equal 3, report.unique_trainers
+  end
+
   test "totals sum pass counts over ended sessions only" do
     ended = create_slot(@training, begins: Time.zone.local(YEAR, 6, 1, 9, 0, 0), max: 2)
     passed = sign_up(person(:active_ranger), ended)

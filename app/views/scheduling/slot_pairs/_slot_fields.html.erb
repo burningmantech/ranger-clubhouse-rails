@@ -1,0 +1,10 @@
+<%# locals: (f:, times_required:, start_help: nil, end_help: nil, max_help: nil) %>
+<%= form_row do %>
+  <%= f.datetime_field :begins, label: "Start Time", required: times_required, help_text: start_help %>
+  <%= f.datetime_field :ends, label: "Ending Time", required: times_required, help_text: end_help %>
+<% end %>
+<%= f.text_area :url, label: "Additional Information", rows: 3, show_counter: true %>
+<%= form_row do %>
+  <%= f.number_field :max, label: "Max Sign-Ups", required: true, min: 0, width: "w-24", help_text: max_help %>
+  <%= f.check_box :active, label: "Active", help_text: "Active slots are visible for sign-ups." %>
+<% end %>

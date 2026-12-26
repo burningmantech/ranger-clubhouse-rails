@@ -53,7 +53,7 @@ class GroundHogDay
   CATCH_ALL_DESCRIPTION = "Ground Hog Day Catch All"
 
   # How many people the catch-all training session can hold: everybody.
-  CATCH_ALL_MAX = 10_000
+  CATCH_ALL_MAX = Slot::MAX_SIGN_UPS
 
   class << self
     # The day and time to hold at. Refuses anything that is not one, rather than

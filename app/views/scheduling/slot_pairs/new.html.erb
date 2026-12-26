@@ -1,0 +1,73 @@
+<%= hero_panel icon: "calendar-plus", heading_level: :h1, id: "scheduling-slot-pair-header",
+               title: "Add Trainer/Training or Mentor/Mentee Pairs for #{@year}",
+               description: "Add a training slot with its trainer slot, or a mentee slot with its mentor slot.",
+               back_to: ["#{@year} Slots", scheduling_slots_path(year: @year)] %>
+
+<% if @year < current_year %>
+  <div class="my-2">
+    <%= ui_callout_box :warning, title: "Not the Current Year" do %>
+      You are creating slots while viewing a prior year (<%= @year %>).
+      Double-check the start times are for the year you intend.
+    <% end %>
+  </div>
+<% end %>
+
+<%= ui_form(@form,
+            scheduling_slot_pairs_path(year: @year),
+            data: { controller: "frame-refresh",
+                    frame_refresh_url_value: scheduling_slot_pair_partner_options_path(year: @year) }) do |f| %>
+  <%= f.fieldset "Both Slots", icon: "circle-info", icon_type: :solid do %>
+    <p class="my-2">
+      When filling out the description, avoid phrases like &ldquo;Click For More Info&rdquo;.
+      The text entered in the Additional Information field is shown automatically when a
+      volunteer signs up for the shift.
+    </p>
+    <%= f.fields_for :slot, @form.slot do |s| %>
+      <%= form_row class: "flex-wrap" do %>
+        <%= s.text_field :description, label: "Description", required: true,
+                         show_counter: true, width: "w-full sm:w-64" %>
+        <%= s.select :timezone, slot_timezone_choices(@form.slot),
+                     { label: "Timezone", width: "w-full sm:w-56" } %>
+        <%= s.select :venue, slot_venue_choices,
+                     { label: "Venue", width: "w-full sm:w-96" } %>
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-x-4">
+    <%# Training/Mentee must come first: frame-refresh reads the first [position_id] field. %>
+    <%= f.fieldset Scheduling::SlotPairForm::SLOT_LABEL, icon: "user-graduate", icon_type: :solid do %>
+      <%= f.fields_for :slot, @form.slot do |s| %>
+        <%= s.select :position_id,
+                     grouped_options_for_select(slot_position_choices(@form.slot_positions), @form.slot.position_id),
+                     { label: "Position", required: true, include_blank: "Select a position", width: "w-full sm:w-72" },
+                     { data: { action: "change->frame-refresh#refresh",
+                               frame_refresh_frame_param: "slot-pair-partner",
+                               frame_refresh_fields_param: %w[position_id],
+                               frame_refresh_clear_param: true } } %>
+        <%= render "slot_fields", f: s,
+                   times_required: true,
+                   start_help: "Sets the slot's year.",
+                   max_help: "On a mentee slot, this is the limit for each mentor signed up." %>
+      <% end %>
+    <% end %>
+
+    <%= f.fieldset Scheduling::SlotPairForm::PARTNER_LABEL, icon: "chalkboard-user", icon_type: :solid do %>
+      <%= turbo_frame_tag "slot-pair-partner",
+                          data: { action: "turbo:before-frame-render->frame-refresh#keepPick" } do %>
+        <%= render "partner_position", form: @form %>
+      <% end %>
+      <%= f.fields_for :partner, @form.partner do |s| %>
+        <%= render "slot_fields", f: s,
+                   times_required: false,
+                   start_help: "Leave blank to match the other slot.",
+                   end_help: "Leave blank to match the other slot." %>
+      <% end %>
+    <% end %>
+  </div>
+
+  <%= button_row do %>
+    <%= f.submit "Save Slot Pair" %>
+    <%= cancel_link scheduling_slots_path(year: @year) %>
+  <% end %>
+<% end %>

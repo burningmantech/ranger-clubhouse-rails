@@ -237,6 +237,40 @@ class Scheduling::SlotBulkEditsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Second shift", @second.reload.description
   end
 
+  test "bulk edit under next year shows and changes only next year's slots" do
+    next_year_slot = create_slot(description: "Next year shift",
+                                 begins: "2027-08-25 06:45", ends: "2027-08-25 12:00")
+
+    get scheduling_new_slot_bulk_edit_path(@position.id, year: 2027)
+
+    assert_response :success
+    assert_select "input[name='slot_ids[]']", count: 1
+    assert_select "input[name='slot_ids[]'][value=?]", next_year_slot.id.to_s
+
+    post scheduling_slot_bulk_edits_path(@position.id, year: 2027), params: {
+      description: "Updated 2027",
+      slot_ids: [next_year_slot.id, @first.id]
+    }
+
+    assert_redirected_to scheduling_slots_position_path(@position.id, year: 2027)
+    assert_equal "1 slot updated.", flash[:success]
+    assert_equal "Updated 2027", next_year_slot.reload.description
+    assert_equal "First shift", @first.reload.description
+  end
+
+  test "bulk edit with an oversized max refuses and changes nothing" do
+    post scheduling_slot_bulk_edits_path(@position.id, year: 2026), params: {
+      max: "99999999999999999999",
+      slot_ids: [@first.id, @second.id]
+    }
+
+    assert_response :unprocessable_entity
+    assert_select ".box-error",
+                  text: /Could not update slot #\d+: Max sign-ups must be less than or equal to 10000\. No slots were changed\./
+    assert_equal 10, @first.reload.max
+    assert_equal 10, @second.reload.max
+  end
+
   test "moving slots to and from an mvr_signup_eligible position syncs thru-signup with actor" do
     @position.update_columns(active: true, mvr_signup_eligible: false)
     @other_position.update_columns(active: true, mvr_signup_eligible: true)

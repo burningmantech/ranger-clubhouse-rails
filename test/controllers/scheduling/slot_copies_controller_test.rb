@@ -62,25 +62,36 @@ class Scheduling::SlotCopiesControllerTest < ActionDispatch::IntegrationTest
     assert_select "body", text: /Labor Day of 2026 is September 7/
     # Labor Day 2025-09-01 -> 2026-09-07 is 371 days.
     assert_select "input[name=delta_days][value='371']"
-    assert_select "body", text: /Dawn patrol/
-    assert_select "body", text: /OOD overnight/
-    assert_select "body", { text: /Training session/, count: 0 }
-    assert_select "body", { text: /Linked mentee/, count: 0 }
+    assert_select "main", text: /Dawn patrol/
+    assert_select "main", text: /OOD overnight/
+    assert_select "main", text: /Linked mentee/
+    assert_select "main", { text: /Training session/, count: 0 }
   end
 
   test "new with a position restricts the listing to that position" do
     get scheduling_new_slot_copy_path(year: 2025, position_id: @position.id)
 
     assert_response :success
-    assert_select "body", text: /Dawn patrol/
-    assert_select "body", { text: /OOD overnight/, count: 0 }
+    assert_select "main", text: /Dawn patrol/
+    assert_select "main", { text: /OOD overnight/, count: 0 }
   end
 
   test "new for the current year shows a warning" do
     get scheduling_new_slot_copy_path(year: 2026)
 
     assert_response :success
-    assert_select "body", text: /Copying from the Current Year/
+    assert_select "body", text: /Copying Within 2026/
+    assert_select "body", text: /You are about to copy 2026 slots into the same year\./
+  end
+
+  test "new for next year shifts zero days and warns about copying within that year" do
+    get scheduling_new_slot_copy_path(year: 2027)
+
+    assert_response :success
+    assert_select "body", text: /Copying Within 2027/
+    assert_select "body", text: /You are about to copy 2027 slots into the same year\./
+    assert_select "body", text: /Labor Day of 2027 is September 6\.\s+Labor Day of 2027 is September 6,\s+0 days later\./m
+    assert_select "input[name=delta_days][value='0']"
   end
 
   test "filters the listing by description" do
@@ -88,9 +99,10 @@ class Scheduling::SlotCopiesControllerTest < ActionDispatch::IntegrationTest
                                       filter: { description: "Dawn patrol" })
 
     assert_response :success
-    assert_select "body", text: /Dawn patrol/
-    assert_select "body", { text: /Dusk patrol/, count: 0 }
-    assert_select "body", text: /Showing 1 of 2 slots/
+    assert_select "table", text: /Dawn patrol/
+    # The filter dropdown inside <main> always lists every description; check the filtered table.
+    assert_select "table", { text: /Dusk patrol/, count: 0 }
+    assert_select "main", text: /Showing 1 of 3 slots/
   end
 
   test "filters the listing by date" do
@@ -107,8 +119,8 @@ class Scheduling::SlotCopiesControllerTest < ActionDispatch::IntegrationTest
                                       filter: { time: "06:00" })
 
     assert_response :success
-    assert_select "body", text: /Dawn patrol/
-    assert_select "body", { text: /Dusk patrol/, count: 0 }
+    assert_select "table", text: /Dawn patrol/
+    assert_select "table", { text: /Dusk patrol/, count: 0 }
   end
 
   test "filters the listing by an exact date and time" do
@@ -116,8 +128,8 @@ class Scheduling::SlotCopiesControllerTest < ActionDispatch::IntegrationTest
                                       filter: { datetime: @dusk_slot.begins.iso8601 })
 
     assert_response :success
-    assert_select "body", text: /Dusk patrol/
-    assert_select "body", { text: /Dawn patrol/, count: 0 }
+    assert_select "table", text: /Dusk patrol/
+    assert_select "table", { text: /Dawn patrol/, count: 0 }
   end
 
   test "combined filters narrow with AND semantics" do
@@ -133,7 +145,7 @@ class Scheduling::SlotCopiesControllerTest < ActionDispatch::IntegrationTest
       get "#{scheduling_new_slot_copy_path(year: 2025, position_id: @position.id)}&#{query}"
 
       assert_response :success
-      assert_select "input[name='slot_ids[]']", count: 2
+      assert_select "input[name='slot_ids[]']", count: 3
     end
   end
 
@@ -225,10 +237,53 @@ class Scheduling::SlotCopiesControllerTest < ActionDispatch::IntegrationTest
     assert_nil flash[:error]
   end
 
+  test "copying both halves of a pair links the copied mentee to the copied mentor" do
+    assert_difference "Slot.count", 2 do
+      post scheduling_slot_copies_path(year: 2025), params: {
+        slot_ids: [@dawn_slot.id, @linked_slot.id],
+        delta_days: 371, delta_hours: 0, delta_minutes: 0
+      }
+    end
+
+    assert_redirected_to scheduling_slots_path(year: 2025)
+    assert_equal "2 slots copied.", flash[:success]
+
+    mentor_copy = Slot.for_year(2026).find_by!(description: "Dawn patrol")
+    mentee_copy = Slot.for_year(2026).find_by!(description: "Linked mentee")
+    assert_equal mentor_copy.id, mentee_copy.trainer_slot_id
+    assert_not_equal @dawn_slot.id, mentee_copy.trainer_slot_id
+  end
+
+  test "copying a mentee without its mentor drops the link and reports the unlinked count" do
+    assert_difference "Slot.count", 1 do
+      post scheduling_slot_copies_path(year: 2025), params: {
+        slot_ids: [@linked_slot.id],
+        delta_days: 371, delta_hours: 0, delta_minutes: 0
+      }
+    end
+
+    assert_equal "1 slot copied. 1 was copied without its mentor slot: set the Sign-Up Multiplier on its edit page.",
+                 flash[:success]
+    assert_nil Slot.for_year(2026).find_by!(description: "Linked mentee").trainer_slot_id
+
+    second_linked = create_slot(description: "Second mentee", trainer_slot_id: @dusk_slot.id)
+    assert_difference "Slot.count", 3 do
+      post scheduling_slot_copies_path(year: 2025), params: {
+        slot_ids: [@linked_slot.id, second_linked.id, @other_slot.id],
+        delta_days: 371, delta_hours: 0, delta_minutes: 0
+      }
+    end
+
+    assert_equal "3 slots copied. 2 were copied without their mentor slot: " \
+                 "set the Sign-Up Multiplier on each one's edit page.",
+                 flash[:success]
+    assert_nil Slot.for_year(2026).find_by!(description: "Second mentee").trainer_slot_id
+  end
+
   test "ineligible slots are ignored even when submitted" do
     assert_no_difference "Slot.count" do
       post scheduling_slot_copies_path(year: 2025), params: {
-        slot_ids: [@training_slot.id, @linked_slot.id],
+        slot_ids: [@training_slot.id],
         delta_days: 371, delta_hours: 0, delta_minutes: 0
       }
     end

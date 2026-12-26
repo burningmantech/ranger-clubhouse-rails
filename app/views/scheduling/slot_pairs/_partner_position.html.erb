@@ -1,0 +1,10 @@
+<%# locals: (form:) %>
+<% trainer_titles = form.training_trainer_titles %>
+<% help_text = ("The training pages only show trainers signed up for " \
+                "#{trainer_titles.to_sentence(two_words_connector: " or ", last_word_connector: " or ")}." if trainer_titles.any?) %>
+<%= fields "slot_pair[partner]", model: form.partner, builder: AppFormBuilder do |f| %>
+  <%= f.select :position_id,
+               grouped_options_for_select(slot_position_choices(form.partner_positions), form.partner.position_id),
+               { label: "Position", required: true, include_blank: "Select a position",
+                 help_text:, width: "w-full sm:w-72" } %>
+<% end %>

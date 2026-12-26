@@ -12,6 +12,9 @@ class Slot < ApplicationRecord
   # Default timezone
   DEFAULT_TIMEZONE = "America/Los_Angeles"
 
+  # Largest sign-up cap accepted (keeps out-of-range ints from hitting the DB).
+  MAX_SIGN_UPS = 10_000
+
   # Where the slot may take place (the slot.venue enum).
   VENUE_EVENT_SEASON = "event-season"
   VENUE_NON_EVENT = "non-event"
@@ -78,11 +81,14 @@ class Slot < ApplicationRecord
   validates :ends, presence: true
   validates :description, length: { maximum: 40 }
   validates :url, length: { maximum: 512 }, allow_blank: true
-  validates :max, presence: true, numericality: { only_integer: true }
+  validates :max, presence: true,
+                  numericality: { only_integer: true, greater_than_or_equal_to: 0,
+                                  less_than_or_equal_to: MAX_SIGN_UPS }
   validates :position_id, presence: true, numericality: { only_integer: true }
   validates :trainer_slot_id, numericality: { only_integer: true }, allow_nil: true
   validates :parent_signup_slot_id, numericality: { only_integer: true }, allow_nil: true
   validates :venue, inclusion: { in: VENUE_LABELS.keys, message: "Pick a venue from the list." }
+  validate :known_timezone
   validate :begins_before_ends
   validate :no_circular_references
   validate :no_conflicting_slot_references
@@ -660,6 +666,13 @@ class Slot < ApplicationRecord
     return nil unless time
 
     time.in_time_zone(effective_timezone)
+  end
+
+  def known_timezone
+    return if timezone.blank?
+    return if ActiveSupport::TimeZone[timezone]
+
+    errors.add(:timezone, "Pick a timezone from the list.")
   end
 
   def begins_before_ends
