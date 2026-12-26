@@ -93,7 +93,7 @@ class RegisterController < ApplicationController
   # so sending them anywhere else would land them on a login screen with no
   # explanation.
   def halt_if_closed
-    return unless Setting.get_value(Setting::AUDITOR_REGISTRATION_DISABLED) || Current.is_ghd_server?
+    return if Setting.get_value(Setting::AUDITOR_REGISTRATION_ENABLED) && !Current.is_ghd_server?
 
     # The page is an ordinary answer, not a failure: an answer in the 500s is
     # written to the Error Log. A form sent after the doors closed is turned

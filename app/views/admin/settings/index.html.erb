@@ -41,16 +41,19 @@
     <%# scroll-mt: the navbar is sticky and 64px tall, so a jumped-to section
         or row would otherwise land behind it. %>
     <%= ui_section Setting::GROUPS.fetch(group), id: settings_group_id(group), class: "scroll-mt-20" do %>
-      <%= ui_table full_width: false do |t| %>
+      <%= ui_table full_width: true do |t| %>
         <%= t.header do %>
-          <%= t.heading "Name" %>
+          <%= t.heading "Name", width: "60%" %>
           <%= t.heading "Value" %>
-          <%= t.heading "Action" %>
+          <%= t.heading "Action", width: "1%" %>
         <% end %>
         <%= t.body do %>
           <% settings.each do |setting| %>
             <%= t.row id: "setting-#{setting.name}", class: "scroll-mt-20" do %>
-              <%= t.cell setting.name %>
+              <%= t.cell do %>
+                <div class="font-semibold"><%= setting.name %></div>
+                <div><%= setting.description %></div>
+              <% end %>
               <%= t.cell do %>
                 <% if setting.is_credential && !@is_tech_ninja %>
                   <%= ui_badge "Hidden", :warning, icon: "lock" %>
@@ -62,7 +65,7 @@
                   <%= truncate(setting.value.to_s.lines.first&.strip, length: 60) %>
                 <% end %>
               <% end %>
-              <%= t.cell do %>
+              <%= t.cell class: "whitespace-nowrap" do %>
                 <% if setting.is_credential && !@is_tech_ninja %>
                   <span class="text-stone-muted">No access</span>
                 <% else %>

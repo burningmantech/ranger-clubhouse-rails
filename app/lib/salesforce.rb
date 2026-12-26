@@ -41,11 +41,11 @@ class Salesforce
   SOSL_RESERVED = /[?&|!{}\[\]()^~*:\\"'+\-]/
 
   AUTH_SETTINGS = [
-    Setting::SF_PRD_AUTH_URL,
-    Setting::SF_PRD_CLIENT_ID,
-    Setting::SF_PRD_CLIENT_SECRET,
-    Setting::SF_PRD_USERNAME,
-    Setting::SF_PRD_PASSWORD
+    Setting::SALESFORCE_AUTH_URL,
+    Setting::SALESFORCE_CLIENT_ID,
+    Setting::SALESFORCE_CLIENT_SECRET,
+    Setting::SALESFORCE_USERNAME,
+    Setting::SALESFORCE_PASSWORD
   ].freeze
 
   attr_reader :error_message, :instance_url
@@ -78,14 +78,14 @@ class Salesforce
       return false
     end
 
-    uri = URI.parse("#{settings[Setting::SF_PRD_AUTH_URL].chomp('/')}#{TOKEN_PATH}")
+    uri = URI.parse("#{settings[Setting::SALESFORCE_AUTH_URL].chomp('/')}#{TOKEN_PATH}")
     request = Net::HTTP::Post.new(uri)
     request.set_form_data(
       "grant_type" => "password",
-      "client_id" => settings[Setting::SF_PRD_CLIENT_ID],
-      "client_secret" => settings[Setting::SF_PRD_CLIENT_SECRET],
-      "username" => settings[Setting::SF_PRD_USERNAME],
-      "password" => settings[Setting::SF_PRD_PASSWORD]
+      "client_id" => settings[Setting::SALESFORCE_CLIENT_ID],
+      "client_secret" => settings[Setting::SALESFORCE_CLIENT_SECRET],
+      "username" => settings[Setting::SALESFORCE_USERNAME],
+      "password" => settings[Setting::SALESFORCE_PASSWORD]
     )
 
     begin

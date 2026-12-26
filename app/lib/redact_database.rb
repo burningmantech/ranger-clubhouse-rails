@@ -115,7 +115,7 @@ class RedactDatabase
   # and the parts of the Clubhouse a developer needs are switched on.
   DEFAULT_SETTINGS = {
     Setting::ALLOW_SIGNUPS_WITHOUT_PHOTO => "true",
-    Setting::AUDITOR_REGISTRATION_DISABLED => "true",
+    Setting::AUDITOR_REGISTRATION_ENABLED => "false",
     Setting::BROADCAST_CLUBHOUSE_NOTIFY => "false",
     Setting::BROADCAST_CLUBHOUSE_SANDBOX => "true",
     Setting::BROADCAST_MAIL_SANDBOX => "true",

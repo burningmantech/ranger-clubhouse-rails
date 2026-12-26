@@ -121,7 +121,7 @@ class ProspectiveClubhouseAccountFromApplication
       applications = ProspectiveApplication.retrieve_approved.to_a
 
       sf = nil
-      if commit && Setting.get_value(Setting::SF_ENABLE_WRITEBACKS) &&
+      if commit && Setting.get_value(Setting::SALESFORCE_ENABLE_WRITEBACKS) &&
          applications.any? { |application| application.salesforce_id.present? }
         sf = connector || Salesforce.connector
         return Batch.new(results: nil, auth_error: sf.error_message) unless sf.auth
@@ -159,7 +159,7 @@ class ProspectiveClubhouseAccountFromApplication
                          results: summary,
                          commit: true,
                          sent_welcome_emails: Setting.get_value(Setting::SEND_WELCOME_EMAIL),
-                         updated_salesforce: Setting.get_value(Setting::SF_ENABLE_WRITEBACKS)
+                         updated_salesforce: Setting.get_value(Setting::SALESFORCE_ENABLE_WRITEBACKS)
                        })
     end
   end

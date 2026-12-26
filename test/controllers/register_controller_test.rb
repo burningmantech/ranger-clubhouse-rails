@@ -19,8 +19,8 @@ class RegisterControllerTest < ActionDispatch::IntegrationTest
   end
 
   def close_registration(closed)
-    Setting.find_or_initialize_by(name: Setting::AUDITOR_REGISTRATION_DISABLED)
-           .update!(value: closed.to_s)
+    Setting.find_or_initialize_by(name: Setting::AUDITOR_REGISTRATION_ENABLED)
+           .update!(value: (!closed).to_s)
   end
 
   # The training server is told apart by an environment variable, and a request
