@@ -29,8 +29,8 @@ class AccessDocument < ApplicationRecord
   VEHICLE_PASS_SP = "vehicle_pass_sp"
   VEHICLE_PASS_GIFT = "vehicle_pass_gift"
   VEHICLE_PASS_LSD = "vehicle_pass_lsd"
-  SAP = "work_access_pass" # value retains legacy "work_access_pass" spelling to avoid a DB migration
-  SAPSO = "work_access_pass_so" # value retains legacy "work_access_pass_so" spelling to avoid a DB migration
+  SAP = "sap"
+  SAPSO = "sap_so"
 
   TICKET_TYPES = [GIFT, LSD, SPT, STAFF_CREDENTIAL].freeze
   REGULAR_TICKET_TYPES = [SPT, STAFF_CREDENTIAL].freeze
@@ -274,7 +274,7 @@ class AccessDocument < ApplicationRecord
       where(person_id: person_id).find(id)
     end
 
-    # Create a Significant Others Work Access Pass and claim it.
+    # Create a Significant Other Setup Access Pass and claim it.
     def create_so_sap(person_id, year, name)
       create!(
         person_id: person_id,

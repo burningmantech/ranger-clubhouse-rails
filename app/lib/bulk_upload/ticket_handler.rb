@@ -13,11 +13,6 @@
 # date. That is upstream's format and the lists being pasted are written to it.
 class BulkUpload::TicketHandler < BulkUpload::Handler
   # The codes the second column accepts and the document each one creates.
-  #
-  # WAP and SAP produce the same document: the pass was renamed and
-  # AccessDocument::SAP still carries the legacy "work_access_pass" value, so
-  # both spellings are accepted -- the lists pasted here were written over
-  # several years and half of them say WAP.
   TYPES = {
     "CRED" => AccessDocument::STAFF_CREDENTIAL,
     "SPT" => AccessDocument::SPT,
@@ -26,20 +21,19 @@ class BulkUpload::TicketHandler < BulkUpload::Handler
     "VP" => AccessDocument::VEHICLE_PASS_SP,
     "VPGIFT" => AccessDocument::VEHICLE_PASS_GIFT,
     "VPLSD" => AccessDocument::VEHICLE_PASS_LSD,
-    "WAP" => AccessDocument::SAP,
     "SAP" => AccessDocument::SAP
   }.freeze
 
-  # Only these three carry an access date, and only these two an expiry year;
+  # Only these two carry an access date, and only these two an expiry year;
   # anything else in those positions is refused rather than ignored.
-  ACCESS_DATE_CODES = %w[CRED WAP SAP].freeze
+  ACCESS_DATE_CODES = %w[CRED SAP].freeze
   EXPIRY_YEAR_CODES = %w[SPT CRED].freeze
 
   # These are always this year's, whatever the season says the default is: a
   # gift, an LSD ticket or a SAP is allocated for the event about to happen and
   # never carries forward. An explicit source-year column still wins, which is
   # upstream's behaviour -- the override is a default, not a lock.
-  CURRENT_YEAR_CODES = %w[LSD GIFT VPGIFT VPLSD WAP SAP].freeze
+  CURRENT_YEAR_CODES = %w[LSD GIFT VPGIFT VPLSD SAP].freeze
 
   # A line that parsed: everything the document is created from, and nothing
   # about the person, so `decide` and `apply` can each derive it from the same
@@ -49,7 +43,7 @@ class BulkUpload::TicketHandler < BulkUpload::Handler
   # The line format as a table: every code, the document it creates, and the
   # optional columns it accepts. Built from the same three lists `parse`
   # enforces, so the help the page prints cannot drift from the rules it is
-  # describing. WAP and SAP are listed as the two rows they are typed as.
+  # describing.
   #
   # @return [Array<Array>] code, document label, and the extra columns allowed
   def self.line_formats

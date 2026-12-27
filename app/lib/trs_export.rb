@@ -32,9 +32,9 @@ module TrsExport
   UPS = "UPS"
   PRINT_AT_HOME = "Print At Home"
 
-  # TRS note vocabulary. Deliberately NOT AccessDocument::SHORT_TICKET_LABELS:
-  # these literals have appeared in the vendor's Notes column for years and
-  # must stay stable across the rename to SAP.
+  # TRS note vocabulary for the vendor's Notes column. Kept separate from
+  # AccessDocument::SHORT_TICKET_LABELS because TRS uses its own abbreviations
+  # (CRED, SPVP, GIFTVP, LSDVP, SOSAP).
   NOTE_TYPE_LABELS = {
     AccessDocument::STAFF_CREDENTIAL => "CRED",
     AccessDocument::SPT => "SPT",
@@ -43,8 +43,8 @@ module TrsExport
     AccessDocument::VEHICLE_PASS_SP => "SPVP",
     AccessDocument::VEHICLE_PASS_GIFT => "GIFTVP",
     AccessDocument::VEHICLE_PASS_LSD => "LSDVP",
-    AccessDocument::SAP => "WAP",
-    AccessDocument::SAPSO => "SOWAP"
+    AccessDocument::SAP => "SAP",
+    AccessDocument::SAPSO => "SOSAP"
   }.freeze
 
   # Base TRS request-column key per type. SC/SAP/SO SAP get an access-date
@@ -106,10 +106,9 @@ module TrsExport
     Filter.new(slug:, label:, types:, person_statuses:, combined:)
   end
 
-  # The filter dropdown, groups and slugs byte-identical to the Ember page:
-  # slugs are written into audit comments and CSV filenames that ticketing
-  # compares across years. Note the composite LSD slug is "lsd_vp", the same
-  # string as the LSD vehicle pass TRS column -- an upstream quirk, kept.
+  # The filter dropdown groups and slugs (written into document export comments
+  # and CSV filenames). The composite LSD slug is "lsd_vp", the same string as
+  # the LSD vehicle pass TRS column -- an upstream quirk, kept.
   FILTER_GROUPS = [
     [nil, [filter.call(ALL_FILTER, "All")]],
     ["Staff Credentials", [
@@ -131,15 +130,15 @@ module TrsExport
                   types: [AccessDocument::VEHICLE_PASS_SP])
     ]],
     ["Setup Access Passes", [
-      filter.call("work_access_pass_ranger", "SAP Ranger",
+      filter.call("sap_ranger", "SAP Ranger",
                   types: [AccessDocument::SAP], person_statuses: :not_pnv),
-      filter.call("work_access_pass_ranger_plus_so", "SAP Ranger + Significant Other",
+      filter.call("sap_ranger_plus_so", "SAP Ranger + Significant Other",
                   types: [AccessDocument::SAP, AccessDocument::SAPSO], person_statuses: :not_pnv),
-      filter.call("work_access_pass_so", "SAP Significant Other",
+      filter.call("sap_so", "SAP Significant Other",
                   types: [AccessDocument::SAPSO]),
-      filter.call("work_access_pass_pnv", "SAP Prospective / Alpha",
+      filter.call("sap_pnv", "SAP Prospective / Alpha",
                   types: [AccessDocument::SAP], person_statuses: :pnv),
-      filter.call("work_access_pass_all", "SAP All",
+      filter.call("sap_all", "SAP All",
                   types: [AccessDocument::SAP, AccessDocument::SAPSO])
     ]],
     ["Other Tickets", [

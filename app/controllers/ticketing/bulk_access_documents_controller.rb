@@ -8,10 +8,6 @@
 # updates ones that already exist -- but they are the two things a ticketing
 # admin does to an access document in bulk, and splitting them across two pages
 # would put the same list in front of the same person twice.
-#
-# The second action keeps upstream's id, "wap". The pass was renamed to SAP and
-# every word on this page says SAP, but the id is what the action_log rows are
-# searched by and both applications write into the same table.
 class Ticketing::BulkAccessDocumentsController < ApplicationController
   include BulkUploadPage
 
@@ -38,7 +34,7 @@ class Ticketing::BulkAccessDocumentsController < ApplicationController
                            label: "Create Access Documents",
                            help: "callsign,type[,access date][,source year][,expiry year]",
                            handler: BulkUpload::TicketHandler),
-    BulkUpload::Action.new(id: "wap",
+    BulkUpload::Action.new(id: "sap",
                            label: "Update SAP dates",
                            help: "callsign,date",
                            handler: BulkUpload::SapDateHandler)

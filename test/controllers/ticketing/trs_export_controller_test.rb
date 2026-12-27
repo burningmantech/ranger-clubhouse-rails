@@ -76,7 +76,7 @@ class Ticketing::TrsExportControllerTest < ActionDispatch::IntegrationTest
     fine = document(@holder, AccessDocument::SAP, access_any_time: true)
     dateless = document(@holder, AccessDocument::SAP)
 
-    get ticketing_trs_export_path(filter: "work_access_pass_ranger")
+    get ticketing_trs_export_path(filter: "sap_ranger")
 
     assert_response :success
     assert_select "input[name='ids[]'][value=?]", fine.id.to_s
@@ -89,7 +89,7 @@ class Ticketing::TrsExportControllerTest < ActionDispatch::IntegrationTest
     early = document(@holder, AccessDocument::SAP, access_date: Time.zone.local(YEAR, 8, 7, 12, 0, 0))
     document(@holder, AccessDocument::SAP)
 
-    get ticketing_trs_export_path(filter: "work_access_pass_ranger")
+    get ticketing_trs_export_path(filter: "sap_ranger")
 
     assert_response :success
     assert_select "input[name='ids[]'][value=?][data-skip-select-all]", early.id.to_s
@@ -117,11 +117,11 @@ class Ticketing::TrsExportControllerTest < ActionDispatch::IntegrationTest
   test "the export form carries the filter without colliding with the filter select" do
     document(@holder, AccessDocument::SAP, access_any_time: true)
 
-    get ticketing_trs_export_path(filter: "work_access_pass_ranger")
+    get ticketing_trs_export_path(filter: "sap_ranger")
 
     assert_response :success
     assert_select "select#filter", 1
-    assert_select "input[type=hidden][name=filter][value=?]", "work_access_pass_ranger"
+    assert_select "input[type=hidden][name=filter][value=?]", "sap_ranger"
     assert_unique_dom_ids
   end
 

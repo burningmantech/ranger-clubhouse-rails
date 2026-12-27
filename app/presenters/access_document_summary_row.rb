@@ -177,7 +177,7 @@ class AccessDocumentSummaryRow
 
   def build_significant_others
     docs = documents_of(AccessDocument::SAPSO)
-    @notes << "#{docs.size} WAPSOs" if docs.size > SO_NOTE_THRESHOLD
+    @notes << "#{docs.size} SAPSOs" if docs.size > SO_NOTE_THRESHOLD
 
     [docs.size, tint(docs.first)]
   end

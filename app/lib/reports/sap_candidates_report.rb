@@ -8,8 +8,7 @@
 # them later. This report is that check.
 #
 # Port of the Laravel GrantPasses::findRangersWhoNeedWAPs behind the Ember
-# vc/access-documents/waps page. The DB still spells a SAP "work_access_pass"
-# (AccessDocument::SAP); upstream's has_rpt flag is has_spt here.
+# vc/access-documents/waps page. Upstream's has_rpt flag is has_spt here.
 class SapCandidatesReport
   # tickets holds the person's special price tickets when has_spt; years and
   # schedule are only populated for people who make the report.
