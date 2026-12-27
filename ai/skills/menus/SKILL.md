@@ -13,7 +13,7 @@ This skill provides guidance for working with the hash-based menu abstraction sy
 - Add menu items directly in layout ERB files
 - Use inline conditionals (`if current_user.is_ranger?`) for menu visibility
 - Create class-based menu objects - use hashes only
-- Use string paths when symbol route helpers exist
+- Use string paths when symbol route helpers exist (app-relative string paths are reserved for dynamic per-position routes in `TrainingMenu`, or `active_prefix:` subtrees with no route helper)
 
 **ALWAYS do these:**
 - Define menus in `app/lib/menus.rb` using frozen hash constants
@@ -84,6 +84,13 @@ underneath the landing's path, so both would otherwise light up:
 # Computed condition (from @menu_context[:computed])
 { title: "Vehicles", path: :vehicles_path,
   visible_if: { computed: :show_vehicles } }
+
+# Setting-based (Setting.get_value must be truthy)
+{ title: "Self Check In/Out", path: :me_shift_manage_path,
+  visible_if: {
+    roles: [Role::ADMIN, Role::SHIFT_MANAGEMENT_SELF],
+    setting: Setting::SHIFT_MANAGEMENT_SELF_ENABLED
+  } }
 
 # NOT status (hidden for auditors)
 { title: "Not for Auditors", path: :path,
@@ -266,12 +273,12 @@ See `docs/MENUS.md` → "Mega Menu".
 
 ---
 
-**WRONG - String paths:**
+**WRONG - String paths when a route helper exists:**
 ```ruby
 { title: "Profile", path: "/me/profile" }
 ```
 
-**RIGHT - Symbol paths:**
+**RIGHT - Symbol paths (only dynamic per-position menus like `TrainingMenu` use app-relative Strings):**
 ```ruby
 { title: "Profile", path: :me_profile_path }
 ```
@@ -293,6 +300,7 @@ Me = { sections: [...] }.freeze
 | Purpose | Location |
 |---------|----------|
 | Menu definitions | `app/lib/menus.rb` |
+| Dynamic training menus | `app/lib/training_menu.rb` |
 | Builder module | `app/lib/menu_builder.rb` |
 | Mega menu logic | `app/lib/mega_menu.rb` |
 | Shared utilities | `app/helpers/menu_helper.rb` |
@@ -308,9 +316,10 @@ Me = { sections: [...] }.freeze
 |-----------|----------|---------|
 | `:status` | OR | Any status method returns true |
 | `:not_status` | AND (negated) | ALL status methods return false |
-| `:roles` | OR | Any role check passes |
-| `:computed` | truthy | Context computed value is truthy |
-| `:proc` | truthy | Lambda returns truthy |
+| `:roles` | OR | Any role check passes (`Current.has_role?`) |
+| `:computed` | truthy | Context `:computed` key is truthy |
+| `:setting` | truthy | `Setting.get_value(rules[:setting])` is truthy |
+| `:proc` | truthy | Lambda receiving `context` returns truthy |
 
 Multiple conditions combine with AND logic.
 
@@ -321,17 +330,21 @@ Common methods available on `person`:
 - `is_echelon?` - Echelon status
 - `is_auditor?` - Auditor status
 - `is_applicant?` - Prospective, Alpha
+- `past_prospective?` - Past Prospective (confined to dashboard and profile)
+- `mailbox_user?` - Statuses with an active Clubhouse mailbox
 - `is_active?` - Active only
 - `can_work?` - Can work shifts
 
 ## Role Constants
 
-Common roles in `Role::`:
+Common roles in `Role::` (verify exact names in `app/models/role.rb` — never guess short names like `TRAINER`, `MENTOR`, or `VC`):
 - `ADMIN` - Full admin access
+- `TECH_NINJA` - Technical administration
+- `EVENT_MANAGEMENT` / `EVENT_MANAGEMENT_ON_PLAYA` - Event operations
 - `VIEW_PII` - Can view personal info
-- `TRAINER` - Training cadre
-- `MENTOR` - Mentoring cadre
-- `VC` - Volunteer coordinator
+- `TRAINING_INTERFACE` / `TRAINING_INTERFACE_SEASONAL` - Training cadre
+- `MENTOR_INTERFACE` / `MENTOR_INTERFACE_EVENT` - Mentoring cadre
+- `VC_INTERFACE` - Volunteer coordinator
 - `TIMESHEET_MANAGEMENT` - Timesheet access
 
 See `app/models/role.rb` for full list.

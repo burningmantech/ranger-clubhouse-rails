@@ -360,7 +360,7 @@ emphasis, for status, or as decoration — its value is that it means exactly on
 
 ### Buttons
 
-- **Shape:** Softly rounded (`0.5rem`, DaisyUI `--radius-field`), no internal icon gap (`gap: 0`).
+- **Shape:** Softly rounded (`0.5rem`, DaisyUI `--radius-field`), built-in `0.375rem` flex gap from DaisyUI `.btn` (never add manual icon margins inside buttons).
 - **Primary:** Signal Blue fill with white content. The only filled chromatic control on most pages.
 - **Secondary:** Outlined graphite — `btn-secondary btn-outline`. **Tertiary / Ghost:** transparent.
 - **Sizes:** `xs`/`sm`/`md`/`lg`/`xl` map to DaisyUI's scale, but `sm` is overridden to 9 size steps

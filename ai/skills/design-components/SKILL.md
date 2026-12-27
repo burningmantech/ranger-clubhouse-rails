@@ -25,27 +25,29 @@ inside a list row that reads as a button is a real `button_link`, never `btn` cl
 <%= export_csv_link records_path(format: :csv) %>
 <%= export_csv_link records_path(year: @year, format: :csv), "Export All to CSV" %>
 
-<%# Common shortcuts %>
-<%= submit_button "Save" %>
+<%# Common shortcuts (always name the entity on save -- see design-content) %>
+<%= submit_button "Save Profile" %>
 <%= cancel_button url %>    <%# or cancel_link (alias) %>
 <%= edit_link url %>        <%# the one edit control: secondary + pen-to-square %>
 <%= delete_button url %>    <%# confirms first: "Delete <thing>?" in the red dialog; confirm: false to skip %>
 
-<%# Button row container %>
+<%# Button row container (static by default) %>
 <%= button_row do %>
-  <%= submit_button "Save" %>
+  <%= submit_button "Save Profile" %>
   <%= cancel_button some_path %>
 <% end %>
 
-<%# Sticky button row (sticks to bottom on mobile) %>
-<%= button_row do %>
-  <%= submit_button "Save" %>
+<%# Sticky button row (opt-in only: fixed to bottom on mobile, static at lg:) %>
+<%= button_row sticky: true do %>
+  <%= submit_button "Save Profile" %>
   <%= cancel_button some_path %>
 <% end %>
 ```
 
 **Where buttons sit.** Every page or form action sits in a `button_row`, a lone button included,
-and a form's submit and its cancel (`f.submit` + `cancel_link`) share one. Four places take no
+and a form's submit and its cancel (`f.submit` + `cancel_link`) share one. `sticky: true` is
+**opt-in** (default `false`): pass it only when a long or mobile-operational form specifically
+needs a pinned bottom action bar below `lg`. Four places take no
 row: the record actions on one table row, list line or record card (a `flex gap-2` group); a
 button inside a callout; a button in a section's or card's title row; and a toolbar line where
 buttons share the row with a pager, a count or a field.
@@ -372,6 +374,11 @@ The Shift Lead roster (`scheduling/shift_lead/_roster`) is the one table with it
 phone shape: a table from `lg` up and a hand-built list of one block per Ranger below
 it, in place of the fold. The partial says why.
 
+### Row States & Expandable Detail Rows
+
+- **Row states (`t.row state:`):** `:error`, `:warning`, `:success`, or `:total` (sum row in `base-300 font-semibold`). Never paint row background colors manually at the call site; state the reason in words, an icon, or a badge as well.
+- **Detail rows (`t.detail_row`):** Renders a full-width expandable panel (`4px` Signal Blue start border) beneath a summary row, toggled by `button_action "Details", :ghost, controller: "toggle", icon: "chevron-down", icon_type: :solid, aria: { controls: dom_id(row), expanded: "false" }, data: { toggle_dom_id_value: dom_id(row) }`. **CRITICAL:** Always pass `striped: false` on any `ui_table` using `detail_row` (`:nth-child(even)` counts hidden detail rows). Pass `label: row.callsign` unless `responsive: false`.
+
 ### Filtering Tables
 
 **Helper**: `FilterBarHelper` (`app/helpers/ui_components/filter_bar_helper.rb`)
@@ -392,13 +399,16 @@ annotated with plain Ruby `#` comments:
 <% end %>
 ```
 
-Renders a slim row (Filters button + active-count badge, removable chips, clear-all, count, trailing actions); the button opens a slide-out holding the form, its fields stacked at every width (`components/filter-panel.css`). Write a per-page `*_filter_chips` view helper returning one chip per active filter. Full API: `docs/UI-COMPONENTS.md`.
+Renders a slim row (Filters button + active-count badge, removable chips, clear-all, count, trailing actions); the button opens a slide-out holding the form, its fields stacked at every width (`components/filter-panel.css`). Build the per-page `*_filter_chips` helper with `FilterBarHelper`'s shared builders instead of hand-rolling loops:
+- `filter_chips(active_hash, labels_hash, value_label: nil) { |remaining| ... }`
+- `filter_status_options(status_counts, matching: nil)`, `filter_signed_up_options`, `filter_select_options(labels_hash)`, and `FilterBarHelper::ALL_FILTER_OPTION` (`["All", "all"]`).
 
-**CRITICAL — the CSV export goes in `actions:`.** On a page with a filter bar, the export button rides the bar rather than a `button_row` of its own: the file is scoped by the filters, so it belongs to the control that sets them. Prefer `export_csv_link`; the 36px floor comes from `btn-sm` itself, so no call site spells it. Pass any visibility rule inline — a blank action renders nothing:
+Full API: `docs/UI-COMPONENTS.md`.
+
+**CRITICAL — the CSV export goes in `actions:`.** On a page with a filter bar, the export button rides the bar rather than a `button_row` of its own: the file is scoped by the filters, so it belongs to the control that sets them. Always use `export_csv_link`; the 36px floor comes from `btn-sm` itself, so no call site spells it. Pass any visibility rule inline — a blank action renders nothing:
 
 ```erb
-actions: (button_link("Export CSV", :secondary, index_path(@index_params.merge(format: :csv)),
-                      icon: "file-csv", icon_type: :solid) if @rows.any?)
+actions: (export_csv_link(index_path(@index_params.merge(format: :csv))) if @rows.any?)
 ```
 
 A second export describing a different table on the page (size counts, order lines) stays beside that table. With no filter bar the export sits in the page's `button_row` above the table.
@@ -514,8 +524,8 @@ paragraph; warnings, privacy notices and notices about one state of the data sta
 Reference:
 `app/views/asset_management/asset_history/index.html.erb`, and
 `app/views/ticketing/access_documents/index.html.erb` for a legend with samples; the full
-pattern and its placement rules are in `design-rules` > Where a Rule or a How-To Goes. The
-one-sentence rule is guarded by `test/views/hero_description_test.rb`.
+pattern and its placement rules are in `design-rules` > Where a Rule or a How-To Goes. No
+global test scans static ERB hero descriptions — verify the one-sentence rule by hand.
 
 ---
 
@@ -540,6 +550,12 @@ one-sentence rule is guarded by `test/views/hero_description_test.rb`.
 `class:` carries layout only (`shrink-0`, margin), never opacity or colour. Every state of a badge
 set is a badge: a helper that returns `ui_badge` for some states does not return plain text for
 another.
+
+### Person Status Badges (`Person::StatusesHelper`)
+
+**CRITICAL:** Never wrap `person.status` in an ad-hoc `ui_badge` or per-page status map (`DESIGN.md` > One-Status-Vocabulary Rule). Use `Person::StatusesHelper` (`app/helpers/person/statuses_helper.rb`):
+- `person_status_badge(status, size: "sm")` (or `person_status_label(person)`) — for a dedicated Status column; `"active"` renders as plain text (no badge), while pipeline, reduced, context, and anomaly statuses carry their shared variant and icon.
+- `person_status_exception_badges(status, size: "base")` — returns `[]` for `"active"`, else `[badge]`, for roster rows (`ui_drill_down_row badges:`) where status is incidental.
 
 ---
 
@@ -840,6 +856,25 @@ typed marker (`—`, `•`, `*`) are a list: write the `<ul>`, not the marker.
 
 ---
 
+## Disclosures, Accordions, Rows, Lists & Pagination
+
+Consult `docs/UI-COMPONENTS.md` for full option tables on these existing helpers before inventing markup:
+
+- **Disclosures (`ui_disclosure`, `app/helpers/ui_components/ui_disclosure_helper.rb`):** Native `<details>`/`<summary>`. Default `:inline` (bare 36px summary — never add `flex`, never `text-sm`) or `variant: :card` (boxed 48px summary with chevron, optional `subtitle:`, required for `"About This Report"` / `"How This Page Works"` cards). Add `data: { controller: "disclosure-fields", action: "toggle->disclosure-fields#sync" }` when inputs inside a closed disclosure must be disabled on submit.
+- **Accordions (`ui_accordion`, `app/helpers/ui_components/ui_accordion_helper.rb`):** DaisyUI collapse-arrow accordion (`open:`, `unstyled:`).
+- **Section Subheadings (`ui_subheading`, `app/helpers/ui_components/ui_section_helper.rb`):** `<h3 class="heading-title ...">` inside a `ui_section` (string or block with badge).
+- **Drill-Down Rows (`ui_drill_down_row`, `app/helpers/ui_components/ui_drill_down_row_helper.rb`):** `ui_drill_down_row(url, title, meta: nil, figures: nil, badges: nil, blocked: false)` — category index rows (`meta:` or `figures: [[count, label], ...]`, never both; `blocked: true` renders an `aria-disabled` div with the block explaining why).
+- **Label / Value Lists (`ui_label_value`, `app/helpers/ui_components/ui_label_value_helper.rb`):** `<dl>` of `list.row "Label", value` (or block). `layout: :default` (stacked below `lg`, side-by-side at `lg:`, optional `label_width: "9rem"`) or `layout: :fitted` (side-by-side at all widths for short labels).
+- **Pagination (`ui_pager`, `app/helpers/ui_components/ui_pager_helper.rb`):** `ui_pager(@pagy_or_hash, noun: "request") { |page| ... }` (or `summary:` for countless/estimated sets), typically rendered once above and once below the table.
+- **Bulk Selection (`BulkSelectHelper`, `app/helpers/ui_components/bulk_select_helper.rb`):** `bulk_select`, `bulk_select_all(label:)` / `(aria_label:)`, `bulk_select_checkbox("ids[]", row.id, ...)`, and `bulk_select_count`, wired to `checkbox-select-all`.
+- **Content & Link Utilities:**
+  - `ui_data_block(content, max_height: "max-h-80")` (`ui_data_block_helper.rb`) — escaped monospaced scrollable block for JSON/payloads/backtraces.
+  - `ui_icon_item(icon, :solid, tone: "icon-success") { ... }` (`ui_icon_item_helper.rb`) — aligned icon `<li>` inside a `<ul>`.
+  - `clipboard_button(text, label: "Copy email address") { ... }` (`clipboard_helper.rb`) — copy icon + `"Copied"` popover tip (`copy-to-clipboard`).
+  - `callsign_link(person, path = nil)` (`link_helper.rb`) — dense-table callsign link (`LinkHelper::TABLE_LINK_CLASSES`, standing 20px table exception).
+
+---
+
 ## Related Skills
 
 - **design-rules**: Critical rules and approval workflows
@@ -851,5 +886,5 @@ typed marker (`—`, `•`, `*`) are a list: write the `<ul>`, not the marker.
 ## Full Documentation
 
 For complete documentation, see:
-- [docs/DESIGN-GUIDE.md](../../docs/DESIGN-GUIDE.md) - Component Library section
-- [docs/UI-COMPONENTS.md](../../docs/UI-COMPONENTS.md) - Complete helper API reference
+- [docs/DESIGN-GUIDE.md](../../../docs/DESIGN-GUIDE.md) - Component Library section
+- [docs/UI-COMPONENTS.md](../../../docs/UI-COMPONENTS.md) - Complete helper API reference

@@ -30,12 +30,12 @@ Views must not name palette colors. Map:
 
 | Instead of | Use |
 | --- | --- |
-| `bg-white`, `bg-gray-50/100` | `bg-base-100`, `bg-base-200` |
-| `border-gray-200/300` | `border-base-300` |
-| `text-gray-900`, `text-black` | `text-base-content` |
-| `text-gray-500/600` | `text-base-content/60` (opacity, not a different color) |
+| `bg-white`, `bg-gray-50/100` | `bg-base-100`, `bg-base-200` (`bg-paper` / `print:bg-paper` on print sheets only) |
+| `border-gray-200/300` | `border-base-300` or `border-line` |
+| `text-gray-900`, `text-black` | `text-heading` or `text-body` (`text-base-content`) |
+| `text-gray-500/600` | `text-stone-muted` (secondary) or `text-stone-subtle` (fine print/icons) — never `text-base-content/60`, which fails WCAG AA contrast on `base-300` hover rows |
 | `bg-blue-600 text-white` | `bg-primary text-primary-content` |
-| `bg-red-50 text-red-800` | `alert alert-error` / `text-error` |
+| `bg-red-50 text-red-800` | `ui_callout_box :error` / `bg-error/10 text-error` |
 | `bg-green-*`, `bg-amber-*` | `success`, `warning` |
 
 One exception, and it is the only one: the hero panel's signature amber is `ring-signature-edge` /
@@ -56,22 +56,25 @@ Rails partial with **strict locals** (Rails 7.1+):
 Strict locals are mandatory: they turn a silently-wrong render into a loud error and they
 document the component's API at the top of the file. Write the comment exactly as above: Rails
 ignores one it cannot parse (`<%#locals`, `locals:(`, braces, a note after the paren) and the
-partial takes any locals. `test/views/strict_locals_comment_test.rb` fails on one. Use
-ViewComponent or Phlex instead when the thing needs its own tests, slots or non-trivial Ruby.
+partial takes any locals. `test/views/strict_locals_comment_test.rb` fails on one. When the
+pattern needs slot builders or non-trivial Ruby, extract a view helper in `app/helpers/` or
+`app/helpers/ui_components/` (after user approval for any new UI component per `design-rules`;
+do not install ViewComponent or Phlex without explicit user confirmation).
 
 **Rung 4 — the class string repeats but the markup does not → a helper or constant.**
 
 ```ruby
 # app/helpers/ui_helper.rb
-def card_class(interactive: false, extra: nil)
-  token_list("card bg-base-100 shadow-sm", "hover:shadow-md transition" => interactive, extra => extra.present?)
+def tile_class(interactive: false, extra: nil)
+  token_list("card-standard p-4", "hover:bg-base-200 transition-colors duration-200" => interactive, extra => extra.present?)
 end
 ```
 
 `token_list` (aliased `class_names`) is built into ActionView — use it instead of ternaries and
-string interpolation. When callers must be able to *override* a default (e.g. pass `p-8` to
-something that defaults to `p-4`), add the `tailwind_merge` gem and merge, rather than
-concatenating and hoping source order wins.
+string interpolation. Note that hover is always a colour change, never a shadow step or lift
+(`DESIGN.md` > Flat-By-Default). Do not install `tailwind_merge` or other gems without explicit
+user confirmation (`project-standards`); design helper options so default classes and caller
+overrides do not conflict.
 
 **Rung 5 — last resort: a CSS-layer abstraction.**
 A custom `@utility` (Tailwind 4) or a component class in the stylesheet. `@apply` is the
@@ -102,10 +105,12 @@ Allowed only for genuinely global primitives, and each use must be justified in 
    dynamic numeric value, which goes through a CSS custom property:
    `style="--progress: #{pct}%"` with a utility reading `var(--progress)`.
 4. **No arbitrary values** (`p-[13px]`, `text-[#1d4ed8]`, `w-[137px]`) unless there is a
-   written reason. They are usually a designer's pixel value that should be a scale step or a
-   theme token.
+   written reason and the class is listed in `test/lib/compiled_stylesheet_test.rb`. They are
+   usually a designer's pixel value that should be a scale step or a theme token.
 5. **No `!important` utilities.** A `!` prefix means an abstraction is fighting a caller;
-   fix the abstraction or use `tailwind_merge`.
+   fix the abstraction so the default can be overridden cleanly. `test/lib/compiled_stylesheet_test.rb`
+   fails on any unlisted palette colour, arbitrary value, `!important` utility, or unstyled class
+   (remember Tailwind also scans HTML, ERB, and JS comments as text).
 6. **Class order is meaningless.** Compare class strings as sorted token sets, never as
    strings. Two attributes with the same tokens in different order are the same duplicate.
 7. **Extract on the third occurrence, not the second.** Two similar strings are often a

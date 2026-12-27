@@ -200,14 +200,13 @@ Invoke the appropriate skill(s) BEFORE starting work.
 
 | Task Type | Invoke Skills |
 |---|---|
-| Any coding task | `project-standards` |
+| Any coding or planning task | `project-standards` |
 | Frontend/view work | See [Frontend Change Protocol](#critical-frontend-change-protocol) below |
-| Creating new pages or layouts | `design-layouts` + `design-components` |
+| Creating new pages or layouts | `design-layouts` + `design-components` + `design-rules` + `design-foundations` |
 | Menu/navigation changes | `menus` |
-| Code review before commit | `rails-reviewer` |
-| Code simplification/refactoring before commit | `simplify` |
-| Visual verification of UI | `proofshot` |
-| Design critique, audit or polish | `impeccable` |
+| Code review & simplification before commit | `rails-reviewer` |
+| Visual verification of UI | `project-standards` + `design-foundations` |
+| Design critique, audit or polish | `impeccable` (`DESIGN.md` and `design-*` always outrank `impeccable`'s generic `craft-floor.md` defaults) |
 
 ## CRITICAL: Frontend Change Protocol
 
@@ -220,13 +219,14 @@ then run the tests once. This is a blocking requirement — do not skip it for "
 
 | File Pattern | MUST Invoke Skills |
 |---|---|
-| `app/views/**` | `design-components` + `design-content` |
-| `app/assets/stylesheets/**` | `design-foundations` |
-| `app/helpers/*_helper.rb` | `design-components` + `design-forms` |
+| `app/views/**` | `design-components` + `design-content` + `design-foundations` + `design-rules` (plus `design-forms` when editing forms, and `design-layouts` when changing page structure) |
+| `app/assets/stylesheets/**` | `design-foundations` + `design-rules` |
+| `app/helpers/**/*_helper.rb` | `design-components` + `design-forms` |
 | `app/javascript/controllers/` (UI-facing) | `design-foundations` (for tokens/classes) |
+| `app/models/**`, `app/forms/**` (validation messages or labels) | `design-content` (full-sentence field-naming error messages, terminology, Title Case labels) |
 | Creating any new UI pattern or component | `design-rules` (approval required before implementing) |
 | Any new user-facing text, labels, or messages | `design-content` (terminology + accessibility check) |
-| `app/views/layouts/**` or new page templates | `design-layouts` + `design-components` |
+| `app/views/layouts/**` or new page templates | `design-layouts` + `design-components` + `design-rules` + `design-foundations` |
 | `app/lib/menus.rb`, `app/lib/*menu*.rb` or sidebar/navbar items | `menus` |
 
 ## Styles
@@ -343,8 +343,8 @@ Single-context — `CONTEXT.md` at the repo root; ADRs go in `docs/adr/` (create
 
 ## For planning agents
 
-When planning new features or architectural changes, use the `layered-rails` skill for analysis:
-- `/layered-rails:plan` — plan incremental adoption of layered patterns
-- `/layered-rails:analyze` — full codebase architecture analysis
-- `/layered-rails:review` — review code from a layered architecture perspective
-- `/layered-rails:spec-test` — apply the specification test to evaluate layer placement
+When planning new features or architectural changes:
+- Look up existing routes, owners, tables, tests, and traps in `docs/FEATURES.md` and domain terms in `CONTEXT.md`.
+- Invoke `project-standards` to place work across Clubhouse 3's layers (`app/controllers/`, `app/forms/`, `app/lib/`, `app/models/`, `app/presenters/`, `app/helpers/`, `app/services/`, `app/jobs/`).
+- Invoke the matching `design-*` and `menus` skills above before designing any UI, form, or navigation change (`design-rules` requires explicit user approval before introducing new UI components or color treatments).
+- Use `rails-reviewer` after implementation to verify layer placement, conventions, and simplification before committing.

@@ -22,7 +22,7 @@ description: Form builder patterns and field helpers for Clubhouse 3. Use when c
   <%= f.email_field :email, label: "Email Address", help_text: "We'll never share this" %>
   
   <%= button_row do %>
-    <%= f.submit "Save" %>
+    <%= f.submit "Save User" %>
     <%= cancel_button users_path %>
     <% if @user.persisted? %>
        <%= delete_button user_path(@user) %>
@@ -79,7 +79,8 @@ All fields support these common options:
 
 | Option | Type | Description |
 |--------|------|-------------|
-| `label:` | String | Label text (always use - never placeholder-only) |
+| `label:` | String | Label text (always use - never placeholder-only). On `check_box` in `:horizontal`/`:auto` layouts, `label:` sits in the left label column (Title Case) while `inline_label:` names the statement beside the box |
+| `inline_label:` | String | **For `check_box` only**: sentence-case text beside the checkbox when `label:` occupies the horizontal/auto label column (or in place of `label:` in vertical layout) |
 | `required:` | Boolean | Shows "(required)" after the label (`text-sm`, error colour) and adds the `required` attribute; every field, `check_box` included |
 | `help_text:` | String | Supportive text below the field |
 | `layout:` | Symbol | `:vertical`, `:horizontal`, or `:auto` |
@@ -123,9 +124,10 @@ All fields support these common options:
 <%= f.select :role, [["Admin", "admin"], ["User", "user"]], { label: "Role" } %>
 <%= f.collection_select :department_id, @departments, :id, :name, { label: "Department" } %>
 
-<%# Checkboxes (36px tap target) %>
+<%# Checkboxes (36px tap target; sentence case per design-content) %>
 <%= f.check_box :terms, label: "I agree to the terms of service" %>
-<%= f.check_box :newsletter, label: "Subscribe to newsletter", help_text: "Weekly updates" %>
+<%= f.check_box :newsletter, label: "Email Preferences", inline_label: "Subscribe to newsletter",
+                layout: :horizontal, help_text: "Weekly updates" %>
 
 <%# Radio buttons (36px tap target) %>
 <%= f.radio_button :status, "active", label: "Active" %>
@@ -144,7 +146,24 @@ All fields support these common options:
 
 <%# File upload (styled upload button) %>
 <%= f.file_field :avatar, label: "Profile Photo" %>
+
+<%# Rich text editor (Lexxy <lexxy-editor>; no image uploads) %>
+<%= f.rich_text_area :message, label: "Message", required: true %>
+
+<%# JSON-powered autocomplete combobox %>
+<%= f.autocomplete_field :person_id, url: autocomplete_search_path,
+    mode: "person_manage", label: "Search Person" %>
+
+<%# Multi-callsign removable chips (<object>[callsigns][]; pass max: 1 for single sender) %>
+<%= f.callsign_chips_field :callsigns, url: suggest_callsigns_messages_path, label: "To" %>
 ```
+
+### Rich Text, Autocomplete & Dynamic Form Patterns
+
+- **Rich text (`f.rich_text_area`):** Backed by Lexxy (warns automatically if existing HTML contains `<img>`, since uploads are disabled). Normalize rich-text columns on the model with `normalizes :body, with: BLANK_WHEN_EMPTY_RICH_TEXT` (so `<p><br></p>` validates as blank), and render saved HTML inside `<div class="lexxy-content"><%= rich_text(record.body) %></div>`.
+- **Callsign lookup on a `<select>` (`shared/callsign_lookup`):** When a select offers a short default list plus arbitrary callsign search, pair it with `data-controller="callsign-lookup"` (`docs/UI-COMPONENTS.md` > Callsign lookup).
+- **Dependent fields via Turbo Frame (`frame-refresh`):** Put `data: { controller: "frame-refresh", frame_refresh_url_value: ... }` on `ui_form` and `change->frame-refresh#refresh` (`frame_refresh_frame_param`, `frame_refresh_fields_param`) on the controlling field to redraw one `<turbo-frame>` inside the form without losing typed sibling fields (`docs/UI-COMPONENTS.md` > `frame-refresh`).
+- **Editable in-form table rows (`form-rows`):** Use `data-controller="form-rows"` for client-side row move/insert/remove submitted as one form; pair with `data-controller="unsaved-changes"`, `html: { autocomplete: "off" }`, and `turbo_exempts_page_from_cache` (`docs/UI-COMPONENTS.md` > `form-rows`).
 
 ---
 
@@ -349,7 +368,7 @@ fields may sit inside the form beside them, and an edit form may have a stat row
   <%= ui_section "Section Title", icon: "icon-name", icon_type: :solid do %>
     <%# Q&A explanation + fields %>
   <% end %>
-  <%# Sticky action buttons %>
+  <%# Action buttons in button_row (sticky: true is opt-in) %>
 <% end %>
 ```
 
@@ -417,19 +436,19 @@ When a select triggers a custom text field:
 </div>
 ```
 
-### Sticky Save Button (Mobile)
+### Sticky Save Button (Mobile — Opt-In)
 
-Keep save/cancel buttons accessible on mobile:
+`button_row` is static by default. On long scrolling or mobile-operational forms where keeping actions pinned on mobile is specifically desired, opt in with `sticky: true`:
 
 ```erb
-<%= button_row do %>
-  <%= f.submit "Save Changes" %>
+<%= button_row sticky: true do %>
+  <%= f.submit "Save Profile" %>
   <%= cancel_link back_path %>
 <% end %>
 ```
 
-**Behavior:**
-- Mobile: Fixed to bottom of viewport with opaque background
+**Behavior when `sticky: true` is passed:**
+- Mobile (`< 1024px`): Fixed to bottom of viewport with opaque background and an auto-sized `.button-row-spacer`
 - Desktop (`lg:` breakpoint): Normal static positioning
 
 ---
@@ -461,5 +480,5 @@ The form builder includes built-in accessibility:
 ## Full Documentation
 
 For complete documentation, see:
-- [docs/DESIGN-GUIDE.md](../../docs/DESIGN-GUIDE.md) - Form Patterns section
-- [docs/form_helper.md](../../docs/form_helper.md) - Complete form builder API
+- [docs/DESIGN-GUIDE.md](../../../docs/DESIGN-GUIDE.md) - Form Patterns section
+- [docs/form_helper.md](../../../docs/form_helper.md) - Complete form builder API

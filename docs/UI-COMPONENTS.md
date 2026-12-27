@@ -1226,13 +1226,13 @@ disclosure is closed, keeping its value. The compose form's Cadre or Delegation 
 **Usage:**
 
 ```erb
-<%# Inline: small "show more" expanders %>
-<%= ui_disclosure "Rejection message", summary_class: "text-sm text-stone-muted" do %>
+<%# Inline: small "show more" expanders (keep text-base and Title Case per design-foundations / design-content) %>
+<%= ui_disclosure "Rejection Message", summary_class: "text-stone-muted" do %>
   <%= simple_format rejection["message"] %>
 <% end %>
 
 <%# Card: boxed disclosure with title, optional subtitle, and rotating chevron %>
-<%= ui_disclosure "Event categories", variant: :card,
+<%= ui_disclosure "Event Categories", variant: :card,
                   subtitle: "Show event filter options",
                   open: @form.event_filters.any? do %>
   ...
@@ -1439,7 +1439,7 @@ button_row(options = {}, &block)
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `sticky:` | Boolean | `false` | Stick to bottom on mobile |
+| `sticky:` | Boolean | `false` | Opt-in only: stick to bottom on mobile (`< 1024px`) |
 | `class:` | String | `nil` | Additional CSS classes |
 
 `button_row` renders nothing when its block comes back blank, so a row whose every
@@ -1532,7 +1532,7 @@ submit_button(label = nil, options = {})
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `label` | String | `"Submit"` | Button label |
+| `label` | String | `"Save"` | Button label (always pass an entity-specific label like `"Save Profile"` per `design-content`) |
 | `variant:` | Symbol | `:primary` | Button variant |
 | `disabled:` | Boolean | `false` | Disable button |
 | `size:` | String | `"sm"` | Button size |

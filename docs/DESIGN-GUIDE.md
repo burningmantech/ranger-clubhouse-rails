@@ -368,8 +368,7 @@ carries the label's own words; a `title:` on a heading or a figure is said in th
 operates, a sentence joins a visible list, callout or section that fits, and a consequence of the page's action stays
 visible as a callout beside the action. A form page may keep the Q&A that explains its form open, in a `ui_section`
 above the form, and the steps of one action may sit in an info callout beside it. The Hero Panels component section
-has the snippet;
-`test/views/hero_description_test.rb` guards the one-sentence rule.
+has the snippet; verify the one-sentence rule by hand (data-driven descriptions are guarded in their helper tests).
 
 ### Styling Mechanism
 
@@ -1161,21 +1160,21 @@ a bigger button is `size:`.
 <%# Link styled as button %>
 <%= button_link "Label", :variant, url, options %>
 
-<%# Common shortcuts %>
-<%= submit_button "Save" %>
+<%# Common shortcuts (always name the entity on save -- see design-content) %>
+<%= submit_button "Save Profile" %>
 <%= cancel_button url %>    <%# or cancel_link (alias) %>
 <%= edit_link url %>        <%# the one edit control: secondary + pen-to-square %>
 <%= delete_button url %>    <%# confirms first: "Delete <thing>?" in the red dialog; confirm: false to skip %>
 
-<%# Button row container %>
+<%# Button row container (static by default) %>
 <%= button_row do %>
-<%= submit_button "Save" %>
+<%= submit_button "Save Profile" %>
 <%= cancel_button some_path %>
 <% end %>
 
-<%# Sticky button row (sticks to bottom on mobile) %>
-<%= button_row do %>
-<%= submit_button "Save" %>
+<%# Sticky button row (opt-in only: sticks to bottom on mobile) %>
+<%= button_row sticky: true do %>
+<%= submit_button "Save Profile" %>
 <%= cancel_button some_path %>
 <% end %>
 ```
@@ -2045,8 +2044,7 @@ or how-to, the house pattern is one collapsed card under the stat row, closed by
 Reference: `app/views/asset_management/asset_history/index.html.erb`, and
 `app/views/ticketing/access_documents/index.html.erb` for a card that holds a legend with
 samples. See `design-rules` > Hero Panel Description Rule, and its "Where a Rule or a How-To
-Goes" for what belongs in the card and where it sits; `test/views/hero_description_test.rb`
-guards the one-sentence rule.
+Goes" for what belongs in the card and where it sits; verify the one-sentence rule by hand.
 - `progress` - Progress bar with labels
 - `progress_status` - Custom content below progress bar
 
@@ -3026,13 +3024,13 @@ Use border dividers to separate related field groups within a section:
 The same `pt-3 border-t border-line` sets off a card's footer row above its `button_row`, where the top margin
 may be `mt-3`.
 
-#### Sticky Save Button (Mobile)
+#### Sticky Save Button (Mobile — Opt-In)
 
-Keep save/cancel buttons accessible on mobile devices by using the `sticky: true` option on `button_row`:
+`button_row` is static by default. On long scrolling or mobile-operational forms where keeping save/cancel buttons pinned on mobile devices is specifically desired, opt in with `sticky: true`:
 
 ```erb
-<%= button_row do %>
-<%= f.submit "Save Changes" %>
+<%= button_row sticky: true do %>
+<%= f.submit "Save Profile" %>
 <%= cancel_link back_path %>
 <% end %>
 ```

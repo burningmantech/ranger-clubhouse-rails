@@ -62,7 +62,7 @@ inherited from the Laravel application it replaced.
   scheduling, shift operations, timesheets, ticketing, BMID, HQ, VC, teams/positions, asset management,
   vehicles, quartermaster, certificates, agreements, communication, and admin.
 - Rails 8.1 / Ruby 4.0, Hotwire (Turbo + Stimulus), Tailwind CSS 4 with DaisyUI 5, FontAwesome 7.1,
-  MariaDB 10.11. Server-rendered; no SPA framework.
+  MariaDB 12.3. Server-rendered; no SPA framework.
 - Authorization is role- and status-based (`RoleManager`, `has_role?`, status gatekeeper), with 50+
   permissions including ones composed per training position.
 - 15 assignable person statuses plus deprecated ones kept only for historical rows. Status values print
