@@ -69,6 +69,16 @@ module SystemTestHelpers
     flunk message
   end
 
+  # Cuts the browser's network off, or gives it back. One browser serves the
+  # whole run, so a test that cuts it gives it back however it ends.
+  # Network.enable first: without it the emulation silently does nothing.
+  def offline(state)
+    browser = page.driver.browser
+    browser.execute_cdp("Network.enable")
+    browser.execute_cdp("Network.emulateNetworkConditions",
+                        offline: state, latency: 0, downloadThroughput: -1, uploadThroughput: -1)
+  end
+
   # Waits until a Stimulus controller has connected to the element. Controllers
   # load lazily, so a test that acts before one connects tests the page without it.
   def wait_for_controller(identifier, selector)

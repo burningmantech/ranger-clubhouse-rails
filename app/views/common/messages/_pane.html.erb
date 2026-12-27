@@ -29,7 +29,7 @@
       <% if notice %>
         <%= ui_callout_box :warning, role: "status" do %><%= notice %><% end %>
       <% end %>
-      <%= ui_empty_state "Select a conversation to read it here.", icon: "hand-pointer", icon_type: :solid %>
+      <%= ui_empty_state "Open a conversation to read it here.", icon: "hand-pointer", icon_type: :solid %>
     <% end %>
     <%= safe_join(streams) %>
   <% end %>

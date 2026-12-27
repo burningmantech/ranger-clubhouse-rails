@@ -26,6 +26,17 @@
     }
 }
 
+/* While the reader selects (message_select_controller), the primary fill says
+   ticked. The open conversation, which wears it otherwise
+   (components/review-pane.css), keeps its edge alone until it is ticked. */
+[data-selecting] .messages-conversation-item[aria-current="true"] {
+    background-color: transparent;
+}
+
+[data-selecting] li:has(:checked) > .messages-conversation-item {
+    @apply bg-primary/10;
+}
+
 /* A search's match in a hit's subject and snippet (MessagesHelper#
    message_search_marks): the warning tint every unread mark wears, at a step
    that still stands out on an unread row's 10% and the selected row's blue.

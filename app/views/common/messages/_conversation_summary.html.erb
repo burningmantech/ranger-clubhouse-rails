@@ -10,7 +10,16 @@
 <% participant_name = message_party_name(message, owner) %>
 <% address = message_address_label(message, owner) %>
 <% latest = message.replies.last || message %>
-<li id="<%= dom_id(message, :conversation) %>">
+<li id="<%= dom_id(message, :conversation) %>" class="relative flex items-center">
+  <%# Shown while selecting (_workspace), when the link is inert: the box's label
+      is stretched over the whole row, so a tap anywhere on it ticks the box. It
+      posts the newest message the row shows, so a later one is not marked read
+      unseen (PersonMessage.mark_threads!). %>
+  <span class="hidden in-data-selecting:block">
+    <%= bulk_select_checkbox "ids[]", latest.id, id: dom_id(message, :select), form: "messages-selection",
+                             label_class: "after:absolute after:inset-0",
+                             aria_label: "Select #{participant_name}: #{message.subject}#{" (unread)" unless is_read}" %>
+  </span>
   <%# A link into the pane's frame, keeping the folder: selecting a row swaps
       only the pane. Its selected state is aria-current, which the review-line
       styles (components/review-pane.css) key on and review_pane_controller
@@ -18,9 +27,10 @@
       Its text is its name, as each line reads: the party, the chip, the time,
       the subject and the snippet with a search's marks. %>
   <%= link_to mailbox_message_path(namespace, owner, message, folder:, q:, with:),
-              class: class_names("messages-conversation-item no-decoration review-line",
+              class: class_names("messages-conversation-item no-decoration review-line flex-1 min-w-0",
                                  "messages-conversation-unread": !is_read),
-              data: { turbo_frame: "messages-pane", review_id: message.id, review_pane_target: "line" },
+              data: { turbo_frame: "messages-pane", review_id: message.id, review_pane_target: "line",
+                      message_select_target: "line" },
               aria: { current: ("true" if message.id == selected_id) } do %>
     <div class="messages-conversation-avatar shrink-0" aria-hidden="true">
       <% case message.group? ? :group : message.sender_type %>

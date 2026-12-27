@@ -51,15 +51,18 @@ module UiComponents
 
     # A row checkbox, wrapped to the 36px touch floor. Rows with
     # skip_select_all: true are left unchecked by "select all" but stay
-    # individually selectable.
-    def bulk_select_checkbox(name, value, checked: false, id: nil, aria_label: nil, skip_select_all: false)
+    # individually selectable. form: names the form a box outside it belongs to,
+    # and label_class: adds to the label, the box's tap target.
+    def bulk_select_checkbox(name, value, checked: false, id: nil, aria_label: nil, skip_select_all: false,
+                             form: nil, label_class: nil)
       data = { checkbox_select_all_target: "checkbox",
                action: "change->checkbox-select-all#refresh" }
       data[:skip_select_all] = true if skip_select_all
       html = { class: AppFormBuilder::CHECKBOX_CLASSES, data: }
       html[:id] = id if id
+      html[:form] = form if form
       html[:aria] = { label: aria_label } if aria_label
-      content_tag(:label, check_box_tag(name, value, checked, html), class: CELL_LABEL_CLASSES)
+      content_tag(:label, check_box_tag(name, value, checked, html), class: class_names(CELL_LABEL_CLASSES, label_class))
     end
   end
 end

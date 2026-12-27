@@ -183,6 +183,18 @@ class Hq::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert message.reload.thread_read?(@subject.id)
   end
 
+  test "a selection is marked for the person, without the shell" do
+    message = create_message(@other, @subject, "Tick Me", "Body")
+
+    post mark_selected_hq_messages_path(@subject), params: { state: "archived", ids: [message.id] }, as: :turbo_stream
+
+    assert_response :success
+    assert_equal "text/vnd.turbo-stream.html", response.media_type
+    assert_match "1 conversation archived.", response.body
+    assert message.reload.archived?(@subject.id)
+    assert_nil session[:hq_warned_person_id]
+  end
+
   test "send-to creates a message to the person from the looked-up sender" do
     assert_difference -> { PersonMessage.count }, 1 do
       post hq_messages_path(@subject, direction: "to"),
@@ -400,6 +412,8 @@ class Hq::MessagesControllerTest < ActionDispatch::IntegrationTest
       assert_response :forbidden
     end
 
+    post mark_selected_hq_messages_path(@subject), params: { state: "read", ids: [message.id] }, as: :turbo_stream
+    assert_response :forbidden
     post toggle_read_hq_message_path(@subject, message), as: :turbo_stream
     assert_response :forbidden
     assert_equal "text/html", response.media_type

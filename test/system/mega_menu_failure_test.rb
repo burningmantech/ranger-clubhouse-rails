@@ -173,12 +173,4 @@ class MegaMenuFailureTest < ApplicationSystemTestCase
       JS
       page.driver.browser.action.move_to_location(x, y).click.perform
     end
-
-    # Network.enable first: without it the emulation silently does nothing
-    def offline(state)
-      browser = page.driver.browser
-      browser.execute_cdp("Network.enable")
-      browser.execute_cdp("Network.emulateNetworkConditions",
-                          offline: state, latency: 0, downloadThroughput: -1, uploadThroughput: -1)
-    end
 end

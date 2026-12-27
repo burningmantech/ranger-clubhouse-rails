@@ -8,9 +8,11 @@ require "application_system_test_case"
 # the pane like a row's link, and the list's mark follows it; with none left the
 # button leads back to the list. And where the pane sits in the window: under the
 # list on the tablet, brought on screen there when a row or a whole load opens a
-# thread, and capped to the screen at the shared display's zoom.
+# thread, and capped to the screen at the shared display's zoom. And what select
+# mode does when the shell's own banner refreshes the page around it.
 class Hq::MessagesNextUnreadTest < ApplicationSystemTestCase
   include TimesheetAdminTestHelper # ensure_role / grant_role
+  include EmailSuppressionTestHelper
 
   REVIEW_PANE = "[data-controller~=review-pane]"
 
@@ -61,7 +63,7 @@ class Hq::MessagesNextUnreadTest < ApplicationSystemTestCase
     assert_selector "#messages-panel-header", text: "Mark Unread"
     click_on "Back to Messages"
     assert_current_path hq_messages_path(@ranger, folder: PersonMessage::FOLDER_INBOX)
-    assert_text "Select a conversation to read it here."
+    assert_text "Open a conversation to read it here."
   end
 
   # Review finding 15: beside the summary column the list was 308px (19.2rem)
@@ -190,6 +192,36 @@ class Hq::MessagesNextUnreadTest < ApplicationSystemTestCase
     assert_operator pane["bottom"], :<=, pane["screen"]
   ensure
     page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
+  end
+
+  # The banner goes, so the morph makes the list's column anew and moves the old
+  # rows into it, ticked and inert; on /me the column itself is morphed
+  # (test/system/me/message_selection_test.rb).
+  test "clearing the bounce report while selecting ends the mode, and the rows open again" do
+    ensure_role(Role::TECH_NINJA, "Tech Ninja")
+    grant_role(@operator, Role::TECH_NINJA)
+    suppress_email(@ranger.email)
+    column = "[data-controller~=message-select]"
+    sign_in(@operator)
+    page.current_window.resize_to(1440, 1000)
+    visit hq_message_path(@ranger, @newest)
+    within("dialog[open]") { click_on "Close" }
+    wait_for_controller "message-select", column
+    wait_for_controller "checkbox-select-all", column
+    assert_selector "#{column} li", count: 2
+    click_on "Select", exact: true
+    find("#conversation_person_message_#{@older.id}").click
+    assert_text "1 selected"
+
+    click_on "Clear Bounce Report"
+    within("dialog[open]") { click_on "Clear Bounce Report" }
+
+    assert_no_selector "#email-suppression-banner"
+    assert_selector "[role=tablist]"
+    assert_no_selector "#{column} [inert]"
+    assert_no_selector "#{column} li :checked", visible: :all
+    find("a.review-line[data-review-id='#{@older.id}']").click
+    assert_selector "aside.review-pane [data-review-id='#{@older.id}']"
   end
 
   private

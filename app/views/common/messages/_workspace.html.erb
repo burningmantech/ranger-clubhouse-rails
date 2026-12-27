@@ -18,10 +18,21 @@
   messages-workspace is a hook, not a style: inside the HQ shell, where the
   summary column takes its share, components/hq-window.css drops the pane under
   the list while the list would be under 20rem.
+
+  Select (_search_field) puts the list column in select mode: message_select_controller
+  sets data-selecting on it, which shows each row's checkbox
+  (_conversation_summary) and puts the selection bar in the tab row's place
+  (_folder_selector). The checkboxes, the bar's buttons and the fields saying
+  what the page shows belong to messages-selection, an empty form outside the
+  frames, by their form attribute: a form around the list would hold the search
+  form, and one inside a frame would be replaced by its own answer.
 %>
 <div class="messages-workspace">
   <div class="flex flex-col lg:flex-row gap-4" data-controller="review-pane" data-review-pane-park-value="false">
-    <div class="<%= class_names("lg:w-2/5 lg:shrink-0", "hidden lg:block": message) %>" data-review-pane-target="list">
+    <%= bulk_select class: class_names("lg:w-2/5 lg:shrink-0", "hidden lg:block": message),
+                    data: { controller: "checkbox-select-all message-select", review_pane_target: "list",
+                            action: "turbo:before-morph-attribute->message-select#keep " \
+                                    "keydown->message-select#ignoreEnter" } do %>
       <%# A reply that lands in one of the owner's threads replaces its row and
           the Unread count wherever this mailbox is on screen: the owner's own
           page and the Person and HQ pages viewing it
@@ -44,14 +55,20 @@
       <% end %>
       <%# One folder tab row at every width: all four tabs fit at 375px, and a
           folder switch streams both frames back in place. The Unread tab carries
-          the count. A search's count line stands in for it (_conversation_list). %>
+          the count. A search's count line stands in for it (_conversation_list),
+          and the selection bar while selecting, pinned over the rows it acts on:
+          the frame is what sticks, since a bar inside it has no room to, and
+          -top-3 takes up the scroller's own padding, where rows would show over it. %>
+      <%= ui_form nil, mark_selected_messages_path, id: "messages-selection" do %><% end %>
       <div class="bg-default rounded-lg">
-        <%= turbo_frame_tag "messages-folder-selector", class: "px-2 pt-2" do %>
+        <%= turbo_frame_tag "messages-folder-selector",
+                            class: "px-2 pt-2 in-data-selecting:sticky in-data-selecting:-top-3 in-data-selecting:z-10 " \
+                                   "in-data-selecting:bg-default in-data-selecting:rounded-t-lg" do %>
           <%= render partial: "common/messages/folder_selector", locals: { folder: } %>
         <% end %>
         <%= render partial: "common/messages/list_frame", locals: { folder:, messages:, selected_id: message&.id } %>
       </div>
-    </div>
+    <% end %>
     <%= render partial: "common/messages/pane", locals: { message:, folder:, reply_form: } %>
   </div>
 </div>

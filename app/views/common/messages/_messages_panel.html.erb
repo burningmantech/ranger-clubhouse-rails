@@ -12,6 +12,8 @@
 <% bodies = rows.map { |row| message_body_marks(message_body(row), q) } %>
 <% landing = message_search_landing(rows, bodies, q) %>
 <%= tag.div data: { review_id: message.id, controller: ("search-matches" if landing) } do %>
+  <%# Which thread is open, for the list's selection bar (MessagesConcern#mark_selected). %>
+  <%= hidden_field_tag :open, message.id, form: "messages-selection", id: nil %>
   <%= turbo_frame_tag "messages-panel-header", class: "flex flex-wrap items-center gap-3 pb-3 mb-3 border-b border-line/25" do %>
     <%= render partial: "common/messages/messages_panel_header", locals: { message:, folder: } %>
   <% end %>

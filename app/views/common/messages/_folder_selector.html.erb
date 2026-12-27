@@ -2,19 +2,39 @@
 <%# A search spans every folder, so no tab is the one showing: the row goes,
     and the hits' count line says where they came from. %>
 <% unless searching? %>
-  <div role="tablist" class="tabs tabs-lift">
+  <div role="tablist" class="tabs tabs-lift in-data-selecting:hidden">
     <%= messages_folder_tab "Inbox", PersonMessage::FOLDER_INBOX, folder %>
     <%= messages_folder_tab "Unread", PersonMessage::FOLDER_UNREAD, folder, badge: unread_message_count %>
     <%= messages_folder_tab "Sent", PersonMessage::FOLDER_SENT, folder %>
     <%= messages_folder_tab "Archived", PersonMessage::FOLDER_ARCHIVED, folder %>
   </div>
 <% end %>
+<%# The selection bar, in the tab row's place while selecting (_workspace). No
+    icons: the three buttons then keep to one line on a phone. Only the Archived
+    folder's rows are all archived, so only there do they move back; a search
+    started from it finds rows in every folder. checkbox-select-all disables
+    the buttons, its submit targets, while nothing is ticked. %>
+<div class="hidden in-data-selecting:block pb-2" role="group" aria-label="Selected conversations">
+  <div class="flex items-center justify-between gap-2">
+    <%= bulk_select_all label: "Select all" %>
+    <%= button_action "Cancel", :ghost, data: { action: "message-select#stop" } %>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <% archived_rows = folder == PersonMessage::FOLDER_ARCHIVED && !searching? %>
+    <% [["Mark Read", PersonMessage::STATE_READ],
+        ["Mark Unread", PersonMessage::FOLDER_UNREAD],
+        archived_rows ? ["Move to Inbox", PersonMessage::FOLDER_INBOX] : ["Archive", PersonMessage::FOLDER_ARCHIVED]].each do |label, state| %>
+      <%= button_action label, :secondary, type: "submit", name: "state", value: state, form: "messages-selection",
+                        data: { checkbox_select_all_target: "submit" } %>
+    <% end %>
+  </div>
+</div>
 <%# What the list shows, for the pane's Mark Read and Archive forms
-    (_messages_panel_header): the form attribute makes each field theirs from
-    here, so a toggle streams back the folder or search on screen, not the one
-    the thread was opened from. This frame is rendered with every change of the
-    list: a folder switch, a search, a toggle. %>
-<% %w[messages-toggle-read messages-toggle-archive].each do |form| %>
+    (_messages_panel_header) and the selection bar's: the form attribute makes
+    each field theirs from here, so a toggle streams back the folder or search
+    on screen, not the one the thread was opened from. This frame is rendered
+    with every change of the list: a folder switch, a search, a toggle. %>
+<% %w[messages-toggle-read messages-toggle-archive messages-selection].each do |form| %>
   <%= hidden_field_tag :folder, folder, form:, id: nil %>
   <%= hidden_field_tag :q, search_query, form:, id: nil if search_query %>
   <% search_with.each do |callsign| %><%= hidden_field_tag "with[]", callsign, form:, id: nil %><% end %>

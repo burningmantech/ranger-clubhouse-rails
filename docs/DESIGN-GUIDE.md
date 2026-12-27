@@ -1728,6 +1728,26 @@ The HQ window's guided-flow sections (`hq/shift_manage/_section`, a hand-built `
 state) and its pinned checklist strip (`hq/shift_manage/_todo_list`, a sticky strip, not a card, with the
 `shadow-lg` of a pinned bar) are purpose-built and keep their own markup.
 
+### Select Mode
+
+Approved 2026-12-26 for the three mailboxes (`common/messages/_workspace`,
+`message_select_controller`): marking several conversations read, unread or archived at once.
+
+A ghost **Select** button on the search label's row turns the list's checkboxes on. The selection
+bar takes the folder tabs' place: "Select all", the count and Cancel on one line, the actions below
+it as secondary buttons without icons, so the three keep to one line on a phone.
+
+- **A tap anywhere on a row ticks it** and opens nothing while selecting.
+- **The primary tint says ticked** (`bg-primary/10`, `components/messages.css`), the tint the open
+  conversation wears otherwise; while selecting, the open one keeps its left edge alone.
+- **The bar pins to the top** over the rows it acts on.
+- **An action sets a state, never flips it**, so a mixed selection ends up the same. In the Archived
+  folder, Archive becomes Move to Inbox.
+- **The mode ends with the action**, with Cancel, and with anything that redraws the list; focus
+  returns to Select. An action the network drops keeps the ticks.
+
+For rows in a table, use `bulk_select` with its checkboxes always shown.
+
 ### Match Stepper
 
 **Helper**: `UiComponents::UiMatchStepperHelper` (`app/helpers/ui_components/ui_match_stepper_helper.rb`).

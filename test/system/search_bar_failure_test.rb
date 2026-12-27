@@ -128,12 +128,4 @@ class SearchBarFailureTest < ApplicationSystemTestCase
       JS
       assert_selector DIALOG, wait: 2
     end
-
-    # Network.enable first: without it the emulation silently does nothing
-    def offline(state)
-      browser = page.driver.browser
-      browser.execute_cdp("Network.enable")
-      browser.execute_cdp("Network.emulateNetworkConditions",
-                          offline: state, latency: 0, downloadThroughput: -1, uploadThroughput: -1)
-    end
 end
