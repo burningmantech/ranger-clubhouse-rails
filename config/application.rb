@@ -65,11 +65,13 @@ module Clubhouse3
     # reason; only production can turn it on. See SesMailDelivery.install!.
     config.x.ses_mail_live = false
 
-    # Cache every setting before the first request. Only config.ru runs this
+    # Cache the settings before the first request. Only config.ru runs this
     # hook, so tasks and the image build, which has no database, skip it.
+    # Development skips it too: its cache lives in each process, so the job
+    # workers Puma forks would keep a copy that no save could clear.
     # A database that cannot answer yet must not stop the boot.
     server do
-      Setting.get_value(Setting::DESCRIPTIONS.keys)
+      Setting.cache_all unless Rails.env.development?
     rescue ActiveRecord::ActiveRecordError => e
       Rails.logger.warn("Settings were not cached at boot: #{e.message}")
     end

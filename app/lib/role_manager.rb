@@ -138,13 +138,14 @@ class RoleManager
 
     roles_by_id = all_role_ids.index_with { |r| [r, true] }
 
+    # The settings are read past the cache: the role set is cached with no expiry, so a stale one would stick.
     # Before the gate below: Event Management comes with On Playa only while On Playa is kept.
     CONFERRED_ROLES.each do |source, (conferred, setting)|
-      roles_by_id[conferred] = true if roles_by_id[source] && Setting.get_value(setting)
+      roles_by_id[conferred] = true if roles_by_id[source] && Setting.fresh_value(setting)
     end
     have_manage = roles_by_id[Role::EVENT_MANAGEMENT]
 
-    SETTING_GATED_ROLES.each { |role, setting| roles_by_id.delete(role) unless Setting.get_value(setting) }
+    SETTING_GATED_ROLES.each { |role, setting| roles_by_id.delete(role) unless Setting.fresh_value(setting) }
 
     dont_cache = false
     if have_manage && !roles_by_id[Role::TECH_NINJA]
