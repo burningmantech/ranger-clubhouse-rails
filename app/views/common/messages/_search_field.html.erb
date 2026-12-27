@@ -15,7 +15,13 @@
 %>
 <%# The visible name the field must have; the box below is not a builder
     field, so its label is paired by hand with the builder's classes. %>
-<label for="messages-search-autocomplete-input" class="<%= AppFormBuilder::LABEL_CLASSES %>">Search Messages</label>
+<div class="flex items-end justify-between">
+  <label for="messages-search-autocomplete-input" class="<%= AppFormBuilder::LABEL_CLASSES %>">Search Messages</label>
+  <%# On this line so it costs the list no row of its own; it keeps its place while selecting. %>
+  <%= button_action "Select", :ghost, icon: "list-check", icon_type: :solid, class: "in-data-selecting:invisible",
+                    aria: { label: "Select conversations" },
+                    data: { message_select_target: "start", action: "message-select#start" } %>
+</div>
 <div class="<%= AppFormBuilder::INPUT_CLASSES %> relative w-full h-auto flex flex-wrap items-center gap-2 py-1"
      data-action="mousedown->message-search#focus">
   <%= fa_icon "magnifying-glass", :solid, class: "text-stone-muted" %>

@@ -471,6 +471,65 @@ class PersonMessageTest < ActiveSupport::TestCase
     assert_includes PersonMessage.unread_for_person(author.id), top
   end
 
+  test "marking several threads sets one state for that member alone, whatever each was in" do
+    author, heron, quill = group_people
+    unread, read = Array.new(2) { letter(author, to: heron) }
+    read.mark_thread_read!(heron.id)
+    others = letter(author, to: quill)
+    reply = letter(author, to: heron, reply_to: read)
+    ids = [unread, reply, others].map(&:id) # each thread by the newest row its list shows
+
+    marked = PersonMessage.mark_threads!(heron.id, ids, PersonMessage::STATE_READ)
+    assert_equal [unread, read].sort_by(&:id), marked.sort_by(&:id)
+    assert_empty PersonMessage.unread_thread_ids(heron.id)
+    assert_equal [others.id], PersonMessage.unread_thread_ids(quill.id)
+
+    2.times do # set, never flipped
+      PersonMessage.mark_threads!(heron.id, ids, PersonMessage::FOLDER_ARCHIVED)
+      assert_equal [read, unread], folder(heron, PersonMessage::FOLDER_ARCHIVED)
+    end
+    PersonMessage.mark_threads!(heron.id, [reply.id], PersonMessage::FOLDER_INBOX)
+    assert_equal [unread], folder(heron, PersonMessage::FOLDER_ARCHIVED)
+    assert_not others.reload.archived?(quill.id)
+    assert_not unread.reload.archived?(author.id)
+    assert_raises(ArgumentError) { PersonMessage.mark_threads!(heron.id, ids, PersonMessage::FOLDER_SENT) }
+  end
+
+  test "marking threads read goes through the row each list showed, so a reply it never showed stays New" do
+    author, heron = group_people
+    top = letter(author, to: heron)
+    shown = letter(author, to: heron, reply_to: top)
+    unseen = letter(author, to: heron, reply_to: top)
+
+    PersonMessage.mark_threads!(heron.id, [shown.id], PersonMessage::STATE_READ)
+    top.reload
+    assert shown.reload.read?(heron.id)
+    assert unseen.reload.unread?(heron.id)
+    assert_equal [top.id], PersonMessage.unread_thread_ids(heron.id)
+
+    # Named twice, a thread is read through the newer row, in either order.
+    PersonMessage.mark_threads!(heron.id, [unseen.id, top.id], PersonMessage::STATE_READ)
+    assert_empty PersonMessage.unread_thread_ids(heron.id)
+  end
+
+  test "marking threads unread leaves one unread already as it is, and an expired broadcast out" do
+    author, heron = group_people
+    twice = letter(author, to: heron)
+    reply = letter(author, to: heron, reply_to: twice)
+    read = letter(author, to: heron)
+    read.mark_thread_read!(heron.id)
+    expired = PersonMessage.create!(person: heron, creator_person: author, sender_type: PersonMessage::SENDER_TYPE_RBS,
+                                    message_from: "Ranger HQ", subject: "Gate closed", body: "Until noon.",
+                                    expires_at: 1.minute.ago)
+
+    marked = PersonMessage.mark_threads!(heron.id, [twice, read, expired].map(&:id), PersonMessage::FOLDER_UNREAD)
+
+    assert_equal [twice, read].sort_by(&:id), marked.sort_by(&:id)
+    assert_equal [read.id, twice.id], PersonMessage.unread_thread_ids(heron.id)
+    assert twice.reload.unread?(heron.id), "its first message was New before, and still is"
+    assert reply.reload.unread?(heron.id)
+  end
+
   test "a group thread is in each member's Inbox or Archived by their own row, and in its author's Sent" do
     author, heron, quill = group_people
     top = create_group_thread(author, heron, quill)

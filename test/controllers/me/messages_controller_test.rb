@@ -82,6 +82,8 @@ class Me::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
     assert_equal "text/html", response.media_type
     assert_select "[role=note]", text: /Once you become a Ranger/
+    mark_selected("read", ids: [message.id])
+    assert_response :forbidden
     assert_not message.reload.thread_read?(@third.id)
   end
 
@@ -1262,7 +1264,7 @@ class Me::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "[data-controller=review-pane] a.review-line[data-turbo-frame=messages-pane]", count: 1
     assert_select "a.review-line[aria-current]", count: 0
-    assert_select "turbo-frame#messages-pane .empty-state", text: /Select a conversation to read it here\./
+    assert_select "turbo-frame#messages-pane .empty-state", text: /Open a conversation to read it here\./
     # Disabled until review_pane_controller enables it from lg up: a row's link
     # is a page visit on a phone, and before the controller loads.
     assert_select "turbo-frame#messages-pane[disabled]"
@@ -1400,6 +1402,105 @@ class Me::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#{list} a.review-line[data-review-id=?]", archived.id.to_s, count: 0
     # Archiving changes no read state, so the cards are left alone.
     assert_select "turbo-stream[target=#{ActionView::RecordIdentifier.dom_id(archived, :card)}]", count: 0
+  end
+
+  test "the selection bar's actions set every ticked conversation alike and stream the list back" do
+    unread = create_message(@recipient, @sender, "Unread", "Body")
+    read = create_message(@recipient, @sender, "Read", "Body")
+    read.mark_thread_read!(@sender.id)
+    private_message = create_message(@recipient, @third, "Private", "Body")
+    ids = [unread, read, private_message].map(&:id)
+
+    mark_selected("read", ids:, folder: PersonMessage::FOLDER_UNREAD)
+    assert_response :success
+    assert_select "#toast-container, turbo-stream", text: /2 conversations marked as read\./
+    assert_select "turbo-stream[target=navbar-messages] template span#navbar-messages[hidden]"
+    assert_select "turbo-stream[target=messages-folder-selector] template a[role=tab][aria-selected=true]", text: /Unread/
+    assert_select "turbo-stream[target=messages-conversation-list] template a.review-line", count: 0
+    # No thread is open, so there is no pane to draw again.
+    assert_select "turbo-stream[target=messages-panel-header]", count: 0
+    assert_not private_message.reload.thread_read?(@third.id)
+
+    mark_selected("unread", ids:)
+    assert_match "2 conversations marked as unread.", response.body
+    assert_unread_threads(unread, read)
+
+    mark_selected("archived", ids: [unread.id])
+    assert_match "1 conversation archived.", response.body
+    assert_select "turbo-stream[target=messages-conversation-list] template a.review-line[data-review-id=?]", unread.id.to_s, count: 0
+    assert unread.reload.archived?(@sender.id)
+
+    mark_selected("inbox", ids:)
+    assert_match "2 conversations moved to inbox.", response.body
+    assert_not unread.reload.archived?(@sender.id)
+  end
+
+  test "the selection bar's answer draws the open thread's header and cards again" do
+    message = create_message(@recipient, @sender, "Open", "Body")
+    get me_message_path(message), headers: { "Turbo-Frame" => "messages-pane" }
+    assert_select "input[type=hidden][name=open][form=messages-selection][value=?]", message.id.to_s
+
+    mark_selected("unread", ids: [message.id], open: message.id)
+    assert_select "turbo-stream[target=messages-panel-header] template", text: /Mark Read/
+    assert_select "turbo-stream[target=#{ActionView::RecordIdentifier.dom_id(message, :card)}] template .badge", text: "New"
+    assert_select "a.review-line[aria-current=true][data-review-id=?]", message.id.to_s
+
+    # Another's thread is never drawn, whatever the page says is open.
+    private_message = create_message(@recipient, @third, "Private", "Secret body")
+    mark_selected("read", ids: [message.id], open: private_message.id)
+    assert_select "turbo-stream[target=messages-panel-header]", count: 0
+    assert_no_match "Secret body", response.body
+  end
+
+  test "a ticked row is marked read through the newest message it showed" do
+    message = create_message(@recipient, @sender, "Thread", "Body")
+    shown = create_message(@recipient, @sender, "Thread", "Shown", reply_to_id: message.id)
+    get me_messages_path
+    assert_select "li input[type=checkbox][name='ids[]']", count: 1 do |(box)|
+      assert_equal shown.id.to_s, box["value"]
+    end
+    unseen = create_message(@recipient, @sender, "Thread", "Unseen", reply_to_id: message.id)
+
+    mark_selected("read", ids: [shown.id])
+
+    assert shown.reload.read?(@sender.id)
+    assert unseen.reload.unread?(@sender.id)
+    assert_select "turbo-stream[target=messages-conversation-list] template .badge", text: "New Reply"
+  end
+
+  test "a selection nothing of can be marked says so, and one without conversations or a known state is refused" do
+    private_message = create_message(@recipient, @third, "Private", "Body")
+
+    mark_selected("archived", ids: [private_message.id])
+    assert_response :success
+    assert_match "None of those conversations could be archived.", response.body
+    assert_not private_message.reload.archived?(@third.id)
+
+    message = create_message(@recipient, @sender, "Mine", "Body")
+    [{ state: "sent", ids: [message.id] }, { state: "read" }, { ids: [message.id] }].each do |params|
+      post mark_selected_me_messages_path, params:, as: :turbo_stream
+      assert_response :bad_request
+    end
+    assert_not message.reload.thread_read?(@sender.id)
+  end
+
+  test "each row carries its checkbox, and only the Archived folder's bar moves back to the Inbox" do
+    message = create_message(@recipient, @sender, "Tick me", "Body")
+
+    get me_messages_path
+    assert_select "form#messages-selection[method=post][action=?]", mark_selected_me_messages_path
+    assert_select "li input[type=checkbox][name='ids[]'][form=messages-selection][value='#{message.id}']:not([checked])" \
+                  "[aria-label=?]", "Select #{@recipient.callsign}: Tick me (unread)"
+    assert_equal %w[read unread archived], selection_states
+
+    get me_messages_path(folder: PersonMessage::FOLDER_ARCHIVED)
+    assert_equal %w[read unread inbox], selection_states
+    assert_select "input[type=hidden][name=folder][form=messages-selection][value=?]", PersonMessage::FOLDER_ARCHIVED
+
+    # A search started there lists every folder's hits.
+    get me_messages_path(folder: PersonMessage::FOLDER_ARCHIVED, q: "khaki")
+    assert_equal %w[read unread archived], selection_states
+    assert_select "input[type=hidden][name=q][form=messages-selection][value=khaki]"
   end
 
   test "a reply streams a card onto the thread" do
@@ -2409,6 +2510,16 @@ class Me::MessagesControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  # A press of the selection bar's button for +state+.
+  def mark_selected(state, **params)
+    post mark_selected_me_messages_path, params: { state:, **params }, as: :turbo_stream
+  end
+
+  # The states the selection bar's buttons post, in order.
+  def selection_states
+    css_select("#messages-folder-selector button[name=state][form=messages-selection]").pluck("value")
+  end
 
   # The pane header's party line, as one string of text.
   def party_text

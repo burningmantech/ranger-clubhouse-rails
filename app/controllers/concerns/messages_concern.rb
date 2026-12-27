@@ -25,6 +25,15 @@ module MessagesConcern
   # The pages an applicant's mailbox answers with the notice (#refuse_applicant).
   APPLICANT_NOTICE_PAGES = %w[index show new].freeze
 
+  # What the list's selection bar sets (_folder_selector), by the state each
+  # button posts, as its toast says it.
+  SELECTION_STATES = {
+    PersonMessage::STATE_READ => "marked as read",
+    PersonMessage::FOLDER_UNREAD => "marked as unread",
+    PersonMessage::FOLDER_ARCHIVED => "archived",
+    PersonMessage::FOLDER_INBOX => "moved to inbox"
+  }.freeze
+
   # Over the people the search field suggests: what taking one does.
   SUGGESTED_PEOPLE = "People — Add as a Filter"
 
@@ -39,7 +48,7 @@ module MessagesConcern
                   :messages_path, :message_path, :new_message_path, :suggest_messages_path,
                   :find_recipient_messages_path, :search_callsigns_messages_path, :suggest_callsigns_messages_path,
                   :select_callsign_messages_path, :create_reply_message_path, :group_send_allowed?,
-                  :toggle_read_message_path, :toggle_archive_message_path
+                  :toggle_read_message_path, :toggle_archive_message_path, :mark_selected_messages_path
   end
 
   def index
@@ -102,6 +111,28 @@ module MessagesConcern
   def toggle_archive
     archived = @message.toggle_archived!(message_owner.id)
     render_message_flags("Message #{archived ? "archived" : "moved to inbox"}.")
+  end
+
+  # The conversations ticked in the list, set to the state of the button pressed
+  # (PersonMessage.mark_threads!, which leaves out any that is not the owner's).
+  # The thread open in the pane posts itself as +open+ (_messages_panel): its
+  # header is drawn again, since it may have been ticked, and its Next Unread
+  # may lead to one that was.
+  def mark_selected
+    state = params.expect(:state)
+    done = SELECTION_STATES[state]
+    return head :bad_request unless done
+
+    marked = PersonMessage.mark_threads!(message_owner.id, params.expect(ids: []), state)
+    shown = find_thread(params[:open]) if params[:open].present?
+    @message = shown if shown&.participant?(message_owner.id)
+
+    if marked.any?
+      render_message_flags("#{helpers.pluralize(marked.size, "conversation")} #{done}.",
+                           thread: state.in?([PersonMessage::STATE_READ, PersonMessage::FOLDER_UNREAD]))
+    else
+      render_message_flags("None of those conversations could be #{done}.", :warning)
+    end
   end
 
   def new
@@ -397,6 +428,7 @@ module MessagesConcern
   def create_reply_message_path(message, **opts) = send(:"create_reply_#{messages_route_prefix}_message_path", *messages_route_args, message, **opts)
   def toggle_read_message_path(message, **opts) = send(:"toggle_read_#{messages_route_prefix}_message_path", *messages_route_args, message, **opts)
   def toggle_archive_message_path(message, **opts) = send(:"toggle_archive_#{messages_route_prefix}_message_path", *messages_route_args, message, **opts)
+  def mark_selected_messages_path(**opts) = send(:"mark_selected_#{messages_route_prefix}_messages_path", *messages_route_args, **opts)
   # Only /me routes it; the panel asks mark_read_on_view? first.
   def mark_read_message_path(message, **opts) = send(:"mark_read_#{messages_route_prefix}_message_path", *messages_route_args, message, **opts)
 
@@ -694,13 +726,17 @@ module MessagesConcern
     [build_person_message(message_owner, person, @message.subject, @reply_form.reply, reply_to: @message), [person]]
   end
 
+  # A thread with everything the pane draws loaded. One hash, so one Preloader,
+  # whose batch loads the top's teams and the replies' in one Team query: each
+  # argument of its own (includes flattens an array) would take three.
+  def find_thread(id)
+    PersonMessage.includes(sender_team: {}, recipient_team: {}, members: :person,
+                           replies: %i[sender_person sender_team])
+                 .find_by(id:)
+  end
+
   def set_message
-    # One hash, so one Preloader, whose batch loads the top's teams and the
-    # replies' in one Team query: each argument of its own (includes flattens
-    # an array) would take three.
-    @message = PersonMessage.includes(sender_team: {}, recipient_team: {}, members: :person,
-                                      replies: %i[sender_person sender_team])
-                            .find_by(id: params[:message_id] || params[:id])
+    @message = find_thread(params[:message_id] || params[:id])
     return refuse_message("Message not found") unless @message
     return refuse_message("Invalid message id") unless @message.participant?(message_owner.id)
 
@@ -757,16 +793,18 @@ module MessagesConcern
   # place in the folder, the Unread count -- so the folder the header's forms
   # carry is streamed back with the header, as a folder switch would. `thread`
   # morphs the cards too (#card_streams), whose New chips follow the read state.
-  def render_message_flags(toast, thread: false)
+  # The selection bar's answer is the same (#mark_selected), with a thread open
+  # beside the list or with none.
+  def render_message_flags(toast, variant = :success, thread: false)
     @folder = normalize_folder(params[:folder])
     streams = [
-      turbo_stream.update("messages-panel-header", partial: "common/messages/messages_panel_header",
-                          locals: { message: @message, folder: @folder }),
+      (turbo_stream.update("messages-panel-header", partial: "common/messages/messages_panel_header",
+                           locals: { message: @message, folder: @folder }) if @message),
       navbar_stream,
-      *folder_streams(retrieve_list_messages, selected_id: @message.id),
-      ui_toast_stream(toast, :success)
-    ]
-    streams.concat(card_streams) if thread
+      *folder_streams(retrieve_list_messages, selected_id: @message&.id),
+      ui_toast_stream(toast, variant)
+    ].compact
+    streams.concat(card_streams) if thread && @message
 
     respond_to do |format|
       format.turbo_stream { render turbo_stream: streams }

@@ -116,6 +116,7 @@ Rails.application.routes.draw do
       get :suggest_callsigns, on: :collection
       post :search_callsigns, on: :collection
       post :select_callsign, on: :collection
+      post :mark_selected, path: "mark-selected", on: :collection
       member do
         post :toggle_archive, path: "archive"
         post :toggle_read, path: "read"
@@ -1471,6 +1472,7 @@ Rails.application.routes.draw do
       get :suggest_callsigns, on: :collection
       post :search_callsigns, on: :collection
       post :select_callsign, on: :collection
+      post :mark_selected, path: "mark-selected", on: :collection
       member do
         post :toggle_archive, path: "archive"
         post :toggle_read, path: "read"
@@ -1739,6 +1741,7 @@ Rails.application.routes.draw do
         get :suggest_callsigns, on: :collection
         post :search_callsigns, on: :collection
         post :select_callsign, on: :collection
+        post :mark_selected, path: "mark-selected", on: :collection
         member do
           post :toggle_archive, path: "archive"
           post :toggle_read, path: "read"

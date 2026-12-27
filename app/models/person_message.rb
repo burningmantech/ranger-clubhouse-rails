@@ -40,6 +40,9 @@ class PersonMessage < ApplicationRecord
 
   VALID_FOLDERS = [FOLDER_ARCHIVED, FOLDER_INBOX, FOLDER_SENT, FOLDER_UNREAD].freeze
 
+  # The one state .mark_threads! sets that no folder is named for.
+  STATE_READ = "read"
+
   # The pages that show a mailbox (MessagesConcern#messages_route_prefix): the
   # owner's own, and Person and HQ for a manager viewing it. Each listens on
   # [owner, :messages, namespace] (common/messages/_workspace), since a list
@@ -463,6 +466,32 @@ class PersonMessage < ApplicationRecord
   end
 
   ##
+  # Set threads a person picked in their mailbox to one state: read, unread, or
+  # in the Archived or Inbox folder. A state is set, never flipped, so a mixed
+  # pick ends up the same. Only a thread they are a member of is touched.
+  # +ids+ names each thread by the newest row its list showed: it is read
+  # through that row, so a reply the list never showed stays New.
+  # Returns the threads marked: an expired one is never unread
+  # (#thread_read?), and one unread already keeps every row it shows as New.
+  #
+  def self.mark_threads!(person_id, ids, state)
+    shown = where(id: ids).order(:id).pluck(:reply_to_id, :id).to_h { |top_id, id| [top_id || id, id] }
+    threads = where(id: PersonMessageMember.where(person_id:, person_message_id: shown.keys).select(:person_message_id))
+              .includes(:members, :replies).to_a
+    threads.reject!(&:has_expired?) if state == FOLDER_UNREAD
+    transaction do
+      threads.each do |thread|
+        case state
+        when STATE_READ then thread.mark_thread_read!(person_id, through: shown[thread.id])
+        when FOLDER_UNREAD then thread.mark_thread_unread!(person_id) if thread.thread_read?(person_id)
+        when FOLDER_ARCHIVED, FOLDER_INBOX then thread.member(person_id).update!(archived: state == FOLDER_ARCHIVED)
+        else raise ArgumentError, "Unknown thread state"
+        end
+      end
+    end
+  end
+
+  ##
   # How many unread messages does the person have?
   #
   def self.count_unread(person_id)
@@ -742,7 +771,8 @@ class PersonMessage < ApplicationRecord
   # Mark the entire thread as read for a person: their member row, through
   # the rows shown (PersonMessageMember#mark_read!). +through+ caps them at the
   # newest message a page showed, when the replies loaded here may hold newer
-  # ones it never did (a reply's author, MessagesConcern#create_reply).
+  # ones it never did (a reply's author, MessagesConcern#create_reply; a row
+  # ticked in the list, .mark_threads!).
   #
   def mark_thread_read!(user_id, through: nil)
     rows = thread_rows
@@ -752,18 +782,19 @@ class PersonMessage < ApplicationRecord
 
   ##
   # Flip the thread's read state for a person and return the new state.
-  # Marking read clears the whole thread for them. Marking unread puts their
-  # member row just before the newest row someone else wrote, so that row
-  # alone reads New, or back to never read with none.
+  # Marking read clears the whole thread for them.
   #
   def toggle_thread_read!(user_id)
     read = !thread_read?(user_id)
-    if read
-      mark_thread_read!(user_id)
-    else
-      member(user_id).mark_unread_from!(thread_rows.reject { |row| row.sender?(user_id) }.max_by(&:id))
-    end
+    read ? mark_thread_read!(user_id) : mark_thread_unread!(user_id)
     read
+  end
+
+  # Mark the thread unread for a person: their member row goes just before the
+  # newest row someone else wrote, so that row alone reads New, or back to
+  # never read with none.
+  def mark_thread_unread!(user_id)
+    member(user_id).mark_unread_from!(thread_rows.reject { |row| row.sender?(user_id) }.max_by(&:id))
   end
 
   # Flip the thread's archived state for a person, their member row's, and

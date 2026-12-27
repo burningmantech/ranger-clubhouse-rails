@@ -19,7 +19,7 @@
 <% if messages.any? %>
   <%# data-search shows what only a search's rows show (_conversation_summary's Sent chip). %>
   <%= tag.ul class: "flex flex-col gap-1 p-1", role: "list", aria: { label: searching? ? "Search results" : "Conversations" },
-             data: { search: (true if searching?) } do %>
+             data: { search: (true if searching?), message_select_target: "list" } do %>
     <%= render partial: "common/messages/conversation_summary", collection: messages, as: :message,
                locals: { owner: message_owner, namespace: messages_route_prefix, folder:, selected_id:, **search_scope } %>
   <% end %>

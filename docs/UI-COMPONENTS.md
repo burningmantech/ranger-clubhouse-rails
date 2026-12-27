@@ -1806,6 +1806,10 @@ Markup kit for the `checkbox-select-all` Stimulus controller.
 
 Submit buttons opt in with `data: { checkbox_select_all_target: "submit" }`.
 
+A checkbox outside its form names it with `form:`, and `label_class:` adds to the label
+around the box, which is its tap target: the mailbox stretches it over the whole row
+(`after:absolute after:inset-0` in a `relative` row).
+
 The count renders "0 selected" on the server, so the controller has nothing to
 write into its live region on load. A page whose rows start ticked passes how
 many to whichever renders the count: `bulk_select_all label: ..., selected: rows.count(&:ready?)`
@@ -1996,6 +2000,27 @@ alone. A page with its own `#index` calls both before building its list.
 `history:`, `year:`, `note_buttons:`); `_group_tiles` (`counts:`, `active:`, `year:` — the stat
 tiles, one per group of `UnifiedFlaggingConcern#unified_flagging_group_meta`, which a page
 overrides to word its groups). The pattern and its rules: `design-layouts` › Pattern 7.
+
+### message-select (Stimulus)
+
+**File:** `app/javascript/controllers/message_select_controller.js`
+
+Select mode on the mailbox's list column (`common/messages/_workspace`), on the same element as
+`checkbox-select-all`, which keeps the count, "Select all" and the buttons. `start` puts
+`data-selecting` on the column, makes the rows' links `inert` and moves focus to "Select all";
+`stop` undoes it, drops the ticks and returns focus to Select. Markup shows and hides by the
+attribute alone (`in-data-selecting:block`, `in-data-selecting:hidden`).
+
+| Target | On |
+|--------|----|
+| `start` | The Select button; disabled while the column holds no list |
+| `list` | The `<ul>` of rows; the mode ends when it is replaced (an action's answer, a search) |
+| `line` | Each row's link |
+
+The column also needs `turbo:before-morph-attribute->message-select#keep`, or a live reply's morph
+of a row would drop its tick and make its link open again (a page refresh, which morphs the column
+itself, ends the mode), and `keydown->message-select#ignoreEnter`, or Enter in a checkbox would
+press the first button of the form it belongs to.
 
 ### thread-live (Stimulus)
 

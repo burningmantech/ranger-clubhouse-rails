@@ -81,6 +81,8 @@ class Person::MessagesControllerTest < ActionDispatch::IntegrationTest
 
     post toggle_read_person_message_path(@target, message), as: :turbo_stream
     assert_response :forbidden
+    post mark_selected_person_messages_path(@target), params: { state: "read", ids: [message.id] }, as: :turbo_stream
+    assert_response :forbidden
     assert_not message.reload.thread_read?(@target.id)
 
     get suggest_person_messages_path(@target, q: "ran")
@@ -313,6 +315,33 @@ class Person::MessagesControllerTest < ActionDispatch::IntegrationTest
     post toggle_archive_person_message_path(@target, message), as: :turbo_stream
     assert_response :success
     assert message.reload.archived?(@target.id)
+  end
+
+  test "a selection is marked for the person, never the manager, and Next Unread follows it" do
+    open = create_message(@other, @target, "Open", "Body")
+    ticked = create_message(@other, @target, "Ticked", "Body")
+    left = create_message(@other, @target, "Left", "Body")
+    mine = create_message(@other, @manager, "Mine", "Body")
+
+    post mark_selected_person_messages_path(@target), as: :turbo_stream,
+                                                      params: { state: "read", ids: [ticked.id, mine.id], open: open.id, folder: "inbox" }
+
+    assert_response :success
+    assert_match "1 conversation marked as read.", response.body
+    assert_select "turbo-stream[target=messages-panel-header] template a[href=?]",
+                  person_message_path(@target, left, folder: "inbox"), text: /Next Unread/
+    assert ticked.reload.thread_read?(@target.id)
+    assert_not mine.reload.thread_read?(@manager.id)
+  end
+
+  test "a viewer without the mailbox permission cannot mark a selection" do
+    message = create_message(@other, @target, "Theirs", "Body")
+    set_on_playa(false)
+
+    post mark_selected_person_messages_path(@target), params: { state: "archived", ids: [message.id] }, as: :turbo_stream
+
+    assert_redirected_to person_path(@target)
+    assert_not message.reload.archived?(@target.id)
   end
 
   # --- Compose direction handling ------------------------------------------------
