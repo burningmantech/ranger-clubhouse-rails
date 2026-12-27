@@ -318,7 +318,7 @@ class VolunteerApplicationQuestionsTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "submitting contact details on July 1 sets pending for this year, logs the status change, sends no email, and shows Application Received" do
+  test "submitting contact details on July 1 sets pending for this year, logs the status change, emails a receipt, and shows Application Received" do
     travel_to Time.zone.local(2026, 7, 1, 15, 0, 0) do
       application = create_ready_to_submit_application(year: 2026)
 
@@ -329,12 +329,13 @@ class VolunteerApplicationQuestionsTest < ActionDispatch::IntegrationTest
       assert_select "input[type=hidden][name='submit_application'][value='1']"
       assert_no_forbidden_words
 
-      assert_no_enqueued_emails do
+      assert_enqueued_emails 1 do
         assert_difference -> { application.audit_logs.where(action: ProspectiveApplicationLog::ACTION_UPDATED).count }, 1 do
           patch volunteer_application_path(id: application.uuid, step: "contact_details"),
                 params: { submit_application: "1", volunteer_application_form: valid_contact_params }
         end
       end
+      assert_enqueued_email_with ProspectiveApplication::ApplicationReceivedMailer, :notify, args: [{ application: }]
 
       assert_response :see_other
       assert_redirected_to volunteer_application_path(id: application.uuid)
@@ -373,12 +374,18 @@ class VolunteerApplicationQuestionsTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "submitting on July 2 sets queued for next year and Application Received names March 1 of that year" do
+  test "submitting on July 2 sets queued for next year, emails one receipt, and Application Received names March 1 of that year" do
     travel_to Time.zone.local(2026, 7, 2, 10, 0, 0) do
       application = create_ready_to_submit_application(year: 2027)
 
-      patch volunteer_application_path(id: application.uuid, step: "contact_details"),
-            params: { submit_application: "1", volunteer_application_form: valid_contact_params }
+      # The second press comes from a tab left open, and must not send a second receipt.
+      assert_enqueued_emails 1 do
+        2.times do
+          patch volunteer_application_path(id: application.uuid, step: "contact_details"),
+                params: { submit_application: "1", volunteer_application_form: valid_contact_params }
+        end
+      end
+      assert_enqueued_email_with ProspectiveApplication::ApplicationReceivedMailer, :notify, args: [{ application: }]
 
       assert_response :see_other
       assert_redirected_to volunteer_application_path(id: application.uuid)

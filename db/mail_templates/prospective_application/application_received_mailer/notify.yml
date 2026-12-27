@@ -1,0 +1,93 @@
+description: "Confirms a submitted application, with a copy of the applicant's answers"
+
+subject: "We received your {{ year }} Black Rock Ranger application"
+
+body: |
+  <p>
+    Hi {{ application.first_name }},
+  </p>
+  <p>
+    Thank you for applying to become a Black Rock Ranger. <strong>We have received your application
+    for the {{ year }} Burning Man event.</strong> You do not need to do anything else right now.
+  </p>
+  <h3>What Happens Next</h3>
+  <ul>
+    {% if status == "queued" %}
+    <li>We begin processing applications in March {{ year }}.</li>
+    <li>You can edit your application any time until then.</li>
+    <li>We will email you when we begin processing your application.</li>
+    {% else %}
+    <li>The Volunteer Coordinators will process your application.</li>
+    <li>You can edit your application while it is waiting for review.</li>
+    <li>If there is an issue with your application, we will email you.</li>
+    <li>If your application is accepted, we will email you further instructions.</li>
+    {% endif %}
+  </ul>
+  {% if application.url %}
+  <div class="btn">
+    <a href="{{ application.url }}">Edit My Application</a>
+  </div>
+  <p style="font-size: 14px; color: #666666;">
+    This link is private. Do not share it with anyone else. If you have trouble with the button,
+    copy and paste this URL into your browser:<br>
+    <a href="{{ application.url }}" style="word-break: break-all;">{{ application.url }}</a>
+  </p>
+  {% else %}
+  <p>
+    To change an answer, reply to this message.
+  </p>
+  {% endif %}
+  <h3>Your Answers</h3>
+  <table class="data-table">
+    {%- for answer in answers %}
+      <tr>
+        <th scope="row" style="vertical-align: top;">{{ answer.label }}</th>
+        <td>{% for line in answer.lines %}{{ line }}{% unless forloop.last %}<br>{% endunless %}{% endfor %}</td>
+      </tr>
+    {%- endfor %}
+  </table>
+  <p>
+    <strong>Questions or concerns?</strong> Reply to this message or email the Volunteer Coordinators at
+    <a href="mailto:{{ vc_email }}">{{ vc_email }}</a>.
+  </p>
+  <p>
+    Your Friendly Black Rock Ranger Volunteer Coordinators
+  </p>
+  <p style="font-size: 14px; color: #666666;">
+    Application ID: A-{{ application.id }}
+  </p>
+
+text_body: |
+  Hi {{ application.first_name }},
+
+  Thank you for applying to become a Black Rock Ranger. We have received your application for the {{ year }} Burning Man event. You do not need to do anything else right now.
+
+  WHAT HAPPENS NEXT
+  {% if status == "queued" %}
+  - We begin processing applications in March {{ year }}.
+  - You can edit your application any time until then.
+  - We will email you when we begin processing your application.
+  {%- else %}
+  - The Volunteer Coordinators will process your application.
+  - You can edit your application while it is waiting for review.
+  - If there is an issue with your application, we will email you.
+  - If your application is accepted, we will email you further instructions.
+  {%- endif %}
+  {% if application.url %}
+  Use this private link to edit your application. Do not share it with anyone else.
+
+  {{ application.url }}
+  {% else %}
+  To change an answer, reply to this message.
+  {% endif %}
+  YOUR ANSWERS
+  {% for answer in answers %}
+  {{ answer.label }}:
+  {%- for line in answer.lines %}
+  {{ line }}
+  {%- endfor %}
+  {% endfor %}
+  Questions or concerns? Reply to this message or email the Volunteer Coordinators at {{ vc_email }}.
+
+  Your Friendly Black Rock Ranger Volunteer Coordinators
+  Application ID: A-{{ application.id }}

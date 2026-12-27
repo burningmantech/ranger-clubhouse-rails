@@ -34,6 +34,77 @@ class ProspectiveApplicationMailerTest < ActionMailer::TestCase
                  PasswordResetMailer.notify(person: person(:active_ranger), reset_token: "t").html_part.body.to_s)
   end
 
+  test "the receipt carries every answer, escaped, the edit link and the coordinators' address" do
+    application = ProspectiveApplication.create!(
+      email: "queued.receipt@example.com", year: 2027, status: ProspectiveApplication::STATUS_QUEUED,
+      events_attended: "2023;2024", why_volunteer: "<b>First</b> reason\nSecond reason",
+      handles: "Dusty Fox\nO'Neil", known_rangers: "Firecracker", known_applicants: "",
+      first_name: "Maya", last_name: "Sandstorm", street: "123 Playa Way", city: "Reno", state: "NV",
+      postal_code: "89501", country: "US", phone: "+17755550199"
+    )
+
+    mail = ProspectiveApplication::ApplicationReceivedMailer.notify(application:)
+    html = Nokogiri::HTML5.parse(mail.html_part.body.decoded)
+    text = mail.text_part.body.decoded
+
+    assert_equal ["queued.receipt@example.com"], mail.to
+    assert_equal "We received your 2027 Black Rock Ranger application", mail.subject
+    answers = html.css("table.data-table tr").to_h do |row|
+      [row.at_css("th").text, row.at_css("td").children.reject { it.name == "br" }.map(&:text)]
+    end
+    assert_equal(
+      {
+        "Years Attended" => ["2024, 2023"],
+        "Why Become a Ranger" => ["<b>First</b> reason", "Second reason"],
+        "Callsigns" => ["Dusty Fox", "O'Neil"],
+        "Rangers You Know" => ["Firecracker"],
+        "Other Applicants You Know" => ["—"],
+        "Legal Name" => ["Maya Sandstorm"],
+        "Email" => ["queued.receipt@example.com"],
+        "Mailing Address" => ["123 Playa Way", "Reno, NV 89501", "United States"],
+        "Phone" => ["(775) 555-0199"]
+      }, answers
+    )
+    answers.each { |label, lines| assert_includes text, "#{label}:\n#{lines.join("\n")}\n" }
+    [html.text, text].each do |body|
+      assert_includes body, "in March 2027"
+      assert_includes body, "/volunteer/#{application.uuid}"
+      assert_includes body, EmailAddresses::VOLUNTEER_COORDINATORS_TEAM
+    end
+
+    # Submitted while the cycle is open, it is processed now rather than in March.
+    application.update!(status: ProspectiveApplication::STATUS_PENDING)
+    pending = ProspectiveApplication::ApplicationReceivedMailer.notify(application:)
+    assert_equal mail.subject, pending.subject
+    [pending.html_part, pending.text_part].each do |part|
+      body = Nokogiri::HTML5.parse(part.body.decoded).text.squish
+      assert_includes body, "The Volunteer Coordinators will process your application."
+      assert_includes body, "/volunteer/#{application.uuid}"
+      assert_includes body, "Maya Sandstorm"
+      assert_no_match(/March/, body)
+    end
+
+    # With the public page closed there is no link to give.
+    Setting.find_by!(name: Setting::VOLUNTEER_APPLICATION_ENABLED).update!(value: "false")
+    closed = ProspectiveApplication::ApplicationReceivedMailer.notify(application:)
+    [closed.html_part, closed.text_part].each do |part|
+      assert_no_match(%r{/volunteer/}, part.body.decoded)
+      assert_includes part.body.decoded, "To change an answer, reply to this message."
+    end
+  end
+
+  test "the pending email says what happens next and gives the coordinators' address" do
+    mail = ProspectiveApplication::ApplicationPendingMailer.notify(application: prospective_application(:pending_qualified))
+
+    assert_equal "Your 2026 Black Rock Ranger application is being processed", mail.subject
+    [mail.html_part, mail.text_part].each do |part|
+      body = Nokogiri::HTML5.parse(part.body.decoded).text.squish
+      assert_includes body, "If there is an issue with your application, we will email you."
+      assert_includes body, "If your application is accepted, we will email you further instructions."
+      assert_includes body, EmailAddresses::VOLUNTEER_COORDINATORS_TEAM
+    end
+  end
+
   # The VC application's Mail Log section lists an application's mail by this.
   test "every email about an application is logged under it" do
     app = prospective_application(:pending_qualified)

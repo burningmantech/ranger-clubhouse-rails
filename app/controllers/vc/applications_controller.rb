@@ -181,7 +181,8 @@ class Vc::ApplicationsController < ApplicationController
 
   # Move every queued application for the open intake cycle's year to pending,
   # saving one row at a time so each writes its own audit log row with the VC
-  # as author. No applicants are emailed.
+  # as author, and email each applicant that processing has begun. A row another
+  # VC released first is skipped under its lock, so nobody is emailed twice.
   def release_queued
     requested = params[:year].to_s
     year = requested.match?(/\A\d{4}\z/) ? requested.to_i : nil
@@ -203,9 +204,15 @@ class Vc::ApplicationsController < ApplicationController
     released = 0
     failed = []
     queued.each do |application|
-      application.status = ProspectiveApplication::STATUS_PENDING
-      if application.save
+      saved = application.with_lock do
+        application.update(status: ProspectiveApplication::STATUS_PENDING) if application.status_queued?
+      end
+      next if saved.nil?
+
+      if saved
         released += 1
+        ProspectiveApplication::ApplicationPendingMailer.with(sender_id: current_user.id)
+                                                        .notify(application:).deliver_later
       else
         failed << "#{application.application_id}: #{application.errors.full_messages.join(" ")}"
       end
