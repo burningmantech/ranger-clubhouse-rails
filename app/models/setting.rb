@@ -16,6 +16,10 @@ class Setting < ApplicationRecord
   TYPE_STRING = "string"
   TYPE_URL = "url"
 
+  # Each AWS task has a cache of its own, and a save clears only the one beside
+  # it. This is how long another task, during a deploy, can miss the save.
+  CACHE_FOR = 5.minutes
+
   # Setting name constants
   ACCOUNT_CREATION_EMAIL = "AccountCreationEmail"
   ALLOW_SIGNUPS_WITHOUT_PHOTO = "AllowSignupsWithoutPhoto"
@@ -694,8 +698,8 @@ class Setting < ApplicationRecord
   # Callbacks
   after_initialize :set_default_value
   # Once committed, not on save: a reader between the delete and the commit
-  # would cache the old row again, with no expiry, in the cache every server
-  # and job shares -- and turning the broadcast sandbox on would not take.
+  # would cache the old row again, for CACHE_FOR, in the cache the server and
+  # its jobs share -- and turning the broadcast sandbox on would not take.
   after_commit :clear_cache
 
   # Validations
@@ -756,7 +760,8 @@ class Setting < ApplicationRecord
       desc = DESCRIPTIONS[name]
       raise ArgumentError, "'#{name}' is an unknown setting." unless desc
 
-      cached_value = get_cached(name, desc[:type])
+      # An empty setting is cached like any other, so a strict read asks the table.
+      cached_value = throw_on_empty ? :not_found : get_cached(name, desc[:type])
       if cached_value != :not_found
         values[name] = cached_value
       else
@@ -782,11 +787,23 @@ class Setting < ApplicationRecord
     is_array ? values : values[names.first]
   end
 
+  # Put every setting in the cache at once, over whatever an earlier server left
+  # there (docker-compose's Redis outlives the web server). Credentials are only
+  # cleared: that Redis has no password, so they go in when something uses them.
+  def self.cache_all
+    credentials, names = DESCRIPTIONS.keys.partition { |name| DESCRIPTIONS[name][:is_credential] }
+    rows = where(name: names).index_by(&:name)
+
+    Rails.cache.delete_multi(credentials)
+    Rails.cache.write_multi(names.index_with { |name| stored_or_default(rows[name], DESCRIPTIONS[name], false) },
+                            expires_in: CACHE_FOR)
+  end
+
   # A setting read straight from the table, past the cache, for a switch every
   # read of which must see the latest save -- whether broadcast email may go
   # out. A cached copy can lag: a reader that fetched the row just before a
   # save committed writes the old value back after the save has cleared it,
-  # and the cache keeps it until it is evicted.
+  # and the cache keeps it until it expires.
   def self.fresh_value(name)
     stored_or_default(find_by(name:), DESCRIPTIONS.fetch(name), false)
   end
@@ -851,7 +868,7 @@ class Setting < ApplicationRecord
   end
 
   def self.set_cached(name, value)
-    cache_write(name, value)
+    Rails.cache.write(name, value, expires_in: CACHE_FOR)
   end
 
   def self.stored_or_default(row, desc, throw_on_empty)

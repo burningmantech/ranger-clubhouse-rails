@@ -35,6 +35,69 @@ class SettingTest < ActiveSupport::TestCase
     end
   end
 
+  # docker-compose's Redis outlives the web server, so a boot can find old values.
+  test "the web server starts with every setting but the credentials cached afresh" do
+    Setting.find!(Setting::DAILY_REPORT_EMAIL).update!(value: "new@example.com")
+
+    with_cache_store do |cache|
+      cache.write(Setting::DAILY_REPORT_EMAIL, "old@example.com")
+      cache.write(Setting::MOODLE_TOKEN, "old-token")
+
+      Rails.application.load_server
+
+      assert_equal "new@example.com", cache.read(Setting::DAILY_REPORT_EMAIL)
+      credentials = Setting::DESCRIPTIONS.select { |_, desc| desc[:is_credential] }.keys
+      assert_equal credentials, Setting::DESCRIPTIONS.keys.reject { |name| cache.exist?(name) }
+    end
+  end
+
+  # Its job workers are forked with a copy of the cache that no save can clear.
+  test "a development server starts with no settings cached" do
+    with_cache_store do |cache|
+      Rails.env = "development"
+      Rails.application.load_server
+
+      assert_empty Setting::DESCRIPTIONS.keys.select { |name| cache.exist?(name) }
+    ensure
+      Rails.env = "test"
+    end
+  end
+
+  test "the web server still starts when the settings cannot be read" do
+    store = ActiveSupport::Cache::MemoryStore.new
+    def store.write_multi(*, **) = raise(ActiveRecord::ConnectionNotEstablished)
+
+    with_cache_store(store) { assert_nothing_raised { Rails.application.load_server } }
+  end
+
+  # On AWS a save clears only the cache of the task that made it.
+  test "a cached setting gives way to one saved elsewhere, at boot or on first read" do
+    name = Setting::DAILY_REPORT_EMAIL
+    Setting.find!(name).update!(value: "old@example.com")
+
+    [-> { Rails.application.load_server }, -> { Setting.get_value(name) }].each do |fill|
+      with_cache_store do
+        Setting.where(name:).update_all(value: "old@example.com")
+        fill.call
+        Setting.where(name:).update_all(value: "new@example.com")
+        assert_equal "old@example.com", Setting.get_value(name)
+
+        travel(Setting::CACHE_FOR + 1.second) { assert_equal "new@example.com", Setting.get_value(name) }
+      end
+    end
+  end
+
+  test "throw_on_empty refuses an empty setting that is already cached" do
+    with_cache_store do
+      Setting.where(name: [Setting::MOODLE_DOMAIN, Setting::MOODLE_STUDENT_ROLE_ID]).delete_all
+      Rails.application.load_server
+
+      [Setting::MOODLE_DOMAIN, Setting::MOODLE_STUDENT_ROLE_ID].each do |name|
+        assert_raises(RuntimeError, name) { Setting.get_value(name, throw_on_empty: true) }
+      end
+    end
+  end
+
   # A stored name the Clubhouse does not describe can never be read or changed
   # through the app, so the row is only clutter. Everything still in use has to
   # survive, which is what makes the cleanup safe to run.

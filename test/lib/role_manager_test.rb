@@ -241,6 +241,19 @@ class RoleManagerTest < ActiveSupport::TestCase
     assert RoleManager.retrieve(@person).has_role?(Role::VIEW_EMAIL), "reactivated"
   end
 
+  # The set outlives the cached setting, so one built from a stale copy would stay wrong.
+  test "a role set is built from the stored settings, not the cached ones" do
+    set_on_playa(false)
+    ensure_role(Role::MEGAPHONE_TEAM_ONPLAYA, "Megaphone Team On Playa")
+    grant_role(@person, Role::MEGAPHONE_TEAM_ONPLAYA)
+
+    with_cache_store do |cache|
+      cache.write(Setting::EVENT_MANAGEMENT_ON_PLAYA_ENABLED, true)
+
+      assert_not RoleManager.retrieve(@person).has_role?(Role::MEGAPHONE_TEAM_ONPLAYA)
+    end
+  end
+
   private
 
   # An entry signed in an hour ago must fall in this year, which it does not
