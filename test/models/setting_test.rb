@@ -35,6 +35,21 @@ class SettingTest < ActiveSupport::TestCase
     end
   end
 
+  test "the web server starts with every setting cached" do
+    with_cache_store do |cache|
+      Rails.application.load_server
+
+      assert_empty Setting::DESCRIPTIONS.keys.reject { |name| cache.exist?(name) }
+    end
+  end
+
+  test "the web server still starts when the settings cannot be read" do
+    store = ActiveSupport::Cache::MemoryStore.new
+    def store.exist?(*) = raise(ActiveRecord::ConnectionNotEstablished)
+
+    with_cache_store(store) { assert_nothing_raised { Rails.application.load_server } }
+  end
+
   # A stored name the Clubhouse does not describe can never be read or changed
   # through the app, so the row is only clutter. Everything still in use has to
   # survive, which is what makes the cleanup safe to run.

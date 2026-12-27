@@ -64,5 +64,14 @@ module Clubhouse3
     # Whether all other mail goes out through Amazon SES. Off here for the same
     # reason; only production can turn it on. See SesMailDelivery.install!.
     config.x.ses_mail_live = false
+
+    # Cache every setting before the first request. Only config.ru runs this
+    # hook, so tasks and the image build, which has no database, skip it.
+    # A database that cannot answer yet must not stop the boot.
+    server do
+      Setting.get_value(Setting::DESCRIPTIONS.keys)
+    rescue ActiveRecord::ActiveRecordError => e
+      Rails.logger.warn("Settings were not cached at boot: #{e.message}")
+    end
   end
 end
