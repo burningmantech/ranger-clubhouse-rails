@@ -97,7 +97,7 @@ review shape for reading many records one at a time.
 | Shows overview with stats/progress | **Dashboard** | hero_panel + stats + progress + quick actions + sections |
 | Lists multiple items to browse | **Directory/List** | hero_panel + optional scroll nav + item sections |
 | Shows detail for a single item | **Detail** | hero_panel + back_to + info sections |
-| Collects user input | **Form** | hero_panel + back_to + ui_form + sticky buttons |
+| Collects user input | **Form** | hero_panel + back_to + ui_form + button_row (`sticky: true` opt-in) |
 | Manages many records in a few categories | **Records Management** | category index of `ui_drill_down_row` → per-category `filter_bar` + `ui_table` |
 | Reads many records one at a time | **Review Pane** | sections of one-line links → the selected record's history in a sticky pane, its own Turbo frame |
 | Doesn't fit above patterns | **Special** | hero_panel + tabs or custom layout |
@@ -177,7 +177,7 @@ before the list is in its own element, never a bare text node.
   <% panel.title do %>Detail Title<% end %>
   <% panel.description do %>Context<% end %>
   <% panel.back_to do %>
-    <%= back_to "Back", path %>
+    <%= back_to "Back to Parent Page", path %>
   <% end %>
 <% end %>
 
@@ -198,7 +198,7 @@ before the list is in its own element, never a bare text node.
 <%= hero_panel icon: "icon", heading_level: :h1 do |panel| %>
   <% panel.title do %>Form Title<% end %>
   <% panel.back_to do %>
-    <%= back_to "Back", path %>
+    <%= back_to "Back to Parent Page", path %>
   <% end %>
 <% end %>
 
@@ -212,7 +212,7 @@ before the list is in its own element, never a bare text node.
   <% end %>
   
   <%= button_row do %>
-    <%= f.submit "Save" %>
+    <%= f.submit "Save Record" %>
     <%= cancel_link back_path %>
   <% end %>
 <% end %>
@@ -268,8 +268,7 @@ how big each one is.
 <div class="my-4">
   <%= button_row do %>
     <%= button_link "Add Record", :primary, new_path(year: @year), icon: "plus", icon_type: :solid %>
-    <%= button_link "Export CSV", :secondary, index_path(year: @year, format: :csv),
-                    icon: "file-csv", icon_type: :solid %>
+    <%= export_csv_link index_path(year: @year, format: :csv) %>
   <% end %>
 </div>
 
@@ -317,9 +316,7 @@ how big each one is.
                  chips: record_filter_chips(@filter_params, @category, @year),
                  clear_url: category_path(@category, year: @year),
                  count: "Showing #{@records.size} of #{pluralize(@total_count, "record")}",
-                 actions: (button_link("Export CSV", :secondary,
-                                       category_path(@category, **@index_params, format: :csv),
-                                       icon: "file-csv", icon_type: :solid) if @records.any?),
+                 actions: (export_csv_link(category_path(@category, **@index_params, format: :csv)) if @records.any?),
                  url: category_path(@category) do |f| %>
     <%= hidden_field_tag :year, @year %>
     <%# ...selects for every filter EXCEPT the category... %>
@@ -599,7 +596,9 @@ a link that switches interface ("Switch to HQ Interface") in place of a back lin
 ```
 
 Page columns (regions side by side) are one of these, folding at `lg` with `gap-4` in both
-directions; a fixed rail may be a track list (`lg:grid-cols-[1fr_20rem]`). Never `md:` for columns.
+directions; a fixed rail may be a track list (`lg:grid-cols-[1fr_20rem]`, noting that any new
+arbitrary Tailwind class must be registered in `test/lib/compiled_stylesheet_test.rb` `ARBITRARY`).
+Never `md:` for columns.
 A grid of items inside a section (checkboxes, cards, label/value pairs) picks its own gap from the
 spacing scale and may instead use CSS `columns-*`, an `xl:` refinement, or a content-driven wrap
 (`flex flex-wrap`, `basis-*`).
@@ -615,7 +614,7 @@ spacing scale and may instead use CSS `columns-*`, an `xl:` refinement, or a con
 
 ### Collapsible Content
 
-Use `data-controller="read-more"` for expandable sections.
+Use `ui_disclosure` (`variant: :card` for page-level explanations/filter groups, `:inline` for small expanders) or `ui_accordion` (`design-components`). Reserve `data-controller="read-more"` for inline truncated-text ("more" / "less") toggles.
 
 ### Status Indicators
 
@@ -769,4 +768,4 @@ In use on `app/views/communication/surveys/show.html.erb`.
 
 ## Full Documentation
 
-For complete documentation, see [docs/DESIGN-GUIDE.md](../../docs/DESIGN-GUIDE.md) - Layout Patterns and Page Layouts sections.
+For complete documentation, see [docs/DESIGN-GUIDE.md](../../../docs/DESIGN-GUIDE.md) - Layout Patterns and Page Layouts sections.

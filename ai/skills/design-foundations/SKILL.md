@@ -221,7 +221,7 @@ Leading Rule. Do not "fix" this to 16px or 1.5; buy row spacing with padding, no
 |-------|-------|----|---------|
 | `<h1>` | from `hero_panel heading_level: :h1` | `text-2xl font-semibold` | DESIGN.md Display |
 | `<h2>` | `heading-section` | `text-base lg:text-lg font-semibold` | the `ui_section` title (DESIGN.md Headline) |
-| `<h3>`, `<h4>` | `heading-title` | `text-base font-semibold` | `ui_section_subheading`, action box, callout titles (DESIGN.md Title) |
+| `<h3>`, `<h4>` | `heading-title` | `text-base font-semibold` | `ui_subheading`, action box, callout titles (DESIGN.md Title) |
 
 ```erb
 <h2 class="heading-section text-heading mt-6 mb-2">Pods</h2>
@@ -272,6 +272,7 @@ and every other doc defers here.
 |----------|-------|-----|
 | `min-h-9` | 36px | The floor, where the element does not already have it |
 | `min-w-9` | 36px | The width floor, where nothing else sets the width: a `<label>`, a bare span or slot |
+| `tap-target-link` | 36px | Plain links that must be tappable (`inline-flex items-center min-h-9` in `accessibility.css`, e.g., dashboard CTAs, `tel:` links) |
 | `btn-square` | 36px | Icon-only buttons, so the hit area is square |
 
 **A button is already at the floor.** `accessibility.css` raises `.btn-sm` and
@@ -336,10 +337,8 @@ knowingly rather than by drift.
 the hero panel and `ui_card`'s default `shadow-xs`; a panel that floats over the page (a popover,
 a dropdown, a menu) casts the shadow the table gives it. Hover is a colour change, never a lift.
 
-**Custom shadow (hero panels):**
-```css
-shadow-[0px_0px_6px_4px_rgba(0,0,0,0.1)]
-```
+**Region-lift shadow (`.box` and `.me-hero-panel` only):**
+Defined as `box-shadow: 0px 0px 6px 4px rgba(0, 0, 0, 0.1)` inside component CSS — **never** write an arbitrary `shadow-[...]` utility in markup (`test/lib/compiled_stylesheet_test.rb` fails on unlisted arbitrary values).
 
 ---
 
@@ -518,4 +517,4 @@ Strongest ink first, OKLCH `L` light / dark, contrast against `base-300`:
 
 ## Full Documentation
 
-For complete documentation, see [docs/DESIGN-GUIDE.md](../../docs/DESIGN-GUIDE.md) - Foundation Layer and Theme System sections.
+For complete documentation, see [docs/DESIGN-GUIDE.md](../../../docs/DESIGN-GUIDE.md) - Foundation Layer and Theme System sections.

@@ -92,7 +92,8 @@ cell, a filter select, a chip, a CSV cell, a preview message.
 ```erb
 <%= t.cell row.status %>                        <%# ✅ reads "inactive extension" %>
 <%= t.cell row.status.titleize %>                <%# ❌ %>
-<%= ui_badge person.status, :secondary %>        <%# ✅ %>
+<%= person_status_badge person.status %>         <%# ✅ Person::StatusesHelper — "active" is plain text, others carry shared color + icon %>
+<%= ui_badge person.status, :secondary %>        <%# ❌ violates DESIGN.md One-Status-Vocabulary Rule %>
 ```
 
 Print it bare, too: no brackets, quotes or italics around it.
@@ -156,7 +157,7 @@ The Clubhouse serves users with varying attention profiles. These guidelines are
 
 ### Reducing Distractions
 
-- **CRITICAL:** Motion is functional only. The approved set: `animate-spin` loading spinners, the progress-bar pulse, `animate-pulse` on urgent badges, the sidebar drill-down slide, a toast's slide in and out and its countdown bar, a slide-out dialog's slide in, and the copy control's bounce when a copy lands. Every one of them stops under `prefers-reduced-motion`
+- **CRITICAL:** Motion is functional only. The approved set: `animate-spin` loading spinners, the progress-bar pulse, `animate-pulse` on urgent badges, the sidebar drill-down slide, a toast's slide in and out and its countdown bar, a slide-out dialog's slide in, and the copy control's scale-in confirmation (`.btn-copy-success`) when a copy lands. Every one of them stops under `prefers-reduced-motion`
 - **AVOID:** Decorative motion — hover lifts, entrance animations, parallax
 - **AVOID:** Auto-playing media or carousels
 - **AVOID:** Flashing or blinking content
@@ -555,4 +556,4 @@ Form help text should:
 
 ## Full Documentation
 
-For complete documentation, see [docs/DESIGN-GUIDE.md](../../docs/DESIGN-GUIDE.md) - ADHD-Friendly Design Guidelines and Language & Content Guidelines sections.
+For complete documentation, see [docs/DESIGN-GUIDE.md](../../../docs/DESIGN-GUIDE.md) - ADHD-Friendly Design Guidelines and Language & Content Guidelines sections.

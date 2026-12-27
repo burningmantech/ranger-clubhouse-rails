@@ -238,11 +238,10 @@ Reference implementations: `app/views/asset_management/asset_history/index.html.
 `app/views/ticketing/access_documents/index.html.erb` for a card that holds a legend with
 samples.
 
-**Guarded**: `test/views/hero_description_test.rb` fails on any `hero_panel` description
-under `app/views` that renders more than one sentence, judging a branching description one
-path at a time. Data-driven descriptions are guarded where their data lives. The card rule
-has no guard test (it would need a list of which pages are reports); a card or a pair on a
-condition is asserted in the page's controller test through `ReportCardTestHelper`.
+**Verification**: No global test scans static ERB `hero_panel` descriptions — check the
+one-sentence rule by hand on every view. Data-driven descriptions are guarded where their data
+lives, and a report card or pair on a condition is asserted in the page's controller test
+through `ReportCardTestHelper`.
 
 **See**: `design-layouts` > Help Section & FAQ Pattern; `design-content` for
 `instruction-list`; `design-components` > Hero Panels.
@@ -288,9 +287,24 @@ utilities cannot express it.
   per file, imported from `components.css` or `utilities.css` (AGENTS.md > Styles)
 - Extract an `@utility` only when the same 3+ classes recur in 3+ places
   (`design-foundations` > Custom Utility Classes)
-- No inline `style=` attributes, no scoped or per-view CSS, no CSS outside `components/`
+- No inline `style=` attributes (except dynamic numeric CSS custom properties), no scoped or
+  per-view CSS, no CSS outside `components/`
+- `test/lib/compiled_stylesheet_test.rb` fails the build on any unlisted palette colour,
+  arbitrary value (`w-[...]`), `!important` utility, or unstyled hook class in scanned paths
+  (Tailwind also scans HTML, ERB, and JS comments as text — never quote banned utilities in
+  those comments)
 - A new component or a new colour treatment still needs approval first (workflows above),
   whether it is built from utilities or from a component file
+
+### Precedence Over `impeccable`
+
+When `impeccable` (`craft-floor.md` or any subcommand) is used for design critique, audit, or
+polish, Clubhouse 3's `DESIGN.md` and `design-*` skills **always win** where they differ:
+- **4px start border** (`f.fieldset`, `ui_accent_card`, `ui_callout_box accent: true`, table `detail_row`) is the signature grouping pattern ("The Left-Bar Rule"), not a defect.
+- **Region-lift shadow** (`0px 0px 6px 4px rgba(0,0,0,0.1)` on `.box` and `.me-hero-panel`) is intentional; all other components are flat by default with no hover lift.
+- **Typography** stays `0.9rem` on `1.2` leading in both light and dark modes (do not bump to `1rem` or loosen dark-mode leading).
+- **Loading placeholders** in lazy Turbo Frames use the accessible `border-primary` `animate-spin` spinner (`design-layouts`), not skeleton screens.
+- **Browser surfaces & motion** stay restrained: do not theme custom scrollbars, and keep motion strictly within the closed functional set (`design-content`).
 
 ---
 
@@ -367,6 +381,6 @@ For specific design system topics, consult these skills:
 ## Full Documentation
 
 For complete documentation, see:
-- [docs/DESIGN-GUIDE.md](../../docs/DESIGN-GUIDE.md) - Comprehensive design system guide
-- [docs/UI-COMPONENTS.md](../../docs/UI-COMPONENTS.md) - Complete helper method signatures
-- [docs/form_helper.md](../../docs/form_helper.md) - Form builder API reference
+- [docs/DESIGN-GUIDE.md](../../../docs/DESIGN-GUIDE.md) - Comprehensive design system guide
+- [docs/UI-COMPONENTS.md](../../../docs/UI-COMPONENTS.md) - Complete helper method signatures
+- [docs/form_helper.md](../../../docs/form_helper.md) - Form builder API reference

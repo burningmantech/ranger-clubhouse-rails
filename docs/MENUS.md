@@ -5,12 +5,13 @@ Complete reference for the Clubhouse 3 hash-based menu abstraction system. This 
 **Related Files:**
 - Menu Builder: `app/lib/menu_builder.rb`
 - Menu Definitions: `app/lib/menus.rb`
+- Dynamic Training Menus: `app/lib/training_menu.rb`
 - Mega Menu Logic: `app/lib/mega_menu.rb`
 - Menu Helper: `app/helpers/menu_helper.rb`
 - Sidebar Renderer: `app/helpers/sidebar_helper.rb`
 - Navbar Renderer: `app/helpers/navbar_helper.rb`
 - Mega Menu Renderer: `app/helpers/mega_menu_helper.rb`
-- AI Skill: `.claude/skills/menus/SKILL.md`
+- AI Skill: `ai/skills/menus/SKILL.md`
 
 ---
 
@@ -86,6 +87,7 @@ Any additional keys are passed through to the renderer's item method.
 | `:not_status` | Array | Person status methods that must ALL return false |
 | `:roles` | Array | Role constants to check (OR logic). E.g., `[Role::ADMIN, Role::VIEW_PII]` |
 | `:computed` | Symbol | Key in context's `:computed` hash that must be truthy |
+| `:setting` | String | Setting key checked via `Setting.get_value(key)` that must be truthy. E.g., `Setting::SHIFT_MANAGEMENT_SELF_ENABLED` |
 | `:proc` | Proc | Lambda receiving context, must return truthy |
 
 All conditions are combined with AND logic (all must pass).
