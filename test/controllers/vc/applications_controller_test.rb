@@ -5,6 +5,7 @@ require "test_helper"
 class Vc::ApplicationsControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
   include ReportCardTestHelper # assert_report_card
+  include ActionMailer::TestHelper
   include ActiveSupport::Testing::TimeHelpers
 
   setup do
@@ -988,7 +989,7 @@ class Vc::ApplicationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a", text: "Release Queued Applications", count: 0
   end
 
-  test "release_queued moves every queued row of the open cycle year to pending, writes one log each, and sends no email" do
+  test "release_queued moves every queued row of the open cycle year to pending, writes one log each, and emails each applicant" do
     travel_to Time.zone.local(2027, 3, 1, 12, 0, 0)
     Current.reset
     sign_in_as(@vc)
@@ -1010,12 +1011,15 @@ class Vc::ApplicationsControllerTest < ActionDispatch::IntegrationTest
       year: 2026, status: ProspectiveApplication::STATUS_QUEUED
     )
 
-    assert_no_difference ["ActionMailer::Base.deliveries.size", "MailLog.count"] do
-      post release_queued_vc_applications_path(year: 2027)
-    end
+    perform_enqueued_jobs { post release_queued_vc_applications_path(year: 2027) }
 
     assert_redirected_to vc_applications_path(year: 2027)
     assert_equal "2 applications released to Pending.", flash[:success]
+    assert_equal [["quinn.one@example.com"], ["quinn.two@example.com"]],
+                 ActionMailer::Base.deliveries.map(&:to).sort
+    assert_equal [[queued_one.id, @vc.id], [queued_two.id, @vc.id]],
+                 MailLog.where(prospective_application_id: [queued_one, queued_two])
+                        .order(:prospective_application_id).pluck(:prospective_application_id, :sender_id)
 
     [queued_one, queued_two].each do |application|
       application.reload
@@ -1089,7 +1093,7 @@ class Vc::ApplicationsControllerTest < ActionDispatch::IntegrationTest
     )
     invalid_row.update_column(:bpguid, nil)
 
-    post release_queued_vc_applications_path(year: 2027)
+    assert_enqueued_emails(1) { post release_queued_vc_applications_path(year: 2027) }
 
     assert_redirected_to vc_applications_path(year: 2027)
     assert_equal ProspectiveApplication::STATUS_PENDING, valid_row.reload.status

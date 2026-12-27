@@ -1,0 +1,42 @@
+description: "Tells an applicant their queued application is now being processed"
+
+subject: "Your {{ year }} Black Rock Ranger application is being processed"
+
+body: |
+  <p>
+    Hi {{ application.first_name }},
+  </p>
+  <p>
+    <strong>The Volunteer Coordinators are now processing your {{ year }} application to become a
+    Black Rock Ranger.</strong> You do not need to do anything right now.
+  </p>
+  <h3>What Happens Next</h3>
+  <ul>
+    <li><strong>If there is an issue with your application,</strong> we will email you.</li>
+    <li><strong>If your application is accepted,</strong> we will email you further instructions.</li>
+  </ul>
+  <p>
+    <strong>Questions or concerns?</strong> Reply to this message or email the Volunteer Coordinators at
+    <a href="mailto:{{ vc_email }}">{{ vc_email }}</a>.
+  </p>
+  <p>
+    Your Friendly Black Rock Ranger Volunteer Coordinators
+  </p>
+  <p style="font-size: 14px; color: #666666;">
+    Application ID: A-{{ application.id }}
+  </p>
+
+text_body: |
+  Hi {{ application.first_name }},
+
+  The Volunteer Coordinators are now processing your {{ year }} application to become a Black Rock Ranger. You do not need to do anything right now.
+
+  WHAT HAPPENS NEXT
+
+  - If there is an issue with your application, we will email you.
+  - If your application is accepted, we will email you further instructions.
+
+  Questions or concerns? Reply to this message or email the Volunteer Coordinators at {{ vc_email }}.
+
+  Your Friendly Black Rock Ranger Volunteer Coordinators
+  Application ID: A-{{ application.id }}

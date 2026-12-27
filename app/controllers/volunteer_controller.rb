@@ -390,11 +390,16 @@ class VolunteerController < ApplicationController
     @application_form.assign_attributes(application_step_params(@question_step))
 
     if @question_step == "contact_details"
-      unless @application_form.submit_application(@application)
+      result = @application_form.submit_application(@application)
+      unless result
         @step = "application"
         @wording = @application.question_wording(@question_step)
         render :show, status: :unprocessable_entity
         return
+      end
+
+      if result == :submitted
+        ProspectiveApplication::ApplicationReceivedMailer.notify(application: @application).deliver_later
       end
 
       return redirect_to volunteer_application_path(id: @application.uuid), status: :see_other

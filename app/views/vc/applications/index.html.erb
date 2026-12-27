@@ -67,7 +67,7 @@
                         method: :post,
                         title: "Release Queued Applications",
                         message: "Release #{pluralize(@status_counts[:queued], "queued application")} to Pending? " \
-                                 "Each application will move to #{ProspectiveApplication::STATUS_LABELS[ProspectiveApplication::STATUS_PENDING]} and no applicants will be emailed.",
+                                 "Each application will move to #{ProspectiveApplication::STATUS_LABELS[ProspectiveApplication::STATUS_PENDING]} and each applicant will be emailed that processing has begun.",
                         confirm_label: "Release Queued Applications"
                       ) %>
     <% end %>
