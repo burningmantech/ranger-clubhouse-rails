@@ -1,13 +1,20 @@
 <%# locals: (person:) %>
-<%# The mailbox's compose buttons, under the hero of the index and of a
+<%# How the mailbox starts a message, under the hero of the index and of a
     thread alike: on /me (no person) Write Message; on the management
-    interfaces a message to the person and one on their behalf. %>
+    interfaces one dropdown: a message to the person from the signed-in user,
+    one to them from anyone, and one on their behalf. %>
 <%= button_row class: "mt-2" do %>
   <% if person %>
-    <% if person.messaging_permitted? %>
-      <%= button_link "Send Message to #{person.callsign}", :secondary, new_message_path(direction: "to"), icon: "square-plus" %>
+    <%= dropdown_menu "Send Message", menu_class: "w-72 lg:w-96" do %>
+      <% if person.messaging_permitted? %>
+        <% unless person == current_user %>
+          <%= dropdown_item "Send Message to #{person.callsign} from me (#{current_user.callsign})",
+                            new_message_path(direction: "to", from: "me") %>
+        <% end %>
+        <%= dropdown_item "Send Message TO #{person.callsign}", new_message_path(direction: "to") %>
+      <% end %>
+      <%= dropdown_item "Send Message FROM #{person.callsign}", new_message_path(direction: "from") %>
     <% end %>
-    <%= button_link "Send Message from #{person.callsign}", :secondary, new_message_path(direction: "from"), icon: "square-plus" %>
   <% else %>
     <%= button_link "Write Message", :primary, new_message_path, icon: "square-plus" %>
   <% end %>
