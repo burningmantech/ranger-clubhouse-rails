@@ -19,6 +19,12 @@ module MessageDirectionConcern
     before_action :set_direction, only: %i[new create find_recipient search_callsigns select_callsign]
   end
 
+  # ?from=me, the "from me" choice, fills in the relay's sender; create checks it again on send.
+  def new
+    super
+    @message_form.callsigns = [current_user.callsign] if @direction == DIRECTION_TO && params[:from] == "me"
+  end
+
   private
 
   # Viewing must not silently clear the person's unread state; managers mark

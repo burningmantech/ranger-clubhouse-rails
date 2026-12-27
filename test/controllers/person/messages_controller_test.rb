@@ -208,17 +208,30 @@ class Person::MessagesControllerTest < ActionDispatch::IntegrationTest
     get person_messages_path(@target)
     assert_response :success
     assert_match "Hello Target", response.body
-    assert_match "Send Message to #{@target.callsign}", response.body
-    assert_match "Send Message from #{@target.callsign}", response.body
+    assert_match "Send Message TO #{@target.callsign}", response.body
+    assert_match "Send Message FROM #{@target.callsign}", response.body
   end
 
-  test "a thread's page offers both compose buttons too" do
+  test "a thread's page offers the compose dropdown too, from me first" do
     message = create_message(@other, @target, "Hello Target", "A message body")
 
     get person_message_path(@target, message)
     assert_response :success
-    assert_select "a[href='#{new_person_message_path(@target, direction: "to")}']", text: "Send Message to #{@target.callsign}"
-    assert_select "a[href='#{new_person_message_path(@target, direction: "from")}']", text: "Send Message from #{@target.callsign}"
+    assert_select ".button-row details.dropdown > summary", text: "Send Message"
+    choices = css_select(".button-row details.dropdown a").map { |link| [link.text, link["href"]] }
+    assert_equal [
+      ["Send Message to #{@target.callsign} from me (#{@manager.callsign})", new_person_message_path(@target, direction: "to", from: "me")],
+      ["Send Message TO #{@target.callsign}", new_person_message_path(@target, direction: "to")],
+      ["Send Message FROM #{@target.callsign}", new_person_message_path(@target, direction: "from")]
+    ], choices
+  end
+
+  test "a manager's own mailbox offers no message from themselves" do
+    @manager.update!(last_seen_at: 1.day.ago)
+
+    get person_messages_path(@manager)
+    assert_select "a[href='#{new_person_message_path(@manager, direction: "to")}']"
+    assert_select "a[href='#{new_person_message_path(@manager, direction: "to", from: "me")}']", count: 0
   end
 
   test "index folders switch via turbo stream" do
@@ -229,13 +242,13 @@ class Person::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
-  test "index hides the send-to button when the person may not be messaged" do
+  test "index hides the send-to choices when the person may not be messaged" do
     @target.update!(last_seen_at: nil)
 
     get person_messages_path(@target)
     assert_response :success
-    assert_no_match "Send Message to #{@target.callsign}", response.body
-    assert_match "Send Message from #{@target.callsign}", response.body
+    assert_no_match(/Send Message to #{@target.callsign}/i, response.body)
+    assert_match "Send Message FROM #{@target.callsign}", response.body
   end
 
   # --- Show / mailbox state (acts as the person) --------------------------------
@@ -380,6 +393,20 @@ class Person::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_select "label[for=message_form_callsigns]", text: "To"
     assert_select "[data-controller=callsign-chips]:not([data-callsign-chips-max-value])"
     assert_select ".lg\\:hidden a", text: "Find Recipient"
+  end
+
+  test "the from me choice's form comes with the manager as its sender, and only on the relay" do
+    chip = "#message_form_callsigns_chips input[name='message_form[callsigns][]']"
+
+    get new_person_message_path(@target, direction: "to", from: "me")
+    assert_select chip, count: 1
+    assert_select "#{chip}[value=?]", @manager.callsign
+
+    get new_person_message_path(@target, direction: "to")
+    assert_select chip, count: 0
+
+    get new_person_message_path(@target, direction: "from", from: "me")
+    assert_select chip, count: 0
   end
 
   test "find recipient modal carries the direction" do

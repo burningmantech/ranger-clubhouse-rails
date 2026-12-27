@@ -105,6 +105,8 @@ class Hq::MessagesControllerTest < ActionDispatch::IntegrationTest
     # The back link leaves the mailbox, so it names the HQ home, not the person page.
     assert_select "a[href='#{hq_shift_manage_path(@subject)}']", text: /Shift Check In\/Out/
     assert_select "a[href='#{new_hq_message_path(@subject, direction: "to")}']"
+    assert_select "a[href='#{new_hq_message_path(@subject, direction: "to", from: "me")}']",
+                  text: "Send Message to #{@subject.callsign} from me (#{@viewer.callsign})"
     assert_select "a[href='#{new_hq_message_path(@subject, direction: "from")}']"
     # Scoped to the mailbox: the HQ shell chrome deliberately keeps a "Switch to
     # Person Manage" escape hatch and the Assets / Training link-outs, so a blanket
@@ -206,6 +208,21 @@ class Hq::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal @other.id, message.sender_person_id
     assert_equal @viewer.id, message.creator_person_id
     assert_redirected_to hq_message_path(@subject, message)
+  end
+
+  test "the from me choice's form comes with the operator as its sender, and sends as them" do
+    @viewer.update!(last_seen_at: 1.day.ago)
+
+    get new_hq_message_path(@subject, direction: "to", from: "me")
+    assert_response :success
+    sender = css_select("#message_form_callsigns_chips input[name='message_form[callsigns][]']").sole["value"]
+
+    assert_difference -> { PersonMessage.count }, 1 do
+      post hq_messages_path(@subject, direction: "to"),
+           params: { message_form: { callsigns: [sender], subject: "Hello", body: "From the window" } }
+    end
+    message = PersonMessage.order(:id).last
+    assert_equal [@viewer.id, @subject.id], [message.sender_person_id, message.person_id]
   end
 
   test "send-from creates a message from the person to the looked-up recipient" do
