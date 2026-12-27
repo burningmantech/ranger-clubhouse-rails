@@ -73,6 +73,18 @@ at the previous task-definition revision:
 aws ecs update-service --cluster rangers --service ranger-clubhouse-rails-production-fg --task-definition ranger-clubhouse-rails-production-fg:<N>
 ```
 
+That is not enough when the release being rolled back changed stored values the older one reads,
+as `20261227000001_rename_work_access_pass_to_sap` does. The same is true when the circuit breaker
+rolled the service back by itself after the migration had run. The older image has no `down` for
+that migration, so:
+
+1. Run the `down` from the newer task-definition revision, as a one-off task whose web container's
+   command is `bin/rails db:migrate:down VERSION=20261227000001`.
+2. Point the service at the older revision with the command above plus `--force-new-deployment`,
+   so every task starts fresh and none keeps a setting it read as unset.
+3. Before deploying the newer release again, delete the `deploy_migration_started` marker (the
+   statement above): it still names this migration, and the guard would refuse to run it.
+
 Production promotes whatever staging's completed deployment runs, so rolling staging back also
 changes what the next production deploy ships. Training goes back cleanly to one revision only, the
 one whose dump its database held before the latest build (usually the revision before): a build

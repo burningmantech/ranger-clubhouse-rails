@@ -102,7 +102,7 @@ class TicketingMaintenanceTest < ActiveSupport::TestCase
   end
 
   test "grant saps is blocked while the default access date setting is blank" do
-    assert_match "TAS_DefaultWAPDate", TicketingMaintenance::GrantSaps.blocked_reason
+    assert_match "TAS_DefaultSAPDate", TicketingMaintenance::GrantSaps.blocked_reason
     default_sap_date
     assert_nil TicketingMaintenance::GrantSaps.blocked_reason
   end

@@ -1020,7 +1020,7 @@ Controller: `app/controllers/me/tickets_controller.rb` (`index`, `ticket`, `gift
 Owner: `AccessDocumentStatusChange` (`app/lib/access_document_status_change.rb`), `TicketAndProvisionsPackage` (`app/lib/ticket_and_provisions_package.rb`), `TicketOverviewPresenter` (`app/presenters/ticket_overview_presenter.rb`)
 Touches: `access_document` (w), `access_document_changes` (w), `provision` (w), `person_event` (w), `action_logs` (w), `timesheet`, `position_credit`, `setting`
 Verify: `test/controllers/me/tickets_controller_test.rb`, `test/lib/access_document_status_change_test.rb`, `test/controllers/person/tickets_provisions_controller_test.rb`
-Trap: `AccessDocument::SAP`/`AccessDocument::SAPSO` store legacy `"work_access_pass"`/`"work_access_pass_so"` (`Setting::TAS_DEFAULT_SAP_DATE` is `"TAS_DefaultWAPDate"`) — raw queries, fixtures and migrations use those literals, never "sap".
+Trap: Historical `action_logs`, `access_document_changes` and old `access_document.comments` rows still hold `work_access_pass...` words from before the SAP rename.
 Trap: `AccessDocumentStatusChange#call` saves its own copy of the document, so yours is stale — reload it before saving, or the `set_delivery_method_by_type` before_save resets `delivery_method` (see `claim_and_set_delivery`).
 
 ### Vehicle Dashboard
@@ -1391,7 +1391,6 @@ Owner: `AccessDocument` (`app/models/access_document.rb`) (not `AccessDocumentSt
 Touches: `access_document` (w), `access_document_changes` (w), `action_logs` (w), `setting`
 Verify: `test/controllers/person/access_documents_controller_test.rb`
 Trap: Admin edits are plain `AccessDocument` saves (callbacks set delivery defaults, clear unused fields, prepend comments, write `access_document_changes`) — never use `AccessDocumentStatusChange`, whose bank/release cascade is /me's.
-Trap: `AccessDocument::SAP` is stored as `"work_access_pass"` (`SAPSO`: `"work_access_pass_so"`) — raw SQL, fixtures and migrations must use those literals, not "sap".
 
 ### Person › New / Edit Provision
 Reach it: `GET /person/:person_id/tickets-provisions/provisions/new` → linked from Person › Tickets & Provisions and Person › BMID (with `?type=` and `?origin=`); create `POST /person/:person_id/tickets-provisions/provisions`; edit `GET /person/:person_id/tickets-provisions/provisions/:id/edit` → `PATCH /person/:person_id/tickets-provisions/provisions/:id`; delete `DELETE /person/:person_id/tickets-provisions/provisions/:id`
@@ -3055,7 +3054,7 @@ Verify: `test/controllers/ticketing/trs_export_controller_test.rb`, `test/lib/tr
 Trap: The CSV columns are `trs_format` rows, not constants: `TrsExport.format_slug` maps each filter to `paid`, `lsd` or `unpaid` and `export_format` raises `TrsExport::MissingFormat` when that row is missing (only the migration seeds them, so a database built by `db:schema:load` has none); the controller rescues it back to the All view with an alert, before anything is written.
 Trap: `TrsExport.flag_missing_columns` marks a row whose request has no column in its filter's format ("no column for Setup Access Pass · Aug 7 in the Unpaid format", named by `TrsExport.source_label`) and select-all skips it; it is per filter, so those rows are not in the page-wide Problems list or its stat (the "Skipped by Select All" stat counts every unselectable row of the filter instead), and the All filter flags nothing.
 Trap: `TrsExport.export!` only stamps a comment (status stays claimed) and its CSV is a one-time data: URI in the 422 response — submit via the separate `mark_submitted` POST, where `TrsExport.mark_submitted!` acts on the posted claimed ids alone.
-Trap: `TrsExport::FILTER_GROUPS` slugs and `NOTE_TYPE_LABELS` strings land in document comments, CSV filenames and the vendor's Notes column — keep them byte-identical, "WAP"/"SOWAP" included.
+Trap: `TrsExport::FILTER_GROUPS` slugs and `NOTE_TYPE_LABELS` strings land in document comments, CSV filenames and the vendor's Notes column — keep them stable (`sap_*` slugs, `SAP`/`SOSAP` note labels).
 
 ### TRS Formats
 Reach it: `GET /ticketing/trs-format-manage` → Ticketing › Ticketing Menu › TRS Formats; edit `GET /ticketing/trs-format-manage/:slug/edit`; save `PATCH /ticketing/trs-format-manage/:slug` (`:slug` is `paid`, `unpaid` or `lsd`; no new, create or destroy)
@@ -3126,7 +3125,7 @@ Controller: `app/controllers/ticketing/bulk_access_documents_controller.rb` (`in
 Owner: `BulkUpload::TicketHandler` (`app/lib/bulk_upload/ticket_handler.rb`), `BulkUpload::SapDateHandler` (`app/lib/bulk_upload/sap_date_handler.rb`), `BulkUpload::Batch` (`app/lib/bulk_upload/batch.rb`)
 Touches: `person`, `access_document` (w), `access_document_changes` (w), `action_logs` (w), `setting`
 Verify: `test/controllers/ticketing/bulk_access_documents_controller_test.rb`
-Trap: "Update SAP dates" (`wap`) runs `AccessDocument.update_saps_for_person` on every qualified/claimed/banked SAP and Staff Credential held, but preview sees one `find_sap_for_person_ids` candidate — guard all, like `@any_time` in `SapDateHandler#preload`.
+Trap: "Update SAP dates" (`sap`) runs `AccessDocument.update_saps_for_person` on every qualified/claimed/banked SAP and Staff Credential held, but preview sees one `find_sap_for_person_ids` candidate — guard all, like `@any_time` in `SapDateHandler#preload`.
 Trap: CRED/SPT/VP lines missing a source year (CRED/SPT: expiry year) take `BulkUpload::Handler.default_years`, which rolls over in September (before: source = present year − 1, expiry = present year + 3) — test against `default_years`, not hard-coded years.
 
 ### Bulk Provisions (hero: Bulk Grant Provisions)
@@ -3152,7 +3151,7 @@ Trap: only present-year badges in `issues` or `ready_to_print` can be submitted,
 
 ### Ticketing Maintenance Tasks
 Reach it: `GET /ticketing/maintenance` → Ticketing › Maintenance › Maintenance Tasks; preview `GET /ticketing/maintenance/:task`; commit `POST /ticketing/maintenance/:task`
-Gate: `ADMIN`, `EDIT_ACCESS_DOCS`; blocked until set: `TAS_DefaultWAPDate` (Grant Ranger SAPs, Set Staff Credential Access Dates), `TAS_DefaultAlphaWAPDate` (Grant Alpha SAPs)
+Gate: `ADMIN`, `EDIT_ACCESS_DOCS`; blocked until set: `TAS_DefaultSAPDate` (Grant Ranger SAPs, Set Staff Credential Access Dates), `TAS_DefaultAlphaSAPDate` (Grant Alpha SAPs)
 Controller: `app/controllers/ticketing/maintenance_controller.rb` (`index`, `preview`, `commit`)
 Owner: `TicketingMaintenance` (`app/lib/ticketing_maintenance.rb`: registry `GROUPS`, slug lookup `find`), `TicketingMaintenance::Base` (`app/lib/ticketing_maintenance/base.rb`), `TicketingMaintenance::GrantTask` (`app/lib/ticketing_maintenance/grant_task.rb`)
 Touches: `access_document` (w), `access_document_changes` (w), `provision` (w), `action_logs` (w), `person`, `setting`, `bmid`, `timesheet`, `person_asset`, `asset`, `person_slot`, `slot`, `position`
@@ -3225,7 +3224,7 @@ Owner: `BmidSanityCheckReport` (`app/lib/reports/bmid_sanity_check_report.rb`)
 Touches: `person`, `person_slot`, `slot`, `position`, `access_document`, `setting`
 Verify: `test/controllers/bmid/sanity_check_controller_test.rb`, `test/lib/reports/bmid_sanity_check_report_test.rb`
 Trap: `index` ignores `params[:year]` and always checks `current_year` (no `BmidYearConcern`, no year selector) — every check compares against today's access documents and the single `TAS_BOX_OFFICE_OPEN_DATE` setting.
-Trap: `BmidSanityCheckReport` never reads the `bmid` table, and check 3 (`shifts_no_wap`) deliberately treats a banked or dateless SAP/Staff Credential as no usable SAP (ruled deviation from upstream), so nobody lands in both checks 1 and 3.
+Trap: `BmidSanityCheckReport` never reads the `bmid` table, and check 3 (`shifts_no_sap`) deliberately treats a banked or dateless SAP/Staff Credential as no usable SAP (ruled deviation from upstream), so nobody lands in both checks 1 and 3.
 
 ### BMID Titles (Badge Titles)
 Reach it: `GET /bmid/titles` → BMID › BMID Menu › BMID Titles; add `GET /bmid/titles/new` + `POST /bmid/titles`; edit `GET /bmid/titles/:id/edit` + `PATCH /bmid/titles/:id`; delete `DELETE /bmid/titles/:id`; reorder `PATCH /bmid/titles/:id/move`

@@ -1093,9 +1093,7 @@ class Bmid::ManageControllerTest < ActionDispatch::IntegrationTest
     assert_match %(filename="bmids-#{YEAR}-special.csv"), response.headers["Content-Disposition"]
 
     lines = response.body.split("\n")
-    # The UI calls it a SAP, but the export keys are upstream's and downstream
-    # sheets are built on them: the column stays wap_status.
-    assert_equal "callsign,title1,title2,title3,meals,showers,mvr,team,notes,wap_status,access_date",
+    assert_equal "callsign,title1,title2,title3,meals,showers,mvr,team,notes,sap_status,access_date",
                  lines.first
     assert_match wanted.callsign, response.body
     assert_not_includes response.body, person(:retired_ranger).callsign

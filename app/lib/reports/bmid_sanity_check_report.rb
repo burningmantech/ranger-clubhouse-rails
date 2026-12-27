@@ -10,9 +10,9 @@
 # Four checks, each yielding people with a prose reason:
 #   1. shifts_before_access_date  -- a shift starts before the access date on
 #      their best unsubmitted, usable SAP/SC.
-#   2. shifts_before_submitted_wap -- the same conflict, but the document was
+#   2. shifts_before_submitted_sap -- the same conflict, but the document was
 #      already submitted, so fixing it needs ticketing follow-up.
-#   3. shifts_no_wap -- signed up for an early shift with no SAP/SC they can
+#   3. shifts_no_sap -- signed up for an early shift with no SAP/SC they can
 #      actually use: none at all, only banked ones, or only dateless ones.
 #      (Deliberate deviation from upstream, which counted a banked credential
 #      as covering and filed these people under check 1 -- ruled wrong here
@@ -25,8 +25,8 @@ class BmidSanityCheckReport
   # and the view's CHECK_META all key off this list.
   CHECK_KEYS = %i[
     shifts_before_access_date
-    shifts_before_submitted_wap
-    shifts_no_wap
+    shifts_before_submitted_sap
+    shifts_no_sap
     spt_before_box_office
   ].freeze
 
@@ -111,8 +111,8 @@ class BmidSanityCheckReport
     box_office_open = Setting.get_value(Setting::TAS_BOX_OFFICE_OPEN_DATE).presence
 
     Result.new(shifts_before_access_date: before,
-               shifts_before_submitted_wap: submitted,
-               shifts_no_wap: early_shifts_without_sap,
+               shifts_before_submitted_sap: submitted,
+               shifts_no_sap: early_shifts_without_sap,
                spt_before_box_office: spt_before_box_office(box_office_open),
                box_office_open:)
   end

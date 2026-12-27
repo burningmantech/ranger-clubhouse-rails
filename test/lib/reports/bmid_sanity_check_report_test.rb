@@ -46,7 +46,7 @@ class BmidSanityCheckReportTest < ActiveSupport::TestCase
     row = result.shifts_before_access_date.sole
 
     assert_equal holder.id, row.person.id
-    assert_empty result.shifts_before_submitted_wap
+    assert_empty result.shifts_before_submitted_sap
     assert_includes row.reason, "Position #{DIRT}"
     assert_includes row.reason, doc.display_ref
     assert_includes row.reason, "access date #{YEAR}-08-25"
@@ -62,7 +62,7 @@ class BmidSanityCheckReportTest < ActiveSupport::TestCase
     result = execute
 
     assert_empty result.shifts_before_access_date
-    assert_equal [holder.id], result.shifts_before_submitted_wap.map { |row| row.person.id }
+    assert_equal [holder.id], result.shifts_before_submitted_sap.map { |row| row.person.id }
   end
 
   test "any-time access clears the person, dateless strays and late documents included" do
@@ -77,8 +77,8 @@ class BmidSanityCheckReportTest < ActiveSupport::TestCase
     result = execute
 
     assert_empty result.shifts_before_access_date
-    assert_empty result.shifts_before_submitted_wap
-    assert_empty result.shifts_no_wap
+    assert_empty result.shifts_before_submitted_sap
+    assert_empty result.shifts_no_sap
   end
 
   test "the earliest-dated document is the one the reason names" do
@@ -103,7 +103,7 @@ class BmidSanityCheckReportTest < ActiveSupport::TestCase
     dateless = document(holder, status: AccessDocument::CLAIMED) # live but dateless
 
     result = execute
-    row = result.shifts_no_wap.sole
+    row = result.shifts_no_sap.sole
 
     assert_empty result.shifts_before_access_date
     assert_includes row.reason, "No usable SAP or Staff Credential."
@@ -130,7 +130,7 @@ class BmidSanityCheckReportTest < ActiveSupport::TestCase
     result = execute
 
     assert_empty result.shifts_before_access_date
-    assert_equal [holder.id], result.shifts_no_wap.map { |row| row.person.id }
+    assert_equal [holder.id], result.shifts_no_sap.map { |row| row.person.id }
   end
 
   test "each check pools by its own cutoff and only check 1 requires an active slot" do
@@ -150,7 +150,7 @@ class BmidSanityCheckReportTest < ActiveSupport::TestCase
 
     assert_empty result.shifts_before_access_date
     assert_equal [early_bird.id, unpublished.id].sort,
-                 result.shifts_no_wap.map { |row| row.person.id }.sort
+                 result.shifts_no_sap.map { |row| row.person.id }.sort
   end
 
   test "a banked-only staff credential is a no-SAP finding, not a date conflict" do
@@ -159,7 +159,7 @@ class BmidSanityCheckReportTest < ActiveSupport::TestCase
     banked = document(holder, type: AccessDocument::STAFF_CREDENTIAL, status: AccessDocument::BANKED)
 
     result = execute
-    row = result.shifts_no_wap.sole
+    row = result.shifts_no_sap.sole
 
     assert_equal holder.id, row.person.id
     assert_empty result.shifts_before_access_date
@@ -238,7 +238,7 @@ class BmidSanityCheckReportTest < ActiveSupport::TestCase
     end
 
     assert_equal [first.callsign, second.callsign],
-                 execute.shifts_no_wap.map { |row| row.person.callsign }
+                 execute.shifts_no_sap.map { |row| row.person.callsign }
   end
 
   test "findings merges the checks callsign-first and can narrow to one check" do
@@ -252,8 +252,8 @@ class BmidSanityCheckReportTest < ActiveSupport::TestCase
 
     result = execute
 
-    assert_equal({ shifts_before_access_date: 1, shifts_before_submitted_wap: 0,
-                   shifts_no_wap: 0, spt_before_box_office: 1 }, result.counts)
+    assert_equal({ shifts_before_access_date: 1, shifts_before_submitted_sap: 0,
+                   shifts_no_sap: 0, spt_before_box_office: 1 }, result.counts)
     assert_equal 2, result.total
     assert_equal %i[shifts_before_access_date spt_before_box_office],
                  result.findings.map(&:check)

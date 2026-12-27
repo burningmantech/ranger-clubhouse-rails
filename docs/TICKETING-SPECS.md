@@ -94,9 +94,9 @@ The ticketing system operates in four distinct periods throughout the year:
 - **Transfer:** Cannot be transferred or sold
 - **Payment:** Through Burning Man Ticketing System (if paid)
 
-### Setup Access Pass (SAP/WAP)
+### Setup Access Pass (SAP)
 - **Type:** Early entry document
-- **Internal Code:** WAP (legacy naming)
+- **Type Constant:** `AccessDocument::SAP` (`"sap"`)
 - **Cost:** Free
 - **Qualification:** All Rangers in good standing who intend to volunteer on playa
 - **Features:**
@@ -108,12 +108,12 @@ The ticketing system operates in four distinct periods throughout the year:
 - **Transfer:** Cannot be transferred or sold
 - **Entry Enforcement:** Gate staff will turn away anyone attempting early entry
 
-### Significant Other SAP (WAPSO)
+### Significant Other SAP (SAPSO)
 - **Type:** Setup Access Pass for significant other
-- **Internal Code:** WAPSO (legacy naming)
+- **Type Constant:** `AccessDocument::SAPSO` (`"sap_so"`)
 - **Cost:** Free
 - **Qualification:** Available to qualified Rangers
-- **Limit:** Maximum number defined in `@ticketing_info.wap_so_max`
+- **Limit:** Maximum number defined in `@ticketing_info.sap_so_max`
 - **Features:**
   - Individual name recorded per SAP (`AccessDocument.name`)
   - Each has own `access_date` (may differ from user's SAP)
@@ -201,8 +201,8 @@ Provisions are appreciations given to qualified Rangers:
 ### Email
 - **Format:** PDF document
 - **Applicable Items:**
-  - Setup Access Passes (SAP/WAP)
-  - Significant Other SAPs (WAPSO) - always emailed
+  - Setup Access Passes (SAP)
+  - Significant Other SAPs (SAPSO) - always emailed
 - **Important:** Check spam folder; contact ticketing if not received
 - **Timing:** Late July - early August typically
 
@@ -274,15 +274,15 @@ All Setup Access Passes (including Staff Credentials when acting as SAP) have en
 | Item Type | Entry Date Source | Notes |
 |-----------|-------------------|-------|
 | Staff Credential | `AccessDocument.access_date` OR `access_any_time` | Can enter any time if flag set |
-| Setup Access Pass (WAP) | `AccessDocument.access_date` | Specific date/time required |
-| Significant Other SAP (WAPSO) | `AccessDocument.access_date` | May differ from user's entry date |
+| Setup Access Pass (SAP) | `AccessDocument.access_date` | Specific date/time required |
+| Significant Other SAP (SAPSO) | `AccessDocument.access_date` | May differ from user's entry date |
 
 ### Multiple Entry Dates
 
 **Scenario:** User has Staff Credential + multiple Significant Other SAPs
 - Staff Credential may have `access_date` of August 15
-- WAPSO #1 may have `access_date` of August 17  
-- WAPSO #2 may have `access_date` of August 17
+- SAPSO #1 may have `access_date` of August 17
+- SAPSO #2 may have `access_date` of August 17
 - This is normal and expected behavior
 - Each person enters on their respective access date
 
@@ -321,8 +321,8 @@ The following items are strictly non-transferable and non-sellable:
 - Staff Credentials
 - Special-Priced Tickets
 - Vehicle Passes
-- Setup Access Passes (SAP/WAP)
-- Significant Other SAPs (WAPSO)
+- Setup Access Passes (SAP)
+- Significant Other SAPs (SAPSO)
 
 **Enforcement:** Violations may result in revocation and loss of future eligibility.
 
@@ -405,20 +405,20 @@ Event Radios are qualified based on **TWO** possible criteria:
 - **UI Display:** May appear in user's records but not in claiming interface
 - **Purpose:** Administration needs to track these for reporting purposes
 
-### Multiple WAPSO with Individual Details
+### Multiple SAPSOs with Individual Details
 
 **Scenario:** User claims SAPs for multiple significant others
-- Each WAPSO has individual `AccessDocument.name` (the SO's name)
-- Each WAPSO has individual `access_date` (may differ from each other)
-- Each WAPSO has individual `access_date` (may differ from user's entry date)
-- Maximum count: `@ticketing_info.wap_so_max`
-- All WAPSO are emailed regardless of ticket delivery method
+- Each SAPSO has individual `AccessDocument.name` (the SO's name)
+- Each SAPSO has individual `access_date` (may differ from each other)
+- Each SAPSO has individual `access_date` (may differ from user's entry date)
+- Maximum count: `@ticketing_info.sap_so_max`
+- All SAPSOs are emailed regardless of ticket delivery method
 
 **Example:**
 ```
 User: Jane Ranger (Staff Credential, access_date: Aug 15, access_any_time: true)
-  WAPSO #1: John Smith (access_date: Aug 17 10:00 AM)
-  WAPSO #2: Mary Jones (access_date: Aug 17 10:00 AM)
+  SAPSO #1: John Smith (access_date: Aug 17 10:00 AM)
+  SAPSO #2: Mary Jones (access_date: Aug 17 10:00 AM)
 ```
 
 ### Staff Credential as SAP
@@ -428,16 +428,6 @@ When a user has a Staff Credential:
 - No separate SAP document is issued
 - No separate SAP email sent
 - Entry date controlled by Staff Credential's `access_date` or `access_any_time`
-
-### Internal Naming: WAP vs SAP
-
-**Historical Context:**
-- System internally uses "WAP" (Work Access Pass - legacy term)
-- User-facing terminology: "SAP" (Setup Access Pass)
-- Code references: `AccessDocument::WAP`, `AccessDocument::WAPSO`
-- UI displays: "Setup Access Pass", "SAP"
-
-**Avoid:** Don't use "work" terminology in user-facing content.
 
 ### Will Call Legal Name Requirement
 
@@ -456,9 +446,9 @@ AccessDocument.type values:
 - STAFF_CREDENTIAL
 - SPT (Special-Priced Ticket)
 - GIFT (Gift Ticket)
-- WAP (Setup Access Pass)
-- WAPSO (Significant Other SAP)
-- VEHICLE_PASS
+- SAP (Setup Access Pass)
+- SAPSO (Significant Other SAP)
+- VEHICLE_PASS_SP
 - VEHICLE_PASS_GIFT
 - VEHICLE_PASS_LSD
 - LSD (Late Season Directed Ticket)
@@ -494,10 +484,10 @@ Configuration and settings for ticketing system:
 - `sp_vp_cost` - Special-Priced Vehicle Pass cost
 - `spt_credits` - Credits threshold for SPT qualification
 - `sc_credits` - Credits threshold for SC qualification
-- `wap_default_date` - Default SAP entry date
-- `wap_alpha_default_date` - Default Alpha SAP entry date (applicants)
-- `wap_so_default_date` - Default Significant Other SAP entry date
-- `wap_so_max` - Maximum WAPSO count
+- `sap_default_date` - Default SAP entry date
+- `sap_alpha_default_date` - Default Alpha SAP entry date (applicants)
+- `sap_so_default_date` - Default Significant Other SAP entry date
+- `sap_so_max` - Maximum SAPSO count
 - `submit_date` - Ticketing window close date
 - `paid_by` - Payment deadline
 - `ticket_vendor_name` - External ticketing system name
@@ -525,7 +515,7 @@ Individual ticket/pass/credential record:
 - `access_any_time` - Boolean, unrestricted entry (SC only)
 - `expiry_date` - Banking expiration date
 - `source_year` - Year item was earned
-- `name` - For WAPSO: significant other's name
+- `name` - For SAPSO: significant other's name
 - Delivery methods and status flags
 
 ---
@@ -553,7 +543,7 @@ Individual ticket/pass/credential record:
 
 The system maintains FAQ URLs for different topics:
 - `@ticketing_info.faqs[:ticketing]` - General ticketing questions
-- `@ticketing_info.faqs[:wap]` - Setup Access Pass info
+- `@ticketing_info.faqs[:sap]` - Setup Access Pass info
 - `@ticketing_info.faqs[:alpha]` - Alpha SAP info (applicants)
 - `@ticketing_info.faqs[:vp]` - Vehicle Pass info
 - `@ticketing_info.faqs[:provisions]` - Provisions and appreciations
@@ -576,7 +566,7 @@ These are external resources maintained separately from the Clubhouse.
 
 ### When Writing Content
 - Avoid "work" terminology (use "volunteer", "rangering", "service")
-- Use "Setup Access Pass" or "SAP" (not "WAP" in UI)
+- Use "Setup Access Pass" or "SAP"
 - Be explicit about "no exceptions" for entry dates
 - Explain separate systems (Clubhouse vs Burning Man Ticketing)
 

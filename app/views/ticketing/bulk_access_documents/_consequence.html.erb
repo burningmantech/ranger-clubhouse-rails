@@ -1,7 +1,7 @@
 <%# What neither the pasted list nor the table above can show: the SAP action
     writes to more documents than it examined, and the ticket action never
     replaces anything even when the row says a document already exists. %>
-<% if batch.action.id == "wap" %>
+<% if batch.action.id == "sap" %>
   <%= ui_callout_box :warning, icon: "circle-exclamation", icon_type: :solid do %>
     <strong>Every SAP and Staff Credential each person holds gets this date.</strong>
     The table above names the one document that was checked, but the date lands on all of that

@@ -11,11 +11,12 @@
 #
 # `id` is the value the select posts and the handler dispatches on, and it keeps
 # upstream's spelling ("bmidsubmitted", "alloc_wet_spot", "cert-12") so the
-# action_log rows the two applications write stay searchable together.
+# action_log rows the two applications write stay searchable together — except
+# `sap`, where rows written before the rename carry `wap`.
 class BulkUpload::Action
   attr_reader :id, :label, :help, :handler, :group
 
-  # @param id [String] the posted value; upstream's spelling
+  # @param id [String] the posted value (upstream's spelling, except "sap")
   # @param label [String] what the select and the preview headline call it
   # @param help [String] the line format, shown under the textarea
   # @param handler [Class] a BulkUpload::Handler subclass

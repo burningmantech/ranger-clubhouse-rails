@@ -13,12 +13,12 @@ module Bmid::SanityCheckHelper
       short_label: "Before SAP date",
       icon: "calendar-xmark"
     },
-    shifts_before_submitted_wap: {
+    shifts_before_submitted_sap: {
       label: "Shifts before submitted SAP access date",
       short_label: "Before submitted SAP",
       icon: "paper-plane"
     },
-    shifts_no_wap: {
+    shifts_no_sap: {
       label: "Pre-event shifts with no SAP",
       short_label: "No SAP",
       icon: "id-card-clip"

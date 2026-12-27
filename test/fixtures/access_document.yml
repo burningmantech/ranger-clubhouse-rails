@@ -51,7 +51,7 @@ ar_vp_gift:
 
 ar_sap:
   person: active_ranger
-  type: "work_access_pass"
+  type: "sap"
   status: "qualified"
   delivery_method: "email"
   source_year: <%= Time.zone.now.year %>
@@ -68,7 +68,7 @@ ar_gift:
 
 ar_sapso:
   person: active_ranger
-  type: "work_access_pass_so"
+  type: "sap_so"
   status: "claimed"
   name: "Original SO"
   delivery_method: "email"
@@ -79,7 +79,7 @@ ar_sapso:
 
 cg_sapso1:
   person: ranger_with_custom_gender
-  type: "work_access_pass_so"
+  type: "sap_so"
   status: "claimed"
   name: "SO One"
   delivery_method: "email"
@@ -88,7 +88,7 @@ cg_sapso1:
 
 cg_sapso2:
   person: ranger_with_custom_gender
-  type: "work_access_pass_so"
+  type: "sap_so"
   status: "claimed"
   name: "SO Two"
   delivery_method: "email"

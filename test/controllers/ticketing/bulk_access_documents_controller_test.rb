@@ -74,11 +74,11 @@ class Ticketing::BulkAccessDocumentsControllerTest < ActionDispatch::Integration
     assert_match(/edit access documents role required/i, flash[:error])
   end
 
-  test "both actions are offered, under upstream's ids" do
+  test "both actions are offered" do
     get ticketing_bulk_access_documents_path
 
     assert_select "select[name=bulk_action] option[value=tickets]", text: "Create Access Documents"
-    assert_select "select[name=bulk_action] option[value=wap]", text: "Update SAP dates"
+    assert_select "select[name=bulk_action] option[value=sap]", text: "Update SAP dates"
   end
 
   test "the form spells out both line formats and this year's defaults" do
@@ -134,6 +134,20 @@ class Ticketing::BulkAccessDocumentsControllerTest < ActionDispatch::Integration
          params: preview_params("#{@target.callsign},NOPE")
 
     assert_select "tbody tr td", /Unknown ticket type \[NOPE\]/
+  end
+
+  test "the legacy WAP ticket type code is refused and creates nothing" do
+    post ticketing_preview_bulk_access_documents_path,
+         params: preview_params("#{@target.callsign},WAP")
+
+    assert_select "tbody tr td", /Unknown ticket type \[WAP\]/
+
+    assert_no_difference "AccessDocument.count" do
+      post ticketing_apply_bulk_access_documents_path,
+           params: preview_params("#{@target.callsign},WAP")
+    end
+
+    assert_select "body", /Nothing was changed/
   end
 
   test "preview refuses an unparseable access date" do
@@ -355,7 +369,7 @@ class Ticketing::BulkAccessDocumentsControllerTest < ActionDispatch::Integration
 
   # -------------------------------------------------------- SAP dates
 
-  def sap_params(records, reason: nil) = preview_params(records, action: "wap", reason:)
+  def sap_params(records, reason: nil) = preview_params(records, action: "sap", reason:)
 
   test "the SAP date action refuses a line with no date" do
     post ticketing_preview_bulk_access_documents_path, params: sap_params(@target.callsign)
@@ -482,7 +496,7 @@ class Ticketing::BulkAccessDocumentsControllerTest < ActionDispatch::Integration
 
     assert_response :unprocessable_entity
     assert_select "textarea[name=records]", text: "#{@target.callsign},#{Current.year}-08-10"
-    assert_select "select[name=bulk_action] option[selected][value=wap]"
+    assert_select "select[name=bulk_action] option[selected][value=sap]"
     assert_select "input[name=reason][value=?]", "arrival changed"
   end
 

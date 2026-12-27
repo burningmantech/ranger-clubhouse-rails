@@ -61,8 +61,8 @@ class TrsExportTest < ActiveSupport::TestCase
     assert_equal %w[all
                     staff_credential staff_credential_vp vehicle_pass_gift
                     spt_vp special_price_ticket vehicle_pass_sp
-                    work_access_pass_ranger work_access_pass_ranger_plus_so work_access_pass_so
-                    work_access_pass_pnv work_access_pass_all
+                    sap_ranger sap_ranger_plus_so sap_so
+                    sap_pnv sap_all
                     gift_ticket lsd_ticket lsd_vp vehicle_pass_lsd], slugs
 
     assert_equal %w[staff_credential_vp spt_vp lsd_vp],
@@ -82,7 +82,7 @@ class TrsExportTest < ActiveSupport::TestCase
     %w[lsd_ticket lsd_vp vehicle_pass_lsd].each do |slug|
       assert_equal trs_format(:lsd), TrsExport.export_format(filter(slug)), slug
     end
-    %w[staff_credential staff_credential_vp vehicle_pass_gift work_access_pass_ranger work_access_pass_so].each do |slug|
+    %w[staff_credential staff_credential_vp vehicle_pass_gift sap_ranger sap_so].each do |slug|
       assert_equal trs_format(:unpaid), TrsExport.export_format(filter(slug)), slug
     end
   end
@@ -146,7 +146,7 @@ class TrsExportTest < ActiveSupport::TestCase
     early = document(@alpha, type: AccessDocument::SAP, access_date: august(7))
     dateless = document(@prospective, type: AccessDocument::SAP)
 
-    by_id = rows("work_access_pass_all").index_by { |row| row.documents.sole.id }
+    by_id = rows("sap_all").index_by { |row| row.documents.sole.id }
     assert_empty by_id[fine.id].errors
     assert_equal ["no column for Setup Access Pass · Aug 7 in the Unpaid format"], by_id[early.id].errors
     assert_not by_id[early.id].selectable?
@@ -154,7 +154,7 @@ class TrsExportTest < ActiveSupport::TestCase
 
     assert_empty rows("all").flat_map(&:errors) - ["missing access date"]
     assert_nil TrsExport.build_rows(filter("all"))[:format]
-    assert_equal trs_format(:unpaid), TrsExport.build_rows(filter("work_access_pass_all"))[:format]
+    assert_equal trs_format(:unpaid), TrsExport.build_rows(filter("sap_all"))[:format]
   end
 
   # --- TRS column and date -------------------------------------------------
@@ -231,19 +231,19 @@ class TrsExportTest < ActiveSupport::TestCase
 
     ids = ->(slug) { rows(slug).flat_map { |row| row.documents.map(&:id) }.sort }
 
-    assert_equal [ranger_sap.id], ids.call("work_access_pass_ranger")
-    assert_equal [ranger_sap.id, ranger_so.id].sort, ids.call("work_access_pass_ranger_plus_so")
-    assert_equal [ranger_so.id], ids.call("work_access_pass_so")
-    assert_equal [alpha_sap.id, prospective_sap.id].sort, ids.call("work_access_pass_pnv")
+    assert_equal [ranger_sap.id], ids.call("sap_ranger")
+    assert_equal [ranger_sap.id, ranger_so.id].sort, ids.call("sap_ranger_plus_so")
+    assert_equal [ranger_so.id], ids.call("sap_so")
+    assert_equal [alpha_sap.id, prospective_sap.id].sort, ids.call("sap_pnv")
     assert_equal [ranger_sap.id, ranger_so.id, alpha_sap.id, prospective_sap.id].sort,
-                 ids.call("work_access_pass_all")
+                 ids.call("sap_all")
   end
 
   test "notes carry the TRS vocabulary, the reference, and the SO name" do
     document(@ranger, type: AccessDocument::SAPSO, access_date: august(14), name: "Plus One")
 
-    row = rows("work_access_pass_so").sole
-    assert_equal "SOWAP Fri 08/14 - #{row.documents.sole.display_ref} - for Plus One", row.note
+    row = rows("sap_so").sole
+    assert_equal "SOSAP Fri 08/14 - #{row.documents.sole.display_ref} - for Plus One", row.note
     assert_equal({ "sap_0814" => 1 }, row.column_counts)
   end
 

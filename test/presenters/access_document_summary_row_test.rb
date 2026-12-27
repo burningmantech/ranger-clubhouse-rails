@@ -264,7 +264,7 @@ class AccessDocumentSummaryRowTest < ActiveSupport::TestCase
     end)
 
     assert_equal 4, summary_row.so_count
-    assert_includes summary_row.notes, "4 WAPSOs"
+    assert_includes summary_row.notes, "4 SAPSOs"
   end
 
   test "the SO SAP count is zero when the person holds none" do

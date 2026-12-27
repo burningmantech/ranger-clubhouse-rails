@@ -166,7 +166,7 @@ class Ticketing::MaintenanceControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_match "This Task Cannot Run Yet", response.body
-    assert_match "TAS_DefaultAlphaWAPDate", response.body
+    assert_match "TAS_DefaultAlphaSAPDate", response.body
     # main: the navbar mega menu keeps its star form on every page
     assert_select "main form", count: 0
 

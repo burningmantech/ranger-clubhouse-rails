@@ -115,7 +115,7 @@ class Bmid::SanityCheckControllerTest < ActionDispatch::IntegrationTest
     assert_match "Showing 2 of 2 findings", response.body
 
     # A clean check names itself rather than showing an empty table.
-    get bmid_sanity_check_path(check: "shifts_no_wap")
+    get bmid_sanity_check_path(check: "shifts_no_sap")
     assert_match "No findings for", response.body
     assert_match "Pre-event shifts with no SAP", response.body
   end

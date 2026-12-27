@@ -42,10 +42,7 @@ class Bmid::ManageController < ApplicationController
   ASCENDING = "asc"
   DESCENDING = "desc"
 
-  # The upstream CSV_COLUMNS, in order. The page calls the document a SAP, but
-  # the export keys are the ones downstream sheets are already built on, so the
-  # tenth column keeps its upstream name.
-  CSV_HEADER = %w[callsign title1 title2 title3 meals showers mvr team notes wap_status access_date].freeze
+  CSV_HEADER = %w[callsign title1 title2 title3 meals showers mvr team notes sap_status access_date].freeze
 
   # Combined teams ("Pre/Post", "Gate+Perimeter") are offered as their separate
   # tokens, upstream parity.
