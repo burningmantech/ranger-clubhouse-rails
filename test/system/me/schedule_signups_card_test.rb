@@ -6,6 +6,9 @@ class Me::ScheduleSignupsCardTest < ApplicationSystemTestCase
   LONG_URL = "https://example.com/very-long-url-that-exceeds-seventy-five-characters-so-the-read-more-toggle-appears"
 
   setup do
+    # Pin clock mid-year so shifts do not land in another year's schedule near New Year
+    travel_to Time.zone.local(Current.year, 7, 1, 12, 0, 0)
+
     @person = person(:active_ranger)
     @position = positions(:training_lead)
     @year = Current.year
