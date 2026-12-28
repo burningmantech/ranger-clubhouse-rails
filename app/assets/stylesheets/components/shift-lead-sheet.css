@@ -9,7 +9,7 @@
  * layouts/print pins data-theme="light", so they cannot turn dark with the
  * screen. The rest have no token close enough and stay literal.
  *
- * Letter PORTRAIT at 7.5pt. All ten roster columns fit the 7.5in of usable
+ * Letter PORTRAIT at 7.5pt. Every roster column fits the 7.5in of usable
  * width with every Ranger on a single line, so nothing is dropped and no row is
  * split -- Positions / Certifications takes the remaining width and is the only
  * column allowed to wrap. If real data ever wraps it past two lines, the fix is
@@ -42,9 +42,13 @@
 
 /* --- masthead ------------------------------------------------------------- */
 
-.shift-lead-sheet .sheet-masthead {
-  border-bottom: 2.5pt solid #111;
-  padding-bottom: 4pt;
+.shift-lead-sheet .sheet-topline {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  font-size: 7pt;
+  @apply text-stone-muted;
 }
 
 .shift-lead-sheet .sheet-doc-label {
@@ -54,33 +58,10 @@
   color: var(--color-body);
 }
 
-.shift-lead-sheet .sheet-headline {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 1rem;
-  margin-top: 2pt;
-}
-
 .shift-lead-sheet .sheet-shift {
   font-size: 15pt;
   font-weight: 700;
   line-height: 1.15;
-}
-
-.shift-lead-sheet .sheet-mode {
-  font-size: 10pt;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.shift-lead-sheet .sheet-subline {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  font-size: 7pt;
-  @apply text-stone-muted;
-  padding-top: 3pt;
 }
 
 /* Named filters, when the sheet is a narrowed view rather than the whole shift.
@@ -93,34 +74,6 @@
   padding: 2pt 5pt;
   margin-top: 3pt;
   font-size: 7.5pt;
-}
-
-/* --- headline numbers ------------------------------------------------------ */
-
-.shift-lead-sheet .sheet-stats {
-  display: flex;
-  gap: 5pt;
-  padding: 5pt 0;
-}
-
-.shift-lead-sheet .sheet-stat {
-  flex: 1 1 0;
-  border: 0.9pt solid #111;
-  border-radius: 2pt;
-  padding: 1.5pt 5pt 2.5pt;
-}
-
-.shift-lead-sheet .sheet-stat b {
-  display: block;
-  font-size: 12pt;
-  line-height: 1.1;
-}
-
-.shift-lead-sheet .sheet-stat-label {
-  font-size: 6pt;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--color-body);
 }
 
 /* --- band headings + tables ------------------------------------------------
@@ -146,7 +99,7 @@
 /*
  * The running head: the same treatment as .sheet-band, but as the first row of
  * the thead so it repeats on every sheet. A band that is a sibling div prints
- * once, and all three rosters share an identical ten-column header -- so a
+ * once, and all three rosters share an identical header -- so a
  * continuation sheet would be unattributable once the masthead is behind it.
  * Same fix as .signup-running-head.
  */
@@ -167,7 +120,7 @@
 /* The masthead's shift line is an h1 for the browsable URL; the sheet sets its
    own type scale, so the heading level must not drag a UA margin onto paper. */
 .shift-lead-sheet h1.sheet-shift {
-  margin: 0;
+  margin: 2pt 0 0;
 }
 
 .shift-lead-sheet table {
@@ -177,7 +130,7 @@
 }
 
 /* The roster tables carry their own band inside the thead, so they need the
-   separation the sibling .sheet-band's margin gives the below-minimum table. */
+   separation .sheet-band's margin gives a roster with no table. */
 .shift-lead-sheet table.sheet-roster {
   margin-top: 7pt;
 }
@@ -213,13 +166,12 @@
  * Column widths, on a <colgroup> rather than the headings, because
  * `table-layout: fixed` reads the first row and a width on a th that later
  * wraps would move the whole grid. Portrait letter at 0.5in margins is 7.5in
- * usable; the roster's fixed columns take 5.30in and Positions /
- * Certifications gets the remaining ~2.20in, which holds the longest real
- * certification string on one line.
+ * usable; the roster's fixed columns take 4.94in at most (the live report, with
+ * its two time columns) and Positions / Certifications gets the remaining
+ * ~2.56in, which holds the longest real certification string on one line.
  *
- * The time columns are 0.60in rather than the 0.42in the values need: the
- * headings are wider than the data, and at 0.42in "Shift Start" and "Shift
- * Ends" ran into each other.
+ * The time and availability columns are sized by their headings, which are wider
+ * than the data.
  */
 .shift-lead-sheet .sheet-col-position { width: 0.6in; }
 .shift-lead-sheet .sheet-col-callsign { width: 1.3in; }
@@ -228,10 +180,7 @@
 .shift-lead-sheet .sheet-col-years { width: 0.28in; }
 .shift-lead-sheet .sheet-col-flag { width: 0.36in; }
 .shift-lead-sheet .sheet-col-time { width: 0.6in; }
-
-.shift-lead-sheet .sheet-col-shortfall { width: 2.6in; }
-.shift-lead-sheet .sheet-col-window { width: 1.4in; }
-.shift-lead-sheet .sheet-col-count { width: 0.7in; }
+.shift-lead-sheet .sheet-col-availability { width: 0.9in; }
 
 .shift-lead-sheet .sheet-num {
   text-align: right;
@@ -251,6 +200,46 @@
 
 .shift-lead-sheet .sheet-none {
   font-weight: 700;
+}
+
+/* One line, cut with an ellipsis where the column ends. */
+.shift-lead-sheet .sheet-cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Each roster's position legend, under its table, read across, the short titles
+   lined up in each column: 0.44in holds the longest there is, six characters.
+   As many columns as fit --legend-chars of a full title (and an ellipsis) at
+   half an em each, the average in this face; the 1.75in cap keeps it to four at
+   the least. A grid, not CSS columns: those balance, so nine positions came out
+   as three columns of three.
+   It never starts a sheet: alone up there it reads as the next roster's, so the
+   last Ranger comes along, under the repeated running head. */
+.shift-lead-sheet .sheet-positions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(0.44in + (var(--legend-chars) + 1) * 0.5em, 1.75in), 1fr));
+  column-gap: 8pt;
+  break-before: avoid;
+  break-inside: avoid;
+  margin: 4pt 3pt 0;
+  font-size: 6.5pt;
+  color: var(--color-heading);
+}
+
+.shift-lead-sheet .sheet-positions div {
+  display: grid;
+  grid-template-columns: 0.44in 1fr;
+  break-inside: avoid;
+}
+
+.shift-lead-sheet .sheet-positions dt {
+  font-weight: 700;
+}
+
+.shift-lead-sheet .sheet-positions dt:only-child {
+  grid-column: 1 / -1;
 }
 
 /* --- chips ----------------------------------------------------------------- */

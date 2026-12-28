@@ -6,7 +6,7 @@
 # ShiftLeadReport, whose row shape, roster filter, position and certification
 # loading, chip rules and sort it reuses -- the two reports differ only in where
 # the people come from (open timesheets rather than sign-ups), in how they count
-# years rangered, and in the roster's last two columns.
+# years rangered, and in the roster's last columns.
 class OnDutyShiftLeadReport
   # How far back a sign-in may reach and still count as somebody who is out
   # there now.
@@ -26,12 +26,13 @@ class OnDutyShiftLeadReport
       now ||= Current.time
       year = now.year
       total, females = count_green_dots(now)
+      rosters = ShiftLeadReport::SECTIONS.index_with { |section| rangers_for(section, now, year) }
+      running = running_slots(now)
 
       ShiftLeadReport::Result.new(
-        dirt: rangers_for(ShiftLeadReport::DIRT_AND_GREEN_DOT, now, year),
-        command: rangers_for(ShiftLeadReport::COMMAND, now, year),
-        special: rangers_for(ShiftLeadReport::NON_DIRT, now, year),
-        below_min: below_min_for(now),
+        **rosters,
+        unstaffed: unstaffed_for(running, rosters),
+        below_min: below_min_for(running, now),
         green_dot_total: total,
         green_dot_females: females,
         shift_start: now,
@@ -41,10 +42,10 @@ class OnDutyShiftLeadReport
 
     private
 
-    def rangers_for(type, now, year)
+    def rangers_for(section, now, year)
       # timesheet carries no foreign keys, so a row whose person or position has
       # since been deleted reads nil rather than raising.
-      rows = ShiftLeadReport.apply_roster_filter(on_duty_scope(now), type)
+      rows = ShiftLeadReport.apply_roster_filter(on_duty_scope(now), section)
                             .includes(:person, :position)
                             .reject { |row| row.person.nil? || row.position.nil? }
       return [] if rows.empty?
@@ -61,6 +62,25 @@ class OnDutyShiftLeadReport
 
       sorted = ShiftLeadReport.sort_rangers(rows) { |row| sort_key(row, years) }
       sorted.map { |row| build_ranger(row, held, certifications, flags, passed, years) }
+    end
+
+    # A retired position is no gap, whatever slots it still has.
+    def unstaffed_for(running, rosters)
+      open_slots = running.select { |slot| slot.active && slot.position.active }
+                          .group_by { |slot| ShiftLeadReport.section_of(slot.position) }
+
+      rosters.to_h { |section, rangers|
+        [section, ShiftLeadReport.unstaffed_positions(open_slots.fetch(section, []).map(&:position_id), rangers)]
+      }
+    end
+
+    # begins_year is for the query plan, as in ShiftLeadReport.overlapping: `ends`
+    # carries no index, so without it every year in the table is read.
+    def running_slots(now)
+      Slot.joins(:position).preload(:position)
+          .where(begins_year: [(now - MAX_SHIFT_LOOKBACK).year, now.year].uniq)
+          .where(begins: ..now).where("slot.ends > ?", now)
+          .to_a
     end
 
     # Every entry still open that was opened recently enough to be real.
@@ -126,25 +146,21 @@ class OnDutyShiftLeadReport
     # prints the same shortfall twice and counts it twice in every total built
     # from the list. One row per position, taking the widest window across that
     # position's running slots and the smallest minimum it has to meet.
-    def below_min_for(now)
-      rows = Slot.joins(:position)
-                 .where(position: { type: [Position::TYPE_FRONTLINE, Position::TYPE_COMMAND] })
-                 .where(begins: ..now).where("slot.ends > ?", now)
-                 .pluck("slot.position_id", "position.title", "slot.begins", "slot.ends",
-                        "slot.min", "slot.max")
-      return [] if rows.empty?
+    def below_min_for(running, now)
+      slots = running.select { |slot| ShiftLeadReport::SECTION_TYPES.value?(slot.position.type) }
+      return [] if slots.empty?
 
-      counts = on_duty_counts(rows.map(&:first).uniq, now)
+      counts = on_duty_counts(slots.map(&:position_id).uniq, now)
 
-      rows.group_by(&:first).filter_map { |position_id, group|
-        count = counts[position_id].to_i
-        min = group.map { |row| row[4] }.min
+      slots.group_by(&:position).filter_map { |position, group|
+        count = counts[position.id].to_i
+        min = group.map(&:min).min
         next if count >= min
 
-        ShiftLeadReport::BelowMin.new(title: group.first[1],
-                                      begins: group.map { |row| row[2] }.min,
-                                      ends: group.map { |row| row[3] }.max,
-                                      min:, max: group.map { |row| row[5] }.max, count:)
+        ShiftLeadReport::BelowMin.new(title: position.title,
+                                      begins: group.map(&:begins).min,
+                                      ends: group.map(&:ends).max,
+                                      min:, max: group.map(&:max).max, count:)
       }.sort_by { |row| row.title.downcase }
     end
 

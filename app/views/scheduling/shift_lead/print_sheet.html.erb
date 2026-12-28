@@ -7,8 +7,9 @@
   single sheet. The house answer to that is layouts/print, which this shares
   with the training sign-up sheet and the trainer's report.
 
-  Everything the screen folds away is open here, and everything that only works
-  on a screen -- the picker, the mode button, the links -- is gone.
+  The position legends the screen folds away are open here, and everything that
+  only works on a screen -- the picker, the mode button, the links -- is gone. So
+  are the headline numbers and the below-minimum list: the sheet is the rosters.
 %>
 <% mode_label = @report.on_duty? ? "ON DUTY" : "SCHEDULED" %>
 <% doc_label = "Black Rock Rangers · Shift Lead Report" %>
@@ -65,23 +66,16 @@
 </div>
 
 <section class="shift-lead-sheet">
-  <header class="sheet-masthead">
-    <div class="sheet-doc-label"><%= doc_label %></div>
+  <header>
+    <div class="sheet-topline">
+      <span class="sheet-doc-label"><%= doc_label %></span>
+      <span>Printed <%= full_datetime_format(Current.time) %></span>
+    </div>
     <%# h1, not a span: this is a real browsable URL, not only a paper surface,
         and a reader who follows the Print button lands on hundreds of rows with
         nothing to navigate by. The sheet's own type scale is set in CSS, so the
         heading level costs the paper nothing. %>
-    <div class="sheet-headline">
-      <h1 class="sheet-shift"><%= shift_label %></h1>
-      <span class="sheet-mode"><%= mode_label %> · <%= @year %></span>
-    </div>
-    <div class="sheet-subline">
-      <span>
-        <%= @shown_count == @total_count ? pluralize(@shown_count, "person") : "#{@shown_count} of #{@total_count} people" %>
-        <%= @report.on_duty? ? "on duty" : "scheduled" %>
-      </span>
-      <span>Printed <%= full_datetime_format(Time.current) %> by <%= Current.person.callsign %></span>
-    </div>
+    <h1 class="sheet-shift"><%= mode_label %> <%= shift_label %></h1>
     <% if filter_summary.any? %>
       <div class="sheet-filters">
         <b>Filtered</b> — <%= filter_summary.join(" · ") %>
@@ -89,76 +83,19 @@
     <% end %>
   </header>
 
-  <div class="sheet-stats">
-    <% shift_lead_headline_numbers(@report).each do |value, label, _variant| %>
-      <div class="sheet-stat">
-        <b><%= value %></b>
-        <span class="sheet-stat-label"><%= label %></span>
-      </div>
-    <% end %>
-  </div>
-
-  <%# --- below minimum ------------------------------------------------------ %>
-  <% if @report.fully_staffed? %>
-    <div class="sheet-band" role="heading" aria-level="2">Below Minimum Staffing — none</div>
-    <p>Every position has enough Rangers.</p>
-  <% else %>
-    <div class="sheet-band" role="heading" aria-level="2">
-      Below Minimum Staffing — <%= pluralize @report.below_min.size, "Position" %>
-    </div>
-    <table>
-      <colgroup>
-        <col class="sheet-col-shortfall"><col class="sheet-col-window">
-        <col class="sheet-col-count"><col class="sheet-col-count"><col>
-      </colgroup>
-      <thead>
-        <tr>
-          <th>Position</th>
-          <th>Window</th>
-          <th class="sheet-num"><%= @report.on_duty? ? "On Duty" : "Signed Up" %></th>
-          <th class="sheet-num">Needed</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody>
-        <% @report.below_min.each do |row| %>
-          <tr>
-            <td><%= row.title %></td>
-            <td><%= shift_lead_time(row.begins) %> - <%= shift_lead_time(row.ends) %></td>
-            <td class="sheet-num">
-              <% if row.count.zero? %>
-                <span class="sheet-none">NONE</span>
-              <% else %>
-                <%= row.count %>
-              <% end %>
-            </td>
-            <td class="sheet-num"><%= row.need %></td>
-            <td></td>
-          </tr>
-        <% end %>
-      </tbody>
-    </table>
-  <% end %>
-
   <%# --- the three rosters --------------------------------------------------- %>
-  <%# Shorter than the screen's "Shift Start" / "Shift Ends": on paper these two
-      columns are sized by their headings rather than their values, and the long
-      pair pushed the roster past the sheet. %>
-  <% start_heading, end_heading = @report.on_duty? ? ["On Duty", "Duration"] : ["Start", "Ends"] %>
+  <% last_headings = shift_lead_roster_headings(@report.on_duty?) %>
   <%# Same rosters the screen was showing, so a position filter collapses the
       sheet to one band here too. %>
-  <% rosters = [
-       { title: "Dirt / Green Dots", rangers: @dirt, all: @report.dirt },
-       { title: "Command Staff", rangers: @command, all: @report.command },
-       { title: "Special Teams", rangers: @special, all: @report.special }
-     ] %>
-  <% shift_lead_visible_rosters(rosters, @filter_params).each do |roster| %>
+  <% shift_lead_visible_rosters(@rosters, @filter_params).each do |roster| %>
     <% title = roster[:title] %>
     <% rangers = roster[:rangers] %>
     <% total = roster[:all].size %>
-    <% band = "#{title} — #{shift_lead_roster_count(rangers, @report.on_duty?, total: total)}" %>
+    <% counts = [shift_lead_roster_count(rangers, @report.on_duty?, total: total),
+                 *(shift_lead_green_dot_counts(@report) if roster[:section] == :dirt)] %>
+    <% band = "#{title} — #{counts.join(" · ")}" %>
 
-    <% if rangers.empty? %>
+    <% if rangers.empty? && roster[:unstaffed].empty? %>
       <div class="sheet-band" role="heading" aria-level="2"><%= band %></div>
       <p>
         <% if total.positive? %>
@@ -170,44 +107,49 @@
     <% else %>
       <table class="sheet-roster">
         <colgroup>
-          <col class="sheet-col-position"><col class="sheet-col-callsign">
-          <col class="sheet-col-pronouns"><col class="sheet-col-gender">
-          <col class="sheet-col-years"><col class="sheet-col-flag">
-          <col class="sheet-col-flag"><col>
-          <col class="sheet-col-time"><col class="sheet-col-time">
+          <col class="sheet-col-position"><col class="sheet-col-years">
+          <col class="sheet-col-callsign"><col class="sheet-col-pronouns">
+          <col class="sheet-col-gender"><col class="sheet-col-flag"><col>
+          <% if @report.on_duty? %>
+            <col class="sheet-col-time"><col class="sheet-col-time">
+          <% else %>
+            <col class="sheet-col-availability">
+          <% end %>
         </colgroup>
         <thead>
           <%# The roster's name rides INSIDE the thead so it repeats on every
               sheet. A band that is a sibling div prints once, and since all
-              three rosters carry an identical ten-column header, sheet two of a
+              three rosters carry an identical header, sheet two of a
               hundred-Ranger roster would be unattributable once the masthead is
               behind it. The training sign-up sheet solved this the same way. %>
           <tr class="sheet-running-head">
-            <th colspan="10" role="heading" aria-level="2"><%= band %></th>
+            <th colspan="<%= 7 + last_headings.size %>" role="heading" aria-level="2"><%= band %></th>
           </tr>
+          <%# text-right and text-center too: tables.css left-aligns every th without one. %>
           <tr>
             <th>Position</th>
+            <th class="sheet-num text-right">Yrs</th>
             <th>Callsign</th>
             <th>Pronouns</th>
-            <th class="sheet-ctr">Gen</th>
-            <th class="sheet-num">Yrs</th>
-            <th class="sheet-ctr">GTR</th>
-            <th class="sheet-ctr">Veh</th>
+            <th class="sheet-ctr text-center">Gen</th>
+            <th class="sheet-ctr text-center">Veh</th>
             <th>Positions / Certifications</th>
-            <th class="sheet-num"><%= start_heading %></th>
-            <th class="sheet-num"><%= end_heading %></th>
+            <% last_headings.each do |heading| %>
+              <th class="sheet-num text-right"><%= heading %></th>
+            <% end %>
           </tr>
         </thead>
         <tbody>
           <% rangers.each do |ranger| %>
             <tr>
               <td><%= ranger.position_title %></td>
+              <td class="sheet-num"><%= ranger.years %></td>
               <td>
                 <% unless ranger.on_site %>
                   <%# fa_icon is aria-hidden unconditionally, and this is a real
                       browsable URL as well as a paper surface, so the meaning is
                       said in text the way the screen partial says it. %>
-                  <%= fa_icon "ban", :solid %>
+                  <%= fa_icon "moon", :regular %>
                   <span class="sr-only">Not marked as being on site.</span>
                 <% end %>
                 <span class="sheet-callsign"><%= ranger.callsign %></span>
@@ -219,10 +161,9 @@
                 <% end %>
               </td>
               <td><%= value_or_dash(pronouns_format(ranger.person, true)) %></td>
-              <td class="sheet-ctr"><%= value_or_dash(ranger.gender) %></td>
-              <td class="sheet-num"><%= ranger.years %></td>
-              <td class="sheet-ctr"><%= shift_lead_vehicle_cell(ranger.gtr, "GTR") %></td>
-              <td class="sheet-ctr"><%= shift_lead_vehicle_cell(ranger.vehicle, "VEH") %></td>
+              <td class="sheet-ctr sheet-cut"><%= value_or_dash(ranger.gender) %></td>
+              <%# The word without the screen's badge: a browser drops its tint on paper. %>
+              <td class="sheet-ctr"><%= strip_tags(shift_lead_vehicle_cell(ranger)) %></td>
               <td>
                 <%= value_or_dash(ranger.positions.join(", ")) %>
                 <% ranger.certifications.each do |certification| %>
@@ -233,17 +174,32 @@
                 <td class="sheet-num"><%= shift_lead_time(ranger.on_duty) %></td>
                 <td class="sheet-num"><%= hour_minute_format(ranger.duration) %></td>
               <% else %>
-                <td class="sheet-num">
-                  <%= "#{"<" if ranger.begins_day_before}#{shift_lead_time(ranger.begins)}" %>
-                </td>
-                <td class="sheet-num">
-                  <%= "#{shift_lead_time(ranger.ends)}#{">" if ranger.ends_day_after}" %>
-                </td>
+                <td class="sheet-num"><%= strip_tags(shift_lead_availability(ranger)) %></td>
               <% end %>
+            </tr>
+          <% end %>
+          <% roster[:unstaffed].each do |position| %>
+            <tr>
+              <td><%= position.position_title %></td>
+              <td colspan="<%= 6 + last_headings.size %>"><span class="sheet-none">UNSTAFFED</span></td>
             </tr>
           <% end %>
         </tbody>
       </table>
+    <% end %>
+    <% if roster[:legend].any? %>
+      <%# A position whose short title is its full title ("Dirt") prints it once,
+          across both columns. %>
+      <dl class="sheet-positions" style="--legend-chars: <%= shift_lead_legend_chars(roster[:legend]) %>">
+        <% roster[:legend].each do |short_title, full_title| %>
+          <div>
+            <dt class="sheet-cut"><%= short_title %></dt>
+            <% unless short_title == full_title %>
+              <dd class="sheet-cut"><%= full_title %></dd>
+            <% end %>
+          </div>
+        <% end %>
+      </dl>
     <% end %>
   <% end %>
 
@@ -251,24 +207,22 @@
   <div class="sheet-legend">
     <div class="sheet-legend-title">Decoder Ring</div>
     <div class="sheet-legend-cols">
-      <div><%= fa_icon "ban", :solid %> not marked as being on site</div>
+      <%# The live report counts everyone on duty as on site, so it never draws the icon. %>
+      <% unless @report.on_duty? %>
+        <div><%= fa_icon "moon", :regular %> not marked as being on site</div>
+      <% end %>
       <div><b>GD</b> qualified Green Dot &middot; <b>TS</b> Troubleshooter</div>
-      <div><b>GTR</b> signed the Vehicle Use Protocol</div>
-      <div><b>VEH</b> has Burning Man org insurance</div>
-      <div><b>-BL-</b> vehicle blacklisted, may not take a rig out</div>
+      <div><b>ANY</b> has Burning Man org insurance</div>
+      <div><b>GTR</b> signed the Vehicle Use Protocol, no org insurance</div>
+      <div><b>BL</b> vehicle blacklisted, may not take a rig out</div>
       <div><b>Gender</b> F Female, M Male, NB Non-binary, Q Queer, GF Gender Fluid,
         TF Trans-Female, TM Trans-Male, TS Two Spirit, — not stated</div>
-      <div><b>&lt;06:30</b> starts the day before &middot;
-        <b>18:15&gt;</b> ends the day after</div>
-      <div>Dspch Dispatcher &middot; GD Green Dot &middot; GDLead Green Dot Lead &middot;
-        GerPat Gerlach Patrol &middot; GerLd Gerlach Patrol Lead</div>
-      <div>GTR Gator/Golf Cart &middot; HSP Hot Springs Patrol &middot;
-        IntDsp Intercept Dispatch &middot; IntOpr Intercept Operator</div>
-      <div>LNT Leave No Trace &middot; PM Personnel Manager &middot; Opr Operator &middot;
-        RSL Ranger Shift Lead &middot; RSLPre Ranger Shift Lead (pre-event)</div>
-      <div>SC Shift Coordinator &middot; Tow Tow Truck &middot; TowMnt Tow Truck Mentee &middot;
-        VEH Vehicle (SUV, pick-up)</div>
-      <div>A chip in the last column is a certification rather than a position.</div>
+      <% unless @report.on_duty? %>
+        <div><b>&lt; 15:45</b> there from the start, ends 15:45 &middot;
+          <b>&gt; 20:15</b> starts late, ends 20:15 &middot;
+          <b>10:45 - 13:30</b> starts late, ends early</div>
+      <% end %>
+       <div>A chip under Positions / Certifications is a certification.</div>
     </div>
   </div>
 </section>

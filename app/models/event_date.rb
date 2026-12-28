@@ -144,15 +144,7 @@ class EventDate < ApplicationRecord
     event_dates = find_for_year(year)
     now = Current.time
 
-    if event_dates
-      if event_dates.event_start > now
-        return PRE_EVENT_OPS
-      elsif event_dates.event_end <= now
-        return POST_EVENT_OPS
-      else
-        return EVENT_WEEK_OPS
-      end
-    end
+    return event_dates.ops_period_at(now) if event_dates
 
     labor_day = first_monday_of_september(year)
 
@@ -178,6 +170,17 @@ class EventDate < ApplicationRecord
     sept_1 = Date.new(year, 9, 1)
     labor_day = sept_1.monday? ? sept_1 : sept_1.next_occurring(:monday)
     labor_day.in_time_zone
+  end
+
+  # Which on playa period a moment falls in: pre, event week, or post.
+  #
+  # @param time [Time]
+  # @return [String]
+  def ops_period_at(time)
+    return PRE_EVENT_OPS if event_start > time
+    return POST_EVENT_OPS if event_end <= time
+
+    EVENT_WEEK_OPS
   end
 
   private

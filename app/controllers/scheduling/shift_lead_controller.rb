@@ -33,6 +33,8 @@ class Scheduling::ShiftLeadController < ApplicationController
 
   def index
     load_page
+    @event_dates = EventDate.find_for_year(@year)
+    @held_positions = ShiftLeadReport.held_position_titles(every_ranger) if @report
   end
 
   # The same report as a paper document: no picker, no folds, no links, and the
@@ -61,12 +63,25 @@ class Scheduling::ShiftLeadController < ApplicationController
     return unless @report
 
     @filter_params = filter_params
-    @dirt = visible_rangers(@report.dirt, @filter_params[:sort_dirt])
-    @command = visible_rangers(@report.command, @filter_params[:sort_command])
-    @special = visible_rangers(@report.special, @filter_params[:sort_special])
-    @shown_count = @dirt.size + @command.size + @special.size
+    @rosters = Scheduling::ShiftLeadHelper::ROSTER_TITLES.map { |section, title| roster(section, title) }
+    @shown_count = @rosters.sum { |roster| roster[:rangers].size }
     @total_count = every_ranger.size
     @filter_options = FILTER_KEYS.index_with { |key| filter_options_for(key) }
+  end
+
+  # A filter asks which Rangers match, and an unstaffed position has none to
+  # match, so those rows show only while nothing is being narrowed.
+  def roster(section, title)
+    all = @report.public_send(section)
+    rangers = visible_rangers(all, @filter_params[:"sort_#{section}"])
+    unstaffed = @filter_params.values_at(*FILTER_KEYS).all?(ALL) ? @report.unstaffed[section] : []
+
+    { section:, title:, all:, rangers:, unstaffed:,
+      # The rows shown, not the shift's: a legend explains what is on the page.
+      # A position with no short title is already spelled out in the roster.
+      legend: (rangers + unstaffed).select(&:position_short_title)
+                                   .map { |row| [row.position_short_title, row.position_full_title] }
+                                   .uniq.sort_by { |_short, full| full.downcase } }
   end
 
   def every_ranger = @every_ranger ||= @report.dirt + @report.command + @report.special
@@ -87,7 +102,7 @@ class Scheduling::ShiftLeadController < ApplicationController
       # There is no sign-up to have a start time on the live report, so the
       # filter is forced off there rather than silently emptying every roster.
       start_time: @on_duty_mode ? ALL : known(params[:start_time], rangers.filter_map { |r| start_time_of(r) }.uniq),
-      **helper::ROSTER_SECTIONS.to_h { |section|
+      **helper::ROSTER_TITLES.keys.to_h { |section|
         [:"sort_#{section}", known_sort(params[:"sort_#{section}"])]
       }
     }
@@ -193,9 +208,9 @@ class Scheduling::ShiftLeadController < ApplicationController
     end
   end
 
-  # One control for both vehicle columns: they answer the single question of
-  # whether this Ranger may take a rig out. Blacklisted is set on both, so
-  # either one answers for it.
+  # One control for the protocol and the insurance: they answer the single
+  # question of whether this Ranger may take a rig out. Blacklisted is set on
+  # both, so either one answers for it.
   def vehicle_match?(ranger, choice)
     helper = Scheduling::ShiftLeadHelper
 
@@ -210,7 +225,7 @@ class Scheduling::ShiftLeadController < ApplicationController
 
   # Ruby's sort_by is not stable, so every sort has to end on a key that cannot
   # tie. Callsign is not that key: a roster carries one row per sign-up and
-  # never dedupes by person, and DIRT_AND_GREEN_DOT_POSITIONS puts Dirt and
+  # never dedupes by person, and DEPLOYABLE_POSITIONS puts Dirt and
   # Green Dot slots on one roster -- so a Ranger standing both appears twice
   # with the same callsign, the same gender and the same years, tying every
   # other key too. Position and start time separate those two rows.

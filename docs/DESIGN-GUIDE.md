@@ -226,9 +226,11 @@ explicit user confirmation before implementation.
     - Styling details (Tailwind classes, dark mode support)
 
 **Approved one-offs:** the search bar's segmented radio control (`application/_search_bar_placeholder`, `btn`
-classes on radio labels in a `join`), the profile photo upload's drag-and-drop dropzone (`profile_photos/new`)
-and the person Overview's rail of actions (`person/_actions`: the page's actions laid open as a group of
-`dropdown_item` links beside the facts, chosen from its mockup 2026-11-23) stay as one-off markup. Each becomes a
+classes on radio labels in a `join`), the profile photo upload's drag-and-drop dropzone (`profile_photos/new`),
+the person Overview's rail of actions (`person/_actions`: the page's actions laid open as a group of
+`dropdown_item` links beside the facts, chosen from its mockup 2026-11-23) and the Shift Lead Report's report bar
+(`scheduling/shift_lead/_report_bar`: no stat row, and About This Report as a slide-out, chosen from its
+mockup 2026-12-27) stay as one-off markup. Each becomes a
 helper on its second use.
 
 **Example approval request:**

@@ -132,6 +132,35 @@ class OnDutyShiftLeadReportTest < ActiveSupport::TestCase
     assert_predicate report, :fully_staffed?
   end
 
+  test "a position running now with no one on duty is unstaffed" do
+    create_slot(@green_dot, begins: NOW - 2.hours, ends: NOW + 4.hours)
+    create_slot(@dirt, begins: NOW - 2.hours, ends: NOW + 4.hours)
+    create_slot(@ood, begins: NOW + 1.hour, ends: NOW + 7.hours)
+    sign_in(create_person("Dusty"), @dirt)
+
+    unstaffed = report.unstaffed
+
+    assert_equal ["GD"], unstaffed[:dirt].map(&:position_title)
+    assert_empty unstaffed[:command]
+  end
+
+  test "an inactive slot, or a retired position, is not unstaffed" do
+    create_slot(@green_dot, begins: NOW - 2.hours, ends: NOW + 4.hours).update!(active: false)
+    @intercept.update!(active: false)
+    create_slot(@intercept, begins: NOW - 2.hours, ends: NOW + 4.hours)
+
+    assert_empty report.unstaffed.values.flatten
+  end
+
+  test "a shift that began last year and is still running is on the report" do
+    new_year = Time.zone.local(YEAR + 1, 1, 1, 1, 0, 0)
+    create_slot(@ood, begins: new_year - 2.hours, ends: new_year + 4.hours)
+
+    result = OnDutyShiftLeadReport.execute(now: new_year)
+
+    assert_equal ["OOD"], result.unstaffed[:command].map(&:position_title)
+  end
+
   test "a shift that has not started yet is not counted as short" do
     create_slot(@dirt, begins: NOW + 1.hour, ends: NOW + 7.hours, min: 5, max: 5)
 

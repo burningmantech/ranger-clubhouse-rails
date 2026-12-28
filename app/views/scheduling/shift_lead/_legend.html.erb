@@ -1,63 +1,94 @@
 <%#
-  The page's About This Report card: how the headline numbers count, and what
-  the roster's codes mean.
-
-  Upstream prints all of this as two permanent paragraphs above and below the
-  rosters. Folded away instead: it is a page of reference that a shift lead
-  reads once and then never again, and it costs nothing to open.
+  About This Report: how Green Dots are counted, and what the roster's codes
+  mean. A slide-out rather than the collapsed card other reports use, by the
+  owner's choice of layout (2026-12-27): it is reference a shift lead reads once,
+  and the card held a full row above the rosters for good.
 %>
-<%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+<%= shift_lead_slide_out "shift-lead-about", "About This Report", "About This Report", :ghost, icon: "circle-info" do %>
   <dl class="instruction-list">
-    <dt>Are Green Dots counted twice?</dt>
-    <dd>Green Dots are counted inside the Dirt Rangers total, not on top of it.</dd>
-
-    <dt>What do the gender codes mean?</dt>
+    <dt>How are Green Dots counted?</dt>
     <dd>
-      F: Female, M: Male, NB: Non-binary, Q: Queer (unspecified), GF: Gender Fluid,
-      TF: Trans-Female, TM: Trans-Male, TS: Two Spirit, - (dash): not stated.
-      Anything else is what the Ranger wrote themselves.
-    </dd>
-
-    <dt>What are the GTR? and Veh? columns?</dt>
-    <dd>
-      <strong>GTR</strong> means the Ranger signed the Vehicle Use Protocol.
-      <strong>VEH</strong> means they have Burning Man org insurance.
-      <strong class="text-error">-BL-</strong> means they are vehicle blacklisted and may
-      not take a rig out, whatever else they have signed.
+      Total Green Dots is the number of people on a Dirt - Green Dot or Green Dot Mentor shift. Female
+      Green Dots is how many of them read F for gender. Both are part of the
+      <%= Scheduling::ShiftLeadHelper::ROSTER_TITLES[:dirt] %> count, not on top of it, and the filters
+      do not change them.
+      <% unless @report.on_duty? %>
+        A shift that ends in the first <%= ShiftLeadReport::GREEN_DOT_OVERLAP_MIN %> minutes of the
+        period is not counted.
+      <% end %>
     </dd>
 
     <dt>What do the chips beside a callsign mean?</dt>
     <dd>
-      <%= ui_badge "GD", :success %> is a qualified Green Dot -- one who passed Green Dot training
-      this year and is not standing a mentee shift.
-      <%= ui_badge "TS", :secondary %> is a Troubleshooter who is not also running the shift as
-      Shift Lead or Operator on Duty.
+      <%= ui_badge "GD", :success %> is a qualified Green Dot: they hold a Green Dot position, passed
+      that year's Green Dot training, and are not on a mentee shift. It marks them on any shift, so
+      there can be more chips than Total Green Dots.
+      <%= ui_badge "TS", :secondary %> is a Troubleshooter who does not also hold the RSC Shift Lead or
+      OOD position.
     </dd>
 
-    <dt>What does the ban icon
-      <%= fa_icon "ban", :solid, class: "text-error" %> mean?</dt>
+    <%# The live report counts everyone on duty as on site, so it never draws the icon. %>
+    <% unless @report.on_duty? %>
+      <dt>What does the moon icon
+        <%= fa_icon "moon", :regular, class: "text-secondary" %> mean?</dt>
+      <dd>
+        The Ranger is not marked as being on site. They may well be on playa: the mark is made at an HQ
+        window during on-site registration, and they may not have visited one yet.
+      </dd>
+    <% end %>
+
+    <dt>What do the gender codes mean?</dt>
     <dd>
-      The Ranger is not marked as being on site. They may well be on playa -- the mark is made
-      at an HQ window during on-site registration, and they may not have visited one yet.
+      F: Female, M: Male, NB: Non-binary, Q: Queer (unspecified), GF: Gender Fluid,
+      TF: Trans-Female, TM: Trans-Male, TS: Two Spirit, —: not stated.
+      Anything else is what the Ranger wrote themselves.
     </dd>
 
-    <dt>What do the position abbreviations mean?</dt>
+    <dt>What does the Vehicle column mean?</dt>
     <dd>
-      Dspch: Dispatcher, GD: Green Dot, GDLead: Green Dot Lead, GerPat: Gerlach Patrol,
-      GerLd: Gerlach Patrol Lead, GTR: Gator/Golf Cart, HSP: Hot Springs Patrol,
-      IntDsp: Intercept Dispatch, IntOpr: Intercept Operator, LNT: Leave No Trace,
-      PM: Personnel Manager, Opr: Operator, RSL: Ranger Shift Lead,
-      RSLPre: Ranger Shift Lead (pre-event), SC: Shift Coordinator, Tow: Tow Truck,
-      TowMnt: Tow Truck Mentee, VEH: Vehicle (SUV, pick-up).
-      An award icon <%= fa_icon "award", :solid, class: "text-stone-icon" %> marks a certification
-      rather than a position.
+      <%= ui_badge "ANY", :success %> means the Ranger has Burning Man org insurance and may take out
+      any vehicle.
+      <%= ui_badge "GTR", :secondary %> means they signed the Vehicle Use Protocol but have no org
+      insurance, so only a gator or a golf cart.
+      <strong>none</strong> means they have neither.
+      <%= ui_badge "BL", :error %> means they are vehicle blacklisted and may not take a vehicle out,
+      whatever they have signed.
+      <span class="lg:hidden">On this size of screen, two chips take the column's place: GTR for the
+        protocol and VEH for org insurance.</span>
     </dd>
 
-    <dt>What do the arrows on a shift time mean?</dt>
+    <dt>What does the Positions / Certifications column show?</dt>
     <dd>
-      The roster prints clock times only, so a shift reaching past the day it is listed under is
-      marked: <strong>&lt;06:30</strong> starts the day before, and <strong>18:15&gt;</strong> ends
-      the day after.
+      The positions the Ranger holds that matter to a shift lead, besides plain Dirt. GD is listed only
+      for someone who earns the GD chip. The award icon
+      <%= fa_icon "award", :solid, class: "text-stone-icon" %> marks a certification.
+      <%# Read from the positions, not typed here: a list by hand goes stale. The
+          Position column has a legend in each section. %>
+      <% if @held_positions.any? %>
+        <ul class="columns-3xs mt-1">
+          <% @held_positions.each do |short_title, full_title| %>
+            <li><strong><%= short_title %></strong><%= ": #{full_title}" unless short_title == full_title %></li>
+          <% end %>
+        </ul>
+      <% end %>
+    </dd>
+
+    <%# The live report has no sign-ups, so it has no such column. %>
+    <% unless @report.on_duty? %>
+      <dt>What does the Availability column mean?</dt>
+      <dd>
+        <%= ui_badge "full shift", :success %> means the sign-up covers the whole shift period.
+        <strong>&lt; 15:45</strong> means it covers the start of the period and ends early, at 15:45.
+        <strong>&gt; 20:15</strong> means it starts after the period begins, and ends at 20:15.
+        <strong>10:45 - 13:30</strong> means it starts and ends inside the period.
+      </dd>
+    <% end %>
+
+    <dt>What does <%= ui_badge "UNSTAFFED", :warning %> mean?</dt>
+    <dd>
+      <%= @report.on_duty? ? "The position has a shift running now and no one on duty in it." :
+                             "The position has a shift in this period and no one signed up for it." %>
+      These rows are left out while a filter is on.
     </dd>
   </dl>
 <% end %>

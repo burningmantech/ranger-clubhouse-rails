@@ -30,8 +30,10 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
     @gd_training = Position.create!(id: Position::GREEN_DOT_TRAINING, title: "Green Dot Training",
                                     type: Position::TYPE_TRAINING, active: true)
     @troubleshooter = Position.create!(id: Position::TROUBLESHOOTER, title: "Troubleshooter",
-                                       short_title: "TShoot", type: Position::TYPE_FRONTLINE,
+                                       short_title: "TShoot", type: Position::TYPE_COMMAND,
                                        active: true, on_sl_report: true)
+    @intercept = Position.create!(id: Position::INTERCEPT, title: "Intercept", short_title: "Int",
+                                  type: Position::TYPE_FRONTLINE, active: true)
 
     @slot = create_slot(@dirt, begins: Time.zone.local(YEAR, 8, 27, 12, 0, 0),
                         ends: Time.zone.local(YEAR, 8, 27, 18, 0, 0), min: 1, max: 4)
@@ -105,29 +107,84 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Dusty", response.body
   end
 
-  # The picker is touched once and then left alone, so once it has done its job
-  # it gives its height back to the roster. The subtitle says what is picked, so
-  # folding it hides no answer.
-  test "the shift picker starts open and folds once a shift is picked" do
+  # The select is the page's only statement of which shift is on screen, so it
+  # has to stay in sight and say so once one is picked.
+  test "the shift select stays on the page and names the picked shift" do
     sign_up(create_person("Dusty"), @slot)
     sign_in_as(@admin)
 
     get scheduling_shift_lead_path(year: YEAR)
-    assert_select "details[open] select#slot_id"
+    assert_select "select#slot_id[aria-label='Shift Period'] option[selected]", false
+    assert_select "a", text: "On Duty Now"
+    # Nothing is reported yet, so there is nothing to filter, count or print.
+    assert_select "#shift-lead-filters, #shift-lead-about", false
 
     get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
-    assert_select "details:not([open]) select#slot_id"
-    # Folded, the summary still says which shift the page is reporting on.
-    assert_select "summary", text: /Aug 27 @ 12:00 - 18:00/
+    assert_select "select#slot_id option[selected]", text: /Aug 27 @ 12:00 - 18:00/
+    assert_select "details select#slot_id", false
   end
 
-  test "the live report folds the picker and says so" do
+  # The last two start just before a period turns and belong to the next one.
+  test "the shift select names each shift's event period" do
+    { [8, 20, 12] => 6, [8, 23, 23, 45] => 6.5, [9, 1, 23, 45] => 8.5 }.each do |date, hours|
+      begins = Time.zone.local(YEAR, *date)
+      create_slot(@dirt, begins:, ends: begins + hours.hours)
+    end
+    EventDate.create!(event_start: Time.zone.local(YEAR, 8, 24), event_end: Time.zone.local(YEAR, 9, 1, 23, 59),
+                      pre_event_start: Time.zone.local(YEAR, 8, 1), post_event_end: Time.zone.local(YEAR, 9, 30),
+                      pre_event_slot_start: Time.zone.local(YEAR, 8, 1),
+                      pre_event_slot_end: Time.zone.local(YEAR, 8, 23))
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(year: YEAR)
+
+    assert_equal ["Wed Aug 20 @ 12:00 - 18:00 (Afternoon · Pre-Event)",
+                  "Sat Aug 23 @ 23:45 - 06:15 (Graveyard · Event Week)",
+                  "Wed Aug 27 @ 12:00 - 18:00 (Afternoon · Event Week)",
+                  "Mon Sep 1 @ 23:45 - 08:15 (Grave · Post-Event)"],
+                 css_select("select#slot_id optgroup option").map(&:text)
+  end
+
+  test "a year with no event dates names the shift period alone" do
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(year: YEAR)
+
+    assert_equal ["Wed Aug 27 @ 12:00 - 18:00 (Afternoon)"],
+                 css_select("select#slot_id optgroup option").map(&:text)
+  end
+
+  test "the report bar is one row, ending in About This Report" do
+    @slot.update!(min: 2, max: 2, signed_up: 0)
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
+
+    assert_equal ["On Duty Now", "Print", "1 Below Minimum", "Filters", "About This Report"],
+                 css_select("#shift-lead-filters > div:first-child .btn")
+                   .reject { |button| button.ancestors("dialog").any? }.map { |button| button.text.squish }
+    assert_select "#shift-lead-filters > div > .ms-auto button", text: "About This Report"
+  end
+
+  test "the live report says when it was read and offers to read it again" do
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(mode: "on-duty", year: YEAR, years: "1")
+
+    assert_select "#shift-lead-filters", text: /ON DUTY\s+as of Wed Aug 27 @ 12:30/
+    assert_select "a", text: "Refresh On-Duty List"
+    assert_select "select#slot_id option[selected]", false
+  end
+
+  # The select is on the live report too. Carrying the mode along with the shift
+  # would answer every pick with the live report again.
+  test "picking a shift leaves the live report" do
     sign_in_as(@admin)
 
     get scheduling_shift_lead_path(mode: "on-duty", year: YEAR)
 
-    assert_select "details:not([open]) select#slot_id"
-    assert_select "summary", text: /Whoever is signed in right now/
+    form = css_select("form:has(select#slot_id)").first
+    assert_equal ["year"], form.css("input[type=hidden]").pluck("name")
   end
 
   test "a year with no dirt shifts says so" do
@@ -159,7 +216,7 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
     assert_unique_dom_ids
   end
 
-  # Ten columns cannot be shown on a phone, so below lg the roster is a block
+  # Nine columns cannot be shown on a phone, so below lg the roster is a block
   # per Ranger instead. Both renderings ship on every request and carry the same
   # fields -- nothing on the phone is behind a tap or off the side of the page.
   test "each roster ships a phone rendering beside the table" do
@@ -225,7 +282,7 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
 
     get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
 
-    assert_select "i.fa-ban"
+    assert_select "th[scope=row] i.fa-moon.text-secondary"
     assert_match "Not marked as being on site.", response.body
   end
 
@@ -256,16 +313,59 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
     assert_select "#shift-lead-below-min tbody tr td:nth-of-type(3)", text: "2"
   end
 
-  # The count is the alarm and it never hides; the list behind it starts folded,
-  # because open it measured ~500px and pushed the first Ranger off a phone.
-  test "the shortfall list starts folded and the band carries the count" do
+  # The count is the alarm and it never hides; the list behind it waits in a
+  # slide-out, because open it measured ~500px and pushed the first Ranger off a
+  # phone.
+  test "the shortfall count is a button that opens the list" do
     @slot.update!(min: 2, max: 2, signed_up: 0)
     sign_in_as(@admin)
 
     get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
 
-    assert_select "#shift-lead-below-min details:not([open])"
-    assert_select "[aria-label='Shift summary']", text: /Below Minimum/
+    assert_select "#shift-lead-filters button[aria-controls=shift-lead-below-min]" \
+                  "[data-action='dialog#open']", text: "1 Below Minimum"
+    assert_select "dialog#shift-lead-below-min:not([open]) h3", text: "1 Position Below Minimum"
+  end
+
+  test "About This Report opens from the report bar" do
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
+
+    assert_select "button[aria-controls=shift-lead-about]", text: "About This Report"
+    assert_select "dialog#shift-lead-about:not([open]) dl.instruction-list dt", minimum: 5
+  end
+
+  test "About This Report spells out the held positions the roster shows, and no others" do
+    wrench = create_person("Wrench")
+    PersonPosition.create!(person: wrench, position: @troubleshooter)
+    # Nobody here holds this one, though it shares the abbreviation.
+    Position.create!(title: "Retired Troubleshooter", short_title: "TShoot", type: Position::TYPE_COMMAND,
+                     active: false, on_sl_report: true)
+    # Held, but with no abbreviation to spell out, and printed like the one after it.
+    PersonPosition.create!(person: wrench, position: Position.create!(
+      title: "OOD", type: Position::TYPE_COMMAND, active: true, on_sl_report: true
+    ))
+    Position.create!(title: "Officer of the Day", short_title: "OOD", type: Position::TYPE_COMMAND,
+                     active: true, on_sl_report: true)
+    sign_up(wrench, @slot)
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
+
+    assert_equal ["TShoot: Troubleshooter"], css_select("#shift-lead-about li").map { |item| item.text.strip }
+  end
+
+  # On duty is on site, so no moon icon; no sign-ups, so no Availability.
+  test "About This Report leaves out what the live report never shows" do
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
+    assert_select "#shift-lead-about dt", text: /moon icon|Availability/, count: 2
+
+    get scheduling_shift_lead_path(mode: "on-duty", year: YEAR)
+    assert_select "#shift-lead-about dt", text: /UNSTAFFED/
+    assert_select "#shift-lead-about dt", text: /moon icon|Availability/, count: 0
   end
 
   test "a fully staffed shift says so" do
@@ -275,7 +375,8 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
 
     get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
 
-    assert_match "Every position has enough Rangers.", response.body
+    assert_select "#shift-lead-filters span.text-success", text: "0 Below Minimum"
+    assert_select "#shift-lead-below-min", false
   end
 
   # --- the live report ---
@@ -295,6 +396,7 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Absentee", response.body
     assert_select "th", text: "On Duty"
     assert_select "th", text: "Duration"
+    assert_select "th", text: "Availability", count: 0
   end
 
   test "the scheduled report names the shift's own columns" do
@@ -303,7 +405,7 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
 
     get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
 
-    assert_select "th", text: "Shift Start"
+    assert_select "th", text: "Availability"
     assert_select "th", text: "On Duty", count: 0
   end
 
@@ -387,9 +489,17 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "section.shift-lead-sheet"
-    assert_select ".sheet-mode", text: /SCHEDULED/
+    assert_select "h1.sheet-shift", text: "SCHEDULED Wednesday, August 27, 2025 @ 12:00"
+    # When it was printed, not who printed it, beside the document's title. The
+    # sections count their own people; the masthead does not.
+    assert_equal ["Black Rock Rangers · Shift Lead Report", "Printed Wednesday, August 27, 2025 @ 12:30"],
+                 css_select(".sheet-topline span").map(&:text)
+    assert_select ".shift-lead-sheet > header", text: /person|people/, count: 0
     assert_select "td span.sheet-callsign", text: "Dusty"
     assert_select ".sheet-legend-title", text: "Decoder Ring"
+    # Neither the headline numbers nor the short-staffed list, which the slot's
+    # minimum of one would otherwise put here.
+    assert_no_match(/Below Minimum/, response.body)
   end
 
   # The sheet is the page: no navbar, no sidebar, and no picker to change what
@@ -423,10 +533,11 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
                       additional_notes: "signed in for the test")
     sign_in_as(@admin)
 
-    get scheduling_shift_lead_print_path(mode: "on-duty", year: YEAR)
+    # Another year in the picker does not change when the live report is about.
+    get scheduling_shift_lead_print_path(mode: "on-duty", year: 2024)
 
     assert_response :success
-    assert_select ".sheet-mode", text: /ON DUTY/
+    assert_select "h1.sheet-shift", text: "ON DUTY Wednesday, August 27, 2025 @ 12:30"
     assert_select "td span.sheet-callsign", text: "Standing"
     assert_select "th", text: "On Duty"
   end
@@ -451,11 +562,13 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
 
   # --- filtering ---
 
-  # Every filter narrows the three rosters and nothing else. The headline
-  # numbers and the shortfall list describe the shift, not the reader's current
+  # Every filter narrows the three rosters and nothing else. The Green Dot
+  # counts and the shortfall list describe the shift, not the reader's current
   # view of it: a position is short whether or not the reader is looking at
   # Green Dots.
-  test "a filter narrows the rosters but not the headline numbers" do
+  test "a filter narrows the rosters but not the Green Dot counts" do
+    create_green_dot("Verde")
+    create_green_dot("Olive").update!(gender_identity: Gender::GENDER_CIS_FEMALE)
     create_ranger("Veteran", years: [2015, 2016, 2017, 2018, 2019, 2020])
     create_ranger("Sophomore", years: [2024])
     sign_in_as(@admin)
@@ -465,8 +578,13 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#shift-lead-dirt th[scope=row] a", text: "Veteran"
     assert_select "#shift-lead-dirt th[scope=row] a", text: "Sophomore", count: 0
-    # 2 Dirt Rangers on the shift, not the 1 that survived the filter.
-    assert_select "[aria-label='Shift summary']", text: /2\s*Dirt Rangers/
+    assert_select "#shift-lead-dirt th[scope=row] a", text: "Verde", count: 0
+    # A badge each, the bullets outside them, on this section alone.
+    assert_equal ["1 of 4 scheduled", "2 Total Green Dots", "1 Female Green Dot"],
+                 css_select("#shift-lead-dirt [role=heading] .badge").map(&:text)
+    assert_select "#shift-lead-dirt [role=heading]",
+                  text: "Deployable Rangers 1 of 4 scheduled · 2 Total Green Dots · 1 Female Green Dot"
+    assert_select "[role=heading] .badge", text: /Green Dot/, count: 2
   end
 
   test "the gender filter offers only the codes the roster holds" do
@@ -482,8 +600,8 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name=gender] option[value=NB]", count: 0
   end
 
-  # One control for both vehicle columns, because they answer one question.
-  test "the vehicle filter reaches both columns and the blacklist" do
+  # One control for the protocol and the insurance, because they answer one question.
+  test "the vehicle filter reaches the protocol, the insurance and the blacklist" do
     create_ranger("Hauler", motorpool: true, insurance: true)
     create_ranger("Signer", motorpool: true)
     create_ranger("Banned", motorpool: true, blacklisted: true)
@@ -529,9 +647,9 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
 
     get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id, position: "Troubleshooter")
 
-    assert_select "#shift-lead-dirt", false
+    assert_select "#shift-lead-dirt"
     assert_select "#shift-lead-command", false
-    assert_select "#shift-lead-special"
+    assert_select "#shift-lead-special", false
   end
 
   # Chosen by where the position lives in the unfiltered report, not by which
@@ -539,7 +657,7 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
   # reader still needs to see which roster they were asking about.
   test "the position's roster is still shown when another filter empties it" do
     # Fern makes F a gender the report holds, so the filter survives validation;
-    # Wrench is the only Troubleshooter and is not F, so Special Teams empties.
+    # Wrench is the only Troubleshooter and is not F, so their roster empties.
     create_ranger("Fern", gender: Gender::GENDER_CIS_FEMALE)
     wrench = create_person("Wrench")
     wrench.update!(gender_identity: Gender::GENDER_MALE)
@@ -550,19 +668,198 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
     get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id,
                                          position: "Troubleshooter", gender: "F")
 
-    assert_select "#shift-lead-special", text: /No one on this roster matches the current filters/
-    assert_select "#shift-lead-dirt", false
+    assert_select "#shift-lead-dirt", text: /No one on this roster matches the current filters/
+    assert_select "#shift-lead-special", false
   end
 
-  test "all three rosters are shown when no position is chosen" do
+  test "all three rosters are shown, in order, when no position is chosen" do
     create_ranger("Dusty")
     sign_in_as(@admin)
 
     get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
 
-    assert_select "#shift-lead-dirt"
-    assert_select "#shift-lead-command"
-    assert_select "#shift-lead-special"
+    assert_equal %w[shift-lead-dirt shift-lead-special shift-lead-command],
+                 css_select("#shift-lead-dirt, #shift-lead-special, #shift-lead-command").pluck("id")
+    assert_select "#shift-lead-dirt [role=heading]", text: /Deployable Rangers/
+    assert_select "#shift-lead-special [role=heading]", text: /Special Teams/
+    assert_select "#shift-lead-command [role=heading]", text: /Admin and Staff Rangers/
+  end
+
+  # --- unstaffed positions and the legends ---
+
+  test "an unstaffed position closes its roster, in the table and on a phone" do
+    create_slot(@troubleshooter, begins: @slot.begins, ends: @slot.ends)
+    create_ranger("Dusty")
+    create_ranger("Anvil")
+    sign_in_as(@admin)
+
+    # Under a sort too: "TShoot" stays last whatever orders the Rangers.
+    get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id, sort_dirt: "callsign")
+
+    assert_select "#shift-lead-dirt tbody tr", count: 3
+    assert_select "#shift-lead-dirt tbody tr:last-child td:first-child", text: "TShoot"
+    assert_select "#shift-lead-dirt tbody tr:last-child span.badge-warning", text: "UNSTAFFED"
+    assert_select "#shift-lead-dirt .lg\\:hidden > div:last-child", text: /TShoot\s+UNSTAFFED/
+  end
+
+  test "a section with no sign-ups at all still lists its unstaffed positions" do
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
+
+    assert_select "#shift-lead-dirt tbody tr", count: 1, text: /Dirt\s*UNSTAFFED/
+    assert_select "#shift-lead-command", text: /No one has signed up/
+  end
+
+  # A filter asks which Rangers match, and an unstaffed position has none.
+  test "a filter leaves the unstaffed positions out" do
+    create_slot(@troubleshooter, begins: @slot.begins, ends: @slot.ends)
+    create_ranger("Dusty", years: [2024])
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id, years: "1")
+
+    assert_select "#shift-lead-dirt th[scope=row] a", text: "Dusty"
+    assert_select "#shift-lead-dirt span.badge-warning", text: "UNSTAFFED", count: 0
+  end
+
+  test "each section carries a legend of its own positions, staffed or not" do
+    create_slot(@troubleshooter, begins: @slot.begins, ends: @slot.ends)
+    create_slot(@intercept, begins: @slot.begins, ends: @slot.ends)
+    create_green_dot("Verde")
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
+
+    # "Dirt" is its own short title, so it is not said twice.
+    assert_equal ["Dirt", "GD: Dirt - Green Dot", "TShoot: Troubleshooter"],
+                 css_select("#shift-lead-dirt details li").map { |item| item.text.strip }
+    assert_equal ["Int: Intercept"], css_select("#shift-lead-special details li").map { |item| item.text.strip }
+    assert_select "#shift-lead-command details", false
+  end
+
+  test "a filtered roster's legend lists only the positions still showing" do
+    create_slot(@troubleshooter, begins: @slot.begins, ends: @slot.ends)
+    create_ranger("Fern", gender: Gender::GENDER_CIS_FEMALE)
+    create_green_dot("Verde")
+    sign_up(create_person("Spoke"), create_slot(@intercept, begins: @slot.begins, ends: @slot.ends))
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id, gender: "F")
+    assert_equal ["Dirt"], css_select("#shift-lead-dirt details li").map { |item| item.text.strip }
+    assert_select "#shift-lead-special", text: /No one on this roster matches/
+    assert_select "#shift-lead-special details", false
+
+    get scheduling_shift_lead_print_path(year: YEAR, slot_id: @slot.id, gender: "F")
+    assert_equal ["Dirt"], css_select("dl.sheet-positions dt").map(&:text)
+  end
+
+  # Its row already spells it out. The sort control stays, legend or no legend.
+  test "a position with no short title is left out of the legends" do
+    @intercept.update!(short_title: nil)
+    slot = create_slot(@intercept, begins: @slot.begins, ends: @slot.ends)
+    2.times { |index| sign_up(create_person("Spoke#{index}"), slot) }
+    create_ranger("Dusty")
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
+    assert_equal ["Dirt"], css_select("#shift-lead-dirt details li").map { |item| item.text.strip }
+    assert_select "#shift-lead-special td", text: "Intercept", count: 2
+    assert_select "#shift-lead-special details", false
+    assert_select "#shift-lead-special label", text: /Sort By/
+
+    get scheduling_shift_lead_print_path(year: YEAR, slot_id: @slot.id)
+    assert_equal ["Dirt"], css_select("dl.sheet-positions dt").map(&:text)
+  end
+
+  test "every roster's columns have the same widths" do
+    create_slot(@troubleshooter, begins: @slot.begins, ends: @slot.ends)
+    create_slot(@intercept, begins: @slot.begins, ends: @slot.ends)
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
+
+    dirt, special = %w[dirt special].map do |section|
+      css_select("#shift-lead-#{section} table.table-fixed thead th").map { |th| th["class"] }
+    end
+    assert_equal 8, dirt.size
+    assert_equal dirt, special
+  end
+
+  test "the print sheet counts the Green Dots in the deployable roster's band" do
+    create_green_dot("Verde")
+    sign_up(create_person("Spoke"), create_slot(@intercept, begins: @slot.begins, ends: @slot.ends))
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_print_path(year: YEAR, slot_id: @slot.id)
+
+    assert_equal ["Deployable Rangers — 1 person scheduled · 1 Total Green Dot · 0 Female Green Dots",
+                  "Special Teams — 1 person scheduled", "Admin and Staff Rangers — none"],
+                 css_select(".shift-lead-sheet [role=heading]").map { |band| band.text.strip }
+  end
+
+  test "the live print sheet leaves out the moon icon it never draws" do
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_print_path(year: YEAR, slot_id: @slot.id)
+    assert_select ".sheet-legend i.fa-moon", count: 1
+
+    get scheduling_shift_lead_print_path(mode: "on-duty", year: YEAR)
+    assert_select ".sheet-legend i.fa-moon", count: 0
+  end
+
+  test "the print sheet marks the unstaffed positions and prints each legend" do
+    create_slot(@troubleshooter, begins: @slot.begins, ends: @slot.ends)
+    create_ranger("Dusty")
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_print_path(year: YEAR, slot_id: @slot.id)
+
+    assert_select "table.sheet-roster tbody tr:last-child", text: /TShoot\s*UNSTAFFED/
+    # "Dirt" is its own short title, so it is not said twice.
+    assert_equal [["Dirt"], ["TShoot", "Troubleshooter"]],
+                 css_select("dl.sheet-positions > div").map { |row| row.element_children.map(&:text) }
+  end
+
+  # --- the availability column ---
+
+  # The picked shift runs 12:00 to 18:00.
+  test "the availability column says how much of the shift period a sign-up covers" do
+    create_ranger("Anvil")
+    { "Bolt" => [9, 15.75], "Cog" => [14, 20.25], "Dowel" => [13, 16.5] }.each do |callsign, (begins, ends)|
+      midnight = @slot.begins.beginning_of_day
+      sign_up(create_person(callsign),
+              create_slot(@dirt, begins: midnight + begins.hours, ends: midnight + ends.hours))
+    end
+    sign_in_as(@admin)
+    expected = ["full shift", "< 15:45", "> 20:15", "13:00 - 16:30"]
+
+    get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id, sort_dirt: "callsign")
+    assert_equal expected, css_select("#shift-lead-dirt tbody td:last-child").map { |cell| cell.text.strip }
+    assert_select "#shift-lead-dirt td span.badge-success", text: "full shift", count: 1
+    phone = css_select("#shift-lead-dirt .lg\\:hidden").text
+    expected.each { |text| assert_includes phone, text }
+
+    get scheduling_shift_lead_print_path(year: YEAR, slot_id: @slot.id, sort_dirt: "callsign")
+    assert_equal expected, css_select("table.sheet-roster tbody td:last-child").map { |cell| cell.text.strip }
+  end
+
+  # --- the vehicle column ---
+
+  test "the vehicle column says the most a Ranger may take out" do
+    create_ranger("Anyrig", motorpool: true, insurance: true)
+    create_ranger("Banned", motorpool: true, blacklisted: true)
+    create_ranger("Cart", motorpool: true)
+    create_ranger("Walker")
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id, sort_dirt: "callsign")
+    assert_equal %w[ANY BL GTR none],
+                 css_select("#shift-lead-dirt tbody tr td:nth-child(6)").map { |cell| cell.text.strip }
+
+    get scheduling_shift_lead_print_path(year: YEAR, slot_id: @slot.id, sort_dirt: "callsign")
+    assert_equal %w[ANY BL GTR none],
+                 css_select("table.sheet-roster tbody tr td:nth-child(6)").map { |cell| cell.text.strip }
   end
 
   test "the shift start filter narrows to one sign-up window" do
@@ -648,13 +945,12 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
   test "each roster carries its own sort and they do not disturb each other" do
     create_green_dot("Zephyr")
     create_ranger("Anvil")
-    ts_slot = create_slot(@troubleshooter, begins: @slot.begins, ends: @slot.ends)
+    int_slot = create_slot(@intercept, begins: @slot.begins, ends: @slot.ends)
     # Different years, so Special Teams' own order is years-descending and a
     # callsign sort leaking across from the dirt roster would reverse it.
     { "Wrench" => [2015, 2016, 2017], "Spanner" => [2024] }.each do |callsign, years|
       person = create_person(callsign, years: years)
-      PersonPosition.create!(person: person, position: @troubleshooter)
-      sign_up(person, ts_slot)
+      sign_up(person, int_slot)
     end
     sign_in_as(@admin)
 
@@ -807,7 +1103,7 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name=gender] option", text: "M (1)"
   end
 
-  # All three rosters share an identical ten-column header, so a continuation
+  # All three rosters share an identical header, so a continuation
   # sheet is unattributable unless the roster's name repeats with the thead.
   test "the print sheet repeats each roster's name inside its table head" do
     create_ranger("Dusty")
@@ -815,7 +1111,7 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
 
     get scheduling_shift_lead_print_path(year: YEAR, slot_id: @slot.id)
 
-    assert_select "thead tr.sheet-running-head th", text: /Dirt \/ Green Dots/
+    assert_select "thead tr.sheet-running-head th", text: /Deployable Rangers/
   end
 
   test "the print sheet's return link carries the filters and sorts back" do

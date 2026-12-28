@@ -99,6 +99,16 @@ class FilterBarHelperTest < ActionView::TestCase
     end
   end
 
+  test "leading markup comes before the button" do
+    render inline: <<~ERB
+      <%= filter_bar leading: tag.label("Shift") do %>
+        <p>Panel form</p>
+      <% end %>
+    ERB
+
+    assert_select "div#filter-bar > div > label:first-child + button", text: /Filters/
+  end
+
   test "renders every action given an array of them" do
     render inline: <<~ERB
       <%= filter_bar actions: [button_link("Roster", :secondary, "/roster.csv"),

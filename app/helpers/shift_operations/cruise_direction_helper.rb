@@ -34,10 +34,13 @@ module ShiftOperations::CruiseDirectionHelper
   def cruise_direction_pod_name(pod) = pod.number ? "Pod #{pod.number}" : "Pod"
 
   # The shift picker, grouped by day the way upstream groups it -- an event
-  # week is two dozen shifts, and the day is how anyone finds one.
-  def cruise_direction_shift_option_groups(shifts)
+  # week is two dozen shifts, and the day is how anyone finds one. A block says
+  # what follows each shift's label (the Shift Lead Report's event period).
+  def cruise_direction_shift_option_groups(shifts, &suffix)
     shifts.group_by { |shift| wday_month_day_format(shift.begins, year: true) }
-          .map { |day, group| [day, group.map { |shift| [cruise_direction_shift_label(shift), shift.id] }] }
+          .transform_values { |group|
+            group.map { |shift| [[cruise_direction_shift_label(shift), suffix&.call(shift)].compact.join(" "), shift.id] }
+          }.to_a
   end
 
   # A shift as the picker lists it. The times are already local wall clock --

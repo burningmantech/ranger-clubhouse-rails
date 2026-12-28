@@ -112,6 +112,15 @@ class EventDateTest < ActiveSupport::TestCase
     assert event_date.valid?, event_date.errors.full_messages.inspect
   end
 
+  test "a moment falls in one on playa period" do
+    event_date = build_event_date
+
+    assert_equal EventDate::PRE_EVENT_OPS, event_date.ops_period_at(event_date.event_start - 1.second)
+    assert_equal EventDate::EVENT_WEEK_OPS, event_date.ops_period_at(event_date.event_start)
+    assert_equal EventDate::EVENT_WEEK_OPS, event_date.ops_period_at(event_date.event_end - 1.second)
+    assert_equal EventDate::POST_EVENT_OPS, event_date.ops_period_at(event_date.event_end)
+  end
+
   test "saving a record writes an action log entry" do
     ActionLog.delete_all
 
