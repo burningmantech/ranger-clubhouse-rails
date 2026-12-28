@@ -37,15 +37,28 @@ class VoucherTest < ActiveSupport::TestCase
     end
   end
 
-  test "positions sums finished shifts by title, without Alpha or training positions" do
+  test "a person who prevents voucher sharing is unavailable whatever their status" do
+    @person.update_columns(prevent_voucher_sharing: true)
+
+    Person::ALL_STATUSES.each do |status|
+      @person.update_columns(status:)
+      assert_equal :unavailable, Voucher.find(@person.uuid).state, status
+    end
+  end
+
+  test "positions sums finished shifts by title, without the positions that do not count" do
     ood = positions(:ood_position)
     training = positions(:training_lead)
     training.update_columns(type: Position::TYPE_TRAINING)
-    alpha = Position.find_by(id: Position::ALPHA) ||
-            Position.new(title: "Alpha").tap { |position| position.id = Position::ALPHA; position.save!(validate: false) }
+    no_training = Position.create!(title: "Sunrise Patrol", active: true, no_training_required: true)
+    frontline = Position.create!(title: "Dirt Patrol", active: true, type: Position::TYPE_FRONTLINE)
+    alpha, excused = { Position::ALPHA => "Alpha", Position::EXCUSE_TIME => "Excused Time" }.map do |id, title|
+      Position.find_by(id:) ||
+        Position.new(title:).tap { |position| position.id = id; position.save!(validate: false) }
+    end
 
     start = Time.zone.local(2024, 8, 26, 9)
-    [training, alpha].each do |position|
+    [training, no_training, alpha, excused, frontline].each do |position|
       Timesheet.new(person: @person, position:, on_duty: start, off_duty: start + 2.hours).save!(validate: false)
     end
     ood_seconds = Timesheet.where(person: @person, position: ood).where.not(off_duty: nil).sum(&:duration)
@@ -59,8 +72,8 @@ class VoucherTest < ActiveSupport::TestCase
 
     assert_operator ood_seconds, :>, 0
     assert_equal ood_seconds, totals[ood.title]
-    assert_not_includes totals.keys, training.title
-    assert_not_includes totals.keys, "Alpha"
+    assert_equal 2.hours.to_i, totals[frontline.title]
+    [training, no_training, alpha, excused].each { |position| assert_not_includes totals.keys, position.title }
     assert_equal totals.keys.sort, totals.keys
   end
 

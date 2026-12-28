@@ -3,6 +3,10 @@
 module ProfilePolicyConcern
   extend ActiveSupport::Concern
 
+  # Me > Profile's own voucher link, built but hidden for now (owner's ruling, 2026-12-28).
+  # Set it to true to show the link.
+  SHOW_VOUCHER_LINK = false
+
   included do
     attr_accessor :is_me
 
@@ -12,6 +16,8 @@ module ProfilePolicyConcern
                   :can_view_contact_methods?,
                   :can_view_mailing_address?,
                   :can_view_camp?,
+                  :can_view_voucher_sharing?,
+                  :can_view_voucher_link?,
                   :can_view_clothing?,
                   :can_view_bmid?,
                   :can_view_languages?,
@@ -46,6 +52,17 @@ module ProfilePolicyConcern
 
   def can_view_camp?
     can_view_identity_basics?
+  end
+
+  # A voucher vouches for a Ranger, so Me > Profile leaves it out for anyone else.
+  # Staff still see and set it on Person > Profile, whatever the status.
+  def can_view_voucher_sharing?
+    !viewing_self? || Person::ACTIVE_STATUSES.include?(subject_person.status)
+  end
+
+  # Staff have the link on the person's Overview.
+  def can_view_voucher_link?
+    SHOW_VOUCHER_LINK && viewing_self? && can_view_voucher_sharing?
   end
 
   def can_view_clothing?

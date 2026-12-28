@@ -2,7 +2,7 @@
 
 # What the public voucher page (/voucher/:id) may say about one person. The
 # page is read without signing in, by someone checking a person who has applied
-# to an approved Burning Man Regional Event, so this class is the whole gate:
+# to an official Burning Man Regional Event, so this class is the whole gate:
 # the view prints only what #shows? allows.
 class Voucher
   STATES = {
@@ -34,12 +34,14 @@ class Voucher
   attr_reader :person, :state
 
   # nil for an id no one has, and for a status this page has no rule for: a
-  # new status shows nothing until someone decides what it may show.
+  # new status shows nothing until someone decides what it may show. A person
+  # who prevents voucher sharing (Profile) is unavailable whatever their status.
   def self.find(uuid)
     return if uuid.blank?
 
     person = Person.find_by(uuid:)
     state = STATES[person&.status]
+    state = :unavailable if state && person.prevent_voucher_sharing?
     new(person, state) if state
   end
 
@@ -50,10 +52,11 @@ class Voucher
 
   def shows?(part) = SHOWS.fetch(state).include?(part)
 
-  # Seconds on duty by position title, in title order. Alpha shifts and
-  # training sessions are not volunteering, and a shift still running has no
-  # length yet. An entry signed out before it was signed in counts as nothing
-  # (EventYearSpan::ENTRY_SECONDS), never as a debit.
+  # Seconds on duty by position title, in title order. Alpha shifts, excused
+  # time, training sessions and positions that need no training are left out,
+  # and a shift still running has no length yet. An entry signed out before it
+  # was signed in counts as nothing (EventYearSpan::ENTRY_SECONDS), never as a
+  # debit.
   def positions
     @positions ||= countable_entries.group("position.title").order("position.title")
                                     .sum(EventYearSpan::ENTRY_SECONDS)
@@ -63,9 +66,9 @@ class Voucher
 
   def countable_entries
     # type is nullable, and NULL != "Training" is not true in SQL.
-    untrained = Position.where.not(type: Position::TYPE_TRAINING).or(Position.where(type: nil))
+    non_training = Position.where.not(type: Position::TYPE_TRAINING).or(Position.where(type: nil))
     Timesheet.where(person_id: person.id).where.not(off_duty: nil)
-             .where.not(position_id: Position::ALPHA)
-             .joins(:position).merge(untrained)
+             .where.not(position_id: [Position::ALPHA, Position::EXCUSE_TIME])
+             .joins(:position).where(position: { no_training_required: false }).merge(non_training)
   end
 end

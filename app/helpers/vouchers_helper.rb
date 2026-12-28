@@ -17,4 +17,9 @@ module VouchersHelper
   }.freeze
 
   def voucher_verdict(voucher) = VOUCHER_VERDICTS.fetch(voucher.state)
+
+  # Whether the person lets their voucher page say anything (Profile, Person › Overview).
+  def voucher_sharing_badge(person)
+    person.prevent_voucher_sharing? ? ui_badge("not allowed", :warning) : ui_badge("allowed", :success)
+  end
 end

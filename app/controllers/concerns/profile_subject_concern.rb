@@ -9,6 +9,7 @@ module ProfileSubjectConcern
     pronouns pronouns_custom home_phone alt_phone email camp_location
     emergency_contact callsign_pronounce street1 apt street2 country city
     state zip tshirt_swag_id tshirt_secondary_swag_id long_sleeve_swag_id
+    prevent_voucher_sharing
   ].freeze
 
   SECTION_IDS = %w[identity-info mailing-address camp emergency-contact clothing].freeze
@@ -38,6 +39,8 @@ module ProfileSubjectConcern
 
   def render_profile_show
     @alerts = PersonAlert.find_all_for_person(subject_person.id) if can_view_alert_preferences?
+    # The voucher link needs one, and a row older than the column has none.
+    subject_person.ensure_uuid! if can_view_voucher_link?
     render template: "profile/show", locals: { person: subject_person }
   end
 

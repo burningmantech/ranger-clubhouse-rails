@@ -5,6 +5,7 @@ module EmailAddresses
   MENTOR_CADRE = "ranger-mentorcadre-list@burningman.org"
   PERSONNEL = "ranger-personnel@burningman.org"
   RANGERS = "rangers@burningman.org"
+  RRN_VOUCHING = "ranger-regional-vouching@burningman.org"
   TECH_CADRE = "ranger-tech-cadre@burningman.org"
   TICKETING = "ranger-ticketing-stuff@burningman.org"
   TRAINING_ACADEMY = "ranger-trainingacademy-list@burningman.org"

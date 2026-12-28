@@ -215,6 +215,49 @@ class Person::ProfilesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Updated EC by VC", @target.emergency_contact
   end
 
+  test "vc can turn voucher sharing off and on for another person" do
+    sign_in_as(@vc)
+
+    { "1" => "not allowed", "0" => "allowed" }.each do |value, answer|
+      patch person_profile_section_path(@target, "identity-info"), params: { person: { prevent_voucher_sharing: value } }
+
+      assert_redirected_to person_profile_path(@target)
+      assert_equal value == "1", @target.reload.prevent_voucher_sharing
+      follow_redirect!
+      assert_select "div", text: /\A\s*Voucher Sharing:\s+#{answer}\s*\z/
+    end
+  end
+
+  test "staff see and set voucher sharing whatever the person's status" do
+    sign_in_as(@vc)
+    @target.update_columns(status: Person::PROSPECTIVE)
+
+    get person_profile_path(@target)
+    assert_select "span", text: "Voucher Sharing:"
+    get person_edit_profile_section_path(@target, "identity-info")
+    assert_select "input[type=checkbox][name='person[prevent_voucher_sharing]']"
+  end
+
+  test "the voucher link stays off Person > Profile once switched on" do
+    sign_in_as(@vc)
+
+    stub_const(ProfilePolicyConcern, :SHOW_VOUCHER_LINK, true) do
+      get person_profile_path(@target)
+      assert_response :success
+      assert_no_match(/Voucher Link/, response.body)
+    end
+  end
+
+  test "viewers without edit rights cannot change voucher sharing" do
+    [@em, @view_pii_user, @no_one].each do |viewer|
+      sign_in_as(viewer)
+      patch person_profile_section_path(@target, "identity-info"), params: { person: { prevent_voucher_sharing: "1" } }
+
+      assert_response :redirect
+      assert_not @target.reload.prevent_voucher_sharing, viewer.callsign
+    end
+  end
+
   test "event_management cannot update a section" do
     sign_in_as(@em)
     original = @target.camp_location

@@ -293,6 +293,10 @@ class Person < ApplicationRecord
 
   validates :callsign_pronounce, length: { maximum: 20 }
 
+  # The column is NOT NULL: a blank value casts to nil and would reach MariaDB as a 500.
+  validates :prevent_voucher_sharing,
+            inclusion: { in: [true, false], message: "Choose whether the voucher can be shared." }
+
   validates :geocoding_status, inclusion: { in: GEOCODING_STATUSES }
   validates :latitude, numericality: { greater_than_or_equal_to: -90, less_than_or_equal_to: 90 }, allow_nil: true
   validates :longitude, numericality: { greater_than_or_equal_to: -180, less_than_or_equal_to: 180 }, allow_nil: true
