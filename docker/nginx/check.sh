@@ -62,12 +62,12 @@ fail() { echo "FAIL $*"; fails=$((fails + 1)); }
 
 # --- the app still works
 for p in / /me /person/123/timesheets "/timesheets/timesheet-totals.csv?year=2026" /me/schedule.ics \
-  /.well-known/openid-configuration /assets/controllers/settings_controller-0a1b2c3d.js \
+  /.well-known/openid-configuration \
   "/sso/authorize?client_id=x&redirect_uri=https%3A%2F%2Fapp.example%2Fcb%3Fnext%3D%252Fhome" \
   "/sso/authorize?client_id=x&redirect_uri=https://app.example/cb" \
   /rails/active_storage/disk/eyJfcmFpbHMiOnsicGmAwp-x.env.git--65aa2f7dd2bb/photo-4368-profile.jpg \
   /rails/active_storage/blobs/redirect/eyJfcmFpbHMi--0f0f/bmid-export.zip \
-  /rails/active_storage/disk/eyJfcmFpbHMi--65aa/photo.png /assets/favicon-32-0a1b2c3d.png /robots.txt; do
+  /rails/active_storage/disk/eyJfcmFpbHMi--65aa/photo.png /robots.txt; do
   expect 200 "$B$p"
 done
 # a member's own filename may hold any word: no signature applies under Active Storage
@@ -101,8 +101,11 @@ got=$(req -i "$B/assets/controllers/app-11111111.js")
 [[ $got == *"Cache-Control: max-age=315360000"* && $got == *current ]] || fail "current asset: $got"
 got=$(req -i "$B/assets/controllers/app-00000000.js")
 [[ $got == *"200 OK"* && $got == *"Cache-Control: no-cache"* && $got != *max-age* && $got == *current ]] || fail "stale asset: $got"
-# an asset with no current file at all still goes to Rails
-[[ $(req "$B/assets/controllers/gone-00000000.js") == host=* ]] || fail "unknown asset did not reach Rails"
+# an asset with no current file at all is nginx's own 404, uncached, and never reaches Rails
+for p in /assets/controllers/gone-00000000.js /assets/favicon-32-0a1b2c3d.png /assets/gone.css /assets/ /images/gone.png; do
+  got=$(req -i "$B$p")
+  [[ $got == *" 404 Not Found"* && $got == *"Cache-Control: no-cache"* && $got != *max-age* && $got != *host=* ]] || fail "missing asset $p: $got"
+done
 
 # --- the health check: the load balancer sends the task's address as Host, and only /up gets through there
 for h in 172.31.4.5:18080 localhost 127.0.0.1:18080; do
