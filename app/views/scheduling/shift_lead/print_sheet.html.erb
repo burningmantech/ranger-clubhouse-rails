@@ -190,7 +190,7 @@
     <% if roster[:legend].any? %>
       <%# A position whose short title is its full title ("Dirt") prints it once,
           across both columns. %>
-      <dl class="sheet-positions" style="--legend-chars: <%= shift_lead_legend_chars(roster[:legend]) %>">
+      <dl class="<%= class_names("sheet-positions", "sheet-positions-wide": shift_lead_legend_wide?(roster[:legend])) %>">
         <% roster[:legend].each do |short_title, full_title| %>
           <div>
             <dt class="sheet-cut"><%= short_title %></dt>

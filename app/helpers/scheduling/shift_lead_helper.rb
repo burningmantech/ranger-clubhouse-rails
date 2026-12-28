@@ -68,8 +68,9 @@ module Scheduling::ShiftLeadHelper
     start_time: "Shift Start"
   }.freeze
 
-  # The least the printed legend shows of a title too long for its column.
-  LEGEND_CHARS = 15
+  # How much of a full title the printed legend has room for in its narrow
+  # columns (.sheet-positions).
+  LEGEND_CHARS = 20
 
   EVENT_PERIOD_LABELS = {
     EventDate::PRE_EVENT_OPS => "Pre-Event",
@@ -318,16 +319,12 @@ module Scheduling::ShiftLeadHelper
     end
   end
 
-  # How many characters of a full title the printed legend makes room for: the
-  # fewest that still tell every title from the rest ("Deep Desert Patrol D",
-  # "... L", "... M"), so the sheet fits as many columns as it can and what it
-  # cuts off is never the part that matters.
-  def shift_lead_legend_chars(legend)
+  # Whether the printed legend needs its wide columns: cut to the narrow ones, two
+  # of its titles would read the same ("Deep Desert Patrol D", "... L").
+  def shift_lead_legend_wide?(legend)
     titles = legend.filter_map { |short_title, full_title| full_title unless short_title == full_title }
-    longest = titles.map(&:size).max.to_i
 
-    ([longest, LEGEND_CHARS].min..longest).find { |chars| titles.uniq { |title| title.first(chars) }.size == titles.size } ||
-      longest
+    titles.uniq { |title| title.first(LEGEND_CHARS) }.size < titles.size
   end
 
   # The last roster columns, which are the one place the two flavours of the

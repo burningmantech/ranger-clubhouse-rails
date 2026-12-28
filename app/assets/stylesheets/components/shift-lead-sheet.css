@@ -211,21 +211,26 @@
 
 /* Each roster's position legend, under its table, read across, the short titles
    lined up in each column: 0.44in holds the longest there is, six characters.
-   As many columns as fit --legend-chars of a full title (and an ellipsis) at
-   half an em each, the average in this face; the 1.75in cap keeps it to four at
-   the least. A grid, not CSS columns: those balance, so nine positions came out
+   10.5em holds 20 characters of a full title (LEGEND_CHARS) and an ellipsis at
+   half an em each, the average in this face, which makes five columns on letter
+   paper; the wide form, for titles 20 characters cannot tell apart, makes four.
+   A grid, not CSS columns: those balance, so nine positions came out
    as three columns of three.
    It never starts a sheet: alone up there it reads as the next roster's, so the
    last Ranger comes along, under the repeated running head. */
 .shift-lead-sheet .sheet-positions {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(0.44in + (var(--legend-chars) + 1) * 0.5em, 1.75in), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(calc(0.44in + 10.5em), 1fr));
   column-gap: 8pt;
   break-before: avoid;
   break-inside: avoid;
   margin: 4pt 3pt 0;
   font-size: 6.5pt;
   color: var(--color-heading);
+}
+
+.shift-lead-sheet .sheet-positions-wide {
+  grid-template-columns: repeat(auto-fill, minmax(1.75in, 1fr));
 }
 
 .shift-lead-sheet .sheet-positions div {

@@ -14,11 +14,11 @@
   </span>
 <% else %>
   <% size = report.below_min.size %>
-  <%# The amber is the button's resting colour, not its children's: hover and focus
-      fill the button, and amber on that gray cannot be read. %>
+  <%# Amber at rest only: hover, focus and a press fill the button, and amber on
+      that gray cannot be read. %>
   <%= shift_lead_slide_out "shift-lead-below-min", "#{pluralize(size, "Position")} Below Minimum",
                            "#{size} Below Minimum", :secondary, icon: "triangle-exclamation",
-                           class: "[--btn-rest-fg:var(--color-warning)]" do %>
+                           class: "not-hover:not-focus-visible:not-active:text-warning" do %>
     <%= ui_table full_width: true, striped: true do |t| %>
       <%= t.header do %>
         <%= t.heading "Position" %>

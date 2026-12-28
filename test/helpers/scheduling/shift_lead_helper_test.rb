@@ -4,19 +4,15 @@ require "test_helper"
 
 module Scheduling
   class ShiftLeadHelperTest < ActionView::TestCase
-    test "the printed legend keeps enough of each title to tell it from the rest" do
-      legend = [["GerLd", "Gerlach Patrol Lead"], ["GPLdMn", "Gerlach Patrol Lead Mentee"], ["Int", "Intercept"]]
-
-      assert_equal 20, shift_lead_legend_chars(legend)
+    test "the printed legend is cut to narrow columns while its titles still differ" do
+      assert_not shift_lead_legend_wide?([["GerLd", "Gerlach Patrol Lead"], ["GPLdMn", "Gerlach Patrol Lead Mentee"]])
+      assert_not shift_lead_legend_wide?([["NVOmgr", "Deputy Operations Manager"], ["Dirt", "Dirt"]])
+      assert_not shift_lead_legend_wide?([])
     end
 
-    test "titles that differ early get the least the legend shows" do
-      assert_equal 15, shift_lead_legend_chars([["NVOmgr", "Deputy Operations Manager"], ["RSL", "RSC Shift Lead"]])
-    end
-
-    test "short titles need no more than their own length" do
-      assert_equal 9, shift_lead_legend_chars([["Int", "Intercept"], ["Dirt", "Dirt"]])
-      assert_equal 0, shift_lead_legend_chars([["Dirt", "Dirt"]])
+    test "titles the narrow columns cannot tell apart get the wide ones" do
+      assert shift_lead_legend_wide?([["DOM", "Deputy Operations Manager"],
+                                      ["NVOmgr", "Deputy Operations Manager (NVO)"]])
     end
 
     test "a shift of 6 to 6.5 hours is named for its part of the day" do

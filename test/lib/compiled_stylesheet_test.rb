@@ -55,7 +55,6 @@ class CompiledStylesheetTest < ActiveSupport::TestCase
     "lg:grid-cols-[1fr_20rem]" => "vc/applications/show: a grid template, the body beside a 20rem rail",
     "grid-cols-[8rem_1fr]" => "person/certifications/show: a grid template, label and value",
     "before:content-['']" => "ClipboardHelper: the empty ::before that widens the copy control's press target",
-    "[--btn-rest-fg:var(--color-warning)]" => "shift_lead/_below_min: amber until hover or focus fills the button",
     "max-w-[30ch]" => "ACTION_LOG_EVENT_MAX_WIDTH: a measure in characters",
     "min-h-[90vh]" => "test_harness/autocomplete_fixture: pushes a field to the foot of the viewport",
     "shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)]" => "ButtonHelper's sticky row, a raw shadow not yet a theme token",
