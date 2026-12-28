@@ -131,6 +131,21 @@
     <% end %>
   <% end %>
 
+  <% if can_view_voucher_sharing? %>
+    <%# Section 5: Volunteer Voucher (Voucher) %>
+    <%= ui_section "Volunteer Voucher", icon: "shield-halved", icon_type: :solid do %>
+      <dl class="instruction-list mb-3">
+        <dt>What is the voucher?</dt>
+        <dd>
+          A public page that can be shared with an official Burning Man Regional Event to vouch for your status and
+          experience as a BRC Ranger.
+        </dd>
+      </dl>
+      <%= f.check_box :prevent_voucher_sharing, label: "Prevent voucher sharing",
+                      help_text: "When this is checked, the page says only that information is not available." %>
+    <% end %>
+  <% end %>
+
   <%= button_row do %>
     <%= f.submit "Save Changes" %>
     <%= cancel_link profile_index_path %>

@@ -54,6 +54,31 @@ class PersonControllerTest < ActionDispatch::IntegrationTest
     assert_equal uuid, @target.reload.uuid, "a second visit keeps the link it handed out"
   end
 
+  test "the summary strip says whether voucher sharing is allowed" do
+    sign_in_as(@pii_viewer)
+
+    { false => ["allowed", "success"], true => ["not allowed", "warning"] }.each do |prevented, (answer, variant)|
+      @target.update_columns(prevent_voucher_sharing: prevented)
+      get person_path(@target)
+
+      assert_select "#person-summary-strip dt", text: "Voucher Sharing"
+      assert_select "#person-summary-strip dd .badge.badge-#{variant}", text: answer, count: 1
+    end
+  end
+
+  test "the summary strip warns that the voucher is not accurate for a status that is not a Ranger's" do
+    sign_in_as(@pii_viewer)
+
+    Person::ALL_STATUSES.each do |status|
+      @target.update_columns(status:)
+      get person_path(@target)
+
+      assert_select "#person-summary-strip dd .text-warning",
+                    { text: "The voucher will not be accurate because this person's status is #{status}.",
+                      count: Person::ACTIVE_STATUSES.include?(status) ? 0 : 1 }, status
+    end
+  end
+
   test "shows the summary strip and collapsible sections for pii-capable viewers" do
     sign_in_as(@pii_viewer)
 

@@ -80,6 +80,72 @@ class Me::ProfileControllerTest < ActionDispatch::IntegrationTest
     assert_equal Pronouns::PRONOUNS_NEUTRAL, @person.pronouns
   end
 
+  test "should turn voucher sharing off and on again" do
+    fields = @person.slice(:first_name, :last_name, :email, :home_phone)
+
+    { "1" => ["not allowed", "warning"], "0" => ["allowed", "success"] }.each do |value, (answer, variant)|
+      patch me_profile_section_path("identity-info"), params: { person: fields.merge(prevent_voucher_sharing: value) }
+
+      assert_redirected_to me_profile_path
+      assert_equal value == "1", @person.reload.prevent_voucher_sharing
+      get me_profile_path
+      assert_select "div", text: /\A\s*Voucher Sharing:\s+#{answer}\s*\z/
+      assert_select ".badge.badge-#{variant}", text: answer
+      get me_edit_profile_section_path("identity-info")
+      assert_select ".instruction-list dd", text: /shared with an official Burning Man Regional Event/
+      assert_select "input[type=checkbox][name='person[prevent_voucher_sharing]'][checked]", count: (value == "1" ? 1 : 0)
+    end
+  end
+
+  test "voucher sharing is left out for a status that is not a Ranger's" do
+    shown = Person::ACTIVE_STATUSES.index_with(1)
+    hidden = [Person::PROSPECTIVE, Person::ALPHA, Person::ECHELON, Person::AUDITOR, Person::PAST_PROSPECTIVE].index_with(0)
+
+    shown.merge(hidden).each do |status, count|
+      @person.update_columns(status:)
+      get me_profile_path
+      assert_response :success, status
+      assert_select "span", { text: "Voucher Sharing:", count: }, status
+      get me_edit_profile_section_path("identity-info")
+      assert_response :success, status
+      assert_select "input[type=checkbox][name='person[prevent_voucher_sharing]']", { count: }, status
+    end
+  end
+
+  test "the voucher link is hidden for now" do
+    @person.ensure_uuid!
+    get me_profile_path
+
+    assert_response :success
+    assert_no_match(/Voucher Link|#{@person.uuid}/, response.body)
+  end
+
+  test "the voucher link, once switched on, shows for a Ranger's status only" do
+    @person.update_columns(uuid: nil)
+
+    stub_const(ProfilePolicyConcern, :SHOW_VOUCHER_LINK, true) do
+      get me_profile_path
+      uuid = @person.reload.uuid
+      assert uuid.present?
+      assert_select "a[href=?]", voucher_path(uuid), text: "Open voucher page"
+      assert_select "button[data-copy-to-clipboard-content-value=?]", voucher_url(uuid)
+
+      @person.update_columns(status: Person::PROSPECTIVE)
+      get me_profile_path
+      assert_response :success
+      assert_no_match(/Voucher Link/, response.body)
+    end
+  end
+
+  test "a blank voucher sharing answer redisplays the form" do
+    fields = @person.slice(:first_name, :last_name, :email, :home_phone)
+    patch me_profile_section_path("identity-info"), params: { person: fields.merge(prevent_voucher_sharing: "") }
+
+    assert_response :unprocessable_entity
+    assert_match "Choose whether the voucher can be shared.", response.body
+    assert_not @person.reload.prevent_voucher_sharing
+  end
+
   test "should update custom gender when selected" do
     patch me_profile_section_path("identity-info"), params: {
       person: {

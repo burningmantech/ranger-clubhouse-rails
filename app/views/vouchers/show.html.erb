@@ -5,44 +5,38 @@
 <%= render layout: "vouchers/page" do %>
   <%= ui_accent_card "Information Disclaimer", variant: :warning, options: { class: "mb-3"} do %>
     &copy; <%= Time.current.year %> Burning Man Project. This information is copyrighted.
-    It may be used only to verify the status of a person applying to an approved Burning Man Regional Event.
+    It may be used only to verify the status of a person applying to an official Burning Man Regional Event.
   <% end %>
   <%# The answer first: whoever opened this link came to learn one thing. %>
   <%= ui_callout_box variant, title:, icon:, icon_type: :solid, heading_level: :h2, role: "status" do %>
     <%= sentence %>
     <% if @voucher.state == :unavailable %>
-      For help, email <%= mail_to EmailAddresses::RANGERS %>.
+      For help, email <%= mail_to EmailAddresses::RRN_VOUCHING %>.
     <% end %>
   <% end %>
 
   <% if @voucher.shows?(:photo) %>
-    <div class="flex gap-4 items-start my-4">
+    <%# Below about 370px the longest status badge no longer fits beside the photo, so the text drops under it. %>
+    <div class="flex flex-wrap gap-4 items-center my-4">
       <% if (photo = person.profile_photo) %>
-        <%= photo_tag photo, class: "rounded-2xl w-40",
+        <%= photo_tag photo, class: "rounded-2xl w-40 shrink-0",
                       alt: @voucher.shows?(:callsign) ? "Photo of #{person.callsign}" : "Photo of this person" %>
       <% else %>
-        <div class="text-stone-muted">No photo on file.</div>
+        <div class="text-stone-muted shrink-0">No photo on file.</div>
       <% end %>
       <% if @voucher.shows?(:callsign) %>
-        <%# items-baseline: from lg up the label sits beside a callsign set larger than it. %>
-        <%= ui_label_value class: "min-w-0 items-baseline" do |list| %>
-          <% list.row "Callsign" do %>
-            <span class="text-2xl font-semibold text-heading break-words"><%= person.callsign %></span>
-          <% end %>
+        <div class="min-w-0 grow basis-40">
+          <div class="text-2xl lg:text-3xl leading-tight font-semibold text-heading wrap-anywhere"><span class="sr-only">Callsign: </span><%= person.callsign %></div>
           <% if @voucher.shows?(:status) %>
-            <% list.row "Status" do %>
-              <%= person_status_badge person.status, size: "base" %>
-            <% end %>
+            <div class="text-lg mt-1">Currently <%= person_status_badge person.status, size: "base" %></div>
           <% end %>
           <% if @voucher.shows?(:years) %>
-            <% list.row "Years as a Ranger" do %>
-              <%= person.years_as_ranger.size %>
-              <% if person.years_as_ranger.any? %>
-                <div class="text-stone-muted"><%= year_range person.years_as_ranger %></div>
-              <% end %>
+            <div class="text-lg mt-3 font-semibold text-heading"><%= pluralize person.years_as_ranger.size, "year" %> as a Ranger</div>
+            <% if person.years_as_ranger.any? %>
+              <div class="text-stone-muted"><%= year_range person.years_as_ranger %></div>
             <% end %>
           <% end %>
-        <% end %>
+        </div>
       <% end %>
     </div>
   <% end %>
@@ -79,6 +73,6 @@
       Checked <%= datetime_format Time.current.in_time_zone(DateTimeHelper::PACIFIC), tz: DateTimeHelper::PACIFIC, year: true %> (Pacific).
       This page is issued by the Black Rock Rangers, a department of Burning Man Project.
     </p>
-    <p class="mt-1">Questions? Email <%= mail_to EmailAddresses::RANGERS %>.</p>
+    <p class="mt-1">Questions? Email <%= mail_to EmailAddresses::RRN_VOUCHING %>.</p>
   </footer>
 <% end %>

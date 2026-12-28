@@ -51,7 +51,7 @@
 
     <% if can_view_contact_methods? %>
       <div class="text-base text-stone-emphasis">
-        <div class="font-semibold text-stone-emphasis">Contact</div>
+        <div class="font-semibold">Contact</div>
         <div class="text-stone-muted space-y-1">
           <div><%= person.email %></div>
           <div><%= phone_format(person.home_phone) %></div>
@@ -59,6 +59,22 @@
             <div><%= phone_format(person.alt_phone) %> (alternative)</div>
           <% end %>
         </div>
+      </div>
+    <% end %>
+
+    <% if can_view_voucher_sharing? %>
+      <div class="text-base text-stone-muted">
+        <% if can_view_voucher_link? %>
+          <div>
+            <span class="font-semibold text-stone-emphasis">Voucher Link:</span>
+            <%= clipboard_button voucher_url(person.uuid), label: "Copy voucher link" do %>
+              <%= link_to "Open voucher page", voucher_path(person.uuid), class: "tap-target-link",
+                          target: "_blank", rel: "noopener" %>
+            <% end %>
+          </div>
+        <% end %>
+        <span class="font-semibold text-stone-emphasis">Voucher Sharing:</span>
+        <%= voucher_sharing_badge person %>
       </div>
     <% end %>
   </div>

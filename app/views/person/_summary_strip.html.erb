@@ -139,7 +139,13 @@
               <%= link_to "Open voucher page", voucher_path(person.uuid), class: "tap-target-link",
                           target: "_blank", rel: "noopener" %>
             <% end %>
+            <% unless Person::ACTIVE_STATUSES.include?(person.status) %>
+              <div class="text-warning">
+                <%= fa_icon "triangle-exclamation", :solid, end: 1 %>The voucher will not be accurate because this person's status is <%= person.status %>.
+              </div>
+            <% end %>
           <% end %>
+          <% list.row "Voucher Sharing", voucher_sharing_badge(person) %>
         <% end %>
       </div>
     </div>
