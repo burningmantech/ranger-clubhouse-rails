@@ -1216,8 +1216,10 @@ use `ui_disclosure` for everything else: a bare inline expander (default) or a b
 Card titles passed as plain strings render bold; SafeBuffer summaries control their own weight.
 
 The card's wrapper carries `disclosure-card`. It is a hook, not a style: `components/disclosure.css` uses it to
-leave a closed card that holds an `instruction-list` off a printed page. A card the reader opened prints open, and a
-closed card holding anything else still prints its summary.
+leave a closed card that holds an `instruction-list` (such as a Line Formats reference) off a printed page. A card the
+reader opened prints open, and a closed card holding anything else still prints its summary. Page explanations
+("About This Report", "How This Page Works") use `ui_about` instead, and neither their button nor their slide-out
+prints.
 
 A form field inside a closed disclosure is still sent with its form. When a folded field must not be sent (a
 choice the reader can no longer see), add `data: { controller: "disclosure-fields", action:
@@ -1429,6 +1431,57 @@ modal_close_button(label = "Close")
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `label` | String | `"Close"` | Button label |
+
+### ui_slide_out / ui_about
+
+**File:** `app/helpers/ui_components/ui_slide_out_helper.rb`
+
+A trigger button paired with an on-demand slide-out dialog (`modal(placement: "end", on_demand: true)`),
+wrapped in a `data-controller="dialog"` container.
+
+```ruby
+ui_slide_out(id, title, label, variant, icon: nil, wrapper_class: nil, **options, &block)
+ui_about(label, **options, &block)
+```
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `id` | String | required | DOM id for the `<dialog>` and the trigger's `aria-controls` |
+| `title` | String | required | Slide-out header title |
+| `label` | String | required | Button label (and the slide-out title for `ui_about`) |
+| `variant` | Symbol | required | `ButtonHelper` variant for the trigger button |
+| `icon:` | String | `nil` | FontAwesome `:solid` icon name on the trigger button |
+| `wrapper_class:` | String | `nil` | CSS classes on the outer wrapper `<div>` |
+| `**options` | Hash | — | Passed to `button_action` (on `ui_about`, `class:` replaces the wrapper's `my-4` instead; `class: nil` drops it) |
+
+`ui_about` is the house helper for a page's one explanation ("About This Report" on a report or log,
+"How This Page Works" on a page the reader operates). It fixes `id` to `"page-about"`, `variant` to
+`:ghost`, `icon:` to `"circle-info"`, and wraps the pair in `print:hidden` (neither the button nor
+the slide-out prints) and `my-4`. Pass `class:` to replace `my-4` or `class: nil` to drop it inside
+a bar or side column (Shift Lead's report bar, photo crop).
+
+**Usage:**
+
+```erb
+<%# Page explanation %>
+<%= ui_about "About This Report" do %>
+  <dl class="instruction-list">
+    <dt>Where are the handheld radios?</dt>
+    <dd>Handheld radios are left out by default; choose Radio in the filters to include them.</dd>
+  </dl>
+<% end %>
+
+<%# Inside a toolbar or side column (drop the standalone my-4 margin) %>
+<%= ui_about "About This Report", class: nil do %>
+  <dl class="instruction-list">…</dl>
+<% end %>
+
+<%# General on-demand slide-out (e.g. Shift Lead's Below Minimum list) %>
+<%= ui_slide_out "shift-lead-below-min", "#{pluralize(size, "Position")} Below Minimum",
+                 "#{size} Below Minimum", :secondary, icon: "triangle-exclamation" do %>
+  …
+<% end %>
+```
 
 ### button_row
 

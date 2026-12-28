@@ -39,7 +39,7 @@
   <%= ui_stat_box @shifts.mentor_entries.size.to_s, "Mentor Shifts", icon: "person-walking", icon_type: :solid %>
 <% end %>
 
-<%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+<%= ui_about "About This Report" do %>
   <dl class="instruction-list">
     <dt>What do the verdicts mean?</dt>
     <dd>

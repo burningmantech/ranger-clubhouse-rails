@@ -28,7 +28,7 @@
     <%= ui_stat_box @report.unique_trainers.to_s, "Unique Trainers" %>
   <% end %>
 
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <%# Out of the hero, and only while a session is still to come: every
           pass count is filled in once all of them have ended. %>

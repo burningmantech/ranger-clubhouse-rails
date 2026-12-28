@@ -16,7 +16,7 @@
 <%# The legend and the filters are for the rows, so only while there are rows --
     counted before filtering, so a filter that matches nothing can be cleared. %>
 <% if @total.positive? %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>How far back does this go?</dt>
       <dd><%= history_start %></dd>

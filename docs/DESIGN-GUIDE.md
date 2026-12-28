@@ -118,7 +118,7 @@ terrible at scanning pages, and excessive scrolling reduces efficiency.
 be clearly announced and linked at the top of the page.
 
 This is the shape for a full page of instructions on a page the reader operates. A report or a log has no foot-of-page
-help section: its explanations go in the one collapsed card under the stat row (see Hero Panel Description Rule).
+help section: its explanations go in the one `ui_about` slide-out under the stat row (see Hero Panel Description Rule).
 
 **Implementation:**
 
@@ -229,9 +229,8 @@ explicit user confirmation before implementation.
 classes on radio labels in a `join`), the profile photo upload's drag-and-drop dropzone (`profile_photos/new`),
 the person Overview's rail of actions (`person/_actions`: the page's actions laid open as a group of
 `dropdown_item` links beside the facts, chosen from its mockup 2026-11-23) and the Shift Lead Report's report bar
-(`scheduling/shift_lead/_report_bar`: no stat row, and About This Report as a slide-out, chosen from its
-mockup 2026-12-27) stay as one-off markup. Each becomes a
-helper on its second use.
+(`scheduling/shift_lead/_report_bar`: no stat row, chosen from its mockup 2026-12-27) stay as one-off markup. Each
+becomes a helper on its second use.
 
 **Example approval request:**
 
@@ -344,33 +343,34 @@ holds the person's status, vintage and site badges, name, pronouns and callsign 
 
 The hero is the page's first fixation and is size-constrained on mobile; a paragraph there pushes the actual content
 below the fold. Background, caveats, eligibility rules, and especially step-by-step instructions go in the main
-content: usually the collapsed card described next; a full page of instructions on a page the reader operates takes a
-`ui_section` at the foot, announced from the top per the Help Section & FAQ Pattern. The Hero Panels component section
-shows the correct/incorrect pair.
+content: usually the `ui_about` slide-out described next; a full page of instructions on a page the reader operates
+takes a `ui_section` at the foot, announced from the top per the Help Section & FAQ Pattern. The Hero Panels component
+section shows the correct/incorrect pair.
 
-The usual home for a rule, legend or how-to that would have been the hero's second sentence is **one collapsed
-`ui_disclosure … variant: :card` per page** holding an `instruction-list` — "About This Report" on a report or a log,
-"How This Page Works" on a page the reader operates — under the stat row and above the filter bar, board or form
-(directly under the hero where there is no stat row), never inside a `ui_section`. The page's controls decide the
-label, not what its card holds: a control that changes a listed row, acts on a selection of them or adds to them
-makes it a page the reader operates; filters, paging and export make it a report or a log, as do rows that open other
-pages and one button that tidies the whole log (`design-rules` has the test). The card variant is required:
-boxed, with a chevron, it reads as a control for the whole page, where the inline summary is a line of text with a
-small triangle.
+The usual home for a rule, legend or how-to that would have been the hero's second sentence is **one `ui_about`
+slide-out per page** (owner's ruling, 2026-12-27) — a ghost button with an information icon opening a slide-out from
+the right, holding an `instruction-list` — "About This Report" on a report or a log, "How This Page Works" on a page
+the reader operates — under the stat row and above the filter bar, board or form (directly under the hero where there
+is no stat row), never inside a `ui_section`. The page's controls decide the label, not what the slide-out holds: a
+control that changes a listed row, acts on a selection of them or adds to them makes it a page the reader operates;
+filters, paging and export make it a report or a log, as do rows that open other pages and one button that tidies the
+whole log (`design-rules` has the test). `ui_about` builds in the `circle-info` icon, the `"page-about"` id, `my-4`
+(`class:` replaces it, `class: nil` drops it), and `print:hidden` (neither the button nor the slide-out prints).
 
-On a report or a log that card is the **only** home for an explanation. Counting rules, definitions, legends (samples
-in the `<dd>`), how-tos and notes about one section (as a pair whose question names the section) all go in it, and no
-Q&A list, explanatory paragraph or info callout of reference is left in the body. What stays visible is a message
-rather than reference: a warning or an error, a privacy notice, a notice that appears only in one state of the data or
-of the reader, a count, a caption on one figure, an empty state, a hint on one filter or form field (`help_text:`).
-Folding never hides the page's subject: the year or period a report covers stays in the hero or the count line, and
-how far back a log or a history goes is said again by its empty state. An icon whose only explanation is in the card
-says its meaning itself: `fa_icon … label:` gives it a tooltip and a screen-reader sentence, and the legend's pair
-carries the label's own words; a `title:` on a heading or a figure is said in the card too. On a page the reader
-operates, a sentence joins a visible list, callout or section that fits, and a consequence of the page's action stays
-visible as a callout beside the action. A form page may keep the Q&A that explains its form open, in a `ui_section`
-above the form, and the steps of one action may sit in an info callout beside it. The Hero Panels component section
-has the snippet; verify the one-sentence rule by hand (data-driven descriptions are guarded in their helper tests).
+On a report or a log that slide-out is the **only** home for an explanation. Counting rules, definitions, legends
+(samples in the `<dd>`), how-tos and notes about one section (as a pair whose question names the section) all go in
+it, and no Q&A list, explanatory paragraph or info callout of reference is left in the body. What stays visible is a
+message rather than reference: a warning or an error, a privacy notice, a notice that appears only in one state of the
+data or of the reader, a count, a caption on one figure, an empty state, a hint on one filter or form field
+(`help_text:`). Moving reference into a slide-out never hides the page's subject: the year or period a report covers
+stays in the hero or the count line, and how far back a log or a history goes is said again by its empty state. An
+icon whose only explanation is in the slide-out says its meaning itself: `fa_icon … label:` gives it a tooltip and a
+screen-reader sentence, and the legend's pair carries the label's own words; a `title:` on a heading or a figure is
+said in the slide-out too. On a page the reader operates, a sentence joins a visible list, callout or section that
+fits, and a consequence of the page's action stays visible as a callout beside the action. A form page may keep the
+Q&A that explains its form open, in a `ui_section` above the form, and the steps of one action may sit in an info
+callout beside it. The Hero Panels component section has the snippet; verify the one-sentence rule by hand
+(data-driven descriptions are guarded in their helper tests).
 
 ### Styling Mechanism
 
@@ -1698,8 +1698,10 @@ page and waits for a button passes `on_demand: true`.
 
 **Slide-out**: `placement: "end"` opens the dialog as a full-height panel from the right, its title and Close pinned
 while the rest scrolls. It is for reading a long list without leaving the page (an area's people on the People
-Location Map), and for the filter bar's form (owner-approved 2026-12-23). Any other form, and a confirmation, stays a
-centred dialog.
+Location Map, Shift Lead's Below Minimum list), for page explanations (`ui_about`, owner-approved 2026-12-27), and for
+the filter bar's form (owner-approved 2026-12-23). Any other form, and a confirmation, stays a centred dialog.
+`UiComponents::UiSlideOutHelper` wraps a trigger button and an on-demand slide-out as `ui_slide_out` and `ui_about`
+(`docs/UI-COMPONENTS.md`).
 
 ### Accordions & Disclosures
 
@@ -2006,7 +2008,7 @@ Only the /me dashboard welcome banner uses hero stats. See
 single sentence, and nothing more. The hero is the first fixation and is
 size-constrained on mobile; a paragraph there pushes the real content below the fold.
 Background, caveats, and especially step-by-step instructions go in the main content —
-usually the collapsed card shown further down; a full page of instructions on a page the
+usually the `ui_about` slide-out shown further down; a full page of instructions on a page the
 reader operates takes a `ui_section` at the foot, announced from the top per the Help
 Section & FAQ Pattern:
 
@@ -2027,13 +2029,13 @@ Section & FAQ Pattern:
 ```
 
 That is the shape for a page of instructions. For the usual one or two sentences of rule
-or how-to, the house pattern is one collapsed card under the stat row, closed by default:
+or how-to, the house pattern is one `ui_about` slide-out under the stat row:
 
 ```erb
 <%= ui_stat_row do %> … <% end %>
 
 <%# "About This Report" on a report or a log; "How This Page Works" on a page the reader operates %>
-<%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+<%= ui_about "About This Report" do %>
   <dl class="instruction-list">
     <dt>Where are the radios?</dt>
     <dd>Handheld radios are left out by default; choose Radio in the filters to include them.</dd>
@@ -2044,9 +2046,10 @@ or how-to, the house pattern is one collapsed card under the stat row, closed by
 ```
 
 Reference: `app/views/asset_management/asset_history/index.html.erb`, and
-`app/views/ticketing/access_documents/index.html.erb` for a card that holds a legend with
-samples. See `design-rules` > Hero Panel Description Rule, and its "Where a Rule or a How-To
-Goes" for what belongs in the card and where it sits; verify the one-sentence rule by hand.
+`app/views/ticketing/access_documents/index.html.erb` for a slide-out that holds a legend
+with samples. See `design-rules` > Hero Panel Description Rule, and its "Where a Rule or a
+How-To Goes" for what belongs in the slide-out and where it sits; verify the one-sentence
+rule by hand.
 - `progress` - Progress bar with labels
 - `progress_status` - Custom content below progress bar
 
@@ -2940,7 +2943,8 @@ Each logical group of fields should be wrapped in `ui_section` with a descriptiv
 #### Q&A Style Explanations
 
 Replace paragraphs with scannable Q&A format using `instruction-list`. On a report or a log the list goes inside the
-page's one collapsed card, never visible in the body; the visible form below is for forms and pages the reader operates:
+page's one `ui_about` slide-out, never visible in the body; the visible form below is for forms and pages the reader
+operates:
 
 ```erb
 <dl class="instruction-list mb-3">
@@ -3347,8 +3351,8 @@ for a word on its own (a ✓ or ✗ as a status, a ★ as a rating) is an icon a
 
 **An icon that means something says so.** An icon with no word beside it that carries meaning (a status, a channel,
 a ban) takes `fa_icon … label:`, which gives it a tooltip and a screen-reader sentence, wherever its explanation
-lives: the page's card, a visible legend, or nowhere. An `sr-only` name alone leaves a sighted reader with the icon
-only.
+lives: the page's About slide-out, a visible legend, or nowhere. An `sr-only` name alone leaves a sighted reader with
+the icon only.
 
 ### Basic Usage
 
@@ -3806,7 +3810,7 @@ kind of record gets its own line and pane partials in the same shape.
 - **Return with `?person=`, never `#person-N`**: a fragment is dropped after a form
   submission (Returning the Reader to One Record). The note controller's `ORIGIN_RETURNS`
   marks these pages `selects: true`.
-- **Explain it in the card**: the `_review_legend` pair ("How do I read someone's
+- **Explain it in About This Report**: the `_review_legend` pair ("How do I read someone's
   history?") joins the page's About This Report list beside the lead and rank legends.
 
 #### Traps

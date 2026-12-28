@@ -43,10 +43,8 @@
   <% end %>
 
   <%# What the hero used to carry after its first sentence. The hero says what
-      the page does; how to read it lives here, one row until opened.
-      variant: :card -- boxed, with a chevron, it reads as a control for the
-      whole page; the inline summary is a line of text. %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+      the page does; how to read it lives here, in a slide-out. %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>Where are the handheld radios?</dt>
       <dd>Handheld radios are left out by default; choose Radio in the filters to include them.</dd>

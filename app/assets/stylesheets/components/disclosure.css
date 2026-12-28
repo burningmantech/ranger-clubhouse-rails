@@ -1,10 +1,10 @@
 /*
  * The disclosure card on paper.
  *
- * A closed "About This Report" or "How This Page Works" card is a control, and
- * paper cannot open it: printed, it is a box with a chevron and nothing in it.
- * So a page prints without it. A card the reader opened before printing prints
- * open, exactly as it stands on the screen.
+ * A closed instruction-list card (such as a Line Formats reference) is a
+ * control, and paper cannot open it: printed, it is a box with a chevron and
+ * nothing in it. So a page prints without it. A card the reader opened before
+ * printing prints open, exactly as it stands on the screen.
  *
  * Only a card holding an instruction list is left out. Other card disclosures
  * say something while closed -- the Shift Lead picker's subtitle names the

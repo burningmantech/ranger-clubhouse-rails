@@ -15,7 +15,7 @@
 <%# Out of the hero, and only where there is a survey to read -- the same two
     answers Alpha Surveys gives. %>
 <% if @sections.any? { |section| section.surveys.any? } %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>Who answers, and when?</dt>
       <dd>Trainees, trainers, and mentors answer these after a session.</dd>

@@ -137,7 +137,7 @@ class Scheduling::EventStatsControllerTest < ActionDispatch::IntegrationTest
 
     assert_report_card
     assert_not_empty card_answer(TRAINING_QUESTION)
-    assert_select "details dd", text: ON_SITE_ANSWER, count: 0
+    assert_select "dialog#page-about dd", text: ON_SITE_ANSWER, count: 0
   end
 
   test "a past year says the on site count has no answer" do
@@ -151,7 +151,7 @@ class Scheduling::EventStatsControllerTest < ActionDispatch::IntegrationTest
     get scheduling_event_stats_path(year: YEAR - 1)
 
     assert_response :success
-    assert_select "details dd", text: ON_SITE_ANSWER
+    assert_select "dialog#page-about dd", text: ON_SITE_ANSWER
     # No one finished a training that year, so there is no table to explain.
     assert_no_card_question TRAINING_QUESTION
   end

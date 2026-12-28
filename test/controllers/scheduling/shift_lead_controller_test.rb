@@ -117,7 +117,7 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
     assert_select "select#slot_id[aria-label='Shift Period'] option[selected]", false
     assert_select "a", text: "On Duty Now"
     # Nothing is reported yet, so there is nothing to filter, count or print.
-    assert_select "#shift-lead-filters, #shift-lead-about", false
+    assert_select "#shift-lead-filters, #page-about", false
 
     get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
     assert_select "select#slot_id option[selected]", text: /Aug 27 @ 12:00 - 18:00/
@@ -332,8 +332,8 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
 
     get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
 
-    assert_select "button[aria-controls=shift-lead-about]", text: "About This Report"
-    assert_select "dialog#shift-lead-about:not([open]) dl.instruction-list dt", minimum: 5
+    assert_select "button[aria-controls=page-about]", text: "About This Report"
+    assert_select "dialog#page-about:not([open]) dl.instruction-list dt", minimum: 5
   end
 
   test "About This Report spells out the held positions the roster shows, and no others" do
@@ -353,7 +353,7 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
 
     get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
 
-    assert_equal ["TShoot: Troubleshooter"], css_select("#shift-lead-about li").map { |item| item.text.strip }
+    assert_equal ["TShoot: Troubleshooter"], css_select("#page-about li").map { |item| item.text.strip }
   end
 
   # On duty is on site, so no moon icon; no sign-ups, so no Availability.
@@ -361,11 +361,11 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
     sign_in_as(@admin)
 
     get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
-    assert_select "#shift-lead-about dt", text: /moon icon|Availability/, count: 2
+    assert_select "#page-about dt", text: /moon icon|Availability/, count: 2
 
     get scheduling_shift_lead_path(mode: "on-duty", year: YEAR)
-    assert_select "#shift-lead-about dt", text: /UNSTAFFED/
-    assert_select "#shift-lead-about dt", text: /moon icon|Availability/, count: 0
+    assert_select "#page-about dt", text: /UNSTAFFED/
+    assert_select "#page-about dt", text: /moon icon|Availability/, count: 0
   end
 
   test "a fully staffed shift says so" do

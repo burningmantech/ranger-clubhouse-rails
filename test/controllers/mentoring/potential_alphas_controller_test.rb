@@ -440,7 +440,7 @@ class Mentoring::PotentialAlphasControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_match "matched those filters", response.body
     # The card describes the roster, not the filtered view, so the legend stays.
-    assert_select "details dt", text: "What do the ranks mean?"
+    assert_select "dialog#page-about dt", text: "What do the ranks mean?"
   end
 
   test "a filter chip drops just its own filter" do

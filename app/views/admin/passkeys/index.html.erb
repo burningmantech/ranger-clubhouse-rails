@@ -13,7 +13,7 @@
 <% if @stats[:passkeys].positive? %>
   <%# A how-to about the rows, offered while any passkey exists -- whatever the
       filter leaves in the table. %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>How do I remove a passkey?</dt>
       <dd>A passkey is removed from the page of the person it belongs to. Select a callsign to go there.</dd>

@@ -33,7 +33,7 @@
 <%# A band's title says what to do, so the card says what is under each one that
     is on the board -- and with every check clear there is no band to explain. %>
 <% if bands.any? %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <% bands.each do |meta, _keys| %>
         <dt>What is under &ldquo;<%= meta[:title] %>&rdquo;?</dt>

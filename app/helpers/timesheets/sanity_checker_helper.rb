@@ -14,7 +14,7 @@
 module Timesheets::SanityCheckerHelper
   # blurb: is the check page's hero description, so it is ONE sentence -- what
   # these rows are. Whatever else the reader needs goes in question: / answer:,
-  # which the page folds into its About This Report card. A check with nothing
+  # which the page puts in its About This Report slide-out. A check with nothing
   # more to say (too_short) has neither; a test holds all three to that.
   CHECK_META = {
     on_duty: {

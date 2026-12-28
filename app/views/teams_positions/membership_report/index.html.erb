@@ -13,7 +13,7 @@
 
 <%# The legend, out of the hero -- and only while there are rows for it to read. %>
 <% if @total_count.positive? %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>What is flagged?</dt>
       <dd>A team with no one managing it is flagged below.</dd>

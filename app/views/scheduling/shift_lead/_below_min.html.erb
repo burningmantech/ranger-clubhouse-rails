@@ -16,9 +16,9 @@
   <% size = report.below_min.size %>
   <%# Amber at rest only: hover, focus and a press fill the button, and amber on
       that gray cannot be read. %>
-  <%= shift_lead_slide_out "shift-lead-below-min", "#{pluralize(size, "Position")} Below Minimum",
-                           "#{size} Below Minimum", :secondary, icon: "triangle-exclamation",
-                           class: "not-hover:not-focus-visible:not-active:text-warning" do %>
+  <%= ui_slide_out "shift-lead-below-min", "#{pluralize(size, "Position")} Below Minimum",
+                   "#{size} Below Minimum", :secondary, icon: "triangle-exclamation",
+                   class: "not-hover:not-focus-visible:not-active:text-warning" do %>
     <%= ui_table full_width: true, striped: true do |t| %>
       <%= t.header do %>
         <%= t.heading "Position" %>

@@ -4,7 +4,7 @@
                title: "Resource Dashboard",
                description: "See how much CPU and memory this server's Fargate task is using." %>
 
-<%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+<%= ui_about "About This Report" do %>
   <dl class="instruction-list">
     <dt>Where do the numbers come from?</dt>
     <dd>The task metadata endpoint Amazon ECS gives every Fargate task, which reports what the task's containers are using.</dd>

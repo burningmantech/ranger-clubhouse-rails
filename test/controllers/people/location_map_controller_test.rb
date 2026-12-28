@@ -193,7 +193,7 @@ class People::LocationMapControllerTest < ActionDispatch::IntegrationTest
     assert_includes card_answer("How exact is the map?"), "never on anyone's address"
     assert_includes card_answer("Why does someone have no map position yet?"), "matched"
     assert_includes card_answer("Why can a state or region filter miss people?"), "as typed"
-    assert_select "details dd a[href='#{people_by_location_path}']", text: "People by Location"
+    assert_select "dialog#page-about dd a[href='#{people_by_location_path}']", text: "People by Location"
   end
 
   test "count line omits unmapped clause when everyone in scope is mapped and uses singulars" do

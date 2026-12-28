@@ -5,7 +5,7 @@
 
 <%# The counting rule, out of the hero -- and only while there are rows it applies to. %>
 <% if @certifications.any? %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>Who is counted?</dt>
       <dd>Only people with an active status are counted (active, inactive, inactive extension, retired).</dd>

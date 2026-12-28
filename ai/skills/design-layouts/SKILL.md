@@ -444,7 +444,7 @@ kind of record gets its own line and pane partials in the same shape.
 - **Return with `?person=`, never `#person-N`**: a fragment is dropped after a form
   submission (Returning the Reader to One Record). The note controller's `ORIGIN_RETURNS`
   marks these pages `selects: true`.
-- **Explain it in the card**: the `_review_legend` pair ("How do I read someone's
+- **Explain it in About This Report**: the `_review_legend` pair ("How do I read someone's
   history?") joins the page's About This Report list beside the lead and rank legends.
 
 ### Traps
@@ -614,7 +614,7 @@ spacing scale and may instead use CSS `columns-*`, an `xl:` refinement, or a con
 
 ### Collapsible Content
 
-Use `ui_disclosure` (`variant: :card` for page-level explanations/filter groups, `:inline` for small expanders) or `ui_accordion` (`design-components`). Reserve `data-controller="read-more"` for inline truncated-text ("more" / "less") toggles.
+Use `ui_disclosure` (`variant: :card` for filter groups, parameters, and inline format references beside a text box; `:inline` for small expanders) or `ui_accordion` (`design-components`). Page explanations ("About This Report", "How This Page Works") use `ui_about` instead of a disclosure. Reserve `data-controller="read-more"` for inline truncated-text ("more" / "less") toggles.
 
 ### Status Indicators
 
@@ -637,7 +637,7 @@ Always combine borders, backgrounds, badges, AND icons. **CRITICAL:** Never rely
 
 **CRITICAL**: When pages include help sections, FAQs, or explanatory content positioned further down the page, they must be clearly announced and linked at the top.
 
-This is the shape for a full page of instructions on a page the reader operates. A report or a log has no foot-of-page help section: its explanations go in the one collapsed card under the stat row (`design-rules` > Where a Rule or a How-To Goes).
+This is the shape for a full page of instructions on a page the reader operates. A report or a log has no foot-of-page help section: its explanations go in the one `ui_about` slide-out under the stat row (`design-rules` > Where a Rule or a How-To Goes).
 
 ```erb
 <%# At top of page, after hero panel %>

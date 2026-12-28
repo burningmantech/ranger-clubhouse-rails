@@ -41,7 +41,7 @@
 
 <%# A band's title is an action, so the card says what is under each one that
     is on the board. The credits check is never clear, so there is always one. %>
-<%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+<%= ui_about "About This Report" do %>
   <dl class="instruction-list">
     <% bands.each do |meta, _keys| %>
       <dt>What is under &ldquo;<%= meta[:title] %>&rdquo;?</dt>

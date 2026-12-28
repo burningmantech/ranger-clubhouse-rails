@@ -1,7 +1,7 @@
 <%# locals: (summary:, position_summary:, year:, whose:) %>
-<%# The page's one explanation card: this partial draws the whole body of a
-    read-only report under the caller's stat row, so the card goes first. %>
-<%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+<%# The page's explanation slide-out: this partial draws the whole body of a
+    read-only report under the caller's stat row, so it goes first. %>
+<%= ui_about "About This Report" do %>
   <dl class="instruction-list">
     <dt>What does the hours and credits summary show?</dt>
     <dd><%= whose %> volunteer hours and credits broken down by event period (Pre-Event, Event Week, Post-Event).</dd>

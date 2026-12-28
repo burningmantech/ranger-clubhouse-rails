@@ -1,10 +1,10 @@
 <%# The arrival rule stays visible: it is the one line here that turns someone away.
-    The rest is how-to, folded into the page's one collapsed card. %>
+    The rest is how-to, inside the page's About slide-out. %>
 <%= ui_callout_box :error, accent: true do %>
   Please arrive 20 minutes early for your Alpha shift. You will be turned away if you arrive after the start time.
 <% end %>
 
-<%= ui_disclosure "How This Page Works", variant: :card, class: "my-4" do %>
+<%= ui_about "How This Page Works" do %>
   <dl class="instruction-list">
     <dt>When are Alpha shifts offered?</dt>
     <dd>

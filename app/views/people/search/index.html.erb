@@ -34,7 +34,7 @@
 <%# Each pair is about one state of the results, so the card is offered only in
     those states: more than one page of them, or a date column on screen. %>
 <% if paged || dated %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <% if paged %>
         <dt>Does the CSV export stop at this page?</dt>

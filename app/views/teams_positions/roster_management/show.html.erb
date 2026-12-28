@@ -18,7 +18,7 @@
 <% if @report.columns.any? || @report.people.any? %>
   <%# The legend and who the roster lists, out of the body: one card under the
       stat row, samples in the answers. %>
-  <%= ui_disclosure "How This Page Works", variant: :card, class: "my-4" do %>
+  <%= ui_about "How This Page Works" do %>
     <dl class="instruction-list">
       <dt>Who is on this roster?</dt>
       <dd>

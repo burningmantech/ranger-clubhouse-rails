@@ -10,7 +10,7 @@
 
 <%# The legend takes no guard here: @logs is what the search found, and the
     controller holds no count of the whole log to read instead. %>
-<%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+<%= ui_about "About This Report" do %>
   <dl class="instruction-list">
     <dt>How far back does the log go?</dt>
     <dd><%= mail_log_retention_note %></dd>
@@ -57,8 +57,8 @@
   <% pager = ui_pager(@pagy, noun: "message") { |page| admin_mail_log_path(@form.query_params(to_page: page)) } %>
   <% if @logs.empty? %>
     <% if @form.query_params.any? %>
-      <%# The card that says how far back the log goes is closed, and a search past
-          that window finds nothing for that reason alone. %>
+      <%# The slide-out that says how far back the log goes stays hidden until
+          opened, and a search past that window finds nothing for that reason alone. %>
       <%= ui_empty_state "No messages matched the current search. #{mail_log_retention_note}",
                          icon: "magnifying-glass", icon_type: :solid %>
     <% else %>

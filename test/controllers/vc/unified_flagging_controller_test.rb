@@ -273,7 +273,7 @@ class Vc::UnifiedFlaggingControllerTest < ActionDispatch::IntegrationTest
       assert_select ".badge", text: /trained/, count: 0
     end
     assert_no_match "&lt;#{@flagged.status}&gt;", response.body
-    assert_select "details dt", text: "What is the colored chip on an entry?"
+    assert_select "dialog#page-about dt", text: "What is the colored chip on an entry?"
     # One warning for the page names them; the row no longer repeats it.
     assert_match "A Personnel flag is raised on #{@flagged.callsign}", response.body
     assert_select "#person-#{@flagged.id}", text: /Take no actions/, count: 0

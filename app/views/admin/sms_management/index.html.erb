@@ -4,7 +4,7 @@
                title: "SMS Management",
                description: "Read Twilio's log of the Clubhouse's texts, and check the account and the settings it texts with." %>
 
-<%= ui_disclosure "How This Page Works", variant: :card, class: "my-4" do %>
+<%= ui_about "How This Page Works" do %>
   <dl class="instruction-list">
     <dt>Where does the log come from?</dt>
     <dd>From Twilio's own message list: every text Twilio sent or received on the account, newest first, with what became of it. The Clubhouse's record of the texts it asked Twilio to send is the <%= link_to "RBS message log", communication_rbs_messages_path %>.</dd>

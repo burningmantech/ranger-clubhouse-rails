@@ -22,7 +22,7 @@
 <% if live %>
   <%= render "admin/request_logs/live", logs: @live_logs, logging_on: @logging_on %>
 <% else %>
-<%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+<%= ui_about "About This Report" do %>
   <dl class="instruction-list">
     <dt>How far back does the log go?</dt>
     <dd><%= retention_note %></dd>

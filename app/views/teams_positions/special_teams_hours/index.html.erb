@@ -18,7 +18,7 @@
 
 <%# Out of the hero -- and only while there are rows for it to explain. %>
 <% if @report&.any? %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>What counts as hours?</dt>
       <dd>

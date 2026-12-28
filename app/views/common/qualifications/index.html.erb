@@ -9,8 +9,8 @@
 <% all_earned = @qualifications.all_earned? %>
 <% closed_out = @qualifications.closed_out? %>
 
-<%# Reference goes in the page's one collapsed card; the warning stays visible. %>
-<%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+<%# Reference goes in the page's About slide-out; the warning stays visible. %>
+<%= ui_about "About This Report" do %>
   <dl class="instruction-list">
     <dt>Are these hours final?</dt>
     <dd>No. Sign-ups show potential hours. Actual earnings are based on time on duty.</dd>

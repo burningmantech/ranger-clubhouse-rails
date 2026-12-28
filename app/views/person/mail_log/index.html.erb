@@ -13,7 +13,7 @@
 <% end %>
 
 <%# The legend is about the messages, so it is offered only while there are some. %>
-<%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+<%= ui_about "About This Report" do %>
   <dl class="instruction-list">
     <dt>How far back does the log go?</dt>
     <dd><%= mail_log_retention_note %></dd>

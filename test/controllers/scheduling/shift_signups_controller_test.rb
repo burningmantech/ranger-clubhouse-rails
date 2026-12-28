@@ -421,12 +421,12 @@ class Scheduling::ShiftSignupsControllerTest < ActionDispatch::IntegrationTest
 
     get scheduling_shift_signups_path(year: YEAR)
     assert_report_card
-    assert_select "details dt", text: "What do the row colors mean?"
-    assert_select "details dd", text: /signed up for the position/
+    assert_select "dialog#page-about dt", text: "What do the row colors mean?"
+    assert_select "dialog#page-about dd", text: /signed up for the position/
 
     get scheduling_shift_signups_position_path(@dirt.id, year: YEAR)
     assert_report_card
-    assert_select "details dd", text: /signed up for the shift/
+    assert_select "dialog#page-about dd", text: /signed up for the shift/
   end
 
   # --- Cross-link ---------------------------------------------------------

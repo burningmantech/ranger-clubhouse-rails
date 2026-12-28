@@ -227,12 +227,11 @@ class People::LeadershipLedgerControllerTest < ActionDispatch::IntegrationTest
     assert_select ".button-row a[href=?]", default_url, count: 0
     assert_no_card_question "Someone joining or leaving a cadre?"
 
-    assert_select "details summary", text: /How This Page Works/
+    assert_select "button[aria-controls=page-about]", text: /How This Page Works/
     card_pos = response.body.index('id="leadership-boarding-form"')
-    how_pos = response.body.index("How This Page Works")
-    details_pos = how_pos && response.body.rindex("<details", how_pos)
-    assert card_pos && details_pos && card_pos < details_pos,
-           "expected #leadership-boarding-form to appear before the How This Page Works disclosure"
+    about_pos = response.body.index('aria-controls="page-about"')
+    assert card_pos && about_pos && card_pos < about_pos,
+           "expected #leadership-boarding-form to appear before the How This Page Works slide-out"
 
     Setting.find!(Setting::CADRE_MEMBER_ON_OFF_BOARDING_FORM_URL).update!(value: "")
     get people_leadership_ledger_path

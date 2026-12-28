@@ -22,35 +22,33 @@
       <% end %>
     </div>
     
-    <%# Desktop: the how-to, collapsed until asked for %>
-    <div class="hidden lg:block">
-      <%= ui_disclosure "How This Page Works", variant: :card do %>
-        <dl class="instruction-list">
-          <dt>What do I do?</dt>
-          <dd>Drag and zoom your photo so your face fills the outline.</dd>
-          
-          <dt>What are the buttons for?</dt>
-          <dd>
-            <ul class="mt-1 space-y-1">
-              <li><%= fa_icon "magnifying-glass-plus", :solid, class: "mr-1 text-stone-muted" %> Zoom in closer</li>
-              <li><%= fa_icon "magnifying-glass-minus", :solid, class: "mr-1 text-stone-muted" %> Zoom out wider</li>
-              <li><%= fa_icon "rotate-left", :solid, class: "mr-1 text-stone-muted" %> Rotate left</li>
-              <li><%= fa_icon "rotate-right", :solid, class: "mr-1 text-stone-muted" %> Rotate right</li>
-              <li><%= fa_icon "arrows-rotate", :solid, class: "mr-1 text-stone-muted" %> Start over</li>
-            </ul>
-          </dd>
-          
-          <dt>How do I know I'm done?</dt>
-          <dd>No orange checkerboard pattern should be visible. Your face should fill the outline.</dd>
-        </dl>
-        
-        <%# Review reminder %>
-        <div class="mt-4 pt-4 border-t border-line text-stone-muted">
-          <%= fa_icon "clock", :regular, class: "mr-1" %>
-          Photos are reviewed within 2-3 days.
-        </div>
-      <% end %>
-    </div>
+    <%# Shown at every width: hiding an open slide-out leaves the page blocked behind it. %>
+    <%= ui_about "How This Page Works", class: nil do %>
+      <dl class="instruction-list">
+        <dt>What do I do?</dt>
+        <dd>Drag and zoom your photo so your face fills the outline.</dd>
+
+        <dt>What are the buttons for?</dt>
+        <dd>
+          <ul class="mt-1 space-y-1">
+            <li><%= fa_icon "magnifying-glass-plus", :solid, class: "mr-1 text-stone-muted" %> Zoom in closer</li>
+            <li><%= fa_icon "magnifying-glass-minus", :solid, class: "mr-1 text-stone-muted" %> Zoom out wider</li>
+            <li><%= fa_icon "rotate-left", :solid, class: "mr-1 text-stone-muted" %> Rotate left</li>
+            <li><%= fa_icon "rotate-right", :solid, class: "mr-1 text-stone-muted" %> Rotate right</li>
+            <li><%= fa_icon "arrows-rotate", :solid, class: "mr-1 text-stone-muted" %> Start over</li>
+          </ul>
+        </dd>
+
+        <dt>How do I know I'm done?</dt>
+        <dd>No orange checkerboard pattern should be visible. Your face should fill the outline.</dd>
+      </dl>
+
+      <%# Review reminder %>
+      <div class="mt-4 pt-4 border-t border-line text-stone-muted">
+        <%= fa_icon "clock", :regular, class: "mr-1" %>
+        Photos are reviewed within 2-3 days.
+      </div>
+    <% end %>
   </div>
   
   <%# Cropper Panel - main content %>

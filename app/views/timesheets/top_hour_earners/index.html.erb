@@ -15,7 +15,7 @@
 <%# How the ranking is decided, out of the hero -- and only while there is a
     ranking to explain. %>
 <% if @report.any? %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>How is the ranking decided?</dt>
       <dd>

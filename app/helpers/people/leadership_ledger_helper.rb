@@ -14,7 +14,7 @@ module People::LeadershipLedgerHelper
   OTHER_RANGERS_GROUP = "Other Rangers"
 
   # The facts-line label for whether a row belongs to a Clubhouse team; the
-  # page's collapsed card quotes it too.
+  # page's How This Page Works slide-out quotes it too.
   CADRE_DIRECTORY = "Cadre Directory"
 
   # The button label on the onboarding form card.
@@ -174,7 +174,7 @@ module People::LeadershipLedgerHelper
     end
   end
 
-  # The Copy button's label; the confirm dialog and the collapsed card quote it too.
+  # The Copy button's label; the confirm dialog and the How This Page Works slide-out quote it too.
   def leadership_copy_label(year) = "Copy #{year - 1} Members"
 
   def leadership_copy_confirm(year)

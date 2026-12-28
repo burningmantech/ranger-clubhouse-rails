@@ -13,7 +13,7 @@
   <%= ui_empty_state "No photos have been uploaded.", icon: "images", icon_type: :regular %>
 <% else %>
   <%# The thumbnail is a link, which nothing about a thumbnail says. Out of the hero. %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>How do I see a photo's details?</dt>
       <dd>Click a photo to see a larger version, its details, and any rejection messages.</dd>

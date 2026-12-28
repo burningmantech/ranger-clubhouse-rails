@@ -24,7 +24,7 @@
       there are rows to act on, and only for a check that has more to say --
       too_short does not. %>
   <% if meta[:question] %>
-    <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+    <%= ui_about "About This Report" do %>
       <dl class="instruction-list">
         <dt><%= meta[:question] %></dt>
         <dd><%= meta[:answer] %></dd>

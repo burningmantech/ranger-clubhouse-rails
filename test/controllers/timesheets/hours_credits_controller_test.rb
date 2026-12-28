@@ -164,7 +164,7 @@ class Timesheets::HoursCreditsControllerTest < ActionDispatch::IntegrationTest
     get timesheets_hours_credits_path(year: YEAR)
 
     assert_report_card
-    assert_select "details dd", text: "The #{YEAR} event week runs Sun Aug 24 to Mon Sep 1."
+    assert_select "dialog#page-about dd", text: "The #{YEAR} event week runs Sun Aug 24 to Mon Sep 1."
   end
 
   test "a year with no timesheets says so" do
