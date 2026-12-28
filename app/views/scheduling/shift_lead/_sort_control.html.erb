@@ -2,8 +2,8 @@
 <%#
   One roster's sort order.
 
-  A sort per roster rather than one for the page: the dirt roster is the long
-  one a shift lead scans by callsign, while command staff is two dozen people
+  A sort per roster rather than one for the page: the deployable roster is the
+  long one a shift lead scans by callsign, while the admin one is two dozen people
   who read best in position order. Each control changes only its own roster.
 
   An action-less GET, like the shift picker: the ordered page is a real URL that
@@ -14,7 +14,7 @@
 <% key = :"sort_#{section}" %>
 
 <%= form_with url: false, method: :get, builder: AppFormBuilder, data: { controller: "form" },
-              class: "flex-center-gap-2" do |f| %>
+              class: "flex-center-gap-2 lg:ms-auto" do |f| %>
   <%= shift_lead_carried_fields shift_lead_all_params(filter_params), except: [key] %>
   <%# The roster's name is in the label but not on screen: three controls all
       reading "Sort by" are one undifferentiated list in a screen reader's form

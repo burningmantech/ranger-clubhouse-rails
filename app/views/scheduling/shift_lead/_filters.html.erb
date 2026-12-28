@@ -1,4 +1,4 @@
-<%# locals: (options:, filter_params:, shown:, total:, on_duty:) %>
+<%# locals: (leading:, actions:, options:, filter_params:, shown:, total:, on_duty:) %>
 <%#
   Narrowing the three rosters.
 
@@ -13,7 +13,7 @@
   the shift being reported on, the live mode, the year, and every sort.
 %>
 <% context = shift_lead_context_params(filter_params) %>
-<%= filter_bar id: "shift-lead-filters",
+<%= filter_bar id: "shift-lead-filters", leading:, actions:,
                chips: shift_lead_filter_chips(filter_params),
                clear_url: scheduling_shift_lead_path(**context),
                count: shift_lead_summary_count(shown: shown, total: total),

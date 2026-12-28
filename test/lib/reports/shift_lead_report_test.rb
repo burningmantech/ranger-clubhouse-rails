@@ -26,7 +26,7 @@ class ShiftLeadReportTest < ActiveSupport::TestCase
                                  on_sl_report: true)
     @mentee = create_position(Position::GREEN_DOT_MENTEE, "Green Dot Mentee", short_title: "GDMnte")
     @troubleshooter = create_position(Position::TROUBLESHOOTER, "Troubleshooter", short_title: "TS",
-                                      on_sl_report: true)
+                                      type: Position::TYPE_COMMAND, on_sl_report: true)
     @ood = create_position(Position::OOD, "Operator on Duty", short_title: "OOD",
                            type: Position::TYPE_COMMAND, on_sl_report: true)
     @intercept = create_position(Position::INTERCEPT, "Intercept", short_title: "Int")
@@ -103,6 +103,75 @@ class ShiftLeadReportTest < ActiveSupport::TestCase
     assert_equal ["Cutter"], result.special.map(&:callsign)
   end
 
+  # These are all Command positions, so the command roster has to leave them out
+  # by name rather than by type.
+  test "Troubleshooters and Green Dot Leads and Longs are deployable, not command" do
+    positions = [
+      @troubleshooter,
+      create_position(Position::TROUBLESHOOTER_MENTEE, "Troubleshooter Mentee", type: Position::TYPE_COMMAND),
+      create_position(Position::TROUBLESHOOTER_MENTOR, "Troubleshooter Mentor", type: Position::TYPE_COMMAND),
+      create_position(Position::TROUBLESHOOTER_PRE_EVENT, "Troubleshooter - Pre-Event", type: Position::TYPE_COMMAND),
+      create_position(Position::TROUBLESHOOTER_LEAL, "Troubleshooter - LEAL", type: Position::TYPE_COMMAND),
+      create_position(Position::TROUBLESHOOTER_LEAL_PRE_EVENT, "Troubleshooter - LEAL - Pre-Event",
+                      type: Position::TYPE_COMMAND),
+      create_position(Position::BURN_QUAD_TROUBLESHOOTER, "Burn Quad Troubleshooter", type: Position::TYPE_COMMAND),
+      create_position(Position::GREEN_DOT_LEAD, "Green Dot Lead", type: Position::TYPE_COMMAND),
+      create_position(Position::GREEN_DOT_LONG, "Green Dot Long", type: Position::TYPE_COMMAND)
+    ]
+    positions.each_with_index do |position, index|
+      sign_up(create_person("Deploy#{index}"), slot_over(12.hours, 18.hours, position:))
+    end
+
+    result = report
+
+    assert_equal positions.map(&:title).sort, result.dirt.map(&:position_full_title).sort
+    assert_empty result.command
+    assert_empty result.special
+  end
+
+  # --- unstaffed positions ---
+
+  test "a position no one signed up for is unstaffed in its own section" do
+    slot_over(12.hours, 18.hours, position: @troubleshooter)
+    slot_over(12.hours, 18.hours, position: @ood)
+    slot_over(12.hours, 18.hours, position: @intercept)
+
+    unstaffed = report.unstaffed
+
+    assert_equal ["Troubleshooter"], unstaffed[:dirt].map(&:position_full_title)
+    assert_equal ["TS"], unstaffed[:dirt].map(&:position_title)
+    assert_equal ["Operator on Duty"], unstaffed[:command].map(&:position_full_title)
+    assert_equal ["Intercept"], unstaffed[:special].map(&:position_full_title)
+  end
+
+  # The position is what is staffed or not, so one empty slot beside a filled one
+  # is Below Minimum's business.
+  test "a position with a sign-up in any of its slots is not unstaffed" do
+    slot_over(12.hours, 18.hours)
+    sign_up(create_person("Dusty"), slot_over(11.5.hours, 17.hours))
+
+    assert_empty report.unstaffed[:dirt]
+  end
+
+  test "a position outside the window, or with only an inactive slot, is not unstaffed" do
+    slot_over(19.hours, 23.hours, position: @ood)
+    slot_over(12.hours, 18.hours, position: @intercept).update!(active: false)
+
+    assert_empty report.unstaffed.values.flatten
+  end
+
+  # A past shift still ran the positions retired since.
+  test "a retired position is unstaffed in a past year, and not in this one" do
+    slot_over(12.hours, 18.hours, position: @intercept)
+    @intercept.update!(active: false)
+
+    assert_empty report.unstaffed[:special]
+
+    travel_to Time.zone.local(YEAR + 1, 8, 27, 12, 30, 0)
+    Current.reset
+    assert_equal ["Int"], report.unstaffed[:special].map(&:position_title)
+  end
+
   test "a row carries the person's shift, not the window" do
     sign_up(create_person("Dusty"), slot_over(11.5.hours, 17.hours))
 
@@ -112,27 +181,18 @@ class ShiftLeadReportTest < ActiveSupport::TestCase
     assert_equal SHIFT_START + 5.hours, row.ends
   end
 
-  # The roster prints clock times only, so a shift reaching into another day is
-  # marked as such.
-  test "a shift crossing midnight is marked" do
-    sign_up(create_person("Graveyard"), slot_over(-1.hours, 13.hours))
+  # What the Availability column reads: a sign-up on the window's own edges covers
+  # all of it, and dates count, so a graveyard shift is not "early" by the clock.
+  test "a row says whether its shift starts late or ends early against the window" do
+    { "Exact" => [12, 18], "Wider" => [-1, 25], "Leaver" => [11, 15], "Joiner" => [14, 26],
+      "Middle" => [13, 16] }.each do |callsign, (begins, ends)|
+      sign_up(create_person(callsign), slot_over(begins.hours, ends.hours))
+    end
 
-    row = report.dirt.sole
-
-    assert row.begins_day_before
-    assert_not row.ends_day_after
-  end
-
-  # The marker says which side of midnight, not merely "a different date": the
-  # leading hour of an evening window reaches past midnight, so a shift starting
-  # tomorrow must not read as having started yesterday.
-  test "a shift starting the next day is not marked as the day before" do
-    sign_up(create_person("Tomorrow"), evening_report_slot)
-
-    row = evening_report.dirt.sole
-
-    assert_not row.begins_day_before
-    assert row.ends_day_after
+    assert_equal({ "Exact" => [false, false], "Wider" => [false, false], "Leaver" => [false, true],
+                   "Joiner" => [true, false], "Middle" => [true, true] },
+                 report.dirt.to_h { |row| [row.callsign, [row.starts_late, row.ends_early]] }
+                       .slice("Exact", "Wider", "Leaver", "Joiner", "Middle"))
   end
 
   # --- the sort ---
@@ -266,7 +326,16 @@ class ShiftLeadReportTest < ActiveSupport::TestCase
     assert_equal ["TS"], report.dirt.sole.positions
   end
 
-  # --- the vehicle columns ---
+  test "the positions column is in alphabetical order, whatever the case" do
+    person = create_person("Wrench")
+    lower = create_position(Position::INTERCEPT_DISPATCH, "Intercept Dispatch", short_title: "intDsp", on_sl_report: true)
+    [@troubleshooter, @ood, lower].each { |position| hold_position(person, position) }
+    sign_up(person, slot_over(12.hours, 18.hours))
+
+    assert_equal %w[intDsp OOD TS], report.dirt.sole.positions
+  end
+
+  # --- the vehicle answers ---
 
   # The two flags are read out of one pluck into two variables, and a shift lead
   # reading VEH where GTR was meant is being told this Ranger may take an org
@@ -362,16 +431,6 @@ class ShiftLeadReportTest < ActiveSupport::TestCase
   private
 
   def report = ShiftLeadReport.execute(shift_start: SHIFT_START, shift_duration: SHIFT_DURATION)
-
-  # An 18:00-06:00 window, whose leading hour reaches past midnight into the
-  # next day.
-  def evening_report
-    ShiftLeadReport.execute(shift_start: SHIFT_START + 6.hours, shift_duration: 12.hours.to_i)
-  end
-
-  # 02:00-05:00 the morning after that window opens: inside its leading hour,
-  # and a day later than the day it is listed under.
-  def evening_report_slot = slot_over(26.hours, 29.hours)
 
   def create_position(id, title, short_title: nil, type: Position::TYPE_FRONTLINE, on_sl_report: false)
     Position.create!(id:, title:, short_title:, type:, active: true, on_sl_report:)

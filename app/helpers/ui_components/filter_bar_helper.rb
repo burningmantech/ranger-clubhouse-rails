@@ -43,6 +43,9 @@ module UiComponents
     # toggle_icon: icon on the button. Defaults to the funnel every
     #            existing call site shows; a page whose panel is a search form
     #            rather than a filter can pick an icon that says so.
+    # leading:   markup for the start of the row, before the button: the control
+    #            that picks what the page reports on (the Shift Lead Report's
+    #            shift select). One piece of markup or an Array.
     # actions:   markup for the far end of the row -- the page's Export CSV
     #            button_link, or an Array of them. The export belongs to the
     #            list the bar narrows, so it rides the bar rather than sitting
@@ -53,7 +56,7 @@ module UiComponents
     #            36px floor so no call site has to remember them.
     def filter_bar(chips: [], clear_url: nil, count: nil, id: "filter-bar",
                    url: nil, model: nil, scope: nil, open: false, toggle_label: "Filters",
-                   toggle_icon: "filter", actions: nil, &block)
+                   toggle_icon: "filter", leading: nil, actions: nil, &block)
       raise ArgumentError, "filter_bar requires a block with the filter form" unless block
 
       panel_id = "#{id}-panel"
@@ -64,7 +67,7 @@ module UiComponents
 
       tag.div(id:, class: "mb-4", data: { controller: ("dialog" unless open) }) do
         safe_join([
-                    filter_bar_row(button, chips, (clear_url if removable.positive?), count, actions),
+                    filter_bar_row(leading, button, chips, (clear_url if removable.positive?), count, actions),
                     if open
                       tag.div(form, id: panel_id, class: INLINE_PANEL_CLASSES)
                     else
@@ -194,9 +197,9 @@ module UiComponents
 
     private
 
-    def filter_bar_row(button, chips, clear_url, count, actions)
+    def filter_bar_row(leading, button, chips, clear_url, count, actions)
       tag.div(class: "flex flex-wrap items-center gap-2") do
-        parts = [button]
+        parts = [*Array.wrap(leading), button]
         parts.concat(chips.map { |chip| filter_bar_chip(chip) })
         parts << button_link("Clear All Filters", :ghost, clear_url) if clear_url
         parts << tag.span(count, class: "ms-2 text-lg text-stone-muted") if count

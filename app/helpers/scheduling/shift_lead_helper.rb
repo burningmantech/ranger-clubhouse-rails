@@ -20,18 +20,20 @@ module Scheduling::ShiftLeadHelper
     "10" => "10 or more years"
   }.freeze
 
-  # One control for both vehicle columns, because they answer one question --
-  # may this Ranger take a rig out. Two selects could not offer "blacklisted"
-  # without saying it twice.
+  # One control for the protocol and the insurance, because they answer one
+  # question -- may this Ranger take a rig out. Two selects could not offer
+  # "blacklisted" without saying it twice.
   VEHICLE_GTR = "gtr"
   VEHICLE_VEH = "veh"
   VEHICLE_BOTH = "both"
   VEHICLE_BLACKLISTED = "blacklisted"
 
+  # Words, not the roster's codes: the table's ANY is the phone's VEH, and its
+  # GTR leaves out the insured, whom the protocol filter finds.
   VEHICLE_LABELS = {
-    VEHICLE_GTR => "Signed the vehicle protocol (GTR)",
-    VEHICLE_VEH => "Has org insurance (VEH)",
-    VEHICLE_BOTH => "Has both GTR and VEH",
+    VEHICLE_GTR => "Signed the Vehicle Use Protocol",
+    VEHICLE_VEH => "Has org insurance",
+    VEHICLE_BOTH => "Signed the protocol and has org insurance",
     VEHICLE_BLACKLISTED => "Vehicle blacklisted"
   }.freeze
 
@@ -49,9 +51,14 @@ module Scheduling::ShiftLeadHelper
     SORT_CALLSIGN => "Callsign"
   }.freeze
 
-  # One sort per roster, so the reader can put the dirt roster in callsign order
-  # while command staff stays in position order.
-  ROSTER_SECTIONS = [:dirt, :command, :special].freeze
+  # The rosters, in the order the page and the print sheet show them. Each has
+  # its own sort, so the reader can put the deployable roster in callsign order
+  # while the admin one stays in position order.
+  ROSTER_TITLES = {
+    dirt: "Deployable Rangers",
+    special: "Special Teams",
+    command: "Admin and Staff Rangers"
+  }.freeze
 
   FILTER_CHIP_LABELS = {
     years: "Years",
@@ -60,6 +67,53 @@ module Scheduling::ShiftLeadHelper
     vehicle: "Vehicle",
     start_time: "Shift Start"
   }.freeze
+
+  # How much of a full title the printed legend has room for in its narrow
+  # columns (.sheet-positions).
+  LEGEND_CHARS = 20
+
+  EVENT_PERIOD_LABELS = {
+    EventDate::PRE_EVENT_OPS => "Pre-Event",
+    EventDate::EVENT_WEEK_OPS => "Event Week",
+    EventDate::POST_EVENT_OPS => "Post-Event"
+  }.freeze
+
+  # The shift periods by their length in hours, in the order the day runs. The
+  # first of each starts at midnight.
+  SHIFT_PERIODS = {
+    6 => %w[Graveyard Morning Afternoon Swing],
+    8 => %w[Grave Day Evening]
+  }.freeze
+
+  # The shift select's options, each shift followed by its shift period and its
+  # event period.
+  #
+  # A shift belongs to the period its midpoint is in. The overnight shifts start
+  # minutes before gate opens and before the event ends, so going by the start
+  # would file six hours of event week under Pre-Event. A year with no event
+  # dates recorded has no event period to name.
+  def shift_lead_shift_options(shifts, event_dates)
+    cruise_direction_shift_option_groups(shifts) do |shift|
+      midpoint = shift.begins + (shift.duration / 2)
+      event_period = EVENT_PERIOD_LABELS.fetch(event_dates.ops_period_at(midpoint)) if event_dates
+      periods = [shift_lead_shift_period(shift), event_period].compact
+
+      "(#{periods.join(" · ")})" if periods.any?
+    end
+  end
+
+  # "Morning" for a shift inside 05:45 - 12:15, "Day" for one inside 07:45 - 16:15,
+  # and so on around the clock: each period runs from 15 minutes before its mark to
+  # 15 minutes after the next. Nil for a shift of any other length (6 or 8 hours,
+  # and up to 30 minutes more), or that straddles two periods.
+  def shift_lead_shift_period(shift)
+    hours, names = SHIFT_PERIODS.find { |length, _| (shift.duration - length.hours.to_i).between?(0, 30.minutes.to_i) }
+    return unless hours
+
+    mark = shift.begins + 15.minutes
+    index = mark.hour / hours
+    names[index] if shift.ends <= mark.change(hour: index * hours) + hours.hours + 15.minutes
+  end
 
   # Which rosters the page shows.
   #
@@ -145,8 +199,8 @@ module Scheduling::ShiftLeadHelper
     end
   end
 
-  # The filter bar's count slot. "of N" appears only while something is being
-  # narrowed, so an unfiltered page does not say "102 of 102".
+  # The filter bar's count slot, blank until something is narrowed: each
+  # roster's heading already counts an unfiltered page.
   #
   # The empty shift is checked before the empty result: a shift no one signed up
   # for is not a filter miss, and blaming the filters sends the reader hunting
@@ -155,14 +209,14 @@ module Scheduling::ShiftLeadHelper
   def shift_lead_summary_count(shown:, total:)
     return (@on_duty_mode ? "No one is on duty right now" : "No one has signed up for this shift") if total.zero?
     return "No one matches the current filters" if shown.zero?
-    return pluralize(shown, "person") if shown == total
+    return if shown == total
 
     "Showing #{shown} of #{pluralize(total, "person")}"
   end
 
   # Prefixed like everything else here: helper names are one global namespace,
   # and a bare `sort_keys` would be visible to every view in the app.
-  def shift_lead_sort_keys = ROSTER_SECTIONS.map { |section| :"sort_#{section}" }
+  def shift_lead_sort_keys = ROSTER_TITLES.keys.map { |section| :"sort_#{section}" }
 
   # The chips beside a callsign. Upstream tints a whole cell instead, which says
   # the same thing in colour alone -- unreadable in greyscale, to a colour-blind
@@ -180,18 +234,22 @@ module Scheduling::ShiftLeadHelper
   # clock, so nothing converts them.
   def shift_lead_time(time) = time&.strftime(DateTimeHelper::HOUR_MINS)
 
-  # The GTR? and Veh? columns. Both answer the same question -- may this Ranger
-  # take a rig out -- so they share a spelling, and a blacklisted person reads
-  # -BL- in both whatever they have signed.
-  def shift_lead_vehicle_cell(status, label)
-    case status
-    when :blacklisted then tag.span("-BL-", class: "font-bold text-error")
-    when :yes then label
-    else value_or_dash(nil)
+  # The Vehicle column: the most this Ranger may take out. Org insurance covers
+  # any vehicle, the signed protocol only a GTR, and a blacklisted person reads
+  # BL whatever they have signed.
+  def shift_lead_vehicle_cell(person)
+    if person.gtr == :blacklisted || person.vehicle == :blacklisted
+      ui_badge "BL", :error
+    elsif person.vehicle == :yes
+      ui_badge "ANY", :success
+    elsif person.gtr == :yes
+      ui_badge "GTR", :secondary
+    else
+      tag.span("none", class: "text-stone-muted")
     end
   end
 
-  # The phone roster's answer to the GTR? and Veh? columns.
+  # The phone roster's answer to the Vehicle column, one badge per question.
   #
   # Both badges are always rendered, present or not: a chip shown only when the
   # answer is yes asks the reader to read meaning into a missing chip, which is
@@ -211,50 +269,67 @@ module Scheduling::ShiftLeadHelper
     end
   end
 
-  # The clock window one roster row covers, in the phone card and on paper where
-  # there is no room for a column each. The arrows mean what they mean in the
-  # table: a shift reaching past the day it is listed under.
-  def shift_lead_window(ranger)
-    return "#{shift_lead_time(ranger.on_duty)} (#{hour_minute_format(ranger.duration)})" if ranger.on_duty
-
-    "#{"<" if ranger.begins_day_before}#{shift_lead_time(ranger.begins)} - " \
-      "#{shift_lead_time(ranger.ends)}#{">" if ranger.ends_day_after}"
-  end
-
-  # The six headline numbers, in the order the shift lead reads them. Shared by
-  # the status band and the print sheet so the two cannot drift apart.
+  # The Availability column: how much of the shift period a sign-up covers.
   #
-  # The dirt roster is Dirt, Pre/Post, Shiny Penny AND the Green Dot lines, so
-  # the dirt and Green Dot counts overlap and a reader who adds them
-  # double-counts. The page says so in its About This Report card -- upstream
-  # says it in a sentence for the same reason -- and not as "Dirt Rangers,
-  # including" on the first tile: that label wrapped onto a third line and every
-  # tile grew to match it. The print sheet does not say it.
-  def shift_lead_headline_numbers(report)
-    [
-      [report.dirt.size, "Dirt Rangers", :secondary],
-      [report.green_dot_total, "Green Dots", report.green_dot_total.positive? ? :success : :secondary],
-      [report.green_dot_females, "Female Green Dots", report.green_dot_females.positive? ? :success : :secondary],
-      [report.command.size, "Command Staff", :secondary],
-      [report.special.size, "Special Teams", :secondary],
-      [report.below_min.size, "Below Minimum", report.fully_staffed? ? :success : :warning]
-    ]
+  # Both arrows carry the time the sign-up ENDS, by the owner's ruling
+  # (2026-12-27): "> 20:15" starts after the period does and ends at 20:15.
+  def shift_lead_availability(ranger)
+    ends = shift_lead_time(ranger.ends)
+    return "#{shift_lead_time(ranger.begins)} - #{ends}" if ranger.starts_late && ranger.ends_early
+    return "> #{ends}" if ranger.starts_late
+    return "< #{ends}" if ranger.ends_early
+
+    ui_badge "full shift", :success
   end
 
-  # What the report is reporting on, said in one line above the rosters.
-  def shift_lead_mode_summary(report)
-    if report.on_duty?
-      return safe_join([tag.span("ON DUTY", class: "font-bold"), " as of ",
-                        full_datetime_format(report.shift_start)])
+  # The same answer in the phone card, where the live report's two columns share
+  # a line.
+  def shift_lead_window(ranger)
+    return shift_lead_availability(ranger) unless ranger.on_duty
+
+    "#{shift_lead_time(ranger.on_duty)} (#{hour_minute_format(ranger.duration)})"
+  end
+
+  # The Green Dot counts in the deployable roster's title: the shift's, filtered
+  # or not. That roster holds the Green Dot lines too, so they are part of its
+  # own count, not on top of it. About This Report says so.
+  def shift_lead_green_dot_counts(report)
+    [pluralize(report.green_dot_total, "Total Green Dot"), pluralize(report.green_dot_females, "Female Green Dot")]
+  end
+
+  # A roster's title and its counts, a badge each with a bullet between them.
+  # ui_section's own badge: takes one. The counts have a line of their own below
+  # lg. A bullet stays with the badge before it, so no line starts with one.
+  def shift_lead_roster_title(title, counts)
+    *others, last = counts.map { |count| ui_badge(count, :secondary, size: "base", class: "my-0.5") }
+    others.map! { |badge| tag.span(safe_join([badge, " ·"]), class: "whitespace-nowrap") }
+
+    safe_join([title, tag.span(safe_join([*others, last], " "), class: "block lg:inline")], " ")
+  end
+
+  # A button and the slide-out it opens, the way the filter bar draws its own.
+  def shift_lead_slide_out(id, title, label, variant, icon: nil, **options, &block)
+    tag.div(data: { controller: "dialog" }) do
+      safe_join([
+                  button_action(label, variant, **options, icon:, icon_type: :solid,
+                                                aria: { haspopup: "dialog", controls: id },
+                                                data: { action: "dialog#open" }),
+                  modal(id:, placement: "end", on_demand: true) { |m| m.title(title) + m.body(&block) }
+                ])
     end
-
-    safe_join([tag.span("SCHEDULED", class: "font-bold"), " for ",
-               full_datetime_format(report.shift_start)])
   end
 
-  # The last two roster columns, which are the one place the two flavours of the
+  # Whether the printed legend needs its wide columns: cut to the narrow ones, two
+  # of its titles would read the same ("Deep Desert Patrol D", "... L").
+  def shift_lead_legend_wide?(legend)
+    titles = legend.filter_map { |short_title, full_title| full_title unless short_title == full_title }
+
+    titles.uniq { |title| title.first(LEGEND_CHARS) }.size < titles.size
+  end
+
+  # The last roster columns, which are the one place the two flavours of the
   # report differ.
-  def shift_lead_roster_headings(on_duty) = on_duty ? ["On Duty", "Duration"] : ["Shift Start", "Shift Ends"]
+  def shift_lead_roster_headings(on_duty) = on_duty ? ["On Duty", "Duration"] : ["Availability"]
 
   # Sign-ups are counted per roster, so a roster's own heading says how many --
   # and, while a filter is narrowing it, how many of how many. NONE is reserved

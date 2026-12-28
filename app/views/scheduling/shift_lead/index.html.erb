@@ -1,10 +1,9 @@
 <%#
   The Shift Lead Report: who is covering a shift period.
 
-  One column at every width. The summary a shift lead reads first -- which
-  shift, how many of each kind of Ranger -- sits in a compact band above the
-  rosters instead of a desktop-only rail, because the phone needs it just as
-  much and a rail could only ever stack at the top there at its full height.
+  One column at every width. The controls sit in one compact report bar above
+  the rosters instead of a desktop-only rail, because the phone needs them just
+  as much and a rail could only ever stack at the top there at its full height.
 
   Losing the rail also gives the rosters back the 288px it held, which lands on
   the Positions / Certifications column, the one that was being squeezed.
@@ -26,39 +25,23 @@
                          keep: shift_lead_all_params(@filter_params).except(:year) %>
 <% end %>
 
-<%= render "scheduling/shift_lead/picker",
-           shifts: @shifts, slot: @slot, year: @year, on_duty: @on_duty_mode,
-           filter_params: @filter_params %>
+<%= render "scheduling/shift_lead/report_bar",
+           report: @report, shifts: @shifts, event_dates: @event_dates, slot: @slot, year: @year,
+           filter_params: @filter_params, filter_options: @filter_options,
+           shown: @shown_count, total: @total_count %>
 
 <% if @report %>
-  <%= render "scheduling/shift_lead/status_band", report: @report, filter_params: @filter_params %>
-
-  <%= render "scheduling/shift_lead/legend" %>
-
-  <%= render "scheduling/shift_lead/filters", options: @filter_options, filter_params: @filter_params,
-             shown: @shown_count, total: @total_count, on_duty: @report.on_duty? %>
-
-  <%# The shortfalls describe the shift, not the filtered view, so they are not
-      narrowed: a position is short whether or not the reader is currently
-      looking at Green Dots. Same reason the headline numbers above stay whole. %>
-  <%= render "scheduling/shift_lead/below_min", report: @report %>
-
-  <% rosters = [
-       { title: "Dirt / Green Dots", id: "shift-lead-dirt", section: :dirt,
-         rangers: @dirt, all: @report.dirt },
-       { title: "Command Staff", id: "shift-lead-command", section: :command,
-         rangers: @command, all: @report.command },
-       { title: "Special Teams", id: "shift-lead-special", section: :special,
-         rangers: @special, all: @report.special }
-     ] %>
-
-  <% shift_lead_visible_rosters(rosters, @filter_params).each do |roster| %>
-    <%= render "scheduling/shift_lead/roster", title: roster[:title], id: roster[:id],
-               section: roster[:section], rangers: roster[:rangers], total: roster[:all].size,
-               filter_params: @filter_params, on_duty: @report.on_duty? %>
+  <% shift_lead_visible_rosters(@rosters, @filter_params).each do |roster| %>
+    <%= render "scheduling/shift_lead/roster", **roster.except(:all), total: roster[:all].size,
+               filter_params: @filter_params, on_duty: @report.on_duty?,
+               green_dots: (shift_lead_green_dot_counts(@report) if roster[:section] == :dirt) %>
   <% end %>
 <% else %>
-  <%= ui_empty_state "Pick a shift period to see who signed up for it, or choose " \
-                     "\"Currently on duty\" for whoever is signed in right now.",
-                     icon: "clipboard-list", icon_type: :solid %>
+  <% message = if @shifts.any?
+                 "Pick a shift period to see who signed up for it, or choose On Duty Now for whoever is " \
+                   "signed in right now."
+               else
+                 "Choose On Duty Now to see whoever is signed in right now."
+               end %>
+  <%= ui_empty_state message, icon: "clipboard-list", icon_type: :solid %>
 <% end %>

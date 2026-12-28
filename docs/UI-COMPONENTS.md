@@ -441,7 +441,7 @@ in `**options` and are emitted as raw attributes on the `<table>` element.
 ```ruby
 filter_bar(chips: [], clear_url: nil, count: nil, id: "filter-bar",
            url: nil, model: nil, scope: nil, open: false,
-           toggle_label: "Filters", toggle_icon: "filter", actions: nil, &block)
+           toggle_label: "Filters", toggle_icon: "filter", leading: nil, actions: nil, &block)
 ```
 
 | Parameter | Type | Default | Description |
@@ -456,6 +456,7 @@ filter_bar(chips: [], clear_url: nil, count: nil, id: "filter-bar",
 | `open:` | Boolean | `false` | Draw the form on the page, under the row, with no button and no slide-out — for a page with nothing to show until its form is filled in (People Search) |
 | `toggle_label:` | String | `"Filters"` | Text on the button, before the active-count badge, and the slide-out's title |
 | `toggle_icon:` | String | `"filter"` | Icon on the button — a panel that is a search form rather than a filter can pick an icon that says so (e.g. `"sliders"`) |
+| `leading:` | String/Array | `nil` | Markup for the start of the row, before the button — the control that picks what the page reports on (the Shift Lead Report's shift select) |
 | `actions:` | String/Array | `nil` | Markup for the far end of the row, right-aligned — the page's Export CSV `button_link`, or an Array of them. Blank entries render nothing, so a page passes its own visibility rule inline |
 | `&block` | Block | required | The filter fields and their Apply submit; without `url:` it provides the whole panel, form included. Raises `ArgumentError` without it |
 

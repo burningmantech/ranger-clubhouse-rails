@@ -1,0 +1,32 @@
+<%# locals: (report:, shifts:, event_dates:, slot:, year:, filter_params:, filter_options:, shown:, total:) %>
+<%#
+  Everything that sits above the rosters, in one card of one row: which shift,
+  who is on duty now, Print, the shortfall button, the filters, and About This
+  Report at the far end. What a reader opens now and then -- the shortfall list,
+  the reference card, the filter form -- is a slide-out, so none of it pushes the
+  first Ranger down the page.
+
+  The shortfalls describe the shift, not the filtered view: a position is short
+  whether or not the reader is looking at Green Dots.
+%>
+<%= ui_card class: "mb-3 p-2 lg:p-3" do %>
+  <% picker = render("scheduling/shift_lead/picker", report:, shifts:, event_dates:, slot:, year:, filter_params:) %>
+  <% if report %>
+    <%# Carries every filter and sort as well as the shift, so the paper is the
+        roster on the screen rather than a different one. Before Filters, not
+        after it: the filter chips follow that button. %>
+    <% print_button = button_link("Print", :secondary,
+                                  scheduling_shift_lead_print_path(**shift_lead_all_params(filter_params)),
+                                  icon: "print", icon_type: :solid) %>
+    <% below_min = render("scheduling/shift_lead/below_min", report:) %>
+    <%# The filter bar's own margin is for a list right under it; the card has padding. %>
+    <div class="*:mb-0">
+      <%= render "scheduling/shift_lead/filters", leading: [picker, print_button, below_min],
+                                                  actions: render("scheduling/shift_lead/legend"),
+                                                  options: filter_options, filter_params:, shown:, total:,
+                                                  on_duty: report.on_duty? %>
+    </div>
+  <% else %>
+    <div class="flex flex-wrap items-center gap-2"><%= picker %></div>
+  <% end %>
+<% end %>

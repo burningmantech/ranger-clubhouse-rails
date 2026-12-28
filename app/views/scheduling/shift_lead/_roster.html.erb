@@ -1,12 +1,13 @@
-<%# locals: (title:, id:, section:, rangers:, total:, filter_params:, on_duty:) %>
+<%# locals: (title:, section:, rangers:, unstaffed:, legend:, total:, filter_params:, on_duty:, green_dots:) %>
 <%#
-  One roster, rendered twice: a ten-column table on a desktop, one block per
-  Ranger on a phone.
+  One roster, rendered twice: a table on a desktop, one block per
+  Ranger on a phone. Positions running with no one in them close the roster in
+  both, whatever it is sorted by.
 
-  Ten columns cannot be shown on a phone. Left as a table it measured 659-690px
+  Eight or nine columns cannot be shown on a phone. Left as a table it measured 659-690px
   inside a 315px container -- the reader saw under half a row, swiped sideways
   for the rest, and lost the headings on the way. Stacking every cell into a
-  labelled line (`ui_table responsive: true`) trades that for ten lines per
+  labelled line (`ui_table responsive: true`) trades that for nine lines per
   Ranger over a hundred Rangers. So the phone gets its own shape: the three
   things that identify a Ranger on their own lines, and the flags as chips.
 
@@ -18,48 +19,65 @@
   Troubleshooter -- are labelled chips beside the callsign rather than a tint on
   a cell, so they survive greyscale, colour blindness and a screen reader.
 %>
-<%= ui_section title, id: id, badge: shift_lead_roster_count(rangers, on_duty, total: total),
-               badge_color: :secondary do %>
-  <%# Nothing to order when there is nothing, or only one row, to order. %>
-  <% if total > 1 %>
-    <div class="flex justify-end mb-2">
-      <%= render "scheduling/shift_lead/sort_control", section: section, title: title,
-                 filter_params: filter_params %>
+<% counts = [shift_lead_roster_count(rangers, on_duty, total: total), *green_dots] %>
+<%= ui_section shift_lead_roster_title(title, counts), id: "shift-lead-#{section}" do %>
+  <% if legend.any? || total > 1 %>
+    <div class="flex flex-wrap items-baseline gap-2 mb-2">
+      <%# Its own legend rather than a pair in About This Report: the
+          positions differ by section and by shift. Folded, since it is read
+          once and would push the first Ranger off a phone. %>
+      <% if legend.any? %>
+        <%= ui_disclosure safe_join(["Position Legend", tag.span(" for #{title}", class: "sr-only")]),
+                          class: "grow basis-64" do %>
+          <ul class="columns-3xs">
+            <% legend.each do |short_title, full_title| %>
+              <li><strong><%= short_title %></strong><%= ": #{full_title}" unless short_title == full_title %></li>
+            <% end %>
+          </ul>
+        <% end %>
+      <% end %>
+      <%# Nothing to order when there is nothing, or only one row, to order. %>
+      <% if total > 1 %>
+        <%= render "scheduling/shift_lead/sort_control", section: section, title: title,
+                   filter_params: filter_params %>
+      <% end %>
     </div>
   <% end %>
 
-  <% if rangers.any? %>
-    <% start_heading, end_heading = shift_lead_roster_headings(on_duty) %>
+  <% if rangers.any? || unstaffed.any? %>
+    <% last_headings = shift_lead_roster_headings(on_duty) %>
 
-    <%# --- desktop: the full table, now using the width the rail used to take --- %>
+    <%# --- desktop: the full table ---
+        Fixed columns, set on the headings, so the three rosters line up down the
+        page; sized to their own content, each table drew its own grid. Positions /
+        Certifications takes what the others leave. --- %>
     <div class="hidden lg:block">
-      <%= ui_table full_width: true, striped: true, responsive: false do |t| %>
+      <%= ui_table full_width: true, striped: true, responsive: false, class: "table-fixed wrap-anywhere" do |t| %>
         <%= t.header do %>
-          <%= t.heading "Position" %>
-          <%= t.heading "Callsign" %>
-          <%= t.heading "Pronouns" %>
-          <%= t.heading "Gender" %>
-          <%= t.heading "Yrs", right: true %>
-          <%= t.heading "GTR", center: true %>
-          <%= t.heading "Veh", center: true %>
+          <%= t.heading "Position", class: "w-20" %>
+          <%= t.heading "Yrs", right: true, class: "w-11" %>
+          <%= t.heading "Callsign", class: "w-1/5" %>
+          <%= t.heading "Pronouns", class: "w-1/7" %>
+          <%= t.heading "Gender", center: true, class: "w-18" %>
+          <%= t.heading "Vehicle", center: true, class: "w-18" %>
           <%= t.heading "Positions / Certifications" %>
-          <%= t.heading start_heading, right: true %>
-          <%= t.heading end_heading, right: true %>
+          <% last_headings.each do |heading| %>
+            <%= t.heading heading, right: true, class: on_duty ? "w-20" : "w-28" %>
+          <% end %>
         <% end %>
         <%= t.body do %>
           <% rangers.each do |ranger| %>
             <%= t.row do %>
               <%= t.cell ranger.position_title %>
+              <%= t.cell ranger.years, right: true %>
               <%= t.row_header do %>
                 <div class="flex flex-wrap items-center gap-1">
-                  <%= render "scheduling/shift_lead/callsign", ranger: ranger %>
+                  <%= render "scheduling/shift_lead/callsign", ranger: %>
                 </div>
               <% end %>
               <%= t.cell value_or_dash(pronouns_format(ranger.person, true)) %>
-              <%= t.cell value_or_dash(ranger.gender) %>
-              <%= t.cell ranger.years, right: true %>
-              <%= t.cell shift_lead_vehicle_cell(ranger.gtr, "GTR"), center: true %>
-              <%= t.cell shift_lead_vehicle_cell(ranger.vehicle, "VEH"), center: true %>
+              <%= t.cell value_or_dash(ranger.gender), center: true %>
+              <%= t.cell shift_lead_vehicle_cell(ranger), center: true %>
               <%= t.cell do %>
                 <%= value_or_dash(ranger.positions.join(", ")) %>
                 <% if ranger.certifications.any? %>
@@ -79,9 +97,14 @@
                 <%= t.cell shift_lead_time(ranger.on_duty), right: true %>
                 <%= t.cell hour_minute_format(ranger.duration), right: true %>
               <% else %>
-                <%= t.cell "#{"<" if ranger.begins_day_before}#{shift_lead_time(ranger.begins)}", right: true %>
-                <%= t.cell "#{shift_lead_time(ranger.ends)}#{">" if ranger.ends_day_after}", right: true %>
+                <%= t.cell shift_lead_availability(ranger), right: true, class: "whitespace-nowrap" %>
               <% end %>
+            <% end %>
+          <% end %>
+          <% unstaffed.each do |position| %>
+            <%= t.row do %>
+              <%= t.cell position.position_title %>
+              <%= t.cell ui_badge("UNSTAFFED", :warning), colspan: 6 + last_headings.size %>
             <% end %>
           <% end %>
         <% end %>
@@ -89,9 +112,10 @@
     </div>
 
     <%# --- phone: one block per Ranger, same fields, no sideways scroll --- %>
-    <div class="lg:hidden rounded-box border border-base-300 divide-y divide-base-300">
+    <div class="lg:hidden rounded-box border border-base-300 divide-y divide-base-300
+                *:p-2 *:odd:bg-base-100 *:even:bg-base-200">
       <% rangers.each do |ranger| %>
-        <div class="p-2 odd:bg-base-100 even:bg-base-200">
+        <div>
           <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <%= render "scheduling/shift_lead/callsign", ranger: ranger %>
             <span class="text-sm text-stone-muted"><%= pluralize(ranger.years, "yr") %></span>
@@ -121,8 +145,14 @@
           </div>
         </div>
       <% end %>
+      <% unstaffed.each do |position| %>
+        <div>
+          <span class="font-semibold"><%= position.position_title %></span>
+          <%= ui_badge "UNSTAFFED", :warning %>
+        </div>
+      <% end %>
     </div>
-  <%# Two empty states, saying different things: the filters matched no one, or
+    <%# Two empty states, saying different things: the filters matched no one, or
       there was no one on this roster to begin with. One message for both leaves
       the reader unable to tell whether to clear a filter or pick another shift. %>
   <% elsif total.positive? %>
