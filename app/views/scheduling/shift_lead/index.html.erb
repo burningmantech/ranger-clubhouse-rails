@@ -32,7 +32,7 @@
 
 <% if @report %>
   <% shift_lead_visible_rosters(@rosters, @filter_params).each do |roster| %>
-    <%= render "scheduling/shift_lead/roster", **roster.except(:all), total: roster[:all].size,
+    <%= render "scheduling/shift_lead/roster", **roster,
                filter_params: @filter_params, on_duty: @report.on_duty?,
                green_dots: (shift_lead_green_dot_counts(@report) if roster[:section] == :dirt) %>
   <% end %>
