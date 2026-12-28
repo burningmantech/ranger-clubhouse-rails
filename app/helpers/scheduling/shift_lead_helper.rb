@@ -28,8 +28,8 @@ module Scheduling::ShiftLeadHelper
   VEHICLE_BOTH = "both"
   VEHICLE_BLACKLISTED = "blacklisted"
 
-  # Words, not the roster's codes: the table's ANY is the phone's VEH, and its
-  # GTR leaves out the insured, whom the protocol filter finds.
+  # Words, not the roster's codes: its GTR leaves out the insured, whom the
+  # protocol filter finds.
   VEHICLE_LABELS = {
     VEHICLE_GTR => "Signed the Vehicle Use Protocol",
     VEHICLE_VEH => "Has org insurance",
@@ -249,24 +249,13 @@ module Scheduling::ShiftLeadHelper
     end
   end
 
-  # The phone roster's answer to the Vehicle column, one badge per question.
-  #
-  # Both badges are always rendered, present or not: a chip shown only when the
-  # answer is yes asks the reader to read meaning into a missing chip, which is
-  # the absence-only failure the GD/TS chips were introduced to fix.
-  #
-  # The yes/no is carried by the badge's own TEXT, not by its icon: fa_icon sets
-  # aria-hidden on every icon it renders, and a title: on a span that already
-  # has text is not announced in browse mode -- so a bare "GTR" on both branches
-  # reads identically to a screen reader, leaving the distinction to colour
-  # alone. Below the lg breakpoint this block is the only rendering of the
-  # roster, so there is no table cell saying "-" to fall back on.
-  def shift_lead_vehicle_badge(status, label)
-    case status
-    when :blacklisted then ui_badge("#{label} -BL-", :error, icon: "ban", title: "Vehicle blacklisted")
-    when :yes then ui_badge(label, :success, icon: "check")
-    else ui_badge("No #{label}", :secondary, icon: "xmark")
-    end
+  # The phone roster as [position title, Rangers] pairs. In the report's own
+  # order each position heads its Rangers. Any other order mixes the positions,
+  # so the Rangers stay one list with no title. An unstaffed position is a title
+  # with no one under it.
+  def shift_lead_bands(rangers, unstaffed, grouped:)
+    rangers.group_by { |ranger| ranger.position_full_title if grouped }.to_a +
+      unstaffed.map { |position| [position.position_full_title, []] }
   end
 
   # The Availability column: how much of the shift period a sign-up covers.

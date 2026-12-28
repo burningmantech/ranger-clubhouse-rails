@@ -1,0 +1,31 @@
+<%# locals: (ranger:, grouped:) %>
+<%#
+  One Ranger on the phone roster. The two answers a shift lead scans for, how
+  much of the shift and which vehicle, keep to the right edge. The vehicle is
+  always answered, "none" included: an answer shown only when it is yes asks the
+  reader to read meaning into a gap.
+%>
+<% facts = [pluralize(ranger.years, "yr"), ranger.gender.presence, pronouns_format(ranger.person, true).presence].compact %>
+<% facts.unshift(tag.span(ranger.position_title, class: "font-semibold text-stone-emphasis")) unless grouped %>
+<li class="p-2 space-y-1 wrap-anywhere">
+  <div class="flex-center justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-1 font-semibold">
+      <%= render "scheduling/shift_lead/callsign", ranger: %>
+    </div>
+    <div class="shrink-0 tabular-nums"><%= shift_lead_window(ranger) %></div>
+  </div>
+  <div class="flex-center justify-between gap-3 text-stone-muted">
+    <div><%= safe_join(facts, " · ") %></div>
+    <div class="shrink-0">Vehicle <%= shift_lead_vehicle_cell(ranger) %></div>
+  </div>
+  <% if ranger.positions.any? || ranger.certifications.any? %>
+    <div>
+      <%= ranger.positions.join(", ") %>
+      <% ranger.certifications.each do |certification| %>
+        <span class="inline-block">
+          <%= fa_icon "award", :solid, class: "text-stone-icon", label: "Certification" %> <%= certification %>
+        </span>
+      <% end %>
+    </div>
+  <% end %>
+</li>

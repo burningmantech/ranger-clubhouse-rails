@@ -229,11 +229,53 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "#shift-lead-dirt .hidden.lg\\:block table"
     assert_select "#shift-lead-dirt .lg\\:hidden a", text: "Dusty"
-    # Both vehicle answers are always shown, never only the yesses: a chip that
-    # appears only when the answer is yes asks the reader to read meaning into a
-    # missing chip.
-    assert_select "#shift-lead-dirt .lg\\:hidden span.badge", text: /GTR/
-    assert_select "#shift-lead-dirt .lg\\:hidden span.badge", text: /VEH/
+    # The vehicle is always answered, never only the yesses: an answer shown only
+    # when it is yes asks the reader to read meaning into a gap.
+    assert_select "#shift-lead-dirt .lg\\:hidden li", text: /Vehicle\s+none/
+  end
+
+  test "the phone roster heads each position's Rangers with its full title and their count" do
+    create_slot(@troubleshooter, begins: @slot.begins, ends: @slot.ends)
+    create_green_dot("Verde")
+    create_ranger("Dusty")
+    create_ranger("Anvil")
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
+
+    assert_equal ["Dirt - Green Dot 1 scheduled", "Dirt 2 scheduled", "Troubleshooter UNSTAFFED"],
+                 css_select("#shift-lead-dirt .lg\\:hidden h3").map { |heading| heading.text.squish }
+    assert_equal [["Verde"], ["Anvil", "Dusty"]],
+                 css_select("#shift-lead-dirt .lg\\:hidden ul").map { |list| list.css("a").map(&:text).sort }
+    # The headings are the full titles, so the legend is left to the desktop.
+    assert_select "#shift-lead-dirt details.max-lg\\:hidden"
+  end
+
+  test "a filtered phone heading counts the Rangers shown out of the position's own" do
+    create_green_dot("Verde").update!(gender_identity: Gender::GENDER_CIS_FEMALE)
+    create_ranger("Fern", gender: Gender::GENDER_CIS_FEMALE)
+    create_ranger("Dusty")
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id, gender: "F")
+
+    assert_equal ["Dirt - Green Dot 1 scheduled", "Dirt 1 of 2 scheduled"],
+                 css_select("#shift-lead-dirt .lg\\:hidden h3").map { |heading| heading.text.squish }
+  end
+
+  # Any other order mixes the positions, so a heading over them would be wrong.
+  test "a sorted phone roster is one list, each Ranger naming their position" do
+    create_green_dot("Verde")
+    create_ranger("Dusty")
+    create_ranger("Zephyr")
+    sign_in_as(@admin)
+
+    get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id, sort_dirt: "callsign")
+
+    assert_select "#shift-lead-dirt .lg\\:hidden h3", false
+    assert_equal ["Dirt", "GD", "Dirt"],
+                 css_select("#shift-lead-dirt .lg\\:hidden li span.text-stone-emphasis").map(&:text)
+    assert_select "#shift-lead-dirt details:not(.max-lg\\:hidden)"
   end
 
   test "a qualified Green Dot gets a chip and an untrained one does not" do
@@ -693,13 +735,13 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
     create_ranger("Anvil")
     sign_in_as(@admin)
 
-    # Under a sort too: "TShoot" stays last whatever orders the Rangers.
+    # Under a sort too: Troubleshooter stays last whatever orders the Rangers.
     get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id, sort_dirt: "callsign")
 
     assert_select "#shift-lead-dirt tbody tr", count: 3
     assert_select "#shift-lead-dirt tbody tr:last-child td:first-child", text: "TShoot"
     assert_select "#shift-lead-dirt tbody tr:last-child span.badge-warning", text: "UNSTAFFED"
-    assert_select "#shift-lead-dirt .lg\\:hidden > div:last-child", text: /TShoot\s+UNSTAFFED/
+    assert_select "#shift-lead-dirt .lg\\:hidden > h3:last-child", text: /Troubleshooter\s+UNSTAFFED/
   end
 
   test "a section with no sign-ups at all still lists its unstaffed positions" do
@@ -1061,17 +1103,14 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href*=?]", "mode=%5B", count: 0
   end
 
-  # fa_icon is aria-hidden and a title: on a span with text is not announced, so
-  # a bare "GTR" on both branches leaves the yes/no to colour alone -- and below
-  # lg this block is the only rendering of the roster.
-  test "the phone roster says the vehicle answer in words" do
+  # Below lg there is no column heading to say what "GTR" or "none" answers.
+  test "the phone roster names the vehicle answer" do
     create_ranger("Signer", motorpool: true)
     sign_in_as(@admin)
 
     get scheduling_shift_lead_path(year: YEAR, slot_id: @slot.id)
 
-    assert_select "#shift-lead-dirt .lg\\:hidden span.badge", text: "GTR"
-    assert_select "#shift-lead-dirt .lg\\:hidden span.badge", text: "No VEH"
+    assert_select "#shift-lead-dirt .lg\\:hidden li", text: /Vehicle\s+GTR/
   end
 
   # A shift no one signed up for is not a filter miss, and blaming the filters

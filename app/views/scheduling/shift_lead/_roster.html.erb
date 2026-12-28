@@ -1,15 +1,17 @@
-<%# locals: (title:, section:, rangers:, unstaffed:, legend:, total:, filter_params:, on_duty:, green_dots:) %>
+<%# locals: (title:, section:, all:, rangers:, unstaffed:, legend:, filter_params:, on_duty:, green_dots:) %>
 <%#
   One roster, rendered twice: a table on a desktop, one block per
-  Ranger on a phone. Positions running with no one in them close the roster in
-  both, whatever it is sorted by.
+  Ranger on a phone, under a heading for each position. Positions running with
+  no one in them close the roster in both, whatever it is sorted by.
 
   Eight or nine columns cannot be shown on a phone. Left as a table it measured 659-690px
   inside a 315px container -- the reader saw under half a row, swiped sideways
   for the rest, and lost the headings on the way. Stacking every cell into a
   labelled line (`ui_table responsive: true`) trades that for nine lines per
-  Ranger over a hundred Rangers. So the phone gets its own shape: the three
-  things that identify a Ranger on their own lines, and the flags as chips.
+  Ranger over a hundred Rangers. So the phone gets its own shape, chosen from
+  its mockup 2026-12-28: a position is said once, over the Rangers standing it,
+  with how many they are ("2 of 10" while a filter hides some). Sorted any other way the positions mix, so there each
+  Ranger names their own and the legend comes back.
 
   Both renderings carry the same fields. Nothing is behind a tap, because the
   questions this roster answers -- is there a qualified Green Dot, who can take
@@ -19,16 +21,20 @@
   Troubleshooter -- are labelled chips beside the callsign rather than a tint on
   a cell, so they survive greyscale, colour blindness and a screen reader.
 %>
-<% counts = [shift_lead_roster_count(rangers, on_duty, total: total), *green_dots] %>
+<% grouped = filter_params[:"sort_#{section}"] == Scheduling::ShiftLeadHelper::SORT_DEFAULT %>
+<% total = all.size %>
+<% position_totals = all.map(&:position_full_title).tally %>
+<% counts = [shift_lead_roster_count(rangers, on_duty, total:), *green_dots] %>
 <%= ui_section shift_lead_roster_title(title, counts), id: "shift-lead-#{section}" do %>
   <% if legend.any? || total > 1 %>
     <div class="flex flex-wrap items-baseline gap-2 mb-2">
       <%# Its own legend rather than a pair in About This Report: the
           positions differ by section and by shift. Folded, since it is read
-          once and would push the first Ranger off a phone. %>
+          once and would push the first Ranger off a phone. A phone's position
+          headings are the full titles, so under them it has nothing to add. %>
       <% if legend.any? %>
         <%= ui_disclosure safe_join(["Position Legend", tag.span(" for #{title}", class: "sr-only")]),
-                          class: "grow basis-64" do %>
+                          class: class_names("grow basis-64", "max-lg:hidden": grouped) do %>
           <ul class="columns-3xs">
             <% legend.each do |short_title, full_title| %>
               <li><strong><%= short_title %></strong><%= ": #{full_title}" unless short_title == full_title %></li>
@@ -111,45 +117,27 @@
       <% end %>
     </div>
 
-    <%# --- phone: one block per Ranger, same fields, no sideways scroll --- %>
-    <div class="lg:hidden rounded-box border border-base-300 divide-y divide-base-300
-                *:p-2 *:odd:bg-base-100 *:even:bg-base-200">
-      <% rangers.each do |ranger| %>
-        <div>
-          <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <%= render "scheduling/shift_lead/callsign", ranger: ranger %>
-            <span class="text-sm text-stone-muted"><%= pluralize(ranger.years, "yr") %></span>
-          </div>
-
-          <div class="text-base text-stone-emphasis">
-            <span class="font-semibold"><%= ranger.position_title %></span>
-            &middot; <%= shift_lead_window(ranger) %>
-          </div>
-
-          <% details = [pronouns_format(ranger.person, true).presence, ranger.gender.presence].compact %>
-          <% if details.any? %>
-            <div class="text-sm text-stone-muted"><%= details.join(" · ") %></div>
-          <% end %>
-
-          <div class="mt-1 flex flex-wrap items-center gap-1">
-            <%= shift_lead_vehicle_badge(ranger.gtr, "GTR") %>
-            <%= shift_lead_vehicle_badge(ranger.vehicle, "VEH") %>
-            <% if ranger.positions.any? %>
-              <span class="text-stone-emphasis"><%= ranger.positions.join(", ") %></span>
+    <%# --- phone: Rangers under their positions, same fields, no sideways scroll --- %>
+    <div class="lg:hidden rounded-box border border-base-300 divide-y divide-base-300 overflow-hidden">
+      <% shift_lead_bands(rangers, unstaffed, grouped:).each do |position_title, group| %>
+        <% if position_title %>
+          <h3 class="heading-title text-heading flex-center justify-between gap-2 bg-base-300 px-2 py-1.5">
+            <%= position_title %>
+            <% if group.any? %>
+              <% standing = position_totals[position_title] %>
+              <span class="shrink-0 tabular-nums"><%= group.size %><%= " of #{standing}" if group.size < standing %><span class="sr-only"> <%= on_duty ? "on duty" : "scheduled" %></span></span>
+            <% else %>
+              <%= ui_badge "UNSTAFFED", :warning %>
             <% end %>
-            <% ranger.certifications.each do |certification| %>
-              <span class="text-stone-emphasis whitespace-nowrap">
-                <%= fa_icon "award", :solid, class: "text-stone-icon", label: "Certification" %> <%= certification %>
-              </span>
+          </h3>
+        <% end %>
+        <% if group.any? %>
+          <ul class="divide-y divide-base-300">
+            <% group.each do |ranger| %>
+              <%= render "scheduling/shift_lead/phone_ranger", ranger:, grouped: %>
             <% end %>
-          </div>
-        </div>
-      <% end %>
-      <% unstaffed.each do |position| %>
-        <div>
-          <span class="font-semibold"><%= position.position_title %></span>
-          <%= ui_badge "UNSTAFFED", :warning %>
-        </div>
+          </ul>
+        <% end %>
       <% end %>
     </div>
     <%# Two empty states, saying different things: the filters matched no one, or
