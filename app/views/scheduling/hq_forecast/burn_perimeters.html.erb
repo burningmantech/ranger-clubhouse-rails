@@ -20,7 +20,7 @@
 <% if @burns.any? %>
   <%# Out of the hero: the legend, and the one link a table cell does not
       announce. %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>What are the highlighted periods?</dt>
       <dd>Highlighted periods have an HQ shift scheduled but no lead, short, or window on duty.</dd>

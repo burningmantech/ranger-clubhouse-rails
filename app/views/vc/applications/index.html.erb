@@ -16,7 +16,7 @@
     shows whether or not the year has applications: under the stat row when
     there is one, above the empty state when there is not. %>
 <% about_card = capture do %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>What is my assignment id?</dt>
       <dd>

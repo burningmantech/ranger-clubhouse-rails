@@ -11,7 +11,8 @@ module UiComponents
     INLINE_SUMMARY_BASE = "cursor-pointer min-h-9 py-2"
 
     # disclosure-card is a hook, not a style: components/disclosure.css reads it
-    # to leave a closed explanation card off a printed page.
+    # to leave a closed instruction-list card (such as Line Formats) off a
+    # printed page.
     CARD_WRAPPER_BASE = "disclosure-card rounded-base border border-line"
     CARD_SUMMARY_BASE = "cursor-pointer list-none [&::-webkit-details-marker]:hidden px-4 py-3"
     CARD_SUMMARY_LAYOUT = "flex items-center justify-between gap-3"

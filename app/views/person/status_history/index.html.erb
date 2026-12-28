@@ -15,7 +15,7 @@
 
 <%# The caveat, out of the hero -- and only while there are rows it applies to. %>
 <% if @history.any? %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>How far back is it reliable?</dt>
       <dd><%= reliability_note %></dd>

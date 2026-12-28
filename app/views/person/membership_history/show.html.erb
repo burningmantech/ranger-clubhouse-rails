@@ -15,7 +15,7 @@
   <%= ui_empty_state "No team memberships or position grants are on record for #{@person.callsign}. Teams and positions held before #{membership_tracking_began} were never recorded here.",
                      icon: "clock-rotate-left", icon_type: :solid %>
 <% else %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>How far back does it go?</dt>
       <dd>Team and position changes have been recorded since <%= membership_tracking_began %>. Anything held before then reads “<%= membership_before_tracking_label %>” in place of a start date.</dd>

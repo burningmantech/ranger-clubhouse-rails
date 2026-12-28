@@ -45,10 +45,8 @@ This design system uses priority markers to indicate rule severity:
 laid open as a group of `dropdown_item` links beside the facts, chosen from its mockup 2026-11-23),
 the People Location Map's Google map and count bubbles (`people/location_map/_map`,
 `location_map_controller.js`, chosen from its mockup 2026-12-20), and the Shift Lead Report's report bar
-(`scheduling/shift_lead/_report_bar`: it has no `ui_stat_row`, and its
-About This Report is a slide-out in place of the collapsed card, chosen from its mockup 2026-12-27) stay as
-one-off markup. Each becomes a
-helper on its second use.
+(`scheduling/shift_lead/_report_bar`: it has no `ui_stat_row`, chosen from its mockup 2026-12-27) stay as
+one-off markup. Each becomes a helper on its second use.
 
 ---
 
@@ -120,7 +118,7 @@ needed.
 
 Anything longer than a sentence — background, caveats, eligibility rules, and
 especially step-by-step instructions — goes in the main content: usually the one
-collapsed card described below; a full page of instructions on a page the reader
+`ui_about` slide-out described below; a full page of instructions on a page the reader
 operates takes a `ui_section` at the foot, announced from the top per the Help Section &
 FAQ Pattern.
 
@@ -152,17 +150,18 @@ Move the instructions down instead:
 <% end %>
 ```
 
-### Where a Rule or a How-To Goes: the Collapsed Card
+### Where a Rule or a How-To Goes: the About Slide-Out
 
 A foot-of-page section with a top link is for a page of instructions. For the usual
-case — the rules, legends, caveats and how-tos that explain a page — the house pattern is
-**one collapsed `ui_disclosure` card per page**, holding an `instruction-list` in which each
-sentence answers a short question:
+case — the rules, legends, caveats and how-tos that explain a page — the house pattern
+(owner's ruling, 2026-12-27) is **one `ui_about` slide-out per page**: a ghost button with
+an information icon that opens a slide-out from the right, holding an `instruction-list` in
+which each sentence answers a short question:
 
 ```erb
 <%= ui_stat_row do %> … <% end %>
 
-<%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+<%= ui_about "About This Report" do %>
   <dl class="instruction-list">
     <dt>Where are the radios?</dt>
     <dd>Handheld radios are left out by default; choose Radio in the filters to include them.</dd>
@@ -177,74 +176,78 @@ sentence answers a short question:
   controls decide it: a page with a control that changes a row it lists, acts on a selection
   of them, or adds to them (a row's Revoke, a bulk Convert, Print Selected, a New Reserved
   Handle button) is one the reader operates. Any other page is a report or a log — whatever
-  its card holds, wherever its rows lead (a drill-down, an Edit), and even when one button
+  it holds, wherever its rows lead (a drill-down, an Edit), and even when one button
   tidies the whole list (the Request Log's "Delete Old Entries"), which acts on no row and
   no selection.
-- **`variant: :card`, never the inline default.** Both clear the 36px touch floor, but the
-  inline summary is a line of text with a small triangle, which reads as a detail of the
-  content around it. The card's summary is boxed, 48px, with a chevron — a control for the
-  whole page — and the call site carries nothing but the one-token `my-4`.
+- **`ui_about`, never `ui_disclosure`.** The helper builds in the ghost button, the
+  `circle-info` icon, the fixed `"page-about"` id (so a page has at most one), and the
+  `my-4` wrapper margin. Pass `class:` to replace `my-4`, or `class: nil` to drop it when
+  the button sits inside a bar or a side column (Shift Lead's report bar, photo crop).
+  Never put it inside an element that is hidden at some widths, because an open slide-out
+  hidden by a resize blocks the page. `ui_disclosure` stays for other folds (Report
+  Parameters, Event Categories, Line Formats beside a text box, notes and history lists).
 - **It sits where the explanation is needed**: under the stat row and above the filter bar
   on a report; above the board or the form on a page the reader operates; never inside a
   `ui_section`. With no stat row it sits directly under the hero, after any picker that swaps
   what the page reports on (a shift, a period); a form of report parameters counts as the
   filter bar. Under a stat row it shares the stat row's branch — that is placement, not a
   guard.
-- **Guard it on the page's rows**: the card, when a legend for rows is all it holds
-  (`<% if @total.positive? %>`) — a card whose every pair explains the table, be it a row, a
-  column or a cell, counts as one; the pair, when the legend sits among reference pairs
+- **Guard it on the page's rows**: the slide-out, when a legend for rows is all it holds
+  (`<% if @total.positive? %>`) — a slide-out whose every pair explains the table, be it a
+  row, a column or a cell, counts as one; the pair, when the legend sits among reference pairs
   (`<%= render "summary_legend" if @total_count.positive? %>`). Either guard reads the
   page's rows, not the filtered view's, or a filter that matches nothing takes the
   explanation from above its own bar. A pair that applies in only one state keeps its own
-  condition, unless the branch the card sits in already implies it. Reference data and a
+  condition, unless the branch the slide-out sits in already implies it. Reference data and a
   rule about what belongs on a list (it matters most while the list is empty) stay
   unguarded, and so does a column definition that sits among them.
 - **Bare `class="instruction-list"`**, no classes on `<dt>` or `<dd>`, no "Q:"/"A:" in the
   copy (`accessibility.css` draws them). The answer is plain prose; a sentence moved into
-  the card keeps its wording wherever it still reads as an answer — less whatever the hero
+  the slide-out keeps its wording wherever it still reads as an answer — less whatever the hero
   already says: an answer does not open with the hero's sentence. The question is short and
   in sentence case. One that quotes a label the page prints (a heading, a column, a button)
   reads it from where the page prints it — a constant, or a template local both read — so
   the two cannot drift.
-- **Closed by default.** `open: true` exists for a page where the explanation must not be
-  missed; none uses it — a disclosure that is always open is just a box. On paper a closed
-  card is left out, and one the reader opened prints open (`components/disclosure.css`).
-- **On a report or a log, the card is the only home for an explanation.** A counting rule, a
-  definition, a legend, a how-to and a note about one section all go in it; no Q&A list,
-  explanatory paragraph or info callout of reference is left in the body. A legend is a pair
-  like any other, with its samples in the `<dd>` (a lone icon may sit in the question that
-  asks about it); one that two pages share is a partial holding the pair, rendered inside
+- **Never prints.** Neither the button nor the slide-out appears on paper (`print:hidden` is
+  built into `ui_about`, replacing the 2026-10-02 print rule for disclosure cards).
+- **On a report or a log, the slide-out is the only home for an explanation.** A counting
+  rule, a definition, a legend, a how-to and a note about one section all go in it; no Q&A
+  list, explanatory paragraph or info callout of reference is left in the body. A legend is a
+  pair like any other, with its samples in the `<dd>` (a lone icon may sit in the question
+  that asks about it); one that two pages share is a partial holding the pair, rendered inside
   each page's own list. A note about one section becomes a pair whose question names the
   section ("Who is under “Resolve first”?"), because the answer does not sit under its
-  heading. An icon whose only explanation is in the card says its meaning itself: `fa_icon …
-  label:` gives it a tooltip and a screen-reader sentence; the legend's pair carries the
-  label's own words and reads whole with the sample left out, since a screen reader skips it
-  ("Bounced: …"). A `title:` is no home either, on a heading or a figure: what it says is
-  said in the card too, both reading one local (Training Capacity, On Duty).
+  heading. An icon whose only explanation is in the slide-out says its meaning itself:
+  `fa_icon … label:` gives it a tooltip and a screen-reader sentence; the legend's pair
+  carries the label's own words and reads whole with the sample left out, since a screen
+  reader skips it ("Bounced: …"). A `title:` is no home either, on a heading or a figure: what
+  it says is said in the slide-out too, both reading one local (Training Capacity, On Duty).
 - **What stays visible is a message, not reference**: a warning or an error, a privacy
   notice, a notice that appears only in one state of the data or of the reader (a prior year,
   a restricted scope, a truncated list, a missing setting), a count, a caption on one
   figure, an empty state, and a hint about one filter or form field, which is `help_text:`
   on the field on either kind of page. A sentence that explains one figure, icon or column
   in one state is still reference — a pair on that condition; it stays visible only when it
-  changes what the whole page is showing. Folding never takes the page's subject out of
-  sight: the year or period a report covers stays in the hero's sentence or the count line.
-  How far back a log or a history goes — its retention, the date it starts — is said again
-  by the empty state, where it may be the whole reason nothing is listed.
+  changes what the whole page is showing. Putting reference in a slide-out never takes the
+  page's subject out of sight: the year or period a report covers stays in the hero's sentence
+  or the count line. How far back a log or a history goes — its retention, the date it
+  starts — is said again by the empty state, where it may be the whole reason nothing is
+  listed.
 - **On a page the reader operates**, a sentence **joins** a visible list, callout or
-  section that fits instead of starting a card beside it. A consequence of the page's action
-  stays visible as a `ui_callout_box :warning` or `:info` beside the action. A form page may keep
-  the Q&A that explains its form open, in a `ui_section` above the form, and the steps of one
-  action may sit in an info callout beside it.
+  section that fits instead of starting a slide-out beside it. A consequence of the page's
+  action stays visible as a `ui_callout_box :warning` or `:info` beside the action. A form
+  page may keep the Q&A that explains its form open, in a `ui_section` above the form, and the
+  steps of one action may sit in an info callout beside it.
 
 Reference implementations: `app/views/asset_management/asset_history/index.html.erb`, and
-`app/views/ticketing/access_documents/index.html.erb` for a card that holds a legend with
-samples.
+`app/views/ticketing/access_documents/index.html.erb` for a slide-out that holds a legend
+with samples.
 
 **Verification**: No global test scans static ERB `hero_panel` descriptions — check the
 one-sentence rule by hand on every view. Data-driven descriptions are guarded where their data
-lives, and a report card or pair on a condition is asserted in the page's controller test
-through `ReportCardTestHelper`.
+lives. `test/views/about_slide_out_test.rb` fails if any view passes either label to
+`ui_disclosure`, and a page's About slide-out or conditional pair is asserted in its
+controller test through `ReportCardTestHelper` (`assert_report_card`, `card_answer`).
 
 **See**: `design-layouts` > Help Section & FAQ Pattern; `design-content` for
 `instruction-list`; `design-components` > Hero Panels.

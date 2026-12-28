@@ -25,7 +25,7 @@
     <%= ui_stat_box @rows.size.to_s, "Surveys", icon: "square-poll-vertical", icon_type: :solid %>
   <% end %>
 
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>Who leaves feedback?</dt>
       <dd>Trainees after a session you taught, fellow trainers after a session you taught together, mentees after a shift you mentored, and Alphas after their Alpha shift.</dd>

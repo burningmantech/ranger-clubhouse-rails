@@ -189,6 +189,19 @@
 }
 
 /*
+ * A slide-out (ModalHelper, placement: "end") is as tall as the screen
+ * (h-dvh). Inside the zoomed shell every length is drawn larger, 100dvh
+ * included, so the height divides by --zoom — as components/review-pane.css
+ * does — rather than running past the bottom edge.
+ *
+ * This file is imported unlayered, which is why this rule wins over the
+ * h-dvh utility.
+ */
+.hq-shell .modal-end > .modal-box {
+    height: calc(100dvh / var(--zoom, 1));
+}
+
+/*
  * The mailbox (common/messages/_workspace, the Mail Desk) inside the shell.
  * Its list column is 40% of what the summary column and the sidebar leave,
  * which is under 20rem from lg up to about 1210px: 245px at 1024, 308px at

@@ -274,6 +274,16 @@ class Vc::PhotosReviewControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Delete this photo?", response.body
   end
 
+  test "crop page renders the slide-out without a hidden ancestor" do
+    photo = create_photo
+    photo.original.attach(io: StringIO.new("fake image data"), filename: "photo.jpg", content_type: "image/jpeg")
+    sign_in_as(@vc)
+    get vc_photos_review_crop_path(photo)
+    assert_response :success
+    assert_select "dialog#page-about", count: 1
+    assert_select ".hidden dialog#page-about", count: 0
+  end
+
   test "crop redirects back to the queue for a non-pending photo" do
     photo = create_photo(status: PersonPhoto::APPROVED)
     sign_in_as(@vc)

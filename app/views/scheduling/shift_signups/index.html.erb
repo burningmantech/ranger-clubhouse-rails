@@ -32,7 +32,7 @@
   <%# A legend for rows is all the card holds, so it shares their branch: the
       page's rows, not the filtered ones, or a filter that matched nothing
       would take the card away from above its own bar. %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <%= render "legend", subject: "position" %>
     </dl>

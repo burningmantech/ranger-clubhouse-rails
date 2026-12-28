@@ -307,18 +307,6 @@ module Scheduling::ShiftLeadHelper
     safe_join([title, tag.span(safe_join([*others, last], " "), class: "block lg:inline")], " ")
   end
 
-  # A button and the slide-out it opens, the way the filter bar draws its own.
-  def shift_lead_slide_out(id, title, label, variant, icon: nil, **options, &block)
-    tag.div(data: { controller: "dialog" }) do
-      safe_join([
-                  button_action(label, variant, **options, icon:, icon_type: :solid,
-                                                aria: { haspopup: "dialog", controls: id },
-                                                data: { action: "dialog#open" }),
-                  modal(id:, placement: "end", on_demand: true) { |m| m.title(title) + m.body(&block) }
-                ])
-    end
-  end
-
   # Whether the printed legend needs its wide columns: cut to the narrow ones, two
   # of its titles would read the same ("Deep Desert Patrol D", "... L").
   def shift_lead_legend_wide?(legend)

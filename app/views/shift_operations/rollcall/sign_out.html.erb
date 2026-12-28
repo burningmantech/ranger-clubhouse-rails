@@ -23,7 +23,7 @@
 
 <%# Under the hero, and only once there is a roster for it to be about. %>
 <% if @groups.any? && @group %>
-  <%= ui_disclosure "How This Page Works", variant: :card, class: "my-4" do %>
+  <%= ui_about "How This Page Works" do %>
     <dl class="instruction-list">
       <dt>Tapped someone by mistake?</dt>
       <dd>Tap them again to put them back on shift.</dd>

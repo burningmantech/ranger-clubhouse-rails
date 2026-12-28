@@ -507,21 +507,20 @@ does, in a single sentence, in the panel's own style (no classes, no status colo
 has one except a new or edit form page, whose title already says what it does. The title may
 carry a status or a badge beside the words. The person page's hero (`person/_hero`) is the one
 exception: an identity strip whose description holds badges, name and pronouns, not a sentence. Longer explanations, caveats, and step-by-step
-instructions go in the main content: usually the collapsed card below; a full page of
+instructions go in the main content: usually the `ui_about` slide-out below; a full page of
 instructions on a page the reader operates takes a `ui_section` at the foot, linked from
 the top per `design-layouts` > Help Section & FAQ Pattern. See `design-rules` > Hero
 Panel Description Rule.
 
 The usual home for a rule, legend or how-to that would have been the hero's second
-sentence is one collapsed card under the stat row — `ui_disclosure … variant: :card,
-class: "my-4"` holding an `instruction-list`, labelled "About This Report" on a report or a
-log, or "How This Page Works" on a page the reader operates (the page's controls decide which
-— `design-rules`). The card variant is required: boxed,
-with a chevron, it reads as a control for the whole page; the inline summary is a line of
-text. On a report or a log the same card holds every other explanation the page has —
-legends and notes about one section included — in place of a visible list, info callout or
-paragraph; warnings, privacy notices and notices about one state of the data stay visible.
-Reference:
+sentence is one `ui_about` slide-out under the stat row — `ui_about "About This Report"` on
+a report or a log, or `ui_about "How This Page Works"` on a page the reader operates (the
+page's controls decide which — `design-rules`), holding an `instruction-list`. The helper
+builds in the ghost button, `circle-info` icon, `"page-about"` id, `my-4` margin (`class:`
+replaces it, `class: nil` drops it) and `print:hidden`. On a report or a log the same
+slide-out holds every other explanation the page has — legends and notes about one section
+included — in place of a visible list, info callout or paragraph; warnings, privacy notices
+and notices about one state of the data stay visible. Reference:
 `app/views/asset_management/asset_history/index.html.erb`, and
 `app/views/ticketing/access_documents/index.html.erb` for a legend with samples; the full
 pattern and its placement rules are in `design-rules` > Where a Rule or a How-To Goes. No
@@ -596,9 +595,16 @@ another.
 The title is `modal-title-text` (`text-xl font-semibold`). Two dialogs open themselves instead of
 through the `modal` controller: the on-demand `dialog_controller.js` (search, the mega menu) and the
 HQ wizard (`hq_wizard_controller.js`). A new dialog uses `ModalHelper`. `placement: "end"` makes it a
-slide-out: a full-height panel from the right with its title pinned, for a long list to read and for
-the filter bar's form; any other form stays a centred dialog. `on_demand: true` is for a dialog that is
-part of the page and waits for a button (`dialog#open`).
+slide-out: a full-height panel from the right with its title pinned, for a long list to read, page
+explanations, and the filter bar's form; any other form stays a centred dialog. `on_demand: true` is
+for a dialog that is part of the page and waits for a button (`dialog#open`).
+
+**Slide-out helpers** (`UiComponents::UiSlideOutHelper`, `app/helpers/ui_components/ui_slide_out_helper.rb`):
+`ui_slide_out(id, title, label, variant, icon: nil, wrapper_class: nil, **options)` pairs a button
+with the `modal(placement: "end", on_demand: true)` it opens (e.g. Shift Lead's Below Minimum list).
+`ui_about(label, **options)` wraps it for a page's one explanation ("About This Report" or "How This
+Page Works") with fixed id `"page-about"`, `:ghost`, `circle-info`, `print:hidden`, and `my-4`
+(`class:` replaces `my-4`, `class: nil` drops it).
 
 **PREFERRED for Turbo form dialogs:** `modal_dialog` folds the
 `turbo_frame_tag "modal"` wrapper, the chrome (`close_button: false`), and the
@@ -807,8 +813,9 @@ The list is generated from the font (`node bin/fontawesome_regular_icons.js`), n
 **`label:` for an icon that speaks for itself.** Every icon is `aria-hidden`, so a mark with
 no words beside it — a ban icon in a table row — needs its meaning said some other way.
 `label:` sets the `title` (a tooltip for a pointer) and appends the label as an `sr-only`
-sentence. It is required on every such icon, wherever its explanation lives (the page's card, a
-visible legend, or nowhere): an `sr-only` name alone leaves a sighted reader with the icon only.
+sentence. It is required on every such icon, wherever its explanation lives (the page's About
+slide-out, a visible legend, or nowhere): an `sr-only` name alone leaves a sighted reader with the
+icon only.
 Never hand-write the `title:` + `<span class="sr-only">` pair; leave `label:` off an icon that
 only decorates the words next to it.
 
@@ -860,7 +867,7 @@ typed marker (`—`, `•`, `*`) are a list: write the `<ul>`, not the marker.
 
 Consult `docs/UI-COMPONENTS.md` for full option tables on these existing helpers before inventing markup:
 
-- **Disclosures (`ui_disclosure`, `app/helpers/ui_components/ui_disclosure_helper.rb`):** Native `<details>`/`<summary>`. Default `:inline` (bare 36px summary — never add `flex`, never `text-sm`) or `variant: :card` (boxed 48px summary with chevron, optional `subtitle:`, required for `"About This Report"` / `"How This Page Works"` cards). Add `data: { controller: "disclosure-fields", action: "toggle->disclosure-fields#sync" }` when inputs inside a closed disclosure must be disabled on submit.
+- **Disclosures (`ui_disclosure`, `app/helpers/ui_components/ui_disclosure_helper.rb`):** Native `<details>`/`<summary>`. Default `:inline` (bare 36px summary — never add `flex`, never `text-sm`) or `variant: :card` (boxed 48px summary with chevron, optional `subtitle:`, for Report Parameters, Event Categories, Line Formats beside a text box, notes, and history lists — never `"About This Report"` / `"How This Page Works"`, which use `ui_about`). Add `data: { controller: "disclosure-fields", action: "toggle->disclosure-fields#sync" }` when inputs inside a closed disclosure must be disabled on submit.
 - **Accordions (`ui_accordion`, `app/helpers/ui_components/ui_accordion_helper.rb`):** DaisyUI collapse-arrow accordion (`open:`, `unstyled:`).
 - **Section Subheadings (`ui_subheading`, `app/helpers/ui_components/ui_section_helper.rb`):** `<h3 class="heading-title ...">` inside a `ui_section` (string or block with badge).
 - **Drill-Down Rows (`ui_drill_down_row`, `app/helpers/ui_components/ui_drill_down_row_helper.rb`):** `ui_drill_down_row(url, title, meta: nil, figures: nil, badges: nil, blocked: false)` — category index rows (`meta:` or `figures: [[count, label], ...]`, never both; `blocked: true` renders an `aria-disabled` div with the block explaining why).

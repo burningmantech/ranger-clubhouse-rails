@@ -19,7 +19,7 @@
     the empty state was measured against as much as the sections, and in the
     populated branch it belongs under the stat row like every report's card. %>
 <% about_this_report = capture do %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>What are the limits?</dt>
       <%# Said as two named limits rather than folded into a sentence: either can

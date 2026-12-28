@@ -26,7 +26,7 @@
 
 <%# The legend, out of the hero -- and only when there is a grid for it to read. %>
 <% if @report.any? %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>What does a dash mean?</dt>
       <dd>

@@ -8,7 +8,7 @@
                title: "Edit #{@format.title} Format",
                back_to: ["TRS Formats", ticketing_trs_formats_path] %>
 
-<%= ui_disclosure "How This Page Works", variant: :card, class: "my-4" do %>
+<%= ui_about "How This Page Works" do %>
   <dl class="instruction-list">
     <dt>What goes in CSV Header?</dt>
     <dd>The header exactly as the vendor's template spells it. TRS matches it to the character, so keep its capitals, its spacing and a literal <code>&amp;amp;</code>.</dd>

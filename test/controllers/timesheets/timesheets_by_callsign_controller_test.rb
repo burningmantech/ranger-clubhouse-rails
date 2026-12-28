@@ -245,8 +245,8 @@ class Timesheets::TimesheetsByCallsignControllerTest < ActionDispatch::Integrati
     assert_select "div", text: "5:00"
     assert_select "div", text: "2:00"
     assert_report_card
-    assert_select "details dd", text: /do not count toward provisions and appreciations/
-    # The sentence is folded away, so the one marked row says it for itself.
+    assert_select "dialog#page-about dd", text: /do not count toward provisions and appreciations/
+    # The sentence is in the slide-out, so the one marked row says it for itself.
     assert_select "td i.fa-ban[title='Does not count toward provisions']", count: 1
     assert_select "td span.sr-only", text: "Does not count toward provisions.", count: 1
   end

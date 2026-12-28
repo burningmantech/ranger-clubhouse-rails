@@ -52,11 +52,11 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "body", text: /Driving Privileges/i
-    assert_select "details summary", text: /How This Page Works/
-    assert_select "details", text: /valid Burning Man driving permit/
-    assert_select "details", text: /sign-up-eligible position/
-    assert_select "details dt", text: "Why authorize someone who is already authorized automatically?"
-    assert_select "details dd", text: /Personal Vehicle Requests can always be authorized this way\./
+    assert_select "button[aria-controls=page-about]", text: /How This Page Works/
+    assert_select "dialog#page-about", text: /valid Burning Man driving permit/
+    assert_select "dialog#page-about", text: /sign-up-eligible position/
+    assert_select "dialog#page-about dt", text: "Why authorize someone who is already authorized automatically?"
+    assert_select "dialog#page-about dd", text: /Personal Vehicle Requests can always be authorized this way\./
 
     assert_select "input[name='person_event[org_vehicle_insurance]']", count: 0
     assert_select "input[name='person_event[mvr_eligible]']", count: 0

@@ -299,7 +299,7 @@ This applies to:
 ## Q&A Style Content Pattern
 
 Replace paragraphs with scannable Q&A format using `instruction-list`. On a report or a
-log the list goes inside the page's one collapsed card, never visible in the body
+log the list goes inside the page's one `ui_about` slide-out, never visible in the body
 (`design-rules` > Where a Rule or a How-To Goes); the visible form below is for forms and
 pages the reader operates:
 

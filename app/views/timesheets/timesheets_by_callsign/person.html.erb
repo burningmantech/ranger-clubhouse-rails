@@ -32,7 +32,7 @@
     carries the mark. Without it "Hours toward provisions" is an unexplained
     smaller number in the box above. %>
 <% unless @detail.entries.all? { |entry| entry.position&.count_hours } %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <dt>What does the ban icon <%= fa_icon "ban", :solid, class: "icon-warning" %> mean?</dt>
       <%# "a position marked", not "this position": the table holds many
@@ -88,8 +88,8 @@
           <%= t.cell entry.position&.title %>
           <%= t.cell right: true do %>
             <% unless entry.position&.count_hours %>
-              <%# The sentence that explains the mark is folded away in the card
-                  above, so the mark says what it means itself. %>
+              <%# The sentence that explains the mark is in the slide-out above,
+                  so the mark says what it means itself. %>
               <%= fa_icon "ban", :solid, class: "icon-warning",
                           label: "Does not count toward provisions" %>
             <% end %>

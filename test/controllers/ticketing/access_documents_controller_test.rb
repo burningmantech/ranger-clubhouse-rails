@@ -164,7 +164,7 @@ class Ticketing::AccessDocumentsControllerTest < ActionDispatch::IntegrationTest
     %w[Claimed Banked Submitted Qualified Missing].each do |encoding|
       assert_includes legend, encoding, "legend does not explain #{encoding}"
     end
-    # The legend is folded away, so the row's badge names its status to a
+    # The legend is in the slide-out, so the row's badge names its status to a
     # pointer as well as to a screen reader.
     assert_select "tbody span[title='#{AccessDocument::CLAIMED}'] span.sr-only",
                   text: "(#{AccessDocument::CLAIMED})"

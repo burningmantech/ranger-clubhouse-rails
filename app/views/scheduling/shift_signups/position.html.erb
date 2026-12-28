@@ -36,7 +36,7 @@
 <%# A legend for rows is all the card holds, so it is offered only when there
     are rows to read. %>
 <% if @detail.shifts.any? %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <%= render "legend", subject: "shift" %>
     </dl>

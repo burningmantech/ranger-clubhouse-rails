@@ -18,7 +18,7 @@
     reports on. Each cutoff is asked for by the title of the row it decides. %>
 <% inactive_title = RecommendStatusChangeReport.find_group(RecommendStatusChangeReport::INACTIVE).title %>
 <% retired_title = RecommendStatusChangeReport.find_group(RecommendStatusChangeReport::RETIRED).title %>
-<%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+<%= ui_about "About This Report" do %>
   <dl class="instruction-list">
     <dt>Which event are the proposed changes judged against?</dt>
     <dd>Judged as if the <strong><%= @year %></strong> event is over.</dd>
@@ -31,7 +31,7 @@
 
 <% if @total.positive? %>
   <%# The year is said here, as the empty state says it: the period buttons name
-      none, and the card that does is closed. %>
+      none, and the slide-out that does stays hidden until opened. %>
   <div class="text-lg my-4">
     <strong><%= status_change_count(@total) %></strong> across
     <%= pluralize(RecommendStatusChangeReport::GROUPS.size, "proposed change") %> for <%= @year %>

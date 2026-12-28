@@ -63,7 +63,7 @@ class Person::AgreementsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "body", text: /Do Not Sign Agreements on a Ranger's Behalf/
-    assert_select "details summary", text: /How This Page Works/
+    assert_select "button[aria-controls=page-about]", text: /How This Page Works/
     assert_select "main input[type='checkbox']", count: 0
     assert_select "input[type='submit'][value='Save Agreements']", count: 0
 

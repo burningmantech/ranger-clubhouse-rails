@@ -6,7 +6,7 @@
                title: "People Location Map",
                description: "Where people live, grouped into nearby areas." %>
 
-<%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+<%= ui_about "About This Report" do %>
   <dl class="instruction-list">
     <dt>Which statuses are counted?</dt>
     <dd>By default this report counts <%= PeopleLocationMapReport::DEFAULT_STATUSES.to_sentence %> accounts. Open Filters to pick a different set of statuses; unchecking every box goes back to the default. Removing every status chip, or choosing Clear All Filters, counts every status.</dd>

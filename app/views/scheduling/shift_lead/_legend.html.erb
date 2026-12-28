@@ -1,10 +1,9 @@
 <%#
   About This Report: how Green Dots are counted, and what the roster's codes
-  mean. A slide-out rather than the collapsed card other reports use, by the
-  owner's choice of layout (2026-12-27): it is reference a shift lead reads once,
-  and the card held a full row above the rosters for good.
+  mean. Sits at the end of the report bar, so class: nil drops the standalone
+  margin.
 %>
-<%= shift_lead_slide_out "shift-lead-about", "About This Report", "About This Report", :ghost, icon: "circle-info" do %>
+<%= ui_about "About This Report", class: nil do %>
   <dl class="instruction-list">
     <dt>How are Green Dots counted?</dt>
     <dd>

@@ -118,7 +118,7 @@ class Training::MenteesControllerTest < ActionDispatch::IntegrationTest
     assert_match @alpha.callsign, response.body
     assert_no_match(/#{Regexp.escape(@beta.callsign)}/, response.body)
     # Each row can be revoked from here, so this is a page the reader operates.
-    assert_select "details summary", text: "How This Page Works", count: 1
+    assert_select "button[aria-controls=page-about]", text: "How This Page Works", count: 1
   end
 
   test "an empty roster says so" do

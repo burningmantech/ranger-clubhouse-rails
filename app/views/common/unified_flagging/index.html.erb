@@ -23,7 +23,7 @@
 
   <%# A legend for the entries is all the card holds, so it is offered only
       when the pipeline has people -- all of them, not the filtered ones. %>
-  <%= ui_disclosure "About This Report", variant: :card, class: "my-4" do %>
+  <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
       <%= render "common/unified_flagging/review_legend" %>
       <%= render "common/unified_flagging/lead_legend" %>
