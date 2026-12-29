@@ -1,0 +1,56 @@
+<%# locals: (funnel:, year:, most_label:) -%>
+<%= ui_section "Applicant Funnel", icon: "filter", icon_type: :solid,
+               link: export_csv_link(vc_spigot_flow_report_path(year:, format: :csv)) do %>
+  <% imported = funnel.steps.first.reached %>
+  <%= ui_table full_width: true, striped: false do |t| %>
+    <%= t.header do %>
+      <%= t.heading "Milestone" %>
+      <%= t.heading "Reached" %>
+      <%= t.heading "From Previous", right: true %>
+      <%= t.heading "Waiting Here", center: true %>
+      <%= t.heading "Dropped Here", center: true %>
+      <%= t.heading "Typical Wait", right: true %>
+    <% end %>
+    <%= t.body do %>
+      <% funnel.steps.each do |step| %>
+        <% label = SpigotFlowReport::STAGE_LABELS.fetch(step.stage) %>
+        <%= t.row align: :middle do %>
+          <%= t.row_header do %>
+            <%= label %>
+            <% if step == funnel.worst %>
+              <%= ui_badge most_label, :warning, icon: "triangle-exclamation", icon_type: :solid %>
+            <% end %>
+          <% end %>
+          <%= t.cell class: "w-full lg:w-1/3 lg:min-w-36" do %>
+            <div class="flex items-center gap-2">
+              <span class="min-w-9 text-end font-semibold"><%= step.reached %></span>
+              <%# The bar repeats the count beside it, so a screen reader skips it. %>
+              <div class="grow" aria-hidden="true"><%= ui_progress_bar step.share_of(imported), size: :lg %></div>
+            </div>
+          <% end %>
+          <%= t.cell right: true, class: "whitespace-nowrap" do %>
+            <% if step.previous.to_i.positive? %>
+              <%= step.share_of(step.previous) %>%
+              <% unless step.change.zero? %>
+                <span class="text-stone-muted">(<%= format("%+d", step.change).tr("-", "−") %>)</span>
+              <% end %>
+            <% else %>
+              <%= value_or_dash(nil) %>
+            <% end %>
+          <% end %>
+          <% { waiting: step.waiting, dropped: step.dropped }.each do |outcome, people| %>
+            <%= t.cell center: true do %>
+              <% if people %>
+                <%= render "callsign_cell", people:, dom_id: "spigot-#{outcome}-#{step.stage}",
+                           label: "#{outcome.to_s.capitalize} at #{label}" %>
+              <% else %>
+                <%= value_or_dash(nil) %>
+              <% end %>
+            <% end %>
+          <% end %>
+          <%= t.cell (step.typical_wait ? pluralize(step.typical_wait, "day") : value_or_dash(nil)), right: true, class: "whitespace-nowrap" %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

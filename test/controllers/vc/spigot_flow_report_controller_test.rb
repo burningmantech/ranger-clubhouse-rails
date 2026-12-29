@@ -67,15 +67,53 @@ class Vc::SpigotFlowReportControllerTest < ActionDispatch::IntegrationTest
     get vc_spigot_flow_report_path(year: 2025)
 
     assert_response :success
-    assert_match "2025-03-01", response.body
-    assert_match "Totals", response.body
-    assert_match person_path(applicant), response.body
-    assert_match applicant.callsign, response.body
+    assert_select "tbody#spigot-days-2025-02-24.hidden th", text: "Sat Mar 1"
+    assert_select "button[data-toggle-dom-id-value=spigot-days-2025-02-24]", text: "Feb 24 – Mar 2"
+    # Waiting at Created, in the week, and on the day.
+    %w[waiting-created week-2025-02-24-created 2025-03-01-created].each do |key|
+      assert_select "button[popovertarget=spigot-#{key}]", text: "1"
+      assert_select "#spigot-#{key} a[href='#{person_path(applicant)}']", text: applicant.callsign
+    end
   end
 
-  # Every pair in the card explains a row or a column of the table, so a year
+  # Someone who stopped at Created is the only one who has stopped, so the
+  # badge is on that row, and the slide-out says what the badge means.
+  test "the funnel marks the milestone where most applicants stop" do
+    sign_in_as(@admin)
+    create_application(person: person(:prospective_ranger))
+
+    get vc_spigot_flow_report_path(year: 2025)
+
+    marked = css_select("tr").select { |row| row.text.include?("Most Stop Here") }
+    assert_equal ["Created"], marked.map { |row| row.at_css("th").children.first.text.squish }
+    assert_match(/most applicants are waiting/, card_answer("What does “Most Stop Here” mark?"))
+  end
+
+  # The 2025 fixtures hold a finished online course with no login or photo.
+  test "a milestone with no record in the year is left out of the funnel and explained" do
+    question = "Why is a milestone missing from the funnel?"
+    sign_in_as(@admin)
+    applicant = person(:prospective_ranger)
+    create_application(person: applicant)
+
+    get vc_spigot_flow_report_path(year: 2025)
+
+    assert_match(/reaching First Login or Photo Approved in the 2025 intake cycle/, card_answer(question))
+    assert_select "section th[scope=row]", text: "First Login", count: 0
+
+    ActionLog.create!(person_id: applicant.id, event: "auth-login", message: "",
+                      created_at: Time.zone.parse("2025-03-02 10:00"))
+    create_photo(person: applicant, status: PersonPhoto::APPROVED, reviewed_at: Time.zone.parse("2025-03-08 10:00"))
+    get vc_spigot_flow_report_path(year: 2025)
+
+    assert_no_card_question question
+    assert_select "section th[scope=row]", text: "First Login"
+    assert_select "#spigot-waiting-photo_approved a", text: applicant.callsign
+  end
+
+  # Every pair in the card explains the funnel or the weekly counts, so a year
   # with no applicant activity has neither. No fixture records any for 2024.
-  test "the card explains the table where there is one" do
+  test "the card explains the tables where there are any" do
     sign_in_as(@admin)
     create_application(person: person(:prospective_ranger))
 
@@ -92,7 +130,7 @@ class Vc::SpigotFlowReportControllerTest < ActionDispatch::IntegrationTest
   # The row for milestones carried over from an earlier intake is drawn only
   # when there is one, so the pair about it comes and goes with the row.
   test "the card explains the previous-years row only when the table has one" do
-    question = "What is the “Previous year(s)” row?"
+    question = "What is the “Previous Years” row?"
     sign_in_as(@admin)
     applicant = person(:prospective_ranger)
     create_application(person: applicant)
@@ -145,12 +183,12 @@ class Vc::SpigotFlowReportControllerTest < ActionDispatch::IntegrationTest
     get vc_spigot_flow_report_path(year: 2027)
     assert_response :success
     assert_select "select#year-selector-compact option[value='2027'][selected]"
-    assert_match "2026-08-15", response.body
-    assert_no_match(/2026-08-16/, response.body)
+    assert_match "Sat Aug 15, 2026", response.body
+    assert_no_match(/Sun Aug 16, 2026/, response.body)
 
     get vc_spigot_flow_report_path(year: 2026)
     assert_response :success
-    assert_no_match(/2026-08-15/, response.body)
+    assert_no_match(/Sat Aug 15/, response.body)
   ensure
     Current.reset
     travel_back

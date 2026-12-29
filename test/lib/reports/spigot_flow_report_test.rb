@@ -166,6 +166,22 @@ class SpigotFlowReportTest < ActiveSupport::TestCase
     assert_equal 1, by_day["#{YEAR}-03-03"][:imported].size
   end
 
+  test "weeks run Monday to Sunday and merge their days, without the carried-over milestones" do
+    zebra = { id: 1, callsign: "Zebra" }
+    aardvark = { id: 2, callsign: "aardvark" }
+    carried = { day: SpigotFlowReport::PREVIOUS_YEAR_KEY, photo_approved: [zebra] }
+    monday = { day: "2030-03-04", created: [zebra] }
+    sunday = { day: "2030-03-10", created: [aardvark] }
+    next_monday = { day: "2030-03-11", dropped: [zebra] }
+
+    first, second = weeks = SpigotFlowReport.weeks([carried, monday, sunday, next_monday])
+
+    assert_equal [Date.new(2030, 3, 4), Date.new(2030, 3, 11)], weeks.map(&:monday)
+    assert_equal [monday, sunday], first.days
+    assert_equal [aardvark, zebra], first.people[:created]
+    assert_equal [[], [zebra]], second.people.values_at(:created, :dropped)
+  end
+
   private
 
   def create_application(person:, status:, created_at:)

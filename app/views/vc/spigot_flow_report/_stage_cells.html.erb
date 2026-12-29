@@ -1,0 +1,14 @@
+<%# locals: (t:, people:, key:, label:, busiest: nil) -%>
+<%# One row's counts, a cell per milestone. people is {stage => people}; busiest
+    is {stage => count}, given for a row that is shaded. %>
+<% SpigotFlowReport::STAGE_LABELS.each do |stage, stage_label| %>
+  <% reached = people[stage].to_a %>
+  <%= t.cell center: true, class: (spigot_shade(reached.size, busiest[stage]) if busiest) do %>
+    <%# Imported can include applicants with no account, so it is a count only. %>
+    <% if stage == :imported && reached.any? %>
+      <%= reached.size %>
+    <% else %>
+      <%= render "callsign_cell", people: reached, dom_id: "spigot-#{key}-#{stage}", label: "#{stage_label}: #{label}" %>
+    <% end %>
+  <% end %>
+<% end %>

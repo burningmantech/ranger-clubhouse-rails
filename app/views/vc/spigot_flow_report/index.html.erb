@@ -1,13 +1,14 @@
 <%= hero_panel icon: "faucet", heading_level: :h1, id: "vc-spigot-flow-report-header",
                title: "#{@year} Spigot Flow",
-               description: "Day-by-day counts of applicants moving through the intake pipeline." do |panel| %>
+               description: "Where applicants stop in the intake pipeline, and how many reached each milestone." do |panel| %>
   <% panel.year_selector year: @year, years: @years %>
 <% end %>
 
 <% if @days.any? %>
   <% stage_help = {
        imported: "Application imported from Salesforce or submitted to the Clubhouse.",
-       created: "A Clubhouse account was created for the applicant.",
+       created: "A Clubhouse account was created for the applicant. It is dated by the day the application " \
+                "was submitted, or before #{SpigotFlowReport::SALESFORCE_CUTOVER_YEAR} by the day the applicant became Prospective.",
        first_login: "First login after the account was created.",
        photo_approved: "BMID photo was approved.",
        online_trained: "Completed the online course.",
@@ -16,22 +17,65 @@
        dropped: "Converted to Past Prospective status.",
        alpha_signups: "Signed up for an Alpha shift."
      } %>
-  <%# The label on the row for milestones carried over from an earlier intake,
-      read by the row and by the question about it. %>
-  <% previous_label = "Previous year(s)" %>
+  <%# The labels the slide-out quotes, each read by the part of the page it
+      explains and by the question about it. %>
+  <% most_label = "Most Stop Here" %>
+  <% weekly_title = "Weekly Counts" %>
+  <% previous_label = "Previous Years" %>
+  <% carried = @days.find { |day| day[:day] == SpigotFlowReport::PREVIOUS_YEAR_KEY } %>
 
-  <%# Every pair explains a row or a column of the table, so the card is offered
-      only where the table is. %>
+  <%= ui_stat_row do %>
+    <%= ui_stat_box @totals[:imported].to_s, "Imported" %>
+    <%= ui_stat_box @totals[:created].to_s, "Accounts Created" %>
+    <%= ui_stat_box @totals[:alpha_signups].to_s, "Alpha Sign-Ups" %>
+    <%= ui_stat_box number_to_percentage(100.0 * @totals[:alpha_signups] / [@totals[:created], 1].max, precision: 0), "Created to Alpha" %>
+    <%= ui_stat_box @funnel.waiting_count.to_s, "Waiting" %>
+    <%= ui_stat_box @totals[:dropped].to_s, "Dropped" %>
+  <% end %>
+
+  <%# Every pair explains the funnel or the weekly counts, so the slide-out is
+      offered only where they are. %>
   <%= ui_about "About This Report" do %>
     <dl class="instruction-list">
-      <dt>Which days are listed?</dt>
-      <dd>Each row is a day when one or more Prospectives completed a milestone.</dd>
-      <dt>How do I see who reached a milestone?</dt>
+      <dt>How do I see who is behind a number?</dt>
       <dd>
-        Select a count to see who reached that milestone. The
-        &ldquo;<%= SpigotFlowReport::STAGE_LABELS.fetch(:imported) %>&rdquo; column and the
+        Select it. The &ldquo;<%= SpigotFlowReport::STAGE_LABELS.fetch(:imported) %>&rdquo; column and the
         totals are numbers only.
       </dd>
+      <dt>Who is waiting at a milestone?</dt>
+      <dd>
+        Applicants who are still Prospective or Alpha today, were not dropped, and have reached this milestone
+        but none after it.
+      </dd>
+      <dt>Who was dropped at a milestone?</dt>
+      <dd>Applicants converted to Past Prospective who had reached this milestone but none after it.</dd>
+      <dt>What does the percentage from the previous milestone mean?</dt>
+      <dd>
+        This milestone&rsquo;s count as a share of the one above it, with the difference in brackets. During the
+        season, the difference includes applicants who are still on schedule.
+      </dd>
+      <% if @funnel.worst %>
+        <dt>What does &ldquo;<%= most_label %>&rdquo; mark?</dt>
+        <dd>
+          The milestone before <%= SpigotFlowReport::STAGE_LABELS.fetch(:training_signups) %> where the most applicants
+          are waiting or were dropped. Later milestones are never marked, because their applicants are waiting for a
+          scheduled date.
+        </dd>
+      <% end %>
+      <dt>What is a typical wait?</dt>
+      <dd>Half of the applicants who reached this milestone did so within this many days of the one above it.</dd>
+      <% if @funnel.unrecorded.any? %>
+        <dt>Why is a milestone missing from the funnel?</dt>
+        <dd>
+          The Clubhouse has no record of anyone reaching
+          <%= @funnel.unrecorded.map { |stage| SpigotFlowReport::STAGE_LABELS.fetch(stage) }.to_sentence(two_words_connector: " or ", last_word_connector: ", or ") %>
+          in the <%= @year %> intake cycle.
+        </dd>
+      <% end %>
+      <dt>How do I see a single day?</dt>
+      <dd>Open &ldquo;<%= weekly_title %>&rdquo; and select a week. Only weeks and days with activity are listed.</dd>
+      <dt>What does a darker cell mean?</dt>
+      <dd>A busier week. Each milestone is shaded against its own busiest week.</dd>
       <%# fetch: a column added without its line here should fail, not print a
           question over an empty answer. %>
       <% SpigotFlowReport::STAGE_LABELS.each do |stage, label| %>
@@ -39,62 +83,15 @@
         <dd><%= stage_help.fetch(stage) %></dd>
       <% end %>
       <%# That row is drawn only when a milestone was carried forward. %>
-      <% if @days.any? { |day| day[:day] == SpigotFlowReport::PREVIOUS_YEAR_KEY } %>
+      <% if carried %>
         <dt>What is the &ldquo;<%= previous_label %>&rdquo; row?</dt>
         <dd>The milestone was reached in a prior intake cycle and carried forward. Currently only applies to approved photos.</dd>
       <% end %>
     </dl>
   <% end %>
 
-  <div class="my-4">
-    <%= button_row do %>
-      <%= export_csv_link(vc_spigot_flow_report_path(year: @year, format: :csv)) %>
-    <% end %>
-  </div>
-
-  <div class="text-lg mb-2">
-    Showing <%= pluralize @days.size, "day" %>
-  </div>
-
-  <%# Not responsive: a card per day would be a season of days at ten labelled
-      lines apiece, and the counts are read down their columns. The grid scrolls
-      inside its own box instead, which the people popovers escape. %>
-  <%= ui_table responsive: false do |t| %>
-    <%= t.header do %>
-      <%= t.heading "Date" %>
-      <% SpigotFlowReport::STAGE_LABELS.each_value do |label| %>
-        <%= t.heading label, right: true %>
-      <% end %>
-    <% end %>
-    <%= t.body do %>
-      <%= t.row do %>
-        <%= t.row_header "Totals" %>
-        <% SpigotFlowReport::STAGES.each do |stage| %>
-          <%= t.cell @totals[stage], center: true %>
-        <% end %>
-      <% end %>
-      <% @days.each do |day| %>
-        <% day_label = day[:day] == SpigotFlowReport::PREVIOUS_YEAR_KEY ? previous_label : day[:day] %>
-        <%= t.row do %>
-          <%= t.row_header day_label %>
-          <% SpigotFlowReport::STAGES.each do |stage| %>
-            <% if stage == :imported %>
-              <%# Imported can include applicants with no account, so it is a count only. %>
-              <%= t.cell day[:imported]&.size || value_or_dash(nil), center: true %>
-            <% elsif day[stage].present? %>
-              <%= t.cell center: true do %>
-                <%= render "callsign_cell", people: day[stage],
-                           dom_id: "spigot-#{day[:day]}-#{stage}",
-                           label: "#{SpigotFlowReport::STAGE_LABELS[stage]} — #{day_label}" %>
-              <% end %>
-            <% else %>
-              <%= t.cell value_or_dash(nil), center: true %>
-            <% end %>
-          <% end %>
-        <% end %>
-      <% end %>
-    <% end %>
-  <% end %>
+  <%= render "funnel", funnel: @funnel, year: @year, most_label: %>
+  <%= render "weekly_counts", weeks: @weeks, carried:, totals: @totals, year: @year, title: weekly_title, previous_label: %>
 <% else %>
   <%= ui_empty_state nil, icon: "faucet", icon_type: :solid do %>
     No applicant activity was found for <%= @year %>.

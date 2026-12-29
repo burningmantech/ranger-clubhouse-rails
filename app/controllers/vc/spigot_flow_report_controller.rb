@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-# Spigot Flow report: day-by-day counts of Prospectives reaching intake milestones.
+# Spigot Flow report: where a year's applicants stop in the intake pipeline, with
+# week-by-week counts of the milestones they reached.
 class Vc::SpigotFlowReportController < ApplicationController
   include CsvExportConcern
 
@@ -32,7 +33,10 @@ class Vc::SpigotFlowReportController < ApplicationController
     @totals = SpigotFlowReport::STAGES.index_with { |stage| @days.sum { |day| day[stage]&.size.to_i } }
 
     respond_to do |format|
-      format.html
+      format.html do
+        @funnel = SpigotFlowFunnel.new(@days)
+        @weeks = SpigotFlowReport.weeks(@days)
+      end
       format.csv { send_csv(csv_rows, filename: "#{@year}-spigot-flow.csv") }
     end
   end

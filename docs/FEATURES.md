@@ -2981,9 +2981,12 @@ Trap: Commit in `app/views/vc/reserved_handles/upload.html.erb` is a second hidd
 Reach it: `GET /vc/spigot-flow-report` → Volunteer Coordinator › VC Menu › Spigot Flow Report
 Gate: `ADMIN`, `VC`
 Controller: `app/controllers/vc/spigot_flow_report_controller.rb` (`index` html + csv)
-Owner: `SpigotFlowReport` (`app/lib/reports/spigot_flow_report.rb`), `IntakeCycle` (`app/lib/intake_cycle.rb`)
+Owner: `SpigotFlowReport` (`app/lib/reports/spigot_flow_report.rb`: the days, and `.weeks` of them), `SpigotFlowFunnel` (`app/lib/reports/spigot_flow_funnel.rb`: who stopped at which milestone), `IntakeCycle` (`app/lib/intake_cycle.rb`)
 Touches: `prospective_application`, `person_status`, `person`, `action_logs`, `person_photo`, `person_online_course`, `slot`, `person_slot`, `trainee_status`
-Verify: `test/controllers/vc/spigot_flow_report_controller_test.rb`, `test/lib/reports/spigot_flow_report_test.rb`
+Verify: `test/controllers/vc/spigot_flow_report_controller_test.rb`, `test/lib/reports/spigot_flow_report_test.rb`, `test/lib/reports/spigot_flow_funnel_test.rb`, `test/helpers/vc/spigot_flow_report_helper_test.rb`
+Trap: From 2025 a "Created" date is the application's `created_at` (its submission), not the day the account was made, so the funnel gives Created no typical wait and First Login's wait runs from the submission.
+Trap: The Clubhouse has no logins before 2019, no online course before 2017 and few drops before 2019. `SpigotFlowFunnel#unrecorded` leaves a milestone no one reached out of the funnel when a later one was reached; "Waiting Here" lists only people who are Prospective or Alpha today, so an old year's unrecorded drops do not count as waiting.
+Trap: A `created` application with no `person_id` counts in every total but has no name to list, so Waiting plus Dropped can fall short of Created.
 Trap: The cohort source switches at `SpigotFlowReport::SALESFORCE_CUTOVER_YEAR` (2025): before, `person_status` (Imported = Created); from 2025, Imported = every `prospective_application` filed under `year = @year` excluding `ProspectiveApplication::INCOMPLETE_STATUSES` (`email-verify` and `complete-application`), Created = status `created` only. Applications submitted after July 1 for next year's cycle therefore appear in next year's report, not the year they were created.
 Trap: `Vc::SpigotFlowReportController` sets `self.year_floor = 2010` and its `year_ceiling` is `IntakeCycle.year_for(Current.today)` (next year once July 1 has passed), as on VC › Applications.
 
