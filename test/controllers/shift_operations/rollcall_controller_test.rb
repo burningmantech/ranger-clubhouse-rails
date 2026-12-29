@@ -267,6 +267,17 @@ class ShiftOperations::RollcallControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-stream[action=replace][target=?]", row_id
   end
 
+  test "signing in a suspended Ranger writes nothing and reports the status" do
+    @ranger.update_columns(status: Person::SUSPENDED)
+
+    assert_no_difference "Timesheet.count" do
+      post shift_operations_rollcall_check_in_path, params: roster_params
+    end
+
+    assert_select "turbo-stream",
+                  /#{Regexp.escape("#{@ranger.callsign} cannot start a shift while their account status is suspended.")}/
+  end
+
   # The regression this file previously missed: every sign-out test below spelled
   # the mode by hand, and picked the spelling the routes use rather than the one
   # the rows actually serialise. The controller read only the hand-written form,

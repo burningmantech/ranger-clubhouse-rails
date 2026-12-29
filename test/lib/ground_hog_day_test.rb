@@ -173,6 +173,21 @@ class GroundHogDayTest < ActiveSupport::TestCase
     assert_equal Timesheet::STATUS_UNVERIFIED, entry.review_status
   end
 
+  test "build reopens the first half of a split shift across the moment and clears its link" do
+    first = create_timesheet(on_duty: @moment - 2.hours, off_duty: @moment + 1.hour)
+    second = create_timesheet(on_duty: @moment + 1.hour, off_duty: @moment + 3.hours)
+    second.update_column(:previous_timesheet_id, first.id)
+    first.update_column(:next_timesheet_id, second.id)
+
+    GroundHogDay.build(@moment)
+
+    assert Timesheet.exists?(first.id)
+    assert_not Timesheet.exists?(second.id)
+    first.reload
+    assert_nil first.off_duty
+    assert_nil first.next_timesheet_id
+  end
+
   test "build removes shifts scheduled for later years" do
     this_year = create_slot(begins: Time.zone.local(YEAR, 8, 25, 9, 0, 0))
     next_year = create_slot(begins: Time.zone.local(YEAR + 1, 8, 25, 9, 0, 0))

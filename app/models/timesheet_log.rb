@@ -21,6 +21,7 @@ class TimesheetLog < ApplicationRecord
   # Via sources
   VIA_BULK_UPLOAD = "bulk-upload"       # Entry created via Bulk Uploader
   VIA_MISSING_ENTRY = "missing-entry"   # Entry created via Missing Timesheet Request
+  VIA_SPLIT_SHIFT = "split-shift"       # Shift ended or started via Split Shift
 
   ACTIONS = [
     CONFIRMED,
@@ -113,6 +114,14 @@ class TimesheetLog < ApplicationRecord
       decoded["slot_id"] = slot_id.map { |id| id && { "id" => id, "description" => slot_description(id) } }
     end
 
+    if (previous_id = decoded["previous_timesheet_id"]).present?
+      decoded["previous_position_title"] = linked_position_title(previous_id)
+    end
+
+    if (next_id = decoded["next_timesheet_id"]).present?
+      decoded["next_position_title"] = linked_position_title(next_id)
+    end
+
     forced = decoded["forced"]
     return decoded if forced == true
 
@@ -143,5 +152,9 @@ class TimesheetLog < ApplicationRecord
   # been deleted or was never given a description.
   def slot_description(slot_id)
     Slot.where(id: slot_id).pick(:description).presence || "Shift ##{slot_id}"
+  end
+
+  def linked_position_title(timesheet_id)
+    Timesheet.joins(:position).where(id: timesheet_id).pick("position.title")
   end
 end

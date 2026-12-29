@@ -18,7 +18,8 @@ module Person::TimesheetsHelper
 
   TIMESHEET_LOG_VIA_LABELS = {
     TimesheetLog::VIA_BULK_UPLOAD => "bulk uploader",
-    TimesheetLog::VIA_MISSING_ENTRY => "missing entry request"
+    TimesheetLog::VIA_MISSING_ENTRY => "missing entry request",
+    TimesheetLog::VIA_SPLIT_SHIFT => "split shift"
   }.freeze
 
   TIMESHEET_BLOCKER_LABELS = {
@@ -44,6 +45,15 @@ module Person::TimesheetsHelper
   # and after a change.
   def timesheet_log_line(label, *values)
     tag.div(safe_join([tag.span("#{label}:", class: "me-2 text-stone-muted"), safe_join(values, " → ")]))
+  end
+
+  def timesheet_log_linked_shift(log, linked_id, position_title)
+    if position_title.present?
+      link_to "#{position_title} ##{linked_id}",
+              edit_person_timesheet_path(log.person_id, linked_id, year: log.year)
+    else
+      "##{linked_id} (deleted)"
+    end
   end
 
   # Accepts both provenances: string-keyed audit-log JSON and symbol-keyed

@@ -13,7 +13,7 @@
 <%= tag.div data: { hq_shift_target: "reviewNotice" }, hidden: unreviewed.zero? do %>
   <%= ui_callout_box :warning, accent: true, title: "Timesheet Entry Review Needed",
                      icon: "hand-point-right" do %>
-    Review every timesheet entry before you start a shift and after you end one. During a
+    Review every timesheet entry before you start or split a shift and after you end one. During a
     rush such as the Burn Night check-in, use <em>Skip Review</em> instead.
   <% end %>
 <% end %>

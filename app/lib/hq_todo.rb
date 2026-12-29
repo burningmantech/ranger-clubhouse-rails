@@ -19,6 +19,7 @@ module HqTodo
   MEAL_POG = :meal_pog
   MEAL_POG_NONE = :no_meal_pog
   NO_RADIO = :no_radio
+  SPLIT_SHIFT = :split_shift
   START_SHIFT = :start_shift
   VERIFY_TIMESHEET = :verify_timesheet
   OFF_SITE = :off_site
@@ -33,6 +34,7 @@ module HqTodo
     MEAL_POG => "Issue Meal Pog (if qualified)",
     MEAL_POG_NONE => "No Meal Pog — Has Meal Pass",
     NO_RADIO => "On Burn Perimeter — may not need a radio",
+    SPLIT_SHIFT => "Split The Shift",
     START_SHIFT => "Start A Shift",
     VERIFY_TIMESHEET => "Review Timesheet",
     OFF_SITE => "No more upcoming shifts — ask if finished rangering"

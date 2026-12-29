@@ -155,7 +155,9 @@ class TimesheetSanityCheckReport
       rows.reject(&:open?)
           .group_by(&:person_id)
           .filter_map do |person_id, entries|
-            sorted = entries.sort_by(&:on_duty)
+            # By off_duty too: a shift split in its first minute leaves a half of
+            # no length that starts with the other one.
+            sorted = entries.sort_by { [_1.on_duty, _1.off_duty] }
             pairs = overlapping_pairs(sorted)
             next if pairs.empty?
 

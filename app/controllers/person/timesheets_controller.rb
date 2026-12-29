@@ -35,7 +35,7 @@ class Person::TimesheetsController < ApplicationController
 
   authorize_ability :manage_shifts,
                     roles: [Role::SHIFT_MANAGEMENT],
-                    only: %i[shift_manage start_shift end_shift resignin correct_position update_position delete_mistake],
+                    only: %i[shift_manage start_shift end_shift resignin correct_position update_position new_split split_shift delete_mistake],
                     deny_to: :timesheets_return_path,
                     message: "Shift Management role required to check a person in or out of a shift."
 
@@ -54,7 +54,7 @@ class Person::TimesheetsController < ApplicationController
 
   def index
     @timesheets = Timesheet.find_for_query(person_id: @person.id, year: @year, check_times: true).to_a
-    @timesheets.sort_by! { |entry| [entry.status_pending? ? 0 : 1, entry.on_duty] }
+    @timesheets.sort_by! { |entry| [entry.status_pending? ? 0 : 1, entry.on_duty, entry.id] }
     @overlapping_ids = overlapping_entry_ids(@timesheets)
     @missing_requests = TimesheetMissing.find_for_query(person_id: @person.id, year: @year)
 
@@ -216,6 +216,8 @@ class Person::TimesheetsController < ApplicationController
 
   def shift_correct_position_path(**params) = correct_position_person_timesheets_path(@person, **params)
 
+  def shift_split_path(**params) = new_split_person_timesheets_path(@person, **params)
+
   def shift_delete_mistake_path(**params) = delete_mistake_person_timesheets_path(@person, **params)
 
   # Filters are normalized against the choices the page actually offers, so a
@@ -288,7 +290,10 @@ class Person::TimesheetsController < ApplicationController
   def warn_of_overlaps(entry)
     return if entry.off_duty.nil?
 
+    # Entries that only touch (such as the two halves of a split shift) are
+    # returned by the SQL BETWEEN check, so drop them here.
     overlaps = Timesheet.find_all_overlaps_for_person(@person.id, entry.on_duty, entry.off_duty, entry.id)
+                        .reject { |row| row.off_duty == entry.on_duty || row.on_duty == entry.off_duty }
     return if overlaps.empty?
 
     flash[:warning] = "The entry now overlaps in time with: " +
@@ -346,24 +351,14 @@ class Person::TimesheetsController < ApplicationController
     entries.values.sort_by { |entry| entry.dig(:timesheet, :on_duty).to_s.presence || "2099-01-01" }
   end
 
-  # Ids of entries whose times overlap the (time-ordered) previous entry —
-  # port of the Ember component's _markOverlapping.
+  # Ids of entries whose times overlap the previous entry's. Sorted here, by end
+  # as well: the page lists pending entries first, and a shift split in its first
+  # minute leaves a half of no length that starts with the other one.
   def overlapping_entry_ids(timesheets)
-    ids = Set.new
-    previous_end = nil
-    previous_entry = nil
-
-    timesheets.each do |entry|
-      next if entry.off_duty.nil?
-
-      if previous_end && entry.on_duty < previous_end
-        ids << entry.id << previous_entry.id
-      end
-      previous_end = entry.off_duty
-      previous_entry = entry
+    closed = timesheets.select(&:off_duty).sort_by { |entry| [entry.on_duty, entry.off_duty] }
+    closed.each_cons(2).with_object(Set.new) do |(previous, entry), ids|
+      ids << previous.id << entry.id if entry.on_duty < previous.off_duty
     end
-
-    ids
   end
 
   # The entry's own position is always offered — the grant may have been

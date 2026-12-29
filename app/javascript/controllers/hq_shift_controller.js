@@ -153,9 +153,7 @@ export default class extends UnsavedChanges {
             this.addTodo("verify_timesheet");
         }
 
-        if (this.hasStartPanelTarget) {
-            this.startPanelTarget.hidden = remaining > 0;
-        }
+        this.startPanelTargets.forEach((panel) => { panel.hidden = remaining > 0; });
         if (this.hasReviewNoticeTarget) {
             this.reviewNoticeTarget.hidden = remaining === 0;
         }

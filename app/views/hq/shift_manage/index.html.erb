@@ -93,7 +93,7 @@
       <%# Start Shift stays withheld until every unverified entry is
           verified, pending, or skipped — the hq-shift controller reveals it. %>
       <%= tag.div data: { hq_shift_target: "startPanel" },
-                  hidden: @timesheets_to_review.any?(&:verification_required?) do %>
+                  hidden: shift_start_withheld? do %>
         <%= render "common/shift_manage/start_shift" %>
       <% end %>
     <% end %>

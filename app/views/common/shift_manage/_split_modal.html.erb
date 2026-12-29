@@ -1,0 +1,30 @@
+<%# locals: (entry:, positions:) %>
+<%# Turbo-streamed into the "modal" frame from the Split Shift action. %>
+<%= modal_dialog id: "shift-split-modal", title: "Split Shift", frame: false do %>
+  <% if positions.empty? %>
+    <%= ui_empty_state "No other positions are available for check-in." %>
+    <%= button_row do %>
+      <%= modal_close_button "Close" %>
+    <% end %>
+  <% else %>
+    <p class="mb-3">
+      End the <strong><%= entry.position.title %></strong> shift and start a new shift in a
+      different position? The new shift starts right away.
+    </p>
+    <% if entry.too_short? %>
+      <%= ui_callout_box :warning do %>
+        This shift started <%= hour_minute_words(entry.duration) %> ago. If the wrong position was
+        picked at check-in, use Correct Position instead.
+      <% end %>
+    <% end %>
+    <%# _top: the modal lives in the "modal" turbo-frame — without this the
+        success redirect is trapped by the frame and the page never updates. %>
+    <%= ui_form(nil, shift_split_path, data: { turbo_frame: "_top" }) do |f| %>
+      <%= hidden_field_tag :entry_id, entry.id %>
+      <%= f.select :position_id, positions.map { |position| [position.title, position.id] },
+                   { label: "New Position", include_blank: "Select a position", required: true,
+                     width: "w-full sm:w-96" } %>
+      <%= modal_form_footer submit: "Split Shift" %>
+    <% end %>
+  <% end %>
+<% end %>

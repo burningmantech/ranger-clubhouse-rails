@@ -304,6 +304,116 @@ class Person::TimesheetsControllerTest < ActionDispatch::IntegrationTest
     assert_match "No shift", response.body
   end
 
+  test "log page links both halves of a split shift and marks a deleted half without a link" do
+    first_pos = Position.create!(title: "Split Dirt", active: true, no_training_required: true)
+    second_pos = Position.create!(title: "Split Tech Ops", active: true, no_training_required: true)
+    PersonPosition.create!(person_id: @target.id, position_id: first_pos.id)
+    PersonPosition.create!(person_id: @target.id, position_id: second_pos.id)
+
+    first = ShiftManage.sign_in(person: @target, position_id: first_pos.id, user: @admin).entry
+    travel 1.hour
+    second = ShiftManage.split(first, position_id: second_pos.id, user: @admin).entry
+
+    sign_in_as(@timesheet_manager)
+    get log_person_timesheets_path(@target, year: 2026)
+
+    assert_response :success
+    assert_match "Shift ended via split shift", response.body
+    assert_match "Shift started via split shift", response.body
+    assert_select "div", text: /Next shift:.*Split Tech Ops ##{second.id}/ do
+      assert_select "a[href=?]", edit_person_timesheet_path(@target, second, year: 2026),
+                    text: "Split Tech Ops ##{second.id}"
+    end
+    assert_select "div", text: /Previous shift:.*Split Dirt ##{first.id}/ do
+      assert_select "a[href=?]", edit_person_timesheet_path(@target, first, year: 2026),
+                    text: "Split Dirt ##{first.id}"
+    end
+
+    second.destroy
+    get log_person_timesheets_path(@target, year: 2026)
+
+    assert_response :success
+    assert_select "div", text: /Next shift:.*##{second.id} \(deleted\)/
+    assert_select "a[href=?]", edit_person_timesheet_path(@target, second, year: 2026), count: 0
+  end
+
+  test "saving one half of a split raises no overlap warning while a real overlap still warns" do
+    second = create_timesheet!(
+      position: positions(:council_manager),
+      on_duty: Time.zone.local(2026, 8, 28, 16, 0, 0),
+      off_duty: Time.zone.local(2026, 8, 28, 20, 0, 0),
+      review_status: Timesheet::STATUS_UNVERIFIED
+    )
+    sign_in_as(@timesheet_manager)
+
+    patch person_timesheet_path(@target, @entry, year: 2026),
+          params: { timesheet: { additional_wrangler_notes: "Checked first half" } }
+    assert_redirected_to person_timesheets_path(@target, year: 2026)
+    assert_nil flash[:warning]
+
+    patch person_timesheet_path(@target, second, year: 2026),
+          params: { timesheet: { additional_wrangler_notes: "Checked second half" } }
+    assert_redirected_to person_timesheets_path(@target, year: 2026)
+    assert_nil flash[:warning]
+
+    patch person_timesheet_path(@target, @entry, year: 2026),
+          params: { timesheet: { off_duty: "2026-08-28T16:30" } }
+    assert_redirected_to person_timesheets_path(@target, year: 2026)
+    assert_match(/overlaps in time/, flash[:warning])
+  end
+
+  test "index flags real overlaps without false positives from pending order or zero-length split halves" do
+    sign_in_as(@timesheet_manager)
+
+    # Pending entry later than verified entry: display puts pending first, but they do not overlap.
+    create_timesheet!(
+      position: positions(:council_manager),
+      on_duty: Time.zone.local(2026, 8, 29, 13, 0, 0),
+      off_duty: Time.zone.local(2026, 8, 29, 14, 0, 0),
+      review_status: Timesheet::STATUS_PENDING
+    )
+    create_timesheet!(
+      position: positions(:mentor_manager),
+      on_duty: Time.zone.local(2026, 8, 29, 10, 0, 0),
+      off_duty: Time.zone.local(2026, 8, 29, 11, 0, 0),
+      review_status: Timesheet::STATUS_VERIFIED
+    )
+
+    get person_timesheets_path(@target, year: 2026)
+    assert_response :success
+    assert_no_match "Multiple entries are overlapping in time", response.body
+
+    # Longer entry created first, then a zero-length half starting at the same instant.
+    create_timesheet!(
+      position: positions(:council_manager),
+      on_duty: Time.zone.local(2026, 8, 30, 9, 0, 0),
+      off_duty: Time.zone.local(2026, 8, 30, 11, 0, 0),
+      review_status: Timesheet::STATUS_VERIFIED
+    )
+    create_timesheet!(
+      position: positions(:mentor_manager),
+      on_duty: Time.zone.local(2026, 8, 30, 9, 0, 0),
+      off_duty: Time.zone.local(2026, 8, 30, 9, 0, 0),
+      review_status: Timesheet::STATUS_VERIFIED
+    )
+
+    get person_timesheets_path(@target, year: 2026)
+    assert_response :success
+    assert_no_match "Multiple entries are overlapping in time", response.body
+
+    # A real overlap still flags.
+    create_timesheet!(
+      position: positions(:ood_position),
+      on_duty: Time.zone.local(2026, 8, 30, 10, 0, 0),
+      off_duty: Time.zone.local(2026, 8, 30, 12, 0, 0),
+      review_status: Timesheet::STATUS_VERIFIED
+    )
+
+    get person_timesheets_path(@target, year: 2026)
+    assert_response :success
+    assert_match "Multiple entries are overlapping in time", response.body
+  end
+
   test "breakdown page renders the hours and position summaries" do
     sign_in_as(@event_manager)
 
@@ -353,6 +463,66 @@ class Person::TimesheetsControllerTest < ActionDispatch::IntegrationTest
     get person_shift_manage_path(@target)
     assert_response :success
     assert_select "#current-shift", text: /Sunrise Patrol/
+  end
+
+  test "an admin can split and resume a person's shift" do
+    ensure_role(Role::SHIFT_MANAGEMENT, "Shift Management")
+    first_pos = Position.create!(title: "Sunrise Patrol", active: true, no_training_required: true)
+    second_pos = Position.create!(title: "Tech Ops", active: true, no_training_required: true)
+    PersonPosition.create!(person_id: @target.id, position_id: first_pos.id)
+    PersonPosition.create!(person_id: @target.id, position_id: second_pos.id)
+    sign_in_as(@admin)
+
+    post start_shift_person_timesheets_path(@target), params: { position_id: first_pos.id }
+    first = Timesheet.find_person_on_duty(@target.id)
+    travel 1.hour
+
+    get new_split_person_timesheets_path(@target, entry_id: first.id)
+    assert_response :success
+    assert_match "shift-split-modal", response.body
+
+    post new_split_person_timesheets_path(@target),
+         params: { entry_id: first.id, position_id: second_pos.id }
+    assert_redirected_to person_shift_manage_path(@target)
+    second = Timesheet.find_person_on_duty(@target.id)
+    assert_equal second_pos.id, second.position_id
+    assert_not_nil first.reload.off_duty
+
+    follow_redirect!
+    assert_select "a", text: /Resume Sunrise Patrol/
+
+    travel 1.hour
+    post new_split_person_timesheets_path(@target),
+         params: { entry_id: second.id, position_id: first_pos.id }
+    assert_redirected_to person_shift_manage_path(@target)
+    third = Timesheet.find_person_on_duty(@target.id)
+    assert_equal first_pos.id, third.position_id
+    assert_not_equal first.id, third.id
+    assert_equal second.id, third.previous_timesheet_id
+  end
+
+  test "splitting a shift requires shift management on both GET and POST" do
+    first_pos = Position.create!(title: "Sunrise Patrol", active: true, no_training_required: true)
+    second_pos = Position.create!(title: "Tech Ops", active: true, no_training_required: true)
+    PersonPosition.create!(person_id: @target.id, position_id: first_pos.id)
+    PersonPosition.create!(person_id: @target.id, position_id: second_pos.id)
+    on_duty = create_timesheet!(
+      position: first_pos,
+      on_duty: Time.zone.local(2026, 8, 30, 8, 0, 0),
+      off_duty: nil,
+      review_status: Timesheet::STATUS_UNVERIFIED
+    )
+    sign_in_as(@timesheet_manager)
+
+    get new_split_person_timesheets_path(@target, entry_id: on_duty.id)
+    assert_redirected_to person_timesheets_path(@target, year: 2026)
+
+    assert_no_difference "Timesheet.count" do
+      post new_split_person_timesheets_path(@target),
+           params: { entry_id: on_duty.id, position_id: second_pos.id }
+    end
+    assert_redirected_to person_timesheets_path(@target, year: 2026)
+    assert_nil on_duty.reload.off_duty
   end
 
 test "ending a shift that restores an inactive person to active opens the modal on the next page" do

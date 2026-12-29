@@ -254,6 +254,309 @@ class ShiftManageTest < ActiveSupport::TestCase
     assert_nil row.person_id
   end
 
+  # --- split ---
+
+  test "split ends the old shift and starts the new one at the same whole minute, linked both ways" do
+    entry = start_shift!
+    tech_ops = create_position!("Tech Ops")
+    grant_position(tech_ops)
+
+    travel_to Time.zone.local(2026, 8, 30, 14, 15, 37)
+    result = ShiftManage.split(entry, position_id: tech_ops.id, user: @operator)
+
+    assert_equal :success, result.status
+    assert_not result.now_active
+    new_entry = result.entry
+    entry.reload
+
+    expected_time = Time.zone.local(2026, 8, 30, 14, 15, 0)
+    assert_equal expected_time, entry.off_duty
+    assert_equal expected_time, new_entry.on_duty
+    assert_nil new_entry.off_duty
+    assert_equal tech_ops.id, new_entry.position_id
+    assert_equal new_entry.id, entry.next_timesheet_id
+    assert_equal entry.id, new_entry.previous_timesheet_id
+    assert_equal new_entry, entry.next_timesheet
+    assert_equal entry, new_entry.previous_timesheet
+    assert_equal [new_entry.id], Timesheet.for_person(@person.id).on_duty_now.pluck(:id)
+
+    signoff_log = TimesheetLog.where(timesheet_id: entry.id, action: TimesheetLog::SIGNOFF).last
+    assert_equal TimesheetLog::VIA_SPLIT_SHIFT, signoff_log.data["via"]
+    assert_equal new_entry.id, signoff_log.data["next_timesheet_id"]
+
+    signon_log = TimesheetLog.where(timesheet_id: new_entry.id, action: TimesheetLog::SIGNON).last
+    assert_equal TimesheetLog::VIA_SPLIT_SHIFT, signon_log.data["via"]
+    assert_equal entry.id, signon_log.data["previous_timesheet_id"]
+  end
+
+  test "split chaining back to the first position leaves three linked entries with the first ended" do
+    first = start_shift!
+    tech_ops = create_position!("Tech Ops")
+    grant_position(tech_ops)
+
+    travel_to Time.zone.local(2026, 8, 30, 13, 10, 25)
+    second = ShiftManage.split(first, position_id: tech_ops.id, user: @operator).entry
+
+    travel_to Time.zone.local(2026, 8, 30, 14, 20, 45)
+    third = ShiftManage.split(second, position_id: @position.id, user: @operator).entry
+
+    first.reload
+    second.reload
+    third.reload
+
+    assert_equal Time.zone.local(2026, 8, 30, 13, 10, 0), first.off_duty
+    assert_nil first.previous_timesheet_id
+    assert_equal second.id, first.next_timesheet_id
+
+    assert_equal Time.zone.local(2026, 8, 30, 13, 10, 0), second.on_duty
+    assert_equal Time.zone.local(2026, 8, 30, 14, 20, 0), second.off_duty
+    assert_equal first.id, second.previous_timesheet_id
+    assert_equal third.id, second.next_timesheet_id
+
+    assert_equal Time.zone.local(2026, 8, 30, 14, 20, 0), third.on_duty
+    assert_nil third.off_duty
+    assert_equal @position.id, third.position_id
+    assert_equal second.id, third.previous_timesheet_id
+    assert_nil third.next_timesheet_id
+  end
+
+  test "split in the same minute the shift began never puts off_duty before on_duty" do
+    travel_to Time.zone.local(2026, 8, 30, 12, 0, 20)
+    entry = start_shift!
+    tech_ops = create_position!("Tech Ops")
+    grant_position(tech_ops)
+
+    travel_to Time.zone.local(2026, 8, 30, 12, 0, 45)
+    result = ShiftManage.split(entry, position_id: tech_ops.id, user: @operator)
+
+    assert_equal :success, result.status
+    entry.reload
+    assert_equal Time.zone.local(2026, 8, 30, 12, 0, 20), entry.off_duty
+    assert_equal entry.on_duty, entry.off_duty
+    assert_equal entry.on_duty, result.entry.on_duty
+  end
+
+  test "split refusals leave the current shift running with no new entry or log" do
+    entry = start_shift!
+    unheld = create_position!("Unheld Position")
+    blocked = create_position!("Blocked Position", no_training_required: false)
+    grant_position(blocked)
+
+    assert_no_difference ["Timesheet.count", "TimesheetLog.count"] do
+      assert_equal :same_position,
+                   ShiftManage.split(entry, position_id: @position.id, user: @operator).status
+      assert_equal :position_not_held,
+                   ShiftManage.split(entry, position_id: unheld.id, user: @operator).status
+      blocked_result = ShiftManage.split(entry, position_id: blocked.id, user: @operator)
+      assert_equal :blocked, blocked_result.status
+      assert blocked_result.blockers.any? { |blocker| blocker[:blocker] == Timesheet::BLOCKED_NOT_TRAINED }
+    end
+
+    entry.reload
+    assert_nil entry.off_duty
+    assert_nil entry.next_timesheet_id
+  end
+
+  test "forcing a blocked split requires privileges and a reason and logs both" do
+    entry = start_shift!
+    blocked = create_position!("Blocked Position", no_training_required: false)
+    grant_position(blocked)
+
+    assert_no_difference ["Timesheet.count", "TimesheetLog.count"] do
+      result = ShiftManage.split(entry, position_id: blocked.id, user: @operator,
+                                 force: true, reason: "verified trained")
+      assert_equal :force_not_allowed, result.status
+    end
+
+    grant_role(@operator, Role::CAN_FORCE_SHIFT)
+    Current.roles_manager = RoleManager.retrieve(@operator)
+
+    assert_no_difference ["Timesheet.count", "TimesheetLog.count"] do
+      assert_equal :missing_force_reason,
+                   ShiftManage.split(entry, position_id: blocked.id, user: @operator, force: true).status
+    end
+
+    result = ShiftManage.split(entry, position_id: blocked.id, user: @operator,
+                               force: true, reason: "verified trained")
+    assert_equal :success, result.status
+    new_entry = result.entry
+    assert new_entry.was_signin_forced
+    assert_equal "verified trained", new_entry.signin_force_reason
+
+    log = TimesheetLog.where(timesheet_id: new_entry.id, action: TimesheetLog::SIGNON).last
+    assert log.data["forced"]
+    assert_equal "verified trained", log.data["signin_force_reason"]
+    assert log.data["blockers"].present?
+    assert_equal TimesheetLog::VIA_SPLIT_SHIFT, log.data["via"]
+    assert_equal entry.id, log.data["previous_timesheet_id"]
+    assert_equal @position.title, log.decode_data["previous_position_title"]
+  end
+
+  test "split refuses a stale copy of an entry that has already ended and writes nothing" do
+    entry = start_shift!
+    tech_ops = create_position!("Tech Ops")
+    grant_position(tech_ops)
+
+    first_copy = Timesheet.find(entry.id)
+    stale_copy = Timesheet.find(entry.id)
+
+    travel 1.hour
+    first_result = ShiftManage.split(first_copy, position_id: tech_ops.id, user: @operator)
+    assert_equal :success, first_result.status
+
+    assert_no_difference ["Timesheet.count", "TimesheetLog.count"] do
+      second_result = ShiftManage.split(stale_copy, position_id: tech_ops.id, user: @operator)
+      assert_equal :not_on_duty, second_result.status
+    end
+
+    assert_equal first_result.entry.id, entry.reload.next_timesheet_id
+  end
+
+  test "commands on stale copies of a shift split meanwhile refuse and write nothing" do
+    entry = start_shift!
+    tech_ops = create_position!("Tech Ops")
+    grant_position(tech_ops)
+
+    stale_sign_off = Timesheet.find(entry.id)
+    stale_update = Timesheet.find(entry.id)
+    stale_delete = Timesheet.find(entry.id)
+
+    travel 1.hour
+    second = ShiftManage.split(entry, position_id: tech_ops.id, user: @operator).entry
+    expected_off_duty = entry.reload.off_duty
+
+    assert_no_difference ["Timesheet.count", "TimesheetLog.count"] do
+      assert_equal :already_signed_off, ShiftManage.sign_off(stale_sign_off, user: @operator).status
+      assert_equal :not_on_duty,
+                   ShiftManage.update_position(stale_update, position_id: tech_ops.id, user: @operator).status
+      assert_equal :not_on_duty, ShiftManage.delete_mistake(stale_delete).status
+    end
+
+    entry.reload
+    assert_equal expected_off_duty, entry.off_duty
+    assert_equal @position.id, entry.position_id
+    assert_nil second.reload.off_duty
+  end
+
+  test "commands on stale copies of a shift deleted meanwhile refuse and write nothing" do
+    entry = start_shift!
+    tech_ops = create_position!("Tech Ops")
+    grant_position(tech_ops)
+
+    stale_sign_off = Timesheet.find(entry.id)
+    stale_split = Timesheet.find(entry.id)
+    stale_update = Timesheet.find(entry.id)
+    stale_delete = Timesheet.find(entry.id)
+
+    entry.destroy!
+
+    assert_no_difference ["Timesheet.count", "TimesheetLog.count"] do
+      assert_equal :already_signed_off, ShiftManage.sign_off(stale_sign_off, user: @operator).status
+      assert_equal :not_on_duty,
+                   ShiftManage.split(stale_split, position_id: tech_ops.id, user: @operator).status
+      assert_equal :not_on_duty,
+                   ShiftManage.update_position(stale_update, position_id: tech_ops.id, user: @operator).status
+      assert_equal :not_on_duty, ShiftManage.delete_mistake(stale_delete).status
+    end
+  end
+
+  test "a suspended person cannot split or sign in, but can still correct and end a running shift" do
+    entry = start_shift!
+    tech_ops = create_position!("Tech Ops")
+    grant_position(tech_ops)
+    @person.update_columns(status: Person::SUSPENDED)
+    entry.reload
+
+    assert_no_difference ["Timesheet.count", "TimesheetLog.count"] do
+      result = ShiftManage.split(entry, position_id: tech_ops.id, user: @operator)
+      assert_equal :status_not_eligible, result.status
+    end
+    assert_nil entry.reload.off_duty
+
+    assert_equal :success,
+                 ShiftManage.update_position(entry, position_id: tech_ops.id, user: @operator).status
+    assert_equal tech_ops.id, entry.reload.position_id
+
+    assert_equal :success, ShiftManage.sign_off(entry, user: @operator).status
+    assert_not_nil entry.reload.off_duty
+
+    assert_no_difference ["Timesheet.count", "TimesheetLog.count"] do
+      result = ShiftManage.sign_in(person: @person, position_id: tech_ops.id, user: @operator)
+      assert_equal :status_not_eligible, result.status
+    end
+  end
+
+  test "split converts an inactive person back to active and queues one email" do
+    inactive = person(:inactive_ranger)
+    tech_ops = create_position!("Tech Ops")
+    grant_position(@position, person: inactive)
+    grant_position(tech_ops, person: inactive)
+    entry = start_shift!(person: inactive)
+
+    travel 2.hours
+    result = nil
+    assert_enqueued_emails 1 do
+      result = ShiftManage.split(entry, position_id: tech_ops.id, user: @operator)
+    end
+
+    assert_equal :success, result.status
+    assert result.now_active
+    assert_equal Person::ACTIVE, inactive.reload.status
+  end
+
+  test "delete_mistake on the new half of a split clears the old half's next_timesheet_id" do
+    entry = start_shift!
+    tech_ops = create_position!("Tech Ops")
+    grant_position(tech_ops)
+
+    travel 1.hour
+    new_entry = ShiftManage.split(entry, position_id: tech_ops.id, user: @operator).entry
+    assert_equal new_entry.id, entry.reload.next_timesheet_id
+
+    assert_equal :success, ShiftManage.delete_mistake(new_entry).status
+    assert_nil entry.reload.next_timesheet_id
+  end
+
+  test "splitting an entry reopened after an earlier split clears the earlier half's link" do
+    first = start_shift!
+    tech_ops = create_position!("Tech Ops")
+    grant_position(tech_ops)
+
+    travel 1.hour
+    second = ShiftManage.split(first, position_id: tech_ops.id, user: @operator).entry
+
+    travel 1.minute
+    ShiftManage.sign_off(second, user: @operator)
+    assert_equal :success, ShiftManage.resignin(first.reload).status
+    assert_nil first.reload.next_timesheet_id
+    assert_nil second.reload.previous_timesheet_id
+
+    travel 1.hour
+    result = ShiftManage.split(first.reload, position_id: tech_ops.id, user: @operator)
+
+    assert_equal :success, result.status
+    assert_equal result.entry.id, first.reload.next_timesheet_id
+    assert_equal first.id, result.entry.previous_timesheet_id
+    assert_nil second.reload.previous_timesheet_id
+  end
+
+  test "recently_signed_off_entry returns the second entry after two splits in one minute and deleting the third" do
+    first = start_shift!
+    tech_ops = create_position!("Tech Ops")
+    grant_position(tech_ops)
+
+    travel_to Time.zone.local(2026, 8, 30, 13, 0, 10)
+    second = ShiftManage.split(first, position_id: tech_ops.id, user: @operator).entry
+
+    travel_to Time.zone.local(2026, 8, 30, 13, 0, 40)
+    third = ShiftManage.split(second, position_id: @position.id, user: @operator).entry
+
+    assert_equal first.reload.off_duty, second.reload.off_duty
+    ShiftManage.delete_mistake(third)
+
+    assert_equal second.id, ShiftManage.recently_signed_off_entry(@person)&.id
+  end
+
   # --- update_position ---
 
   test "update_position swaps the position on an on-duty entry and audit-logs the change" do

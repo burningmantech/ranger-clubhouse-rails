@@ -31,5 +31,7 @@ class Me::ShiftManageController < ApplicationController
 
   def shift_correct_position_path(**params) = me_shift_manage_position_path(**params)
 
+  def shift_split_path(**params) = me_shift_manage_split_path(**params)
+
   def shift_delete_mistake_path(**params) = me_shift_manage_entry_path(**params)
 end

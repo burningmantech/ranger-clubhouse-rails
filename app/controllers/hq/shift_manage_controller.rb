@@ -210,8 +210,11 @@ class Hq::ShiftManageController < ApplicationController
   # and resolve_shift_context re-opens the correction modal for the ended entry.
   def allow_correction_on_end? = true
 
-  # Start/end redirects carry the "a shift was just handled" visit state the
-  # Ember controller kept in memory (noShiftHandled/endedShiftEntry); index
+  # A shift starts only once the person's finished entries are reviewed or skipped.
+  def shift_start_withheld? = @timesheets_to_review.any?(&:verification_required?)
+
+  # Start/end/split redirects carry the "a shift was just handled" visit state
+  # the Ember controller kept in memory (noShiftHandled/endedShiftEntry); index
   # re-validates the params against the current duty state before use.
   #
   # Keys off @shift_transition, which the concern sets only after the write
@@ -225,18 +228,23 @@ class Hq::ShiftManageController < ApplicationController
     when :ended
       hq_shift_manage_path(@person, { ctx_shift: "ended", ctx_entry: params[:entry_id],
                                       ctx_correction: params[:submit_correction].presence }.compact)
+    when :split
+      hq_shift_manage_path(@person, ctx_shift: "split")
     else
       hq_shift_manage_path(@person, **shift_context)
     end
   end
 
-  def shift_start_path(**query) = hq_shift_manage_shift_start_path(@person, **query)
+  # A refused action returns with the context its link carried.
+  def shift_start_path(**query) = hq_shift_manage_shift_start_path(@person, **shift_context, **query)
 
-  def shift_end_path(**query) = hq_shift_manage_shift_end_path(@person, **query)
+  def shift_end_path(**query) = hq_shift_manage_shift_end_path(@person, **shift_context, **query)
 
   def shift_resignin_path(**query) = hq_shift_manage_shift_resignin_path(@person, **query)
 
-  def shift_correct_position_path(**query) = hq_shift_manage_shift_position_path(@person, **query)
+  def shift_correct_position_path(**query) = hq_shift_manage_shift_position_path(@person, **shift_context, **query)
+
+  def shift_split_path(**query) = hq_shift_manage_shift_split_path(@person, **shift_context, **query)
 
   def shift_delete_mistake_path(**query) = hq_shift_manage_shift_entry_path(@person, **query)
 
@@ -318,7 +326,7 @@ class Hq::ShiftManageController < ApplicationController
 
   # --- Page data ------------------------------------------------------------
 
-  # The started/ended visit context, carried through redirects.
+  # The started/ended/split visit context, carried through redirects.
   def shift_context
     { ctx_shift: params[:ctx_shift].presence, ctx_entry: params[:ctx_entry].presence }.compact
   end
@@ -351,9 +359,10 @@ class Hq::ShiftManageController < ApplicationController
   # must never claim a shift was handled when it wasn't.
   def resolve_shift_context
     @shift_started = params[:ctx_shift] == "started" && @on_duty_entry.present?
+    @shift_split = params[:ctx_shift] == "split" && @on_duty_entry&.previous_timesheet_id.present?
     @ended_entry = locate_ended_entry if params[:ctx_shift] == "ended"
     @open_correction_entry = @ended_entry if @ended_entry && params[:ctx_correction].present?
-    @shift_handled = @shift_started || @ended_entry.present?
+    @shift_handled = @shift_started || @shift_split || @ended_entry.present?
     @show_no_radios_modal = @ended_entry.present? &&
                             @ended_entry.position_id != Position::BURN_PERIMETER &&
                             @radio_accounting.radio_count.zero?
@@ -382,14 +391,16 @@ class Hq::ShiftManageController < ApplicationController
     add_todo(HqTodo::VERIFY_TIMESHEET) if @timesheets_to_review.any?
 
     # "No More Upcoming Shifts — Ask If Finished Rangering" chip; ignored after a
-    # shift start (upstream askIfDone.ignore = true in startShiftNotify).
+    # shift start or split (upstream askIfDone.ignore = true in startShiftNotify).
     if no_more_scheduled
       @ask_if_done = Todo.new(task: HqTodo::OFF_SITE, label: HqTodo::LABELS[HqTodo::OFF_SITE],
-                              completed: false, ignore: @shift_started, blink: true)
+                              completed: false, ignore: @shift_started || @shift_split, blink: true)
     end
 
     if @shift_started
       add_todo(HqTodo::START_SHIFT, completed: true)
+    elsif @shift_split
+      add_todo(HqTodo::SPLIT_SHIFT, completed: true)
     elsif @ended_entry
       add_todo(HqTodo::END_SHIFT, completed: true)
     else
@@ -401,15 +412,17 @@ class Hq::ShiftManageController < ApplicationController
   end
 
   # Upstream seeds the radio task from the duty state at page entry; the
-  # started/ended contexts reproduce the pre-transition state so the nag
+  # started/ended/split contexts reproduce the pre-transition state so the nag
   # matches what the HQ operator saw upstream (e.g. "Check Out Radio" right
-  # after a shift start).
+  # after a shift start). After a split the person keeps the radio in hand, so
+  # only a missing radio, or an event radio above their limit, is flagged.
   def build_radio_todo(no_more_scheduled)
-    off_duty = @shift_started || (!@ended_entry && @on_duty_entry.nil?)
+    off_duty = @shift_started || @shift_split || (!@ended_entry && @on_duty_entry.nil?)
     task = RadioAccounting.radio_todo(off_duty:, no_more_scheduled:,
                                       accounting: @radio_accounting)
+    task = nil if @shift_split && task != HqTodo::ISSUE_RADIO && @radio_accounting.collect_at_shift_end.zero?
 
-    if @shift_started && @on_duty_entry.position_id == Position::BURN_PERIMETER
+    if (@shift_started || @shift_split) && @on_duty_entry.position_id == Position::BURN_PERIMETER
       # Burn Perimeter may not need a radio: swap the checkout nag for an
       # ignored informational chip (upstream startShiftNotify).
       task = nil if task == HqTodo::ISSUE_RADIO
