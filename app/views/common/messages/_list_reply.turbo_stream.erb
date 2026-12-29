@@ -1,7 +1,7 @@
 <%# locals: (message:, owner:, namespace:, count:) %>
 <%# Broadcast to the owner's mailbox list when a reply lands in the thread
-    +message+ (PersonMessage#announce_reply): its row as the owner now
-    sees it, and the Unread tab's count. The row is morphed where it is,
+    +message+ (PersonMessage#announce_reply): its row as that namespace shows
+    it, and the Unread (/me) or Undelivered (Person/HQ) tab's count. The row is morphed where it is,
     never moved or added, since the broadcast cannot know which folder or
     search each page shows; a page not listing it has no target, and Turbo
     skips the stream. Morphed, its link stays the same node, so the reader's

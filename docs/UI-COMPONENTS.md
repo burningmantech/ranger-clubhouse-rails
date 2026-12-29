@@ -2030,7 +2030,7 @@ mailboxes (`app/views/common/messages/_workspace.html.erb`, frame `messages-pane
 A link inside the pane that loads another record names the pane's frame the way a line does
 (`data: { turbo_frame: "messages-pane" }`): the controller then marks that record's line on
 `turbo:before-frame-render`, as for a click in the list, and below `lg` the disabled frame makes it a
-page visit. The mailbox's Next Unread `button_link` (Person and HQ, `_messages_panel_header`) is one.
+page visit. The mailbox's Next Undelivered `button_link` (Person and HQ, `_messages_panel_header`) is one.
 A link in the pane that should leave it names `_top` instead: the header sits in a frame of its own
 (`messages-panel-header`), which would otherwise capture it. Inside the HQ shell, beside its 191px
 summary column, the mailbox's list column is under 20rem from `lg` to about 1210px (245px at 1024,

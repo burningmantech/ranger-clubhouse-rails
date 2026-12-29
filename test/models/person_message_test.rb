@@ -481,8 +481,8 @@ class PersonMessageTest < ActiveSupport::TestCase
 
     marked = PersonMessage.mark_threads!(heron.id, ids, PersonMessage::STATE_READ)
     assert_equal [unread, read].sort_by(&:id), marked.sort_by(&:id)
-    assert_empty PersonMessage.unread_thread_ids(heron.id)
-    assert_equal [others.id], PersonMessage.unread_thread_ids(quill.id)
+    assert_empty folder(heron, PersonMessage::FOLDER_UNREAD)
+    assert_equal [others], folder(quill, PersonMessage::FOLDER_UNREAD)
 
     2.times do # set, never flipped
       PersonMessage.mark_threads!(heron.id, ids, PersonMessage::FOLDER_ARCHIVED)
@@ -505,11 +505,11 @@ class PersonMessageTest < ActiveSupport::TestCase
     top.reload
     assert shown.reload.read?(heron.id)
     assert unseen.reload.unread?(heron.id)
-    assert_equal [top.id], PersonMessage.unread_thread_ids(heron.id)
+    assert_equal [top], folder(heron, PersonMessage::FOLDER_UNREAD)
 
     # Named twice, a thread is read through the newer row, in either order.
     PersonMessage.mark_threads!(heron.id, [unseen.id, top.id], PersonMessage::STATE_READ)
-    assert_empty PersonMessage.unread_thread_ids(heron.id)
+    assert_empty folder(heron, PersonMessage::FOLDER_UNREAD)
   end
 
   test "marking threads unread leaves one unread already as it is, and an expired broadcast out" do
@@ -525,7 +525,7 @@ class PersonMessageTest < ActiveSupport::TestCase
     marked = PersonMessage.mark_threads!(heron.id, [twice, read, expired].map(&:id), PersonMessage::FOLDER_UNREAD)
 
     assert_equal [twice, read].sort_by(&:id), marked.sort_by(&:id)
-    assert_equal [read.id, twice.id], PersonMessage.unread_thread_ids(heron.id)
+    assert_equal [read, twice], folder(heron, PersonMessage::FOLDER_UNREAD)
     assert twice.reload.unread?(heron.id), "its first message was New before, and still is"
     assert reply.reload.unread?(heron.id)
   end
@@ -572,7 +572,7 @@ class PersonMessageTest < ActiveSupport::TestCase
     assert_equal [author, quill].map(&:callsign).sort_by(&:downcase), top.group_party_names(heron.id)
   end
 
-  test "the Unread folder's ids come in the folder's own order, the thread that moved last first" do
+  test "the Unread folder comes in its own order, the thread that moved last first" do
     owner, other = group_people
     letter = lambda do |created_at, reply_to: nil|
       PersonMessage.create!(person: owner, sender_person: other, creator_person: other, reply_to:, created_at:,
@@ -583,9 +583,9 @@ class PersonMessageTest < ActiveSupport::TestCase
     letter.call(1.hour.ago)
     letter.call(1.minute.ago, reply_to: oldest) # the oldest thread moved last
 
-    folder = PersonMessage.retrieve_for_person(owner.id, PersonMessage::FOLDER_UNREAD).map(&:id)
-    assert_equal oldest.id, folder.first
-    assert_equal folder, PersonMessage.unread_thread_ids(owner.id)
+    unread = PersonMessage.retrieve_for_person(owner.id, PersonMessage::FOLDER_UNREAD).map(&:id)
+    assert_equal oldest.id, unread.first
+    assert_equal unread, PersonMessage.undelivered_thread_ids(owner.id)
   end
 
   # created_at holds whole seconds, so a tie is ordered by id, which runs in
@@ -603,28 +603,30 @@ class PersonMessageTest < ActiveSupport::TestCase
 
     assert_equal replies, first.reload.replies.to_a
     assert_equal [first.id, last.id], PersonMessage.retrieve_for_person(owner.id, PersonMessage::FOLDER_UNREAD).map(&:id)
-    assert_equal [first.id, last.id], PersonMessage.unread_thread_ids(owner.id)
+    assert_equal [first.id, last.id], PersonMessage.undelivered_thread_ids(owner.id)
   end
 
-  # Live replies (slice 5): the card goes to [participant, thread top], the
-  # stream the pane subscribes to for that mailbox, rendered as they see it.
-  test "a reply lands in the thread of both parties, New only for the one it is to" do
+  # Live replies: the card goes to [participant, thread top, namespace], rendered
+  # as that namespace shows it (New on /me, Undelivered on Person and HQ).
+  test "a reply lands in the thread of both parties per namespace, chipped only for the one it is to" do
     author, other = group_people
     top = PersonMessage.create!(person: other, sender_person: author, creator_person: author, subject: "Radios",
                                 body: "Who has them?", sender_type: PersonMessage::SENDER_TYPE_PERSON)
     reply = PersonMessage.create!(person: author, sender_person: other, creator_person: other, reply_to: top,
                                   subject: "Radios", body: "<p>I do.</p>", sender_type: PersonMessage::SENDER_TYPE_PERSON)
     # Without a block: everything each stream was sent.
-    to_author = capture_turbo_stream_broadcasts([author, top])
-    to_other = capture_turbo_stream_broadcasts([other, top])
+    PersonMessage::MAILBOX_NAMESPACES.each do |namespace|
+      to_author = capture_turbo_stream_broadcasts([author, top, namespace])
+      to_other = capture_turbo_stream_broadcasts([other, top, namespace])
 
-    [to_author, to_other].each do |streams|
-      assert_equal [%w[append messages-thread]], streams.map { |stream| [stream["action"], stream["target"]] }
-      assert_equal "card_person_message_#{reply.id}", streams.first.at_css("template article")["id"]
+      [to_author, to_other].each do |streams|
+        assert_equal [%w[append messages-thread]], streams.map { |stream| [stream["action"], stream["target"]] }, namespace
+        assert_equal "card_person_message_#{reply.id}", streams.first.at_css("template article")["id"], namespace
+      end
+      expected_chip = (namespace == "me") ? "New" : "Undelivered"
+      assert_equal expected_chip, to_author.first.at_css("article[data-unread] .badge")&.text&.strip, namespace
+      assert_nil to_other.first.at_css("article[data-unread]"), namespace
     end
-    # The reply is to the top's author, who has not read it; the replier has.
-    assert to_author.first.at_css("article[data-unread] .badge")
-    assert_nil to_other.first.at_css("article[data-unread]")
   end
 
   test "a new thread is open nowhere, so nothing is appended to one" do
@@ -635,24 +637,30 @@ class PersonMessageTest < ActiveSupport::TestCase
                                   body: "Who has them?", sender_type: PersonMessage::SENDER_TYPE_PERSON)
     end
     assert_equal %w[replace append], streams.pluck("action"), "the envelope and the screen reader line only"
-    assert_no_turbo_stream_broadcasts [other, top]
-    assert_no_turbo_stream_broadcasts [author, top]
-    # Nor is it listed anywhere yet, so no list hears of it.
-    PersonMessage::MAILBOX_NAMESPACES.each { |namespace| assert_no_turbo_stream_broadcasts [other, :messages, namespace] }
+    PersonMessage::MAILBOX_NAMESPACES.each do |namespace|
+      assert_no_turbo_stream_broadcasts [other, top, namespace]
+      assert_no_turbo_stream_broadcasts [author, top, namespace]
+      assert_no_turbo_stream_broadcasts [other, :messages, namespace]
+    end
   end
 
-  # A reply moves its thread's row and the Unread count in each party's mailbox
-  # lists, one stream per namespace, whose path the row's link is.
-  test "a reply replaces its thread's row and the Unread count in every mailbox list of both parties" do
-    author, other = group_people
+  # A reply moves its thread's row and the tab count in each party's mailbox
+  # lists: unread count and "New Reply" on /me, undelivered count and "Undelivered" on Person and HQ.
+  test "a reply replaces its thread's row and tab count in every mailbox list of both parties" do
+    author, other, volunteer = group_people
+    # Delivered but still unread for author, so author's unread and undelivered counts differ.
+    delivered_unread = letter(other, to: author)
+    delivered_unread.mark_thread_delivered!(author.id, by: volunteer)
+
     top = PersonMessage.create!(person: other, sender_person: author, creator_person: author, subject: "Radios",
                                 body: "Who has them?", sender_type: PersonMessage::SENDER_TYPE_PERSON)
     top.mark_thread_read!(other.id)
     PersonMessage.create!(person: author, sender_person: other, creator_person: other, reply_to: top,
                           subject: "Radios", body: "I do.", sender_type: PersonMessage::SENDER_TYPE_PERSON)
     routes = Rails.application.routes.url_helpers
+    assert_not_equal PersonMessage.count_unread(author.id), PersonMessage.count_undelivered(author.id)
 
-    { author => true, other => false }.each do |owner, unread|
+    { author => true, other => false }.each do |owner, flagged|
       paths = [routes.me_message_path(top), routes.person_message_path(owner, top), routes.hq_message_path(owner, top)]
       PersonMessage::MAILBOX_NAMESPACES.zip(paths).each do |namespace, path|
         # Without a block: everything the stream was sent.
@@ -661,10 +669,12 @@ class PersonMessageTest < ActiveSupport::TestCase
                      streams.map { |stream| [stream["action"], stream["target"]] }, "#{owner.callsign} #{namespace}"
         link = streams.first.at_css("template a.review-line")
         assert_equal path, link["href"], "no folder or search: the broadcast knows neither"
-        assert_equal unread, link.classes.include?("messages-conversation-unread"), owner.callsign
+        assert_equal flagged, link.classes.include?("messages-conversation-unread"), "#{owner.callsign} #{namespace}"
         chip = link.at_css(".badge")&.text&.strip
-        unread ? assert_equal("New Reply", chip) : assert_nil(chip)
-        assert_equal PersonMessage.count_unread(owner.id).to_s, streams.last.at_css("template #messages-unread-count").text
+        expected_chip = (namespace == "me") ? "New Reply" : "Undelivered"
+        flagged ? assert_equal(expected_chip, chip, namespace) : assert_nil(chip, namespace)
+        expected_count = (namespace == "me") ? PersonMessage.count_unread(owner.id) : PersonMessage.count_undelivered(owner.id)
+        assert_equal expected_count.to_s, streams.last.at_css("template #messages-unread-count").text, "#{owner.callsign} #{namespace}"
       end
     end
   end
@@ -676,10 +686,13 @@ class PersonMessageTest < ActiveSupport::TestCase
     create_group_reply(top, heron)
 
     [author, heron, quill].each do |member|
-      streams = capture_turbo_stream_broadcasts([member, top])
-      assert_equal [%w[append messages-thread]], streams.map { |stream| [stream["action"], stream["target"]] }, member.callsign
-      # Heron wrote it; the others have not read it.
-      assert_equal member != heron, streams.first.at_css("article[data-unread]").present?, member.callsign
+      PersonMessage::MAILBOX_NAMESPACES.each do |namespace|
+        streams = capture_turbo_stream_broadcasts([member, top, namespace])
+        assert_equal [%w[append messages-thread]], streams.map { |stream| [stream["action"], stream["target"]] },
+                     "#{member.callsign} #{namespace}"
+        # Heron wrote it; the others have not read or received it.
+        assert_equal member != heron, streams.first.at_css("article[data-unread]").present?, "#{member.callsign} #{namespace}"
+      end
     end
   end
 
@@ -698,6 +711,267 @@ class PersonMessageTest < ActiveSupport::TestCase
       assert_equal [%w[replace navbar-messages], %w[append live-region]],
                    streams.map { |stream| [stream["action"], stream["target"]] }
       assert_equal "#{author.callsign} sent you a message.", streams.last.text.strip
+    end
+  end
+
+  # --- Delivery tracking (.scratch/message-delivery/plan.md) ------------------
+
+  test "the four delivery and read states match the plan's state table" do
+    sender, owner, volunteer = group_people
+    baseline = PersonMessage.count_undelivered(owner.id)
+
+    [
+      { delivered: false, read: false, undelivered: true, thread_delivered: false },
+      { delivered: false, read: true, undelivered: false, thread_delivered: false },
+      { delivered: true, read: false, undelivered: false, thread_delivered: true },
+      { delivered: true, read: true, undelivered: false, thread_delivered: true }
+    ].each do |row|
+      thread = letter(sender, to: owner)
+      thread.mark_thread_read!(owner.id) if row[:read]
+      thread.mark_thread_delivered!(owner.id, by: volunteer) if row[:delivered]
+      thread.reload
+
+      label = "delivered=#{row[:delivered]} read=#{row[:read]}"
+      assert_equal row[:undelivered], thread.undelivered?(owner.id), label
+      assert_equal row[:undelivered], thread.thread_undelivered?(owner.id), label
+      assert_equal row[:undelivered], PersonMessage.undelivered_for_person(owner.id).include?(thread), label
+      assert_equal row[:thread_delivered], thread.thread_delivered?(owner.id), label
+      assert thread.deliverable?(owner.id), label
+    end
+
+    assert_equal baseline + 1, PersonMessage.count_undelivered(owner.id)
+
+    # Unmarking a read thread does not make it undelivered; unmarking an unread one does.
+    read_and_delivered = letter(sender, to: owner)
+    read_and_delivered.mark_thread_read!(owner.id)
+    read_and_delivered.mark_thread_delivered!(owner.id, by: volunteer)
+    read_and_delivered.unmark_thread_delivered!(owner.id)
+    assert_not read_and_delivered.reload.thread_undelivered?(owner.id)
+    assert_not read_and_delivered.thread_delivered?(owner.id)
+
+    unread_and_delivered = letter(sender, to: owner)
+    unread_and_delivered.mark_thread_delivered!(owner.id, by: volunteer)
+    unread_and_delivered.unmark_thread_delivered!(owner.id)
+    assert unread_and_delivered.reload.thread_undelivered?(owner.id)
+    assert_not unread_and_delivered.thread_delivered?(owner.id)
+  end
+
+  test "undelivered_for_person and thread_undelivered? agree for every case" do
+    sender, owner, volunteer = group_people
+
+    never_read = letter(sender, to: owner)
+
+    read = letter(sender, to: owner)
+    read.mark_thread_read!(owner.id)
+
+    delivered = letter(sender, to: owner)
+    delivered.mark_thread_delivered!(owner.id, by: volunteer)
+
+    delivered_then_reply = letter(sender, to: owner)
+    delivered_then_reply.mark_thread_delivered!(owner.id, by: volunteer)
+    letter(sender, to: owner, reply_to: delivered_then_reply)
+
+    read_then_reply = letter(sender, to: owner)
+    read_then_reply.mark_thread_read!(owner.id)
+    letter(sender, to: owner, reply_to: read_then_reply)
+
+    # Deliberately differs from unread: never read with only own messages is unread, not undelivered.
+    own_only = letter(owner, to: sender)
+    own_only.mark_thread_unread!(owner.id)
+
+    expired_broadcast = PersonMessage.create!(person: owner, creator_person: sender, message_from: "Ranger HQ",
+                                              sender_type: PersonMessage::SENDER_TYPE_RBS, subject: "Old storm",
+                                              body: "Passed.", expires_at: Current.time - 1.minute)
+
+    live_broadcast = PersonMessage.create!(person: owner, creator_person: sender, message_from: "Ranger HQ",
+                                           sender_type: PersonMessage::SENDER_TYPE_RBS, subject: "Dust storm",
+                                           body: "Hold at your post.", expires_at: Current.time + 1.hour)
+
+    walk_up = PersonMessage.create!(person: owner, creator_person: sender, message_from: "Outpost 3",
+                                    sender_type: PersonMessage::SENDER_TYPE_OTHER, subject: "Lost radio",
+                                    body: "Left at the window.")
+
+    archived = letter(sender, to: owner)
+    archived.member(owner.id).update!(archived: true)
+
+    cases = {
+      "never read" => [never_read, true],
+      "read" => [read, false],
+      "delivered" => [delivered, false],
+      "delivered, then a reply" => [delivered_then_reply, true],
+      "read, then a reply" => [read_then_reply, true],
+      "own messages only" => [own_only, false],
+      "expired broadcast" => [expired_broadcast, false],
+      "live broadcast" => [live_broadcast, true],
+      "walk-up" => [walk_up, true],
+      "archived thread" => [archived, true]
+    }
+
+    queried = PersonMessage.undelivered_for_person(owner.id).to_a
+    loaded = PersonMessage.where(id: cases.values.map(&:first).map(&:id)).includes(:members, :replies).index_by(&:id)
+
+    cases.each do |name, (thread, expected)|
+      assert_equal expected, queried.include?(thread), "undelivered_for_person disagreed on: #{name}"
+      assert_no_queries do
+        assert_equal expected, loaded.fetch(thread.id).thread_undelivered?(owner.id),
+                     "thread_undelivered? disagreed on: #{name}"
+      end
+    end
+
+    assert_includes PersonMessage.unread_for_person(owner.id), own_only
+    assert_not loaded.fetch(own_only.id).deliverable?(owner.id)
+    assert_not loaded.fetch(own_only.id).thread_delivered?(owner.id)
+    assert_not loaded.fetch(expired_broadcast.id).deliverable?(owner.id)
+    assert loaded.fetch(live_broadcast.id).deliverable?(owner.id)
+    assert loaded.fetch(walk_up.id).deliverable?(owner.id)
+  end
+
+  test "a reply after delivery makes only that reply undelivered and clears thread_delivered?" do
+    sender, owner, volunteer = group_people
+    top = letter(sender, to: owner)
+    top.mark_thread_delivered!(owner.id, by: volunteer)
+    assert top.reload.thread_delivered?(owner.id)
+    assert_not top.thread_undelivered?(owner.id)
+
+    reply = letter(sender, to: owner, reply_to: top)
+    top.reload
+    assert_not top.undelivered?(owner.id)
+    assert reply.undelivered?(owner.id)
+    assert top.thread_undelivered?(owner.id)
+    assert_not top.thread_delivered?(owner.id)
+    assert_includes PersonMessage.undelivered_for_person(owner.id), top
+  end
+
+  test "marking and unmarking delivery leave last_read_message_id and count_unread untouched" do
+    sender, owner, volunteer = group_people
+    unread_thread = letter(sender, to: owner)
+    read_thread = letter(sender, to: owner)
+    read_thread.mark_thread_read!(owner.id)
+    unread_count = PersonMessage.count_unread(owner.id)
+
+    { unread_thread => nil, read_thread => read_thread.id }.each do |thread, expected_last_read|
+      thread.mark_thread_delivered!(owner.id, by: volunteer)
+      last_read = thread.reload.member(owner.id).last_read_message_id
+      expected_last_read ? assert_equal(expected_last_read, last_read) : assert_nil(last_read)
+      assert_equal unread_count, PersonMessage.count_unread(owner.id)
+
+      thread.unmark_thread_delivered!(owner.id)
+      last_read = thread.reload.member(owner.id).last_read_message_id
+      expected_last_read ? assert_equal(expected_last_read, last_read) : assert_nil(last_read)
+      assert_equal unread_count, PersonMessage.count_unread(owner.id)
+    end
+  end
+
+  test "delivering a group thread to one member leaves the others undelivered" do
+    author, heron, quill = group_people
+    volunteer = person(:echelon_ranger)
+    top = create_group_thread(author, heron, quill)
+
+    top.mark_thread_delivered!(heron.id, by: volunteer)
+    top.reload
+
+    assert_not top.thread_undelivered?(heron.id)
+    assert_not_includes PersonMessage.undelivered_for_person(heron.id), top
+    assert top.thread_delivered?(heron.id)
+
+    assert top.thread_undelivered?(quill.id)
+    assert_includes PersonMessage.undelivered_for_person(quill.id), top
+    assert_not top.thread_delivered?(quill.id)
+  end
+
+  test "a group reply to a member whose status bars messages is not undelivered for them" do
+    author, heron, quill = group_people
+    top = create_group_thread(author, heron, quill)
+    top.mark_thread_read!(quill.id)
+    quill.update!(status: Person::DISMISSED)
+
+    reply = create_group_reply(top, author)
+    top.reload
+
+    assert quill.messages_barred?
+    assert_not top.thread_undelivered?(quill.id)
+    assert_not reply.undelivered?(quill.id)
+    assert_not_includes PersonMessage.undelivered_for_person(quill.id), top
+    assert top.thread_undelivered?(heron.id)
+  end
+
+  test "mark_threads! delivers through the shown row, unmarks, skips non-deliverable threads, and leaves others untouched" do
+    sender, owner, other = group_people
+    volunteer = person(:echelon_ranger)
+    top = letter(sender, to: owner)
+    shown = letter(sender, to: owner, reply_to: top)
+    unseen = letter(sender, to: owner, reply_to: top)
+    own_only = letter(owner, to: sender)
+    expired = PersonMessage.create!(person: owner, creator_person: sender, message_from: "Ranger HQ",
+                                    sender_type: PersonMessage::SENDER_TYPE_RBS, subject: "Gate closed",
+                                    body: "Until noon.", expires_at: Current.time - 1.minute)
+    someone_elses = letter(sender, to: other)
+    ids = [shown, own_only, expired, someone_elses].map(&:id)
+
+    marked = PersonMessage.mark_threads!(owner.id, ids, PersonMessage::STATE_DELIVERED, by: volunteer)
+
+    assert_equal [top], marked
+    assert_equal shown.id, top.reload.member(owner.id).last_delivered_message_id
+    assert_equal volunteer, top.member(owner.id).delivered_by_person
+    assert_not shown.reload.undelivered?(owner.id)
+    assert unseen.reload.undelivered?(owner.id)
+    assert_includes PersonMessage.undelivered_for_person(owner.id), top
+    assert_nil own_only.reload.member(owner.id).last_delivered_message_id
+    assert_nil expired.reload.member(owner.id).last_delivered_message_id
+    assert_nil someone_elses.reload.member(other.id).last_delivered_message_id
+
+    unmarked = PersonMessage.mark_threads!(owner.id, ids, PersonMessage::FOLDER_UNDELIVERED)
+
+    assert_equal [top], unmarked
+    assert_nil top.reload.member(owner.id).last_delivered_message_id
+    assert_nil top.member(owner.id).delivered_at
+    assert_nil top.member(owner.id).delivered_by_person_id
+    assert shown.reload.undelivered?(owner.id)
+    assert_nil someone_elses.reload.member(other.id).last_delivered_message_id
+  end
+
+  test "mark_threads! skips a thread whose only message within shown is the person's own" do
+    owner, sender, volunteer = group_people
+    top = letter(owner, to: sender)
+    reply = letter(sender, to: owner, reply_to: top)
+
+    # The list showed only the owner's opening message; the reply arrived afterwards.
+    marked = PersonMessage.mark_threads!(owner.id, [top.id], PersonMessage::STATE_DELIVERED, by: volunteer)
+
+    assert_empty marked
+    assert_nil top.reload.member(owner.id).last_delivered_message_id
+    assert reply.reload.undelivered?(owner.id)
+    assert_not top.deliverable?(owner.id, through: top.id)
+    assert top.deliverable?(owner.id, through: reply.id)
+
+    # Once the reply is shown it delivers, and FOLDER_UNDELIVERED stays uncapped.
+    assert_equal [top], PersonMessage.mark_threads!(owner.id, [reply.id], PersonMessage::STATE_DELIVERED, by: volunteer)
+    assert_equal reply.id, top.reload.member(owner.id).last_delivered_message_id
+    assert_equal [top], PersonMessage.mark_threads!(owner.id, [top.id], PersonMessage::FOLDER_UNDELIVERED)
+    assert_nil top.reload.member(owner.id).last_delivered_message_id
+  end
+
+  test "the Undelivered folder's ids come in the folder's own order, the thread that moved last first" do
+    owner, other = group_people
+    note = lambda do |created_at, reply_to: nil|
+      PersonMessage.create!(person: owner, sender_person: other, creator_person: other, reply_to:, created_at:,
+                            subject: "Radios", body: "Who has them?", sender_type: PersonMessage::SENDER_TYPE_PERSON)
+    end
+    oldest = note.call(3.hours.ago)
+    note.call(2.hours.ago)
+    note.call(1.hour.ago)
+    note.call(1.minute.ago, reply_to: oldest)
+
+    threads = PersonMessage.retrieve_for_person(owner.id, PersonMessage::FOLDER_UNDELIVERED)
+    assert_equal oldest.id, threads.first.id
+    assert_equal threads.map(&:id), PersonMessage.undelivered_thread_ids(owner.id)
+
+    assert_no_queries do
+      threads.each do |thread|
+        thread.thread_undelivered?(owner.id)
+        thread.thread_delivered?(owner.id)
+        thread.deliverable?(owner.id)
+      end
     end
   end
 

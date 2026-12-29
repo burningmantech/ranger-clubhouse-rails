@@ -1522,15 +1522,44 @@ class Me::MessagesControllerTest < ActionDispatch::IntegrationTest
 
     get me_message_path(message, folder: PersonMessage::FOLDER_SENT)
     assert_select "#messages-pane turbo-cable-stream-source[channel=MailboxStreamsChannel][signed-stream-name=?]",
-                  Turbo::StreamsChannel.signed_stream_name([@sender, message])
+                  Turbo::StreamsChannel.signed_stream_name([@sender, message, "me"])
     # No folder or search of its own: it posts what the list shows when it posts.
     assert_select "#messages-thread[data-controller=thread-live][data-thread-live-url-value=?]",
                   mark_read_me_message_path(message)
     # And the list beside it, whose row and Unread count a reply replaces.
     assert_select "turbo-cable-stream-source[channel=MailboxStreamsChannel][signed-stream-name=?]",
                   Turbo::StreamsChannel.signed_stream_name([@sender, :messages, "me"])
-    # Opening a thread here reads it, so there is no unread round to go through.
-    assert_select "a", text: /Next Unread|Back to Messages/, count: 0
+    # Opening a thread here reads it, so there is no undelivered round to go through.
+    assert_select "a", text: /Next Undelivered|Next Unread|Back to Messages/, count: 0
+  end
+
+  test "me has no delivery routes, folder, select states, or labels, and a delivered unread message still shows New" do
+    assert_not_respond_to self, :mark_delivered_me_message_path
+    assert_not_respond_to self, :unmark_delivered_me_message_path
+
+    message = create_message(@recipient, @sender, "Radio Check", "Still unread by owner")
+    message.mark_thread_delivered!(@sender.id, by: person(:plate_collision_ranger))
+
+    get me_messages_path
+    assert_response :success
+    assert_no_match "Undelivered", response.body
+    assert_select "#messages-unread-count", text: PersonMessage.count_unread(@sender.id).to_s
+    assert_select "a.messages-conversation-unread .badge", text: "New"
+
+    get me_messages_path(folder: PersonMessage::FOLDER_UNDELIVERED)
+    assert_response :success
+    assert_select "#messages-folder-selector a[role=tab][aria-selected=true]", text: "Inbox"
+    assert_no_match "Undelivered", response.body
+
+    get me_message_path(message)
+    assert_response :success
+    assert_no_match "Undelivered", response.body
+    assert_no_match "Mark As Delivered", response.body
+
+    [PersonMessage::STATE_DELIVERED, PersonMessage::FOLDER_UNDELIVERED].each do |state|
+      post mark_selected_me_messages_path, params: { state:, ids: [message.id] }, as: :turbo_stream
+      assert_response :bad_request
+    end
   end
 
   test "mark read is idempotent and answers what opening the thread would have changed" do
@@ -2072,10 +2101,10 @@ class Me::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_select card, text: replied_as
 
     # The card each member was sent, as they see it (HTML, so the name and the chip are matched apart)
-    member = capture_turbo_stream_broadcasts([@third, top]).map(&:to_html).join
+    member = capture_turbo_stream_broadcasts([@third, top, "me"]).map(&:to_html).join
     assert_match(/>#{Regexp.escape(@sender.callsign)}</, member)
     assert_match(/Replied as Green Dot Cadre/, member)
-    outside = capture_turbo_stream_broadcasts([@recipient, top]).map(&:to_html).join
+    outside = capture_turbo_stream_broadcasts([@recipient, top, "me"]).map(&:to_html).join
     assert_match(/Green Dot Cadre/, outside)
     assert_no_match(/#{Regexp.escape(@sender.callsign)}/, outside)
 

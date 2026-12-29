@@ -26,7 +26,7 @@ module MessagesHelper
   # @param label [String] The tab label text
   # @param folder [String] The folder constant
   # @param current_folder [String] The currently active folder
-  # @param badge [Integer, nil] The Unread count (messages_unread_badge)
+  # @param badge [Integer, nil] The Unread (/me) or Undelivered (Person/HQ) count
   # @return [String] HTML for the folder tab
   def messages_folder_tab(label, folder, current_folder, badge: nil)
     is_active = current_folder == folder
@@ -34,7 +34,7 @@ module MessagesHelper
 
     content_tag(:a,
                 href: path,
-                class: class_names("tab", "no-decoration", "tab-active": is_active),
+                class: class_names("tab", "no-decoration", "px-2": !mark_read_on_view?, "tab-active": is_active),
                 role: "tab",
                 aria: {
                   selected: is_active,
@@ -47,10 +47,10 @@ module MessagesHelper
     end
   end
 
-  # The Unread tab's count. Always on the tab, hidden at zero, so a stream can
-  # replace it by its id without re-rendering the tab row and its active tab: a
-  # live reply (PersonMessage#announce_reply) and a thread read in the
-  # pane (MessagesConcern#read_state_streams).
+  # The Unread (/me) or Undelivered (Person/HQ) tab's count. Always on the tab,
+  # hidden at zero, so a stream can replace it by its id without re-rendering
+  # the tab row and its active tab: a live reply (PersonMessage#announce_reply)
+  # and a thread read in the pane (MessagesConcern#read_state_streams).
   def messages_unread_badge(count)
     ui_badge(count.to_s, :warning, size: "xs", id: "messages-unread-count", hidden: count.zero?)
   end
@@ -191,13 +191,13 @@ module MessagesHelper
     message.sender_name
   end
 
-  # Where reading a thread never marks it read (Person and HQ), the reader works
-  # through the person's unread threads by hand: the id of the thread after
-  # +message+ in their Unread folder, in the folder's own order, wrapping past
-  # the end; the folder's first when +message+ is no longer in it (just marked
-  # read); nil when no other is left.
-  def next_unread_id(message)
-    ids = PersonMessage.unread_thread_ids(message_owner.id)
+  # Where reading a thread never marks it read (Person and HQ), the volunteer
+  # works through the person's undelivered threads by hand: the id of the
+  # thread after +message+ in their Undelivered folder, in the folder's own
+  # order, wrapping past the end; the folder's first when +message+ is no
+  # longer in it (just marked delivered); nil when no other is left.
+  def next_undelivered_id(message)
+    ids = PersonMessage.undelivered_thread_ids(message_owner.id)
     index = ids.index(message.id)
     index ? ids.rotate(index + 1).find { |id| id != message.id } : ids.first
   end
@@ -207,6 +207,13 @@ module MessagesHelper
   # @return [Integer] The unread message count
   def unread_message_count
     @unread_message_count ||= PersonMessage.count_unread(message_owner.id)
+  end
+
+  # Returns the count of undelivered messages for the mailbox owner
+  #
+  # @return [Integer] The undelivered message count
+  def undelivered_message_count
+    @undelivered_message_count ||= PersonMessage.count_undelivered(message_owner.id)
   end
 
   private

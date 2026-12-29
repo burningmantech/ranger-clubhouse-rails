@@ -1479,7 +1479,8 @@ Rails.application.routes.draw do
       post :mark_selected, path: "mark-selected", on: :collection
       member do
         post :toggle_archive, path: "archive"
-        post :toggle_read, path: "read"
+        post :mark_delivered, path: "delivered"
+        delete :unmark_delivered, path: "delivered"
         post :create_reply, path: "reply"
       end
     end
@@ -1750,7 +1751,8 @@ Rails.application.routes.draw do
         post :mark_selected, path: "mark-selected", on: :collection
         member do
           post :toggle_archive, path: "archive"
-          post :toggle_read, path: "read"
+          post :mark_delivered, path: "delivered"
+          delete :unmark_delivered, path: "delivered"
           post :create_reply, path: "reply"
         end
       end

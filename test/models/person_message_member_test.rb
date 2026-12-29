@@ -70,6 +70,99 @@ class PersonMessageMemberTest < ActiveSupport::TestCase
     assert_equal({ @author.id => top.id, @other.id => nil }, watermarks(top))
   end
 
+  test "mark_delivered! records the row, time and volunteer without touching last_read_message_id, and unmark_delivered! clears all three" do
+    volunteer = person(:plate_collision_ranger)
+    top = letter(@author, to: @other)
+    member = top.member(@other.id)
+    delivered_at = Time.zone.local(2026, 8, 30, 14, 2, 0)
+
+    travel_to(delivered_at) { member.mark_delivered!(top, by: volunteer) }
+    member.reload
+    assert_equal top.id, member.last_delivered_message_id
+    assert_equal delivered_at, member.delivered_at
+    assert_equal volunteer, member.delivered_by_person
+    assert_nil member.last_read_message_id
+
+    member.unmark_delivered!
+    member.reload
+    assert_nil member.last_delivered_message_id
+    assert_nil member.delivered_at
+    assert_nil member.delivered_by_person_id
+    assert_nil member.last_read_message_id
+  end
+
+  test "a second mark_delivered! at the same or older row keeps the first volunteer and time, and a newer row updates them" do
+    first_volunteer = person(:plate_collision_ranger)
+    second_volunteer = person(:echelon_ranger)
+    top = letter(@author, to: @other)
+    reply = letter(@author, to: @other, reply_to: top)
+    later = letter(@author, to: @other, reply_to: top)
+    member = top.member(@other.id)
+    first_time = Time.zone.local(2026, 8, 30, 14, 2, 0)
+    second_time = Time.zone.local(2026, 8, 30, 14, 15, 0)
+    third_time = Time.zone.local(2026, 8, 30, 14, 30, 0)
+
+    travel_to(first_time) { member.mark_delivered!(reply, by: first_volunteer) }
+    travel_to(second_time) do
+      member.mark_delivered!(reply, by: second_volunteer)
+      member.mark_delivered!(top, by: second_volunteer)
+    end
+    member.reload
+    assert_equal reply.id, member.last_delivered_message_id
+    assert_equal first_time, member.delivered_at
+    assert_equal first_volunteer, member.delivered_by_person
+
+    travel_to(third_time) { member.mark_delivered!(later, by: second_volunteer) }
+    member.reload
+    assert_equal later.id, member.last_delivered_message_id
+    assert_equal third_time, member.delivered_at
+    assert_equal second_volunteer, member.delivered_by_person
+  end
+
+  test "a second press on a stale member copy keeps the first volunteer and time" do
+    first_volunteer = person(:plate_collision_ranger)
+    second_volunteer = person(:echelon_ranger)
+    top = letter(@author, to: @other)
+    first_copy = PersonMessageMember.find_by!(person_message: top, person: @other)
+    second_copy = PersonMessageMember.find(first_copy.id)
+    first_time = Time.zone.local(2026, 8, 30, 14, 2, 0)
+    second_time = Time.zone.local(2026, 8, 30, 14, 15, 0)
+
+    travel_to(first_time) { first_copy.mark_delivered!(top, by: first_volunteer) }
+    travel_to(second_time) { second_copy.mark_delivered!(top, by: second_volunteer) }
+
+    first_copy.reload
+    assert_equal top.id, first_copy.last_delivered_message_id
+    assert_equal first_time, first_copy.delivered_at
+    assert_equal first_volunteer, first_copy.delivered_by_person
+  end
+
+  test "a second press after the recipient's own reply keeps the first volunteer, and after another's reply records the new one" do
+    first_volunteer = person(:plate_collision_ranger)
+    second_volunteer = person(:echelon_ranger)
+    top = letter(@author, to: @other)
+    first_time = Time.zone.local(2026, 8, 30, 14, 2, 0)
+    second_time = Time.zone.local(2026, 8, 30, 14, 15, 0)
+    third_time = Time.zone.local(2026, 8, 30, 14, 30, 0)
+
+    travel_to(first_time) { top.mark_thread_delivered!(@other.id, by: first_volunteer) }
+    letter(@other, to: @author, reply_to: top)
+    travel_to(second_time) { top.reload.mark_thread_delivered!(@other.id, by: second_volunteer) }
+
+    member = top.reload.member(@other.id)
+    assert_equal top.id, member.last_delivered_message_id
+    assert_equal first_time, member.delivered_at
+    assert_equal first_volunteer, member.delivered_by_person
+
+    reply = letter(@author, to: @other, reply_to: top)
+    travel_to(third_time) { top.reload.mark_thread_delivered!(@other.id, by: second_volunteer) }
+
+    member = top.reload.member(@other.id)
+    assert_equal reply.id, member.last_delivered_message_id
+    assert_equal third_time, member.delivered_at
+    assert_equal second_volunteer, member.delivered_by_person
+  end
+
   private
 
   def letter(sender, to:, reply_to: nil)

@@ -38,7 +38,7 @@
       carries no folder or search of its own. A broadcast, a team message or a
       walk-up takes no reply, so it listens for none. %>
   <% live = message.accepts_replies? %>
-  <%= turbo_stream_from message_owner, message, channel: MailboxStreamsChannel if live %>
+  <%= turbo_stream_from message_owner, message, messages_route_prefix, channel: MailboxStreamsChannel if live %>
   <%# A column, so each card can sit at its own side (_message_card). %>
   <%= tag.div id: "messages-thread", class: "flex flex-col gap-4 pb-4", role: "log", aria: { label: "Conversation", live: "polite" },
               data: ({ controller: "thread-live",

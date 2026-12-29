@@ -2,10 +2,9 @@
 
 require "application_system_test_case"
 
-# A reply that lands in a thread moves its row and the Unread count in every
-# list showing that mailbox (PersonMessage#announce_to_recipient), here a
-# manager's Person › Messages, which reads the person's mail without marking
-# it read.
+# A reply that lands in a thread moves its row and the Undelivered count in
+# Person › Messages (PersonMessage#announce_to_recipient), which reads the
+# person's mail without marking it read or delivered.
 class Person::LiveMessageListTest < ApplicationSystemTestCase
   include TimesheetAdminTestHelper # ensure_role / grant_role
 
@@ -24,7 +23,7 @@ class Person::LiveMessageListTest < ApplicationSystemTestCase
     Current.reset
   end
 
-  test "a reply gives the open thread's row its New Reply chip and raises the Unread count" do
+  test "a reply gives the open thread's row and card their Undelivered chip and raises the Undelivered count" do
     thread = deliver
     thread.mark_thread_read!(@ranger.id)
     sign_in(@manager)
@@ -38,14 +37,16 @@ class Person::LiveMessageListTest < ApplicationSystemTestCase
 
     reply = deliver(reply_to: thread)
 
-    assert_selector "#{row}.messages-conversation-unread .badge", text: "New Reply"
+    assert_selector "#{row}.messages-conversation-unread .badge", text: "Undelivered"
     # The broadcast knows no list, so the row keeps the address its list drew,
     # folder and all (review_pane_controller#keepAttribute).
     assert_selector "#{row}[aria-current=true][href='#{person_message_path(@ranger, thread, folder: PersonMessage::FOLDER_INBOX)}']"
     assert_selector "#messages-folder-selector a[role=tab][aria-selected=true]", text: "Inbox"
     assert_selector "#messages-unread-count", text: "1"
+    assert_selector "#messages-thread article[data-unread] .badge", text: "Undelivered"
     assert_selector "#messages-thread article", text: "On my way"
     assert_not reply.reload.read?(@ranger.id), "a manager's page never marks the person's mail read"
+    assert reply.undelivered?(@ranger.id), "a manager's page never marks the person's mail delivered"
   end
 
   # Review finding 14: the row was replaced, and the reader's keyboard focus
@@ -62,9 +63,41 @@ class Person::LiveMessageListTest < ApplicationSystemTestCase
 
     deliver(reply_to: thread)
 
-    assert_selector "#{row} .badge", text: "New Reply"
+    assert_selector "#{row} .badge", text: "Undelivered"
     assert_selector "#{row}[aria-current=true]"
     assert_equal thread.id.to_s, page.evaluate_script("document.activeElement?.dataset?.reviewId")
+  end
+
+  test "one reply shows Undelivered live on Person and New Reply live on /me" do
+    thread = deliver
+    thread.mark_thread_read!(@ranger.id)
+    row = "a.review-line[data-review-id='#{thread.id}']"
+
+    sign_in(@manager)
+    visit person_message_path(@ranger, thread)
+    person_list = Turbo::StreamsChannel.signed_stream_name([@ranger, :messages, "person"])
+    person_thread = Turbo::StreamsChannel.signed_stream_name([@ranger, thread, "person"])
+    assert_selector "turbo-cable-stream-source[connected][signed-stream-name='#{person_list}']", visible: :all
+    assert_selector "turbo-cable-stream-source[connected][signed-stream-name='#{person_thread}']", visible: :all
+
+    Capybara.using_session(:ranger) do
+      sign_in(@ranger)
+      visit me_messages_path
+      me_list = Turbo::StreamsChannel.signed_stream_name([@ranger, :messages, "me"])
+      assert_selector "turbo-cable-stream-source[connected][signed-stream-name='#{me_list}']", visible: :all
+      assert_no_selector "#{row} .badge"
+    end
+
+    deliver(reply_to: thread)
+
+    assert_selector "#{row}.messages-conversation-unread .badge", text: "Undelivered"
+    assert_selector "#messages-thread article[data-unread] .badge", text: "Undelivered"
+    assert_selector "#messages-unread-count", text: "1"
+
+    Capybara.using_session(:ranger) do
+      assert_selector "#{row}.messages-conversation-unread .badge", text: "New Reply"
+      assert_selector "#messages-unread-count", text: "1"
+    end
   end
 
   private
