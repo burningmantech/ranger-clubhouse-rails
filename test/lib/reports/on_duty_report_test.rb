@@ -142,6 +142,18 @@ class OnDutyReportTest < ActiveSupport::TestCase
     assert_not_includes ids, ended_before.id
   end
 
+  test "a person split at the chosen time is listed once, in the new position" do
+    at = @now - 6.hours
+    create_timesheet(@ranger, @ood, on_duty: at - 2.hours, off_duty: at)
+    second = create_timesheet(@ranger, @mentor, on_duty: at, off_duty: at + 2.hours)
+
+    report = OnDutyReport.execute(duty_date: at)
+
+    assert_equal 1, report.total_people
+    assert_equal [second.id], entries_for(report, @mentor.title).map { |entry| entry.timesheet.id }
+    assert_empty entries_for(report, @ood.title)
+  end
+
   test "an entry that is still open shows up in the point-in-time window" do
     at = @now - 6.hours
     still_open = create_timesheet(@ranger, @ood, on_duty: at - 1.hour)

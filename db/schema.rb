@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_000001) do
   create_table "access_document", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "person_id", null: false
     t.column "type", "enum('gift_ticket','lsd_ticket','special_price_ticket','staff_credential','vehicle_pass_sp','vehicle_pass_gift','vehicle_pass_lsd','sap','sap_so')", null: false
@@ -1593,11 +1593,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_000001) do
     t.datetime "desired_on_duty", precision: nil
     t.datetime "desired_off_duty", precision: nil
     t.text "signin_force_reason"
+    t.bigint "previous_timesheet_id", unsigned: true
+    t.bigint "next_timesheet_id", unsigned: true
     t.index ["desired_position_id"], name: "fk_rails_17bf59465e"
+    t.index ["next_timesheet_id"], name: "index_timesheet_on_next_timesheet_id", unique: true
     t.index ["on_duty", "was_signin_forced"], name: "timesheet_on_duty_was_signin_forced_index"
     t.index ["person_id", "on_duty"], name: "timesheet_person_id_on_duty_index"
     t.index ["person_id", "position_id"], name: "timesheet_person_id_position_id_index"
     t.index ["position_id", "on_duty"], name: "timesheet_position_id_on_duty_index"
+    t.index ["previous_timesheet_id"], name: "index_timesheet_on_previous_timesheet_id", unique: true
     t.index ["review_status"], name: "verified"
     t.index ["slot_id"], name: "timesheet_slot_id"
   end
@@ -1833,6 +1837,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_000001) do
   add_foreign_key "timesheet", "position"
   add_foreign_key "timesheet", "position", column: "desired_position_id", on_delete: :nullify
   add_foreign_key "timesheet", "slot", on_delete: :nullify
+  add_foreign_key "timesheet", "timesheet", column: "next_timesheet_id", on_delete: :nullify
+  add_foreign_key "timesheet", "timesheet", column: "previous_timesheet_id", on_delete: :nullify
   add_foreign_key "timesheet_missing", "person"
   add_foreign_key "timesheet_missing_note", "timesheet_missing"
   add_foreign_key "timesheet_note", "timesheet"

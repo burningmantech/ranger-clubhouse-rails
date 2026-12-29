@@ -54,6 +54,9 @@ class Timesheet < ApplicationRecord
   belongs_to :position
   belongs_to :desired_position, class_name: "Position", optional: true
   belongs_to :slot, optional: true
+  # Linked halves of a split shift (ShiftManage.split).
+  belongs_to :previous_timesheet, class_name: "Timesheet", optional: true
+  belongs_to :next_timesheet, class_name: "Timesheet", optional: true
 
   has_many :timesheet_notes, dependent: :destroy
   has_many :timesheet_logs, dependent: :destroy
@@ -99,7 +102,6 @@ class Timesheet < ApplicationRecord
   before_save :clear_redundant_desired_values
   before_save :set_verification_fields
 
-  after_save :adjust_roles
   after_save :handle_shift_end
   after_save :record_notes
   after_save :rebuild_awards_and_years, if: :off_duty_present?
@@ -107,9 +109,12 @@ class Timesheet < ApplicationRecord
   # (SIGNON, CREATED, back fill) — only corrections belong in the audit trail.
   after_update :log_updates
 
-  after_destroy :adjust_roles
   after_destroy :log_deletion
   after_destroy :rebuild_awards_and_years
+
+  # After the commit, not the save: a page loaded in between would read the old
+  # shift and put the old permissions back in the cache, where nothing expires.
+  after_commit :adjust_roles
 
   # Scopes
   scope :for_year, ->(year) { where_year("on_duty", year) }

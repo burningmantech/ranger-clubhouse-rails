@@ -32,6 +32,14 @@
   <% if data["off_duty"].present? && !data["off_duty"].is_a?(Array) %>
     <%= timesheet_log_line "Off duty", datetime_format(data["off_duty"]) %>
   <% end %>
+  <% if data["previous_timesheet_id"].present? %>
+    <%= timesheet_log_line "Previous shift",
+                           timesheet_log_linked_shift(log, data["previous_timesheet_id"], data["previous_position_title"]) %>
+  <% end %>
+  <% if data["next_timesheet_id"].present? %>
+    <%= timesheet_log_line "Next shift",
+                           timesheet_log_linked_shift(log, data["next_timesheet_id"], data["next_position_title"]) %>
+  <% end %>
 <% end %>
 <% if data["forced"].present? %>
   <% Array(data["blockers"]).each do |blocker| %>

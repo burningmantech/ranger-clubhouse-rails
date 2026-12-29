@@ -75,10 +75,11 @@ class OnDutyReport
 
       # Upstream's window is `off_duty >= T`, which never matches NULL and so
       # dropped anyone still out -- exactly the row this page exists to find.
-      # The port includes them. Both bounds are built from duty_date, so they
-      # are in one zone and cannot disagree.
+      # The port includes them, and uses a strict `>` so a person split at that
+      # very time counts once, in the new position. Both bounds are built from
+      # duty_date, so they are in one zone and cannot disagree.
       window = scope.where(on_duty: (duty_date - MAX_SHIFT_LOOKBACK)..duty_date)
-      window.where(off_duty: duty_date..).or(window.where(off_duty: nil))
+      window.where("off_duty > ?", duty_date).or(window.where(off_duty: nil))
     end
 
     def build_entry(timesheet, as_of)

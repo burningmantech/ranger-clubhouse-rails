@@ -124,6 +124,14 @@ class TimesheetSanityCheckReportTest < ActiveSupport::TestCase
     assert_empty findings(:overlapping)
   end
 
+  test "a zero-length half starting with the longer half is not an overlap" do
+    # Longer entry created first so the test does not depend on sort tie-breaking.
+    entry(@dirt, on_duty: august(20, 9), off_duty: august(20, 15))
+    entry(@dirt, on_duty: august(20, 9), off_duty: august(20, 9))
+
+    assert_empty findings(:overlapping)
+  end
+
   test "a listed position is flagged past 1.5 times its own maximum" do
     # Gerlach Patrol is 15 hours, so the flag fires past 22.5.
     flagged = entry(@gerlach, on_duty: august(20, 0), off_duty: august(21, 0))

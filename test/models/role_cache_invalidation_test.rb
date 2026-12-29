@@ -192,6 +192,27 @@ class RoleCacheInvalidationTest < ActiveSupport::TestCase
     end
   end
 
+  test "creating and destroying a timesheet purges the cached role set after commit" do
+    with_cache_store do |cache|
+      key = seed_role_cache
+      entry = nil
+
+      Timesheet.transaction do
+        entry = Timesheet.new(person_id: @person.id, position_id: @position.id, on_duty: Current.time)
+        entry.save!(validate: false)
+        assert cache.exist?(key), "creating a timesheet purged the role cache before commit"
+      end
+      assert_not cache.exist?(key), "creating a timesheet left a stale role set cached"
+
+      key = seed_role_cache
+      Timesheet.transaction do
+        entry.destroy!
+        assert cache.exist?(key), "destroying a timesheet purged the role cache before commit"
+      end
+      assert_not cache.exist?(key), "destroying a timesheet left a stale role set cached"
+    end
+  end
+
   # ROLE_SETTINGS is derived from CONFERRED_ROLES and SETTING_GATED_ROLES, so a
   # setting read through those tables is listed by construction. A direct read
   # would bypass both, and saving that setting would leave stale role sets.

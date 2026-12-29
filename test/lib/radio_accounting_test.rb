@@ -244,6 +244,7 @@ class RadioAccountingTest < ActiveSupport::TestCase
       HqTodo::MEAL_POG => "Issue Meal Pog (if qualified)",
       HqTodo::MEAL_POG_NONE => "No Meal Pog — Has Meal Pass",
       HqTodo::NO_RADIO => "On Burn Perimeter — may not need a radio",
+      HqTodo::SPLIT_SHIFT => "Split The Shift",
       HqTodo::START_SHIFT => "Start A Shift",
       HqTodo::VERIFY_TIMESHEET => "Review Timesheet",
       HqTodo::OFF_SITE => "No more upcoming shifts — ask if finished rangering"
@@ -255,12 +256,13 @@ class RadioAccountingTest < ActiveSupport::TestCase
                "todo labels must not use employment vocabulary")
   end
 
-  test "the eleven todo keys are distinct symbols" do
+  test "the twelve todo keys are distinct symbols" do
     keys = [HqTodo::COLLECT_RADIO, HqTodo::COLLECT_RADIO_IF_DONE, HqTodo::DELIVERY_MESSAGE,
             HqTodo::END_SHIFT, HqTodo::ISSUE_RADIO, HqTodo::MEAL_POG, HqTodo::MEAL_POG_NONE,
-            HqTodo::NO_RADIO, HqTodo::OFF_SITE, HqTodo::START_SHIFT, HqTodo::VERIFY_TIMESHEET]
+            HqTodo::NO_RADIO, HqTodo::OFF_SITE, HqTodo::SPLIT_SHIFT, HqTodo::START_SHIFT,
+            HqTodo::VERIFY_TIMESHEET]
 
-    assert_equal 11, keys.uniq.length
+    assert_equal 12, keys.uniq.length
     assert keys.all?(Symbol)
     assert_equal keys.sort, HqTodo::LABELS.keys.sort
   end

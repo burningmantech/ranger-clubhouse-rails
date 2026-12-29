@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
-# Shift check in/out commands — start a shift, end a shift, correct the
-# position on an on-duty entry, and delete an accidentally started shift.
+# Shift check in/out commands — start a shift, end a shift, split a shift into
+# another position, correct the position on an on-duty entry, and delete an
+# accidentally started shift.
 #
 # Ported from the Laravel TimesheetController signin/signoff/updatePosition/
 # deleteMistake actions and the Ember shift-check-in-out component (staged in
@@ -50,6 +51,7 @@ module ShiftManage
                 start_time: nil)
       on_duty = Timesheet.find_person_on_duty(person.id)
       return Result.new(status: :already_on_duty, entry: on_duty) if on_duty
+      return Result.new(status: :status_not_eligible) unless person.can_work?
 
       now, time_failure = check_in_time(start_time)
       return time_failure if time_failure
@@ -69,37 +71,64 @@ module ShiftManage
                                                       user: user, reason: reason, now: now)
       return failure if failure
 
-      entry = Timesheet.new(person_id: person.id, position_id: position.id,
-                            slot_id: slot_id, on_duty: now)
-      apply_force(entry, blockers, reason)
-      entry.audit_reason = "sign in"
-      entry.save!(validate: false)
-
-      log = { position_id: entry.position_id, on_duty: entry.on_duty.to_s }
-      log[:signin_force_reason] = reason if blockers.any?
       # Upstream sets this too, but assigns it before it rebuilds $log from
       # scratch, so it never reaches the record (TimesheetController::signin).
       # A backdated check-in is exactly the thing the log exists to surface,
       # so the port keeps the flag.
-      log[:set_time] = true if start_time.present?
-      TimesheetManagement.report_sign_in(TimesheetLog::SIGNON, entry, blockers.any?, blockers, log)
-      TimesheetManagement.unconfirm_timesheet(entry, "new entry - signed in")
+      log_data = start_time.present? ? { set_time: true } : {}
+      entry = start_entry(person:, position:, on_duty: now, blockers:, reason:,
+                          audit_reason: "sign in", slot_id:, log_data:)
 
-      Result.new(status: :success, entry: entry)
+      Result.new(status: :success, entry:)
     end
 
     # End a shift. An inactive person going off duty on a non-training,
     # non-Cheetah-Cub shift is automatically converted back to active status.
     def sign_off(entry, user:)
-      return Result.new(status: :already_signed_off, entry: entry) if entry.off_duty.present?
+      ended = while_on_duty(entry) do
+        end_entry(entry, off_duty: Current.time, audit_reason: "signout")
+        true
+      end
+      return Result.new(status: :already_signed_off, entry:) unless ended
 
-      entry.off_duty = Current.time
-      entry.audit_reason = "signout"
-      entry.save!(validate: false)
-      entry.log(TimesheetLog::SIGNOFF, { position_id: entry.position_id, off_duty: entry.off_duty.to_s })
-      TimesheetManagement.unconfirm_timesheet(entry, "signoff")
+      Result.new(status: :success, entry:, now_active: convert_inactive_to_active(entry, user))
+    end
 
-      Result.new(status: :success, entry: entry, now_active: convert_inactive_to_active(entry, user))
+    # End the current shift and start a new one in another position at the same
+    # instant, linking the two entries. Also serves Resume by passing the
+    # previous shift's position.
+    def split(entry, position_id:, user:, force: false, reason: nil)
+      return Result.new(status: :status_not_eligible) unless entry.person.can_work?
+
+      position, blockers, failure = check_in_position(entry.person, position_id,
+                                                      force:, user:, reason:)
+      return failure if failure
+      return Result.new(status: :same_position) if position.id == entry.position_id
+
+      new_entry = while_on_duty(entry) do
+        # The timesheet edit form saves whole minutes, so keeping seconds here
+        # would turn into a few seconds of overlap when one half is saved later.
+        # The max covers a split in the minute the shift began.
+        at = [Current.time.change(sec: 0), entry.on_duty].max
+
+        started = start_entry(
+          person: entry.person, position:, on_duty: at,
+          blockers:, reason:, audit_reason: "split shift",
+          previous_timesheet_id: entry.id,
+          log_data: { via: TimesheetLog::VIA_SPLIT_SHIFT, previous_timesheet_id: entry.id }
+        )
+        end_entry(
+          entry, off_duty: at, audit_reason: "split shift",
+          next_timesheet_id: started.id,
+          log_data: { via: TimesheetLog::VIA_SPLIT_SHIFT, next_timesheet_id: started.id }
+        )
+        started
+      end
+      return Result.new(status: :not_on_duty) unless new_entry
+
+      # Queued outside the lock because jobs enqueue immediately even inside a transaction.
+      now_active = convert_inactive_to_active(entry, user)
+      Result.new(status: :success, entry: new_entry, now_active:)
     end
 
     # Correct the position on a still on-duty entry. Subject to the same
@@ -112,10 +141,13 @@ module ShiftManage
                                                       force: force, user: user, reason: reason)
       return failure if failure
 
-      entry.position_id = position.id
-      apply_force(entry, blockers, reason)
-      entry.audit_reason = "position update while on duty"
-      entry.save!(validate: false)
+      updated = while_on_duty(entry) do
+        entry.position_id = position.id
+        apply_force(entry, blockers, reason)
+        entry.audit_reason = "position update while on duty"
+        entry.save!(validate: false)
+      end
+      return Result.new(status: :not_on_duty) unless updated
 
       Result.new(status: :success, entry: entry)
     end
@@ -129,6 +161,9 @@ module ShiftManage
       on_duty = Timesheet.find_person_on_duty(entry.person_id)
       return Result.new(status: :already_on_duty, entry: on_duty) if on_duty
 
+      # Running again, so no shift follows it any more.
+      entry.next_timesheet&.update_columns(previous_timesheet_id: nil)
+      entry.next_timesheet_id = nil
       entry.off_duty = nil
       entry.audit_reason = "re-signin"
       entry.save!(validate: false)
@@ -138,25 +173,27 @@ module ShiftManage
     end
 
     # The entry the person most plausibly ended by mistake: this year's most
-    # recent shift, signed off within the resignin window.
+    # recent shift, signed off within the resignin window. Two splits in one
+    # minute end two entries at the same instant; id picks the later one.
     def recently_signed_off_entry(person)
       Timesheet.for_person(person.id)
                .for_year(Current.year)
                .with_off_duty
                .where("off_duty >= ?", RESIGNIN_WINDOW.ago(Current.time))
                .includes(:position)
-               .order(off_duty: :desc)
+               .order(off_duty: :desc, id: :desc)
                .first
     end
 
     # Delete a shift that was started by mistake. Only a still on-duty entry
     # qualifies; the deletion itself is audit-logged by the Timesheet model.
     def delete_mistake(entry)
-      return Result.new(status: :not_on_duty) if entry.off_duty.present?
-
-      entry.audit_reason = "accidental creation"
-      entry.destroy
-      entry.log(TimesheetLog::DELETE_MISTAKE, { position_id: entry.position_id })
+      deleted = while_on_duty(entry) do
+        entry.audit_reason = "accidental creation"
+        entry.destroy
+        entry.log(TimesheetLog::DELETE_MISTAKE, { position_id: entry.position_id })
+      end
+      return Result.new(status: :not_on_duty) unless deleted
 
       Result.new(status: :success)
     end
@@ -229,6 +266,43 @@ module ShiftManage
     end
 
     private
+
+    # Runs the block with the entry's row locked, and only if the shift is still
+    # running: the copy a page or a sweep holds may have been ended, split or
+    # deleted since. Answers the block's value, or nil when there was no running
+    # shift to change.
+    def while_on_duty(entry)
+      entry.with_lock { yield if entry.off_duty.nil? }
+    rescue ActiveRecord::RecordNotFound
+      raise if Timesheet.exists?(entry.id)
+    end
+
+    def start_entry(person:, position:, on_duty:, blockers:, reason:, audit_reason:,
+                    slot_id: nil, previous_timesheet_id: nil, log_data: {})
+      entry = Timesheet.new(person_id: person.id, position_id: position.id,
+                            slot_id:, on_duty:, previous_timesheet_id:)
+      apply_force(entry, blockers, reason)
+      entry.audit_reason = audit_reason
+      entry.save!(validate: false)
+
+      log = { position_id: entry.position_id, on_duty: entry.on_duty.to_s }.merge(log_data)
+      log[:signin_force_reason] = reason if blockers.any?
+      TimesheetManagement.report_sign_in(TimesheetLog::SIGNON, entry, blockers.any?, blockers, log)
+      TimesheetManagement.unconfirm_timesheet(entry, "new entry - signed in")
+
+      entry
+    end
+
+    def end_entry(entry, off_duty:, audit_reason:, next_timesheet_id: nil, log_data: {})
+      entry.off_duty = off_duty
+      entry.next_timesheet_id = next_timesheet_id if next_timesheet_id
+      entry.audit_reason = audit_reason
+      entry.save!(validate: false)
+
+      log = { position_id: entry.position_id, off_duty: entry.off_duty.to_s }.merge(log_data)
+      entry.log(TimesheetLog::SIGNOFF, log)
+      TimesheetManagement.unconfirm_timesheet(entry, "signoff")
+    end
 
     # The instant a check-in is stamped with. Without an override that is now;
     # with one it is the most recent past occurrence of "HH:MM".

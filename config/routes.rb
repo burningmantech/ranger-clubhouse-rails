@@ -244,6 +244,8 @@ Rails.application.routes.draw do
       post "resignin", action: :resignin, as: :resignin
       get "position", action: :correct_position, as: :position
       patch "position", action: :update_position
+      get "split", action: :new_split, as: :split
+      post "split", action: :split_shift
       delete "entry", action: :delete_mistake, as: :entry
     end
 
@@ -1414,6 +1416,8 @@ Rails.application.routes.draw do
       post "shift/resignin", action: :resignin
       get "shift/position", action: :correct_position
       patch "shift/position", action: :update_position
+      get "shift/split", action: :new_split
+      post "shift/split", action: :split_shift
       delete "shift/entry", action: :delete_mistake
       patch "timesheet/:timesheet_id/verify", action: :verify_timesheet, as: :verify_timesheet
       patch "timesheet/:timesheet_id/unverify", action: :unverify_timesheet, as: :unverify_timesheet
@@ -1657,6 +1661,8 @@ Rails.application.routes.draw do
           post :resignin, path: "shift/resignin"
           get :correct_position, path: "shift/position"
           patch :update_position, path: "shift/position", as: nil
+          get :new_split, path: "shift/split"
+          post :split_shift, path: "shift/split", as: nil
           delete :delete_mistake, path: "shift/entry"
         end
         member do

@@ -47,6 +47,13 @@ when it is virtual. Not the room a session meets in: a slot's description names 
 survey's "Venue Feedback" questions (`Survey`) rate it.
 _Avoid_: venue for a session's room or site (say location); grouping venue-feedback survey answers by `slot.venue`.
 
+**Split shift** (`ShiftManage.split`):
+One shift ended and another started in a different position at the same moment, by Split Shift or Resume on the
+check in/out pages. The two timesheet entries name each other in `previous_timesheet_id` and `next_timesheet_id`.
+Shifts ended and restarted by hand are not linked, however close together.
+_Avoid_: "resume" alone. While on duty, Resume starts a new entry; off duty, Resume Shift reopens the entry that
+just ended (`ShiftManage.resignin`).
+
 **Parent / child slot**:
 Two linked slots whose signups share capacity — combined signups cannot exceed the parent's max.
 

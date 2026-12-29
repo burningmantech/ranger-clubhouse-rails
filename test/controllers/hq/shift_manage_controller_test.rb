@@ -557,6 +557,211 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
     assert_equal "#{@subject.callsign} is not on duty.", flash[:error]
   end
 
+  test "on duty at HQ shows Split Shift, splitting succeeds, and the page then offers Resume" do
+    first_pos = Position.create!(title: "HQ Dirt", active: true, no_training_required: true)
+    second_pos = Position.create!(title: "HQ Tech Ops", active: true, no_training_required: true)
+    PersonPosition.create!(person_id: @subject.id, position_id: first_pos.id)
+    PersonPosition.create!(person_id: @subject.id, position_id: second_pos.id)
+    first = create_timesheet!(position: first_pos, review_status: Timesheet::STATUS_UNVERIFIED,
+                              on_duty: 1.hour.ago, off_duty: nil)
+
+    get hq_shift_manage_path(@subject)
+    assert_response :success
+    assert_select "a", text: /Split Shift/
+    assert_select "a", text: /Resume /, count: 0
+
+    get hq_shift_manage_shift_split_path(@subject, entry_id: first.id)
+    assert_response :success
+    assert_match "shift-split-modal", response.body
+
+    post hq_shift_manage_shift_split_path(@subject),
+         params: { entry_id: first.id, position_id: second_pos.id }
+    assert_redirected_to hq_shift_manage_path(@subject, ctx_shift: "split")
+
+    second = Timesheet.find_person_on_duty(@subject.id)
+    assert_equal second_pos.id, second.position_id
+    assert_equal first.id, second.previous_timesheet_id
+    assert_not_nil first.reload.off_duty
+
+    follow_redirect!
+    assert_select "a", text: /Split Shift/
+    assert_select "a", text: /Resume HQ Dirt/
+    assert_select "div[data-task='split_shift'][data-completed='true']"
+    assert_select "div[data-task='verify_timesheet']"
+    assert_select "div[data-task='end_shift']", count: 0
+    assert_select "div[data-task='meal_pog']", count: 0
+    assert_select "div[data-task='no_meal_pog']", count: 0
+    assert_select "div[data-task='off_site'][data-ignore='true']"
+    assert_select "details#hq-shift-section[open]"
+    assert_select "div[data-controller='hq-shift'][data-hq-shift-shift-handled-value='true']"
+  end
+
+  test "a refused split does not redirect with the split context" do
+    post hq_shift_manage_shift_split_path(@subject),
+         params: { position_id: positions(:khaki_supervisor).id }
+
+    assert_redirected_to hq_shift_manage_path(@subject)
+    assert_equal "#{@subject.callsign} is not on duty.", flash[:error]
+  end
+
+  test "a suspended person cannot split a running shift or start a new one at HQ" do
+    first_pos = Position.create!(title: "HQ Dirt", active: true, no_training_required: true)
+    second_pos = Position.create!(title: "HQ Tech Ops", active: true, no_training_required: true)
+    PersonPosition.create!(person_id: @subject.id, position_id: first_pos.id)
+    PersonPosition.create!(person_id: @subject.id, position_id: second_pos.id)
+    on_duty = create_timesheet!(position: first_pos, review_status: Timesheet::STATUS_UNVERIFIED,
+                                on_duty: 1.hour.ago, off_duty: nil)
+    @subject.update_columns(status: Person::SUSPENDED)
+    expected = "#{@subject.callsign} cannot start a shift while their account status is suspended."
+
+    assert_no_difference "Timesheet.count" do
+      post hq_shift_manage_shift_split_path(@subject),
+           params: { entry_id: on_duty.id, position_id: second_pos.id }
+    end
+    assert_redirected_to hq_shift_manage_path(@subject)
+    assert_equal expected, flash[:error]
+    assert_nil on_duty.reload.off_duty
+
+    on_duty.update_columns(off_duty: Current.time)
+    assert_no_difference "Timesheet.count" do
+      post hq_shift_manage_shift_start_path(@subject), params: { position_id: second_pos.id }
+    end
+    assert_redirected_to hq_shift_manage_path(@subject)
+    assert_equal expected, flash[:error]
+    assert_nil Timesheet.find_person_on_duty(@subject.id)
+  end
+
+  test "the split context is ignored without a linked on-duty shift or when off duty" do
+    get hq_shift_manage_path(@subject, ctx_shift: "split")
+    assert_response :success
+    assert_select "div[data-task='split_shift']", count: 0
+    assert_select "div[data-task='start_shift'][data-completed='false']"
+    assert_select "div[data-controller='hq-shift'][data-hq-shift-shift-handled-value='false']"
+
+    create_timesheet!(review_status: Timesheet::STATUS_VERIFIED, off_duty: nil)
+    get hq_shift_manage_path(@subject, ctx_shift: "split")
+    assert_response :success
+    assert_select "div[data-task='split_shift']", count: 0
+    assert_select "div[data-task='end_shift'][data-completed='false']"
+    assert_select "div[data-controller='hq-shift'][data-hq-shift-shift-handled-value='false']"
+  end
+
+  test "split radio tasks ask to check out only when missing a radio and respect Burn Perimeter" do
+    first = create_timesheet!(review_status: Timesheet::STATUS_UNVERIFIED,
+                              on_duty: 2.hours.ago, off_duty: 1.hour.ago)
+    second = create_timesheet!(position: positions(:ood_position),
+                               review_status: Timesheet::STATUS_UNVERIFIED,
+                               on_duty: 1.hour.ago, off_duty: nil)
+    second.update_column(:previous_timesheet_id, first.id)
+    first.update_column(:next_timesheet_id, second.id)
+
+    # Holding no radio: Check Out Radio.
+    get hq_shift_manage_path(@subject, ctx_shift: "split")
+    assert_response :success
+    assert_select "div[data-task='issue_radio']"
+    assert_select "div[data-task='collect_radio']", count: 0
+    assert_select "div[data-task='collect_radio_if_done']", count: 0
+
+    # Holding a shift radio: keep it in hand, no radio chip.
+    shift_radio = Asset.create!(barcode: "HQSPLIT1", type: Asset::TYPE_RADIO,
+                                year: Current.year, shift_only: true)
+    person_asset = PersonAsset.create!(person_id: @subject.id, asset_id: shift_radio.id,
+                                       checked_out: Current.time)
+    get hq_shift_manage_path(@subject, ctx_shift: "split")
+    assert_response :success
+    assert_select "div[data-task='issue_radio']", count: 0
+    assert_select "div[data-task='collect_radio']", count: 0
+    assert_select "div[data-task='collect_radio_if_done']", count: 0
+
+    # In-page actions keep ctx_shift=split in their targets.
+    assert_includes response.body,
+                    CGI.escapeHTML(hq_shift_manage_asset_check_in_path(@subject, person_asset,
+                                                                       ctx_shift: "split"))
+    assert_includes response.body,
+                    CGI.escapeHTML(hq_shift_manage_new_pog_path(@subject, pog: PersonPog::POG_MEAL,
+                                                                          ctx_shift: "split"))
+
+    # Split into Burn Perimeter with no radio: ignored "may not need a radio" chip.
+    person_asset.update!(checked_in: Current.time)
+    burn_perimeter = Position.find_or_create_by!(id: Position::BURN_PERIMETER) do |position|
+      position.title = "Burn Perimeter"
+      position.active = true
+    end
+    second.update_column(:position_id, burn_perimeter.id)
+
+    get hq_shift_manage_path(@subject, ctx_shift: "split")
+    assert_response :success
+    assert_select "div[data-task='no_radio'][data-ignore='true']"
+    assert_select "div[data-task='issue_radio']", count: 0
+  end
+
+  test "on duty after a split, Split Shift and Resume wait for review while End Shift does not" do
+    first_pos = Position.create!(title: "HQ Dirt", active: true, no_training_required: true)
+    second_pos = Position.create!(title: "HQ Tech Ops", active: true, no_training_required: true)
+    PersonPosition.create!(person_id: @subject.id, position_id: first_pos.id)
+    PersonPosition.create!(person_id: @subject.id, position_id: second_pos.id)
+    first = create_timesheet!(position: first_pos, review_status: Timesheet::STATUS_UNVERIFIED,
+                              on_duty: 2.hours.ago, off_duty: 1.hour.ago)
+    second = create_timesheet!(position: second_pos, review_status: Timesheet::STATUS_UNVERIFIED,
+                               on_duty: 1.hour.ago, off_duty: nil)
+    second.update_column(:previous_timesheet_id, first.id)
+    first.update_column(:next_timesheet_id, second.id)
+
+    get hq_shift_manage_path(@subject, ctx_shift: "split")
+    assert_response :success
+    assert_select "a[data-hq-shift-target='startPanel'][hidden]", text: /Split Shift/
+    assert_select "div[data-hq-shift-target='startPanel'][hidden] a", text: /Resume HQ Dirt/
+    assert_select "a", text: /End Shift/
+    assert_select "a[hidden]", text: /End Shift/, count: 0
+
+    first.update_column(:review_status, Timesheet::STATUS_VERIFIED)
+    get hq_shift_manage_path(@subject, ctx_shift: "split")
+    assert_response :success
+    assert_select "a[data-hq-shift-target='startPanel']", text: /Split Shift/
+    assert_select "a[data-hq-shift-target='startPanel'][hidden]", count: 0
+    assert_select "div[data-hq-shift-target='startPanel'] a", text: /Resume HQ Dirt/
+    assert_select "div[data-hq-shift-target='startPanel'][hidden]", count: 0
+  end
+
+  test "after a split, holding event radios above the limit still prompts to collect" do
+    first = create_timesheet!(review_status: Timesheet::STATUS_UNVERIFIED,
+                              on_duty: 2.hours.ago, off_duty: 1.hour.ago)
+    second = create_timesheet!(position: positions(:ood_position),
+                               review_status: Timesheet::STATUS_UNVERIFIED,
+                               on_duty: 1.hour.ago, off_duty: nil)
+    second.update_column(:previous_timesheet_id, first.id)
+    first.update_column(:next_timesheet_id, second.id)
+
+    issue_event_radio!(barcode: "HQSPLIT_EV1")
+    issue_event_radio!(barcode: "HQSPLIT_EV2")
+
+    get hq_shift_manage_path(@subject, ctx_shift: "split")
+    assert_response :success
+    assert_select "div[data-task='collect_radio']"
+  end
+
+  test "the shift actions carry the visit's context and a refused split keeps it" do
+    position = Position.create!(title: "HQ Dirt", active: true, no_training_required: true)
+    PersonPosition.create!(person_id: @subject.id, position_id: position.id)
+    entry = create_timesheet!(position:, review_status: Timesheet::STATUS_VERIFIED,
+                              on_duty: 1.hour.ago, off_duty: nil)
+
+    get hq_shift_manage_path(@subject, ctx_shift: "started")
+    assert_response :success
+    assert_select "a[href=?]", hq_shift_manage_shift_end_path(@subject, ctx_shift: "started", entry_id: entry.id)
+    assert_select "a[href=?]", hq_shift_manage_shift_split_path(@subject, ctx_shift: "started", entry_id: entry.id)
+    assert_select "a[href=?]", hq_shift_manage_shift_position_path(@subject, ctx_shift: "started")
+
+    post hq_shift_manage_shift_split_path(@subject, ctx_shift: "started"),
+         params: { entry_id: entry.id, position_id: position.id }
+    assert_redirected_to hq_shift_manage_path(@subject, ctx_shift: "started")
+
+    entry.update_columns(off_duty: Current.time)
+    ended = { ctx_shift: "ended", ctx_entry: entry.id }
+    get hq_shift_manage_path(@subject, ended)
+    assert_select "form[action=?]", hq_shift_manage_shift_start_path(@subject, ended)
+  end
+
   # Regression: the too-short interstitial dropped submit_correction, so
   # "End Shift & Request Correction" on a short entry ended the shift with no
   # correction modal — exactly when a time correction is most likely.

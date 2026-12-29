@@ -249,6 +249,8 @@ class ShiftOperations::RollcallController < ApplicationController
     case status
     when :position_not_eligible
       "That position does not take timesheet entries."
+    when :status_not_eligible
+      "#{person.callsign} cannot start a shift while their account status is #{person.status}."
     when :invalid_start_time, :start_time_out_of_range
       "The check-in time must be a real time within the last several hours. Clear it and try again."
     when :start_time_overlaps
