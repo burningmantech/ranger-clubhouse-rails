@@ -1,0 +1,56 @@
+<%# locals: (weeks:, carried:, totals:, year:, title:, previous_label:) -%>
+<% busiest = SpigotFlowReport::STAGES.index_with { |stage| weeks.map { |week| week.people[stage].size }.max } %>
+<% first, last = weeks.first.days.first[:day], weeks.last.days.last[:day] %>
+<%= ui_disclosure title, variant: :card, class: "my-4",
+                  subtitle: "#{pluralize(weeks.size, "week")} with activity, #{mdy_format(first)} to #{mdy_format(last)}" do %>
+  <%# Not responsive: a card per week would be a season of weeks at ten labelled
+      lines apiece, and the counts are read down their columns. The grid scrolls
+      inside its own box instead, which the people popovers escape. %>
+  <%= ui_table responsive: false, striped: false do |t| %>
+    <%= t.header do %>
+      <%= t.heading "Week" %>
+      <% SpigotFlowReport::STAGE_LABELS.each_value do |label| %>
+        <%= t.heading label, center: true %>
+      <% end %>
+    <% end %>
+    <%= t.body do %>
+      <%= t.row state: :total do %>
+        <%= t.row_header "Totals" %>
+        <% SpigotFlowReport::STAGES.each do |stage| %>
+          <%= t.cell totals[stage], center: true %>
+        <% end %>
+      <% end %>
+      <% if carried %>
+        <%= t.row align: :middle do %>
+          <%= t.row_header previous_label %>
+          <%= render "stage_cells", t:, people: carried, key: "previous", label: previous_label %>
+        <% end %>
+      <% end %>
+    <% end %>
+    <%# A week's days are a body of their own, which its button opens. %>
+    <% weeks.each do |week| %>
+      <% week_label = spigot_week_label(week.monday, year) %>
+      <% days_id = "spigot-days-#{week.monday}" %>
+      <%= t.body do %>
+        <%= t.row align: :middle do %>
+          <%= t.row_header do %>
+            <%= t.detail_row_toggle week_label, id: days_id, describing: "days", left: true %>
+          <% end %>
+          <%= render "stage_cells", t:, people: week.people, key: "week-#{week.monday}", label: week_label, busiest: %>
+        <% end %>
+      <% end %>
+      <%= t.body id: days_id, class: "hidden", aria: { hidden: true } do %>
+        <% week.days.each do |day| %>
+          <% date = day[:day].to_date %>
+          <% day_label = wday_month_day_format(date, year: date.year != year) %>
+          <%= t.row align: :middle do %>
+            <%= t.row_header do %>
+              <span class="ps-6 font-normal"><%= day_label %></span>
+            <% end %>
+            <%= render "stage_cells", t:, people: day, key: day[:day], label: day_label %>
+          <% end %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

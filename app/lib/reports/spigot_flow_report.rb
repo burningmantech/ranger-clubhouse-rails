@@ -2,8 +2,8 @@
 
 # Day-by-day counts of Prospectives (PNVs) reaching intake milestones in a given
 # year: application imported, account created, first login, photo approved,
-# online course completed, training signup, training passed, dropped, and Alpha
-# shift signup.
+# online course completed, training sign-up, training passed, dropped, and Alpha
+# shift sign-up. SpigotFlowFunnel reads the same days as a funnel.
 class SpigotFlowReport
   # Prior to this year the system of record for PNV applications was Salesforce;
   # the Clubhouse only saw approved accounts, so the 'imported' and 'created'
@@ -18,23 +18,41 @@ class SpigotFlowReport
   STAGE_LABELS = {
     imported: "Imported",
     created: "Created",
-    first_login: "First login",
-    photo_approved: "Photo approved",
-    online_trained: "Online course",
-    training_signups: "Training signup",
+    first_login: "First Login",
+    photo_approved: "Photo Approved",
+    online_trained: "Online Course",
+    training_signups: "Training Sign-Up",
     training_passed: "Trained",
     dropped: "Dropped",
-    alpha_signups: "Alpha signup"
+    alpha_signups: "Alpha Sign-Up"
   }.freeze
 
-  # Column order shared by the report table and the CSV export.
+  # Column order shared by the weekly table and the CSV export.
   STAGES = STAGE_LABELS.keys.freeze
+
+  # A Monday-to-Sunday week: its days as .execute returned them, and the people
+  # of all of them together, {stage => [{id:, callsign:}, ...]}.
+  Week = Data.define(:monday, :days, :people)
 
   # @param year [Integer] the intake year to report on
   # @return [Array<Hash>] one hash per day: {day: "YYYY-MM-DD" | PREVIOUS_YEAR_KEY,
   #   <stage>: [{id:, callsign:}, ...]} sorted by day, people sorted by callsign
   def self.execute(year)
     new(year).build
+  end
+
+  # @param days [Array<Hash>] what .execute returned
+  # @return [Array<Week>] the weeks with activity, oldest first, without the
+  #   PREVIOUS_YEAR_KEY bucket, which has no date
+  def self.weeks(days)
+    days.reject { |day| day[:day] == PREVIOUS_YEAR_KEY }
+        .group_by { |day| day[:day].to_date.beginning_of_week(:monday) }
+        .map do |monday, week|
+      people = STAGES.index_with do |stage|
+        week.flat_map { |day| day[stage].to_a }.sort_by { |person| person[:callsign].downcase }
+      end
+      Week.new(monday:, days: week, people:)
+    end
   end
 
   def initialize(year)

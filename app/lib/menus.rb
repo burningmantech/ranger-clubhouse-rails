@@ -423,7 +423,7 @@ module Menus
             description: "Manage handles that must not be issued as callsigns",
             visible_if: { roles: [Role::ADMIN, Role::VC_INTERFACE, Role::EDIT_HANDLE_RESERVATIONS] } },
           { title: "Spigot Flow Report", path: :vc_spigot_flow_report_path, active_prefix: true, year_scoped: true,
-            description: "Daily counts of applicants moving through intake milestones",
+            description: "Where applicants stop in the intake pipeline, with weekly counts",
             visible_if: { roles: [Role::ADMIN, Role::VC_INTERFACE] } },
           { title: "Unified Flagging", path: :vc_unified_flagging_path, active_prefix: true, year_scoped: true,
             description: "Applicant pipeline with every team's ranks, flags, and notes",
