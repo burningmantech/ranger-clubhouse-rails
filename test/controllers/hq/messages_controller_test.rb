@@ -129,14 +129,27 @@ class Hq::MessagesControllerTest < ActionDispatch::IntegrationTest
 
   # The folder tabs are turbo-stream links, so this is the hottest path in the
   # page — it deliberately skips the shell loader and must still answer.
-  test "folder switching answers turbo streams without the shell" do
-    PersonMessage::VALID_FOLDERS.each do |folder|
+  test "folder switching answers turbo streams without the shell, and unread falls back to inbox" do
+    undelivered = create_message(@other, @subject, "Needs Handoff", "Body")
+    delivered = create_message(@other, @subject, "Already Handed Over", "Body")
+    delivered.mark_thread_delivered!(@subject.id, by: @viewer)
+
+    MessageDirectionConcern::FOLDERS.each do |folder|
       get hq_messages_path(@subject, folder:), as: :turbo_stream
 
       assert_response :success, "the #{folder} folder should answer a turbo stream"
       assert_no_match "Switch to Person Manage", response.body,
                       "the #{folder} turbo stream must not carry the shell chrome"
     end
+
+    get hq_messages_path(@subject, folder: PersonMessage::FOLDER_UNDELIVERED), as: :turbo_stream
+    assert_select "turbo-stream[target=messages-folder-selector] template #messages-unread-count", text: "1"
+    assert_select "turbo-stream[target=messages-conversation-list] template a.review-line", count: 1
+    assert_select "turbo-stream[target=messages-conversation-list] template a.review-line[data-review-id='#{undelivered.id}']"
+
+    get hq_messages_path(@subject, folder: PersonMessage::FOLDER_UNREAD), as: :turbo_stream
+    assert_response :success
+    assert_select "turbo-stream[target=messages-folder-selector] template a[role=tab][aria-selected=true]", text: "Inbox"
   end
 
   # Accept: */* renders the HTML branch but reports request.format == Mime::ALL,
@@ -176,22 +189,124 @@ class Hq::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_not message.reload.thread_read?(@subject.id)
   end
 
-  test "toggle read flips the person's read state" do
-    message = create_message(@other, @subject, "Toggle Me", "Body")
+  test "mark delivered and unmark delivered update delivery without touching read state or the entry warning" do
+    message = create_message(@other, @subject, "Deliver Me", "Body")
+    delivered_at = Time.zone.local(2026, 8, 30, 14, 2, 0)
+    unread_before = PersonMessage.count_unread(@subject.id)
 
-    post toggle_read_hq_message_path(@subject, message), as: :turbo_stream
+    travel_to(delivered_at) do
+      post mark_delivered_hq_message_path(@subject, message), params: { shown_through: message.id }, as: :turbo_stream
+    end
 
     assert_response :success
-    assert message.reload.thread_read?(@subject.id)
+    assert_nil session[:hq_warned_person_id], "marking must not consume the entry warning"
+    member = message.reload.member(@subject.id)
+    assert_equal message.id, member.last_delivered_message_id
+    assert_equal delivered_at, member.delivered_at
+    assert_equal @viewer.id, member.delivered_by_person_id
+    assert_nil member.last_read_message_id
+    assert_equal unread_before, PersonMessage.count_unread(@subject.id)
+    assert_match "Message marked as delivered.", response.body
+    assert_select "turbo-stream[target=messages-panel-header] template form#messages-delivered button",
+                  text: /Unmark As Delivered/
+    assert_select "turbo-stream[target=messages-panel-header] template",
+                  text: /Delivered Sun Aug 30 @ 14:02 by #{Regexp.escape(@viewer.callsign)}/
+    assert_select "turbo-stream[target=messages-folder-selector] template #messages-unread-count[hidden]", text: "0"
+    assert_select "turbo-stream[target=#{ActionView::RecordIdentifier.dom_id(message, :card)}] template article[data-unread]",
+                  count: 0
+
+    delete unmark_delivered_hq_message_path(@subject, message), as: :turbo_stream
+
+    assert_response :success
+    assert_nil session[:hq_warned_person_id], "unmarking must not consume the entry warning"
+    member.reload
+    assert_nil member.last_delivered_message_id
+    assert_nil member.delivered_at
+    assert_nil member.delivered_by_person_id
+    assert_nil member.last_read_message_id
+    assert_equal unread_before, PersonMessage.count_unread(@subject.id)
+    assert_match "Message marked as not delivered.", response.body
+    assert_select "turbo-stream[target=messages-panel-header] template form#messages-delivered button",
+                  text: /Mark As Delivered/
+    assert_select "turbo-stream[target=messages-folder-selector] template #messages-unread-count", text: "1"
+    assert_select "turbo-stream[target=#{ActionView::RecordIdentifier.dom_id(message, :card)}] template article[data-unread] .badge",
+                  text: "Undelivered"
   end
 
-  test "a selection is marked for the person, without the shell" do
+  test "mark delivered respects shown_through, refuses missing param, and warns on a just-expired broadcast" do
+    message = create_message(@other, @subject, "Thread Top", "First")
+    reply = PersonMessage.create!(message_type: PersonMessage::MESSAGE_TYPE_CONTACT, person_id: @subject.id,
+                                  creator_person_id: @other.id, sender_person_id: @other.id,
+                                  sender_type: PersonMessage::SENDER_TYPE_PERSON, subject: "Thread Top",
+                                  body: "Later", reply_to: message)
+
+    post mark_delivered_hq_message_path(@subject, message), as: :turbo_stream
+    assert_response :bad_request
+    assert_nil message.reload.member(@subject.id).last_delivered_message_id
+
+    post mark_delivered_hq_message_path(@subject, message), params: { shown_through: message.id }, as: :turbo_stream
+    assert_response :success
+    assert_equal message.id, message.reload.member(@subject.id).last_delivered_message_id
+    assert reply.reload.undelivered?(@subject.id)
+
+    broadcast = PersonMessage.create!(person: @subject, creator_person: @viewer, message_from: "Ranger HQ",
+                                      sender_type: PersonMessage::SENDER_TYPE_RBS, subject: "Expired",
+                                      body: "Old.", expires_at: Current.time - 1.minute)
+    get hq_message_path(@subject, broadcast), headers: { "Turbo-Frame" => "messages-pane" }
+    assert_select "form#messages-delivered", count: 0
+
+    post mark_delivered_hq_message_path(@subject, broadcast), params: { shown_through: broadcast.id }, as: :turbo_stream
+    assert_response :success
+    assert_match "There is nothing to deliver in this conversation.", response.body
+    assert_nil broadcast.reload.member(@subject.id).last_delivered_message_id
+
+    own_only = create_message(@subject, @other, "Sent Only", "Own message")
+    get hq_message_path(@subject, own_only), headers: { "Turbo-Frame" => "messages-pane" }
+    assert_select "form#messages-delivered", count: 0
+  end
+
+  test "a read but undelivered message on HQ has no chip, is not counted, and offers Mark As Delivered" do
+    message = create_message(@other, @subject, "Read Already", "Body")
+    message.mark_thread_read!(@subject.id)
+
+    get hq_message_path(@subject, message), headers: { "Turbo-Frame" => "messages-pane" }
+    assert_response :success
+    assert_select "#messages-thread article[data-unread]", count: 0
+    assert_select "#messages-panel-header form#messages-delivered button", text: /Mark As Delivered/
+  end
+
+  test "a viewer without HQ permission cannot mark delivery" do
+    message = create_message(@other, @subject, "Protected", "Body")
+    sign_in_as(@subject)
+
+    post mark_delivered_hq_message_path(@viewer, message), params: { shown_through: message.id }, as: :turbo_stream
+    assert_redirected_to me_root_path
+    assert_nil message.reload.member(@subject.id).last_delivered_message_id
+  end
+
+  test "a selection marks delivered, undelivered, or archived for the person without the shell, and refuses read" do
     message = create_message(@other, @subject, "Tick Me", "Body")
 
-    post mark_selected_hq_messages_path(@subject), params: { state: "archived", ids: [message.id] }, as: :turbo_stream
-
+    post mark_selected_hq_messages_path(@subject), params: { state: "delivered", ids: [message.id] }, as: :turbo_stream
     assert_response :success
     assert_equal "text/vnd.turbo-stream.html", response.media_type
+    assert_match "1 conversation marked as delivered.", response.body
+    assert message.reload.thread_delivered?(@subject.id)
+    assert_not message.thread_read?(@subject.id)
+    assert_nil session[:hq_warned_person_id]
+
+    post mark_selected_hq_messages_path(@subject), params: { state: "undelivered", ids: [message.id] }, as: :turbo_stream
+    assert_response :success
+    assert_match "1 conversation marked as not delivered.", response.body
+    assert_not message.reload.thread_delivered?(@subject.id)
+    assert_nil session[:hq_warned_person_id]
+
+    post mark_selected_hq_messages_path(@subject), params: { state: "read", ids: [message.id] }, as: :turbo_stream
+    assert_response :bad_request
+    assert_not message.reload.thread_read?(@subject.id)
+
+    post mark_selected_hq_messages_path(@subject), params: { state: "archived", ids: [message.id] }, as: :turbo_stream
+    assert_response :success
     assert_match "1 conversation archived.", response.body
     assert message.reload.archived?(@subject.id)
     assert_nil session[:hq_warned_person_id]
@@ -273,9 +388,9 @@ class Hq::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Switch to Person Manage", response.body
     assert_nil session[:hq_warned_person_id], "the frame request must not consume the entry warning"
     assert_not message.reload.thread_read?(@subject.id), "the frame request must not mark the person's thread read"
-    # Replies land live in the person's view of the thread, and stay unread here.
+    # Replies land live in the person's view of the thread, and stay undelivered here.
     assert_select "turbo-frame#messages-pane turbo-cable-stream-source[signed-stream-name=?]",
-                  Turbo::StreamsChannel.signed_stream_name([@subject, message])
+                  Turbo::StreamsChannel.signed_stream_name([@subject, message, "hq"])
     assert_select "[data-controller~=thread-live]", count: 0
     assert_select "turbo-frame#messages-pane a", text: /Back to Messages/
 
@@ -429,12 +544,15 @@ class Hq::MessagesControllerTest < ActionDispatch::IntegrationTest
       assert_response :forbidden
     end
 
-    post mark_selected_hq_messages_path(@subject), params: { state: "read", ids: [message.id] }, as: :turbo_stream
+    post mark_selected_hq_messages_path(@subject), params: { state: "delivered", ids: [message.id] }, as: :turbo_stream
     assert_response :forbidden
-    post toggle_read_hq_message_path(@subject, message), as: :turbo_stream
+    post mark_delivered_hq_message_path(@subject, message), params: { shown_through: message.id }, as: :turbo_stream
+    assert_response :forbidden
+    delete unmark_delivered_hq_message_path(@subject, message), as: :turbo_stream
     assert_response :forbidden
     assert_equal "text/html", response.media_type
-    assert_not message.reload.thread_read?(@subject.id)
+    assert_nil message.reload.member(@subject.id).last_delivered_message_id
+    assert_not message.thread_read?(@subject.id)
 
     get suggest_hq_messages_path(@subject, q: "ran")
     assert_response :forbidden

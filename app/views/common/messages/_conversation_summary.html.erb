@@ -4,7 +4,8 @@
     a hit of, its text and its chips. All are locals, never the controller's
     helpers, so a live reply can render the row from a broadcast
     (PersonMessage#announce_reply). %>
-<% is_read = message.thread_read?(owner.id) %>
+<% delivery_mode = namespace != "me" %>
+<% flagged = delivery_mode ? message.thread_undelivered?(owner.id) : !message.thread_read?(owner.id) %>
 <% is_sender = message.sender?(owner.id) %>
 <% is_archived = message.archived?(owner.id) %>
 <% participant_name = message_party_name(message, owner) %>
@@ -14,11 +15,11 @@
   <%# Shown while selecting (_workspace), when the link is inert: the box's label
       is stretched over the whole row, so a tap anywhere on it ticks the box. It
       posts the newest message the row shows, so a later one is not marked read
-      unseen (PersonMessage.mark_threads!). %>
+      or delivered unseen (PersonMessage.mark_threads!). %>
   <span class="hidden in-data-selecting:block">
     <%= bulk_select_checkbox "ids[]", latest.id, id: dom_id(message, :select), form: "messages-selection",
                              label_class: "after:absolute after:inset-0",
-                             aria_label: "Select #{participant_name}: #{message.subject}#{" (unread)" unless is_read}" %>
+                             aria_label: "Select #{participant_name}: #{message.subject}#{" (#{delivery_mode ? "undelivered" : "unread"})" if flagged}" %>
   </span>
   <%# A link into the pane's frame, keeping the folder: selecting a row swaps
       only the pane. Its selected state is aria-current, which the review-line
@@ -28,7 +29,7 @@
       the subject and the snippet with a search's marks. %>
   <%= link_to mailbox_message_path(namespace, owner, message, folder:, q:, with:),
               class: class_names("messages-conversation-item no-decoration review-line flex-1 min-w-0",
-                                 "messages-conversation-unread": !is_read),
+                                 "messages-conversation-unread": flagged),
               data: { turbo_frame: "messages-pane", review_id: message.id, review_pane_target: "line",
                       message_select_target: "line" },
               aria: { current: ("true" if message.id == selected_id) } do %>
@@ -62,11 +63,15 @@
         </span>
         <% if is_archived %>
           <%= ui_badge "Archived", :secondary, size: :xs, class: "shrink-0" %>
-          <%# Its bold says unread, where the chip has no room to. %>
-          <% unless is_read %><span class="sr-only">Unread</span><% end %>
-        <% elsif !is_read %>
-          <% has_new_reply = message.replies.any? { |reply| reply.unread?(owner.id) } %>
-          <%= ui_badge(has_new_reply ? "New Reply" : "New", :warning, size: :xs, class: "shrink-0") %>
+          <%# Its bold says unread/undelivered, where the chip has no room to. %>
+          <% if flagged %><span class="sr-only"><%= delivery_mode ? "Undelivered" : "Unread" %></span><% end %>
+        <% elsif flagged %>
+          <% chip = if delivery_mode
+                      "Undelivered"
+                    else
+                      message.replies.any? { |reply| reply.unread?(owner.id) } ? "New Reply" : "New"
+                    end %>
+          <%= ui_badge(chip, :warning, size: :xs, class: "shrink-0") %>
         <% elsif is_sender %>
           <%# A search's hit says where it was found, as Archived does: Sent
               for a thread the owner started, which the Sent folder lists

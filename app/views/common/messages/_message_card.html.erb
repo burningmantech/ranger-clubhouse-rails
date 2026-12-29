@@ -1,13 +1,13 @@
-<%# locals: (message:, owner:, body: nil, landing: false) %>
+<%# locals: (message:, owner:, namespace:, body: nil, landing: false) %>
 <%#
   One message of a thread: who, when, and the body as a bubble, stacked newest last
-  (ruling D3 of .scratch/messaging-rework/PRD.md). A row the owner has not read
-  is tinted and chipped "New" -- the warning vocabulary every unread mark uses.
-  `owner` is a local rather than the message_owner helper so a broadcast render
+  (ruling D3 of .scratch/messaging-rework/PRD.md). On /me an unread row is tinted
+  and chipped "New"; on Person and HQ an undelivered row is tinted and chipped
+  "Undelivered". `owner` and `namespace` are locals so a broadcast render
   (a live reply, slice 5) needs no controller.
 
   `body` is the body as _thread draws it, a search's matches marked; a card
-  rendered on its own -- a live reply, a read-state morph -- draws it plain.
+  rendered on its own -- a live reply, a state morph -- draws it plain.
   `landing` makes this the card a search's hit opens on, or the stepper last
   stepped to: data-landing, which rings it. Scrolled to the top of the pane or
   the page, it stops clear of the stepper pinned there (_messages_panel):
@@ -17,19 +17,19 @@
   changes once sent) and data-landing through a morph, so the card's own
   renders, which know no search, never take them away.
 %>
-<% unread = message.unread?(owner.id) %>
+<% delivery_mode = namespace != "me" %>
+<% flagged = delivery_mode ? message.undelivered?(owner.id) : message.unread?(owner.id) %>
 <%# A chat's two sides: the owner's own rows at the end, in a primary tint; everyone
-    else's at the start, on the deepest neutral -- or the warning tint while unread
-    (an author's own row never is: PersonMessage#read?). The corner nearest the
-    author's side is squared off. Owner-approved 2026-10-31 (/impeccable live,
-    "two-sided bubbles"). %>
+    else's at the start, on the deepest neutral -- or the warning tint while flagged
+    (an author's own row never is). The corner nearest the author's side is squared
+    off. Owner-approved 2026-10-31 (/impeccable live, "two-sided bubbles"). %>
 <% mine = message.sender?(owner.id) %>
 <%# data-unread is how thread_live_controller knows a live card is someone else's, still unread. %>
 <%= tag.article id: dom_id(message, :card),
                 class: class_names("flex flex-col max-w-5/6 rounded-lg",
                                    "data-landing:ring-2 data-landing:ring-primary data-landing:scroll-mt-18 data-landing:scroll-mb-4",
                                    mine ? "self-end items-end" : "self-start items-start"),
-                data: { unread: (true if unread), landing: (true if landing) } do %>
+                data: { unread: (true if flagged), landing: (true if landing) } do %>
   <div class="flex flex-wrap items-baseline gap-x-2 mx-2 mb-1 text-sm text-stone-subtle">
     <%# A row written as a team names the team; to the team's members alone
         (PersonMessage#reveals_author_to?) it names its author, as an individual
@@ -44,7 +44,7 @@
       <%= ui_badge "Former #{former.title} Member", :secondary %>
     <% end %>
     <time datetime="<%= message.created_at.iso8601 %>"><%= datetime_format message.created_at, year: message.sent_prior_year? %></time>
-    <%= ui_badge "New", :warning if unread %>
+    <%= ui_badge(delivery_mode ? "Undelivered" : "New", :warning) if flagged %>
   </div>
   <%# wrap-anywhere: a long URL is one unbreakable word that would push the card past the pane.
       The editor's HTML is sanitized (rich_text) and read with lexxy-content's
@@ -53,12 +53,12 @@
       paragraph keeps a 1rem margin below it (lexxy-content.css), which inside
       a bubble is dead space: *:last:mb-0 takes it off.
 
-      The bubble's colours sit on a wrapper, not on the body: a read-state
-      morph never touches the body (review_pane_controller#keepBody), so a
-      tint there would stay amber after Mark Read. %>
+      The bubble's colours sit on a wrapper, not on the body: a state morph
+      never touches the body (review_pane_controller#keepBody), so a tint there
+      would stay amber after Mark Read or Mark As Delivered. %>
   <div class="<%= class_names("px-3.5 py-2.5 rounded-lg",
                               mine ? "bg-primary/15 rounded-se-sm" : "rounded-ss-sm",
-                              "bg-warning/10": unread, "bg-base-300": !mine && !unread) %>">
+                              "bg-warning/10": flagged, "bg-base-300": !mine && !flagged) %>">
     <div class="<%= class_names("text-body wrap-anywhere *:last:mb-0", "lexxy-content": message.rich_text?) %>" data-message-body><%= body || message_body(message) %></div>
   </div>
 <% end %>

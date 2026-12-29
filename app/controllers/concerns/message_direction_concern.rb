@@ -15,6 +15,20 @@ module MessageDirectionConcern
   DIRECTION_FROM = "from"
   DIRECTIONS = [DIRECTION_TO, DIRECTION_FROM].freeze
 
+  FOLDERS = [
+    PersonMessage::FOLDER_INBOX,
+    PersonMessage::FOLDER_UNDELIVERED,
+    PersonMessage::FOLDER_SENT,
+    PersonMessage::FOLDER_ARCHIVED
+  ].freeze
+
+  SELECTION_STATES = {
+    PersonMessage::STATE_DELIVERED => "marked as delivered",
+    PersonMessage::FOLDER_UNDELIVERED => "marked as not delivered",
+    PersonMessage::FOLDER_ARCHIVED => "archived",
+    PersonMessage::FOLDER_INBOX => "moved to inbox"
+  }.freeze
+
   included do
     before_action :set_direction, only: %i[new create find_recipient search_callsigns select_callsign]
   end
@@ -27,10 +41,18 @@ module MessageDirectionConcern
 
   private
 
-  # Viewing must not silently clear the person's unread state; managers mark
-  # messages read explicitly with the read toggle.
+  # Viewing must not silently clear the person's unread state; managers track
+  # delivery explicitly instead of read state.
   def mark_read_on_view?
     false
+  end
+
+  def mailbox_folders
+    FOLDERS
+  end
+
+  def selection_states
+    SELECTION_STATES
   end
 
   def set_direction

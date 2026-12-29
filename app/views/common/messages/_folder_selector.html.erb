@@ -4,7 +4,11 @@
 <% unless searching? %>
   <div role="tablist" class="tabs tabs-lift in-data-selecting:hidden">
     <%= messages_folder_tab "Inbox", PersonMessage::FOLDER_INBOX, folder %>
-    <%= messages_folder_tab "Unread", PersonMessage::FOLDER_UNREAD, folder, badge: unread_message_count %>
+    <% if mark_read_on_view? %>
+      <%= messages_folder_tab "Unread", PersonMessage::FOLDER_UNREAD, folder, badge: unread_message_count %>
+    <% else %>
+      <%= messages_folder_tab "Undelivered", PersonMessage::FOLDER_UNDELIVERED, folder, badge: undelivered_message_count %>
+    <% end %>
     <%= messages_folder_tab "Sent", PersonMessage::FOLDER_SENT, folder %>
     <%= messages_folder_tab "Archived", PersonMessage::FOLDER_ARCHIVED, folder %>
   </div>
@@ -21,20 +25,26 @@
   </div>
   <div class="flex flex-wrap gap-2">
     <% archived_rows = folder == PersonMessage::FOLDER_ARCHIVED && !searching? %>
-    <% [["Mark Read", PersonMessage::STATE_READ],
-        ["Mark Unread", PersonMessage::FOLDER_UNREAD],
+    <% state_buttons = if mark_read_on_view?
+                         [["Mark Read", PersonMessage::STATE_READ], ["Mark Unread", PersonMessage::FOLDER_UNREAD]]
+                       else
+                         [["Mark As Delivered", PersonMessage::STATE_DELIVERED],
+                          ["Unmark As Delivered", PersonMessage::FOLDER_UNDELIVERED]]
+                       end %>
+    <% [*state_buttons,
         archived_rows ? ["Move to Inbox", PersonMessage::FOLDER_INBOX] : ["Archive", PersonMessage::FOLDER_ARCHIVED]].each do |label, state| %>
       <%= button_action label, :secondary, type: "submit", name: "state", value: state, form: "messages-selection",
                         data: { checkbox_select_all_target: "submit" } %>
     <% end %>
   </div>
 </div>
-<%# What the list shows, for the pane's Mark Read and Archive forms
+<%# What the list shows, for the pane's read/delivery and Archive forms
     (_messages_panel_header) and the selection bar's: the form attribute makes
     each field theirs from here, so a toggle streams back the folder or search
     on screen, not the one the thread was opened from. This frame is rendered
     with every change of the list: a folder switch, a search, a toggle. %>
-<% %w[messages-toggle-read messages-toggle-archive messages-selection].each do |form| %>
+<% [mark_read_on_view? ? "messages-toggle-read" : "messages-delivered",
+    "messages-toggle-archive", "messages-selection"].each do |form| %>
   <%= hidden_field_tag :folder, folder, form:, id: nil %>
   <%= hidden_field_tag :q, search_query, form:, id: nil if search_query %>
   <% search_with.each do |callsign| %><%= hidden_field_tag "with[]", callsign, form:, id: nil %><% end %>

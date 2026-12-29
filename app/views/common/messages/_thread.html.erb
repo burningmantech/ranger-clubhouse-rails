@@ -1,6 +1,6 @@
 <%# locals: (message:, owner:, rows:, bodies:, landing:) %>
 <%# What #messages-thread holds: the expiry notice and the cards, newest last.
-    Mark Read and Mark Unread morph the cards one by one
+    Read and delivery updates morph the cards one by one
     (MessagesConcern#card_streams), never the whole of it, whose morph would
     remove a card that landed live after their request loaded the thread.
 
@@ -26,5 +26,5 @@
   <% end %>
 <% end %>
 <% rows.zip(bodies).each do |row, body| %>
-  <%= render "common/messages/message_card", message: row, owner:, body:, landing: row == landing %>
+  <%= render "common/messages/message_card", message: row, owner:, namespace: messages_route_prefix, body:, landing: row == landing %>
 <% end %>

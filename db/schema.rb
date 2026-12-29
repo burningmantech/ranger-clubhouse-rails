@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_000002) do
   create_table "access_document", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "person_id", null: false
     t.column "type", "enum('gift_ticket','lsd_ticket','special_price_ticket','staff_credential','vehicle_pass_sp','vehicle_pass_gift','vehicle_pass_lsd','sap','sap_so')", null: false
@@ -799,6 +799,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_000001) do
     t.datetime "created_at", precision: nil, null: false
     t.integer "last_read_message_id"
     t.integer "team_id"
+    t.integer "last_delivered_message_id"
+    t.datetime "delivered_at", precision: nil
+    t.bigint "delivered_by_person_id"
     t.index ["person_id", "archived"], name: "index_person_message_member_on_person_id_and_archived"
     t.index ["person_message_id", "person_id"], name: "index_person_message_member_on_person_message_id_and_person_id", unique: true
     t.index ["team_id"], name: "index_person_message_member_on_team_id"

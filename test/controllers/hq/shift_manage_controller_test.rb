@@ -57,20 +57,49 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
   end
 
   # An applicant has no mailbox at the window (MessagesConcern#refuse_applicant).
-  test "unread mail raises the callout and the Deliver Messages task, but not for an applicant" do
-    PersonMessage.create!(message_type: PersonMessage::MESSAGE_TYPE_CONTACT, person_id: @subject.id,
-                          creator_person_id: @viewer.id, sender_person_id: @viewer.id,
-                          sender_type: PersonMessage::SENDER_TYPE_PERSON, subject: "Hello", body: "Body")
+  test "undelivered mail raises the callout and Deliver Messages task, clears on delivery or read, and skips applicants" do
+    first = PersonMessage.create!(message_type: PersonMessage::MESSAGE_TYPE_CONTACT, person_id: @subject.id,
+                                  creator_person_id: @viewer.id, sender_person_id: @viewer.id,
+                                  sender_type: PersonMessage::SENDER_TYPE_PERSON, subject: "Hello", body: "Body")
 
     get hq_shift_manage_path(@subject)
     assert_response :success
-    assert_select "a[href='#{hq_messages_path(@subject)}']", text: /Read 1 Message/
+    assert_match "1 Undelivered Message", response.body
+    assert_select "p", text: /#{Regexp.escape(@subject.callsign)} has 1 undelivered Clubhouse message\./
+    assert_select "a[href='#{hq_messages_path(@subject)}']", text: /Deliver 1 Message/
     assert_select "#hq-todo-list [data-hq-shift-target=todoList]", text: /Deliver Messages/
 
-    @subject.update_columns(status: Person::ALPHA)
+    second = PersonMessage.create!(message_type: PersonMessage::MESSAGE_TYPE_CONTACT, person_id: @subject.id,
+                                   creator_person_id: @viewer.id, sender_person_id: @viewer.id,
+                                   sender_type: PersonMessage::SENDER_TYPE_PERSON, subject: "Second", body: "Body")
+
     get hq_shift_manage_path(@subject)
     assert_response :success
-    assert_no_match "Read 1 Message", response.body
+    assert_match "2 Undelivered Messages", response.body
+    assert_select "p", text: /#{Regexp.escape(@subject.callsign)} has 2 undelivered Clubhouse messages\./
+    assert_select "a[href='#{hq_messages_path(@subject)}']", text: /Deliver 2 Messages/
+
+    # Delivered by HQ (still unread) + read by the Ranger (never delivered): both clear the prompt.
+    first.mark_thread_delivered!(@subject.id, by: @viewer)
+    second.mark_thread_read!(@subject.id)
+    assert_not first.reload.thread_read?(@subject.id)
+    assert_not second.reload.thread_delivered?(@subject.id)
+
+    get hq_shift_manage_path(@subject)
+    assert_response :success
+    assert_no_match "Undelivered Message", response.body
+    assert_select "a[href='#{hq_messages_path(@subject)}']", text: /Deliver .* Message/, count: 0
+    assert_select "#hq-todo-list [data-hq-shift-target=todoList]", text: /Deliver Messages/, count: 0
+
+    # An applicant with an undelivered message gets neither the callout nor the task.
+    PersonMessage.create!(message_type: PersonMessage::MESSAGE_TYPE_CONTACT, person_id: @subject.id,
+                          creator_person_id: @viewer.id, sender_person_id: @viewer.id,
+                          sender_type: PersonMessage::SENDER_TYPE_PERSON, subject: "Third", body: "Body")
+    @subject.update_columns(status: Person::ALPHA)
+
+    get hq_shift_manage_path(@subject)
+    assert_response :success
+    assert_no_match "Undelivered Message", response.body
     assert_select "#hq-todo-list [data-hq-shift-target=todoList]", text: /Deliver Messages/, count: 0
   end
 

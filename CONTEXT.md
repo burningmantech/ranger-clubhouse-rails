@@ -207,6 +207,24 @@ The name recorded for someone with no Clubhouse account (`person_id` nil), shown
 **Typed team name** (`LeadershipMember#team_name`, `LeadershipMember#cadre_directory?`):
 A plain text name for a leadership group with no Clubhouse team (`team_id` nil), such as the Ops Team, editable by Admins only. Its rows read "no" under Cadre Directory (`cadre_directory?`), which only says whether the row names a Clubhouse team; the Cadre Directory itself (`DirectoryReport`) never reads the ledger. Deleting a Clubhouse team (`TeamManagement.destroy`) moves its rows onto its title as a typed team name so the history survives.
 
+### Messages
+
+**Delivered** (`PersonMessage#thread_delivered?`, `person_message_member.last_delivered_message_id`):
+An HQ or Event Management volunteer has handed the conversation over to the Ranger in person, tracked on the
+member row (`last_delivered_message_id`, `delivered_at`, `delivered_by_person_id`) apart from read state.
+Marking or unmarking delivery never changes `last_read_message_id`, so a delivered message stays unread on `/me`
+until the Ranger opens it.
+_Avoid_: treating delivered as read, or exposing delivery state on `/me`.
+
+**Undelivered** (`PersonMessage.undelivered_for_person`, `PersonMessage#thread_undelivered?`):
+A non-expired conversation holding at least one message written by someone else whose id is above both
+`last_read_message_id` and `last_delivered_message_id`. A message the Ranger has already read is not
+undelivered, even if HQ never marked it delivered; a reply that arrives after delivery makes the conversation
+undelivered again. Drives Person › Messages, HQ › Messages, and the HQ shift page's callout and Deliver
+Messages task.
+_Avoid_: unread on Person or HQ (unread belongs to `/me`, and includes a never-read thread holding only the
+person's own messages).
+
 ### Authorization
 
 **Role gate** (`Authorization::RoleGate`):

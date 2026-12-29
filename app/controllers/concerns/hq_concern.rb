@@ -77,14 +77,14 @@ module HqConcern
     @event_periods = build_event_periods(@event_info)
     @banners = PersonBanner.find_for_query(person_id: @person.id, active: true)
     @hq_email_suppression = EmailSuppression.find_by(email: @person.email)
-    # The one shell ivar deliberately left unprefixed: MessagesHelper memoizes
-    # into this same name, and on Hq::MessagesController its message_owner IS
+    # The one shell ivar deliberately left unprefixed: MessagesHelper#undelivered_message_count
+    # memoizes into this same name, and on Hq::MessagesController its message_owner IS
     # @person, so the two values are identical and the sharing saves a query.
     # For an applicant it is what the window may hand over, which is nothing
     # (MessagesConcern#refuse_applicant, where the helper is never
-    # reached): the shift page then shows no unread callout and no Deliver
+    # reached): the shift page then shows no undelivered callout and no Deliver
     # Messages task.
-    @unread_message_count = @person.is_applicant? ? 0 : PersonMessage.count_unread(@person.id)
+    @undelivered_message_count = @person.is_applicant? ? 0 : PersonMessage.count_undelivered(@person.id)
     @photo = PersonPhoto.retrieve_info(@person)
     @hq_summary = build_timesheet_summary(year)
 

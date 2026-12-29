@@ -387,7 +387,7 @@ class Hq::ShiftManageController < ApplicationController
     @todos = []
     no_more_scheduled = @upcoming_slots.imminent.empty? && @upcoming_slots.upcoming.empty?
 
-    add_todo(HqTodo::DELIVERY_MESSAGE) if @unread_message_count.to_i.positive?
+    add_todo(HqTodo::DELIVERY_MESSAGE) if @undelivered_message_count.to_i.positive?
     add_todo(HqTodo::VERIFY_TIMESHEET) if @timesheets_to_review.any?
 
     # "No More Upcoming Shifts — Ask If Finished Rangering" chip; ignored after a

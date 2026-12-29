@@ -38,7 +38,7 @@ module MessagesConcern
   SUGGESTED_PEOPLE = "People — Add as a Filter"
 
   included do
-    before_action :set_message, only: %i[show create_reply toggle_read toggle_archive mark_read]
+    before_action :set_message, only: %i[show create_reply toggle_read toggle_archive mark_read mark_delivered unmark_delivered]
     # Suggestions are JSON, fetched as the reader types: no layout, so no menu.
     skip_before_action :build_menu_items, only: %i[suggest suggest_callsigns]
 
@@ -48,7 +48,8 @@ module MessagesConcern
                   :messages_path, :message_path, :new_message_path, :suggest_messages_path,
                   :find_recipient_messages_path, :search_callsigns_messages_path, :suggest_callsigns_messages_path,
                   :select_callsign_messages_path, :create_reply_message_path, :group_send_allowed?,
-                  :toggle_read_message_path, :toggle_archive_message_path, :mark_selected_messages_path
+                  :toggle_read_message_path, :toggle_archive_message_path, :mark_selected_messages_path,
+                  :mark_delivered_message_path, :unmark_delivered_message_path
   end
 
   def index
@@ -95,6 +96,27 @@ module MessagesConcern
     render_message_flags("Message marked as #{read ? "read" : "unread"}.", thread: true)
   end
 
+  def mark_delivered
+    through = Integer(params.expect(:shown_through), 10, exception: false)
+    return head :bad_request unless through
+
+    unless @message.deliverable?(message_owner.id, through:)
+      return render_message_flags("There is nothing to deliver in this conversation.", :warning)
+    end
+
+    @message.mark_thread_delivered!(message_owner.id, by: current_user, through:)
+    render_message_flags("Message marked as delivered.", thread: true)
+  end
+
+  def unmark_delivered
+    unless @message.deliverable?(message_owner.id)
+      return render_message_flags("There is nothing to deliver in this conversation.", :warning)
+    end
+
+    @message.unmark_thread_delivered!(message_owner.id)
+    render_message_flags("Message marked as not delivered.", thread: true)
+  end
+
   # The open thread, when a reply lands in it while the page is on screen
   # (thread_live_controller; ruling D6 of the messaging rework). Idempotent,
   # unlike the toggle, and only where reading a thread marks it read: only /me
@@ -116,20 +138,21 @@ module MessagesConcern
   # The conversations ticked in the list, set to the state of the button pressed
   # (PersonMessage.mark_threads!, which leaves out any that is not the owner's).
   # The thread open in the pane posts itself as +open+ (_messages_panel): its
-  # header is drawn again, since it may have been ticked, and its Next Unread
-  # may lead to one that was.
+  # header is drawn again, since it may have been ticked, and its Next
+  # Undelivered may lead to one that was.
   def mark_selected
     state = params.expect(:state)
-    done = SELECTION_STATES[state]
+    done = selection_states[state]
     return head :bad_request unless done
 
-    marked = PersonMessage.mark_threads!(message_owner.id, params.expect(ids: []), state)
+    marked = PersonMessage.mark_threads!(message_owner.id, params.expect(ids: []), state, by: current_user)
     shown = find_thread(params[:open]) if params[:open].present?
     @message = shown if shown&.participant?(message_owner.id)
 
     if marked.any?
       render_message_flags("#{helpers.pluralize(marked.size, "conversation")} #{done}.",
-                           thread: state.in?([PersonMessage::STATE_READ, PersonMessage::FOLDER_UNREAD]))
+                           thread: state.in?([PersonMessage::STATE_READ, PersonMessage::FOLDER_UNREAD,
+                                              PersonMessage::STATE_DELIVERED, PersonMessage::FOLDER_UNDELIVERED]))
     else
       render_message_flags("None of those conversations could be #{done}.", :warning)
     end
@@ -309,7 +332,8 @@ module MessagesConcern
         render_reply_form [
                             turbo_stream.append("messages-thread",
                                                 partial: "common/messages/message_card",
-                                                locals: { message: message_thread, owner: message_owner }),
+                                                locals: { message: message_thread, owner: message_owner,
+                                                          namespace: messages_route_prefix }),
                             ui_toast_stream("Reply sent", :success)
                           ]
         return
@@ -408,6 +432,16 @@ module MessagesConcern
     "Recipient"
   end
 
+  # Folders this mailbox shows. Person and HQ override this for Undelivered.
+  def mailbox_folders
+    PersonMessage::VALID_FOLDERS
+  end
+
+  # States this mailbox's Select bar may set, mapped to the toast phrase.
+  def selection_states
+    SELECTION_STATES
+  end
+
   # What a callsign that can't be looked up is told. Self-serve gives every
   # +reason+ the same words, so a crafted callsign can't tell an unknown one
   # from a person's status (the recipient search hides those people too).
@@ -427,6 +461,8 @@ module MessagesConcern
   def select_callsign_messages_path(**opts) = send(:"select_callsign_#{messages_route_prefix}_messages_path", *messages_route_args, **opts)
   def create_reply_message_path(message, **opts) = send(:"create_reply_#{messages_route_prefix}_message_path", *messages_route_args, message, **opts)
   def toggle_read_message_path(message, **opts) = send(:"toggle_read_#{messages_route_prefix}_message_path", *messages_route_args, message, **opts)
+  def mark_delivered_message_path(message, **opts) = send(:"mark_delivered_#{messages_route_prefix}_message_path", *messages_route_args, message, **opts)
+  def unmark_delivered_message_path(message, **opts) = send(:"unmark_delivered_#{messages_route_prefix}_message_path", *messages_route_args, message, **opts)
   def toggle_archive_message_path(message, **opts) = send(:"toggle_archive_#{messages_route_prefix}_message_path", *messages_route_args, message, **opts)
   def mark_selected_messages_path(**opts) = send(:"mark_selected_#{messages_route_prefix}_messages_path", *messages_route_args, **opts)
   # Only /me routes it; the panel asks mark_read_on_view? first.
@@ -516,7 +552,7 @@ module MessagesConcern
   end
 
   # A search as a link carries it, to stay on its hits: a hit's thread, the
-  # thread page's lazy list, Next Unread and the way back.
+  # thread page's lazy list, Next Undelivered and the way back.
   def search_scope
     { q: search_query, with: search_with.presence }
   end
@@ -562,7 +598,7 @@ module MessagesConcern
   end
 
   def normalize_folder(folder)
-    if folder.blank? || !PersonMessage::VALID_FOLDERS.include?(folder)
+    if folder.blank? || !mailbox_folders.include?(folder)
       return PersonMessage::FOLDER_INBOX
     end
 
@@ -772,7 +808,8 @@ module MessagesConcern
   def card_streams
     @message.thread_rows.map do |card|
       turbo_stream.replace(helpers.dom_id(card, :card), method: :morph, partial: "common/messages/message_card",
-                                                        locals: { message: card, owner: message_owner })
+                                                        locals: { message: card, owner: message_owner,
+                                                                  namespace: messages_route_prefix })
     end
   end
 
@@ -790,9 +827,9 @@ module MessagesConcern
   end
 
   # A toggle in the pane changes the list beside it -- the row's chip, its
-  # place in the folder, the Unread count -- so the folder the header's forms
+  # place in the folder, the tab count -- so the folder the header's forms
   # carry is streamed back with the header, as a folder switch would. `thread`
-  # morphs the cards too (#card_streams), whose New chips follow the read state.
+  # morphs the cards too (#card_streams), whose chips follow read/delivery state.
   # The selection bar's answer is the same (#mark_selected), with a thread open
   # beside the list or with none.
   def render_message_flags(toast, variant = :success, thread: false)

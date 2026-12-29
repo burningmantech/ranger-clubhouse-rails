@@ -2,15 +2,13 @@
 
 require "application_system_test_case"
 
-# Next Unread in the HQ window (slice 6 of .scratch/messaging-rework/PRD.md):
-# the operator hands over a person's unread messages one after another, and
-# looking never marks one read. At the window's width the next thread loads into
-# the pane like a row's link, and the list's mark follows it; with none left the
-# button leads back to the list. And where the pane sits in the window: under the
-# list on the tablet, brought on screen there when a row or a whole load opens a
-# thread, and capped to the screen at the shared display's zoom. And what select
-# mode does when the shell's own banner refreshes the page around it.
-class Hq::MessagesNextUnreadTest < ApplicationSystemTestCase
+# Next Undelivered in the HQ window: the operator hands over a person's
+# undelivered messages one after another, and looking never marks one read or
+# delivered. At the window's width the next thread loads into the pane like a
+# row's link, and the list's mark follows it; with none left the button leads
+# back to the list. Also covers pane placement on tablet/desktop, shared-display
+# zoom, and select mode across a shell banner refresh.
+class Hq::MessagesNextUndeliveredTest < ApplicationSystemTestCase
   include TimesheetAdminTestHelper # ensure_role / grant_role
   include EmailSuppressionTestHelper
 
@@ -36,7 +34,7 @@ class Hq::MessagesNextUnreadTest < ApplicationSystemTestCase
     Current.reset
   end
 
-  test "Next Unread loads the next unread thread into the pane, round to the first, then back to the list" do
+  test "Next Undelivered loads the next undelivered thread into the pane, round to the first, then back to the list" do
     sign_in(@operator)
     visit hq_message_path(@ranger, @newest)
     # The shell warns once per person that the operator is on no shift.
@@ -45,25 +43,70 @@ class Hq::MessagesNextUnreadTest < ApplicationSystemTestCase
     assert_selector "turbo-frame#messages-pane:not([disabled])", visible: :all
     # A page visit replaces <body>, which drops this; a frame visit keeps it.
     page.execute_script("document.querySelector('#{REVIEW_PANE}').dataset.kept = 'yes'")
+    assert_selector "#messages-unread-count", text: "2"
 
-    next_unread
+    next_undelivered
 
     assert_selector "aside.review-pane [data-review-id='#{@older.id}']", text: "Camp tour"
     assert_selector "#{REVIEW_PANE}[data-kept=yes]"
     assert_selector "a.review-line[data-review-id='#{@older.id}'][aria-current=true]"
     assert_current_path hq_message_path(@ranger, @older, folder: PersonMessage::FOLDER_INBOX)
 
-    # Handed over and marked read, the next is the one before it.
-    click_on "Mark Read"
-    assert_selector "#messages-panel-header", text: "Mark Unread"
-    next_unread
+    # Handed over and marked delivered, the next is the one before it; read state is untouched.
+    click_on "Mark As Delivered"
+    assert_selector "#messages-panel-header", text: "Unmark As Delivered"
+    assert_selector "#messages-panel-header", text: /Delivered .* by #{Regexp.escape(@operator.callsign)}/
+    assert_selector "#messages-unread-count", text: "1"
+    assert_nil @older.reload.member(@ranger.id).last_read_message_id
+
+    next_undelivered
     assert_selector "aside.review-pane [data-review-id='#{@newest.id}']", text: "Lost radio"
 
-    click_on "Mark Read"
-    assert_selector "#messages-panel-header", text: "Mark Unread"
+    click_on "Mark As Delivered"
+    assert_selector "#messages-panel-header", text: "Unmark As Delivered"
+    assert_selector "#messages-panel-header", text: /Delivered .* by #{Regexp.escape(@operator.callsign)}/
+    assert_selector "#messages-unread-count[hidden]", visible: :hidden
+    assert_nil @newest.reload.member(@ranger.id).last_read_message_id
+
+    # Unmarking brings back the Undelivered chip and the tab count without touching read state.
+    click_on "Unmark As Delivered"
+    assert_selector "#messages-panel-header", text: "Mark As Delivered"
+    assert_no_selector "#messages-panel-header", text: /Delivered .* by/
+    assert_selector "#messages-thread article[data-unread] .badge", text: "Undelivered"
+    assert_selector "a.review-line[data-review-id='#{@newest.id}'] .badge", text: "Undelivered"
+    assert_selector "#messages-unread-count", text: "1"
+
+    click_on "Mark As Delivered"
+    assert_selector "#messages-panel-header", text: "Unmark As Delivered"
+    assert_selector "#messages-unread-count[hidden]", visible: :hidden
     click_on "Back to Messages"
     assert_current_path hq_messages_path(@ranger, folder: PersonMessage::FOLDER_INBOX)
     assert_text "Open a conversation to read it here."
+  end
+
+  test "the Select bar marks two conversations delivered at once without marking them read" do
+    column = "[data-controller~=message-select]"
+    sign_in(@operator)
+    page.current_window.resize_to(1440, 1000)
+    visit hq_messages_path(@ranger)
+    within("dialog[open]") { click_on "Close" }
+    wait_for_controller "message-select", column
+    wait_for_controller "checkbox-select-all", column
+    assert_selector "#messages-unread-count", text: "2"
+
+    click_on "Select", exact: true
+    find("#conversation_person_message_#{@newest.id}").click
+    find("#conversation_person_message_#{@older.id}").click
+    assert_text "2 selected"
+    click_on "Mark As Delivered"
+
+    assert_text "2 conversations marked as delivered."
+    assert_selector "#messages-unread-count[hidden]", visible: :hidden
+    assert_no_selector "#{column} .badge", text: "Undelivered"
+    [@newest, @older].each do |thread|
+      assert thread.reload.thread_delivered?(@ranger.id)
+      assert_nil thread.member(@ranger.id).last_read_message_id
+    end
   end
 
   # Review finding 15: beside the summary column the list was 308px (19.2rem)
@@ -226,17 +269,17 @@ class Hq::MessagesNextUnreadTest < ApplicationSystemTestCase
 
   private
 
-  # Presses Next Unread and waits out the whole visit, not just the pane: Turbo
-  # finishes a frame load that advances the address with a page visit of its own
-  # (turbo:load), and starting that one cancels a visit begun before it. Back to
-  # Messages is in the pane as soon as it loads, so a test can press it in time
-  # to be cancelled, and stay on the thread. No operator is that quick.
-  def next_unread
+  # Presses Next Undelivered and waits out the whole visit, not just the pane:
+  # Turbo finishes a frame load that advances the address with a page visit of
+  # its own (turbo:load), and starting that one cancels a visit begun before it.
+  # Back to Messages is in the pane as soon as it loads, so a test can press it
+  # in time to be cancelled, and stay on the thread. No operator is that quick.
+  def next_undelivered
     page.execute_script(<<~JS)
       delete document.documentElement.dataset.paneVisited
       document.addEventListener("turbo:load", () => { document.documentElement.dataset.paneVisited = "true" }, {once: true})
     JS
-    click_on "Next Unread"
+    click_on "Next Undelivered"
     assert_selector "html[data-pane-visited]", visible: :all
   end
 

@@ -47,18 +47,18 @@
       row reading "Not on duty". A stop-sign that folds is not a stop-sign. %>
   <%= render "common/shift_manage/alerts" %>
 
-  <% if @unread_message_count.to_i.positive? %>
+  <% if @undelivered_message_count.to_i.positive? %>
     <%# Also page level: "Deliver Messages" is a checklist task in its own right
         and often the next action, but the shift section is folded at exactly the
         end-of-shift moment the messages get handed over. %>
     <%= ui_callout_box :info, accent: true,
-                       title: pluralize(@unread_message_count, "Unread Message"),
+                       title: pluralize(@undelivered_message_count, "Undelivered Message"),
                        icon: "envelope" do %>
       <p class="mb-2">
         <%= @person.callsign %> has
-        <%= pluralize(@unread_message_count, "unread Clubhouse message") %>.
+        <%= pluralize(@undelivered_message_count, "undelivered Clubhouse message") %>.
       </p>
-      <%= button_link "Read #{pluralize(@unread_message_count, "Message")}", :secondary,
+      <%= button_link "Deliver #{pluralize(@undelivered_message_count, "Message")}", :secondary,
                       hq_messages_path(@person) %>
     <% end %>
   <% end %>

@@ -36,11 +36,13 @@ class PersonMessage < ApplicationRecord
   FOLDER_ARCHIVED = "archived"
   FOLDER_INBOX = "inbox"
   FOLDER_SENT = "sent"
+  FOLDER_UNDELIVERED = "undelivered"
   FOLDER_UNREAD = "unread"
 
   VALID_FOLDERS = [FOLDER_ARCHIVED, FOLDER_INBOX, FOLDER_SENT, FOLDER_UNREAD].freeze
 
-  # The one state .mark_threads! sets that no folder is named for.
+  # States .mark_threads! sets that no folder is named for.
+  STATE_DELIVERED = "delivered"
   STATE_READ = "read"
 
   # The pages that show a mailbox (MessagesConcern#messages_route_prefix): the
@@ -171,9 +173,24 @@ class PersonMessage < ApplicationRecord
   # read (#read?), so its row and card show no New it is not counted for.
   #
   def self.unread_for_person(person_id)
-    where(reply_to_id: nil, id: unread_member_threads(person_id))
+    unexpired_threads(unread_member_threads(person_id))
+  end
+
+  ##
+  # Undelivered threads for a person: thread-tops, not expired, holding at least
+  # one row someone else wrote that is newer than both last_read_message_id and
+  # last_delivered_message_id. One semi-join, shaped like unread_for_person;
+  # #thread_undelivered? applies the same rule to one loaded thread.
+  #
+  def self.undelivered_for_person(person_id)
+    unexpired_threads(undelivered_member_threads(person_id))
+  end
+
+  def self.unexpired_threads(ids)
+    where(reply_to_id: nil, id: ids)
       .and(where(expires_at: nil).or(where.not(expires_at: ..Current.time)))
   end
+  private_class_method :unexpired_threads
 
   ##
   # Delete the broadcasts past their expiry, the rows #has_expired? already
@@ -195,21 +212,37 @@ class PersonMessage < ApplicationRecord
   # The threads a person is a member of and has not read, as a subquery:
   # never read at all, or holding a row someone else wrote after the newest
   # one they read (last_read_message_id, ruling D2). A broadcast, walk-up or
-  # import has no sender person, so a NULL sender is someone else, kept
-  # explicitly as above. #thread_read? is the same rule over one loaded thread.
+  # import has no sender person, so a NULL sender is someone else.
+  # #thread_read? is the same rule over one loaded thread.
   #
   def self.unread_member_threads(person_id)
+    member_thread_rows(person_id) do |scope, row, member, someone_else|
+      newer = someone_else.and(row[:id].gt(member[:last_read_message_id]))
+      scope.where(member[:last_read_message_id].eq(nil).or(newer))
+    end
+  end
+  private_class_method :unread_member_threads
+
+  def self.undelivered_member_threads(person_id)
+    member_thread_rows(person_id) do |scope, row, member, someone_else|
+      unread = member[:last_read_message_id].eq(nil).or(row[:id].gt(member[:last_read_message_id]))
+      undelivered = member[:last_delivered_message_id].eq(nil).or(row[:id].gt(member[:last_delivered_message_id]))
+      scope.where(someone_else.and(unread).and(undelivered))
+    end
+  end
+  private_class_method :undelivered_member_threads
+
+  def self.member_thread_rows(person_id)
     row = arel_table.alias("thread_row")
     member = PersonMessageMember.arel_table
     in_thread = row[:id].eq(member[:person_message_id]).or(row[:reply_to_id].eq(member[:person_message_id]))
-    someone_else = row[:sender_person_id].eq(nil).or(row[:sender_person_id].not_eq(person_id))
-    newer = someone_else.and(row[:id].gt(member[:last_read_message_id]))
-    PersonMessageMember.where(person_id:)
-                       .joins(member.join(row).on(in_thread).join_sources)
-                       .where(member[:last_read_message_id].eq(nil).or(newer))
-                       .select(:person_message_id)
+    # Null-safe: as an OR of two tests on the sender, the undelivered count read
+    # every message through the sender's index instead of the thread's rows.
+    someone_else = row[:sender_person_id].is_distinct_from(person_id)
+    scope = PersonMessageMember.where(person_id:).joins(member.join(row).on(in_thread).join_sources)
+    yield(scope, row, member, someone_else).select(:person_message_id)
   end
-  private_class_method :unread_member_threads
+  private_class_method :member_thread_rows
 
   ##
   # Find all messages for a person
@@ -227,6 +260,8 @@ class PersonMessage < ApplicationRecord
             where(id: PersonMessageMember.where(person_id:, archived:).select(:person_message_id))
           when FOLDER_SENT
             where(sender_person_id: person_id)
+          when FOLDER_UNDELIVERED
+            undelivered_for_person(person_id)
           when FOLDER_UNREAD
             unread_for_person(person_id)
           else
@@ -237,12 +272,12 @@ class PersonMessage < ApplicationRecord
   end
 
   ##
-  # The person's Unread folder as thread-top ids, in the folder's own order
+  # The person's Undelivered folder as thread-top ids, in the folder's own order
   # (the thread that moved last first, as thread_list sorts it), without loading
-  # a thread: Next Unread asks for it on every pane header on Person and HQ.
+  # a thread: Next Undelivered asks for it on every pane header on Person and HQ.
   #
-  def self.unread_thread_ids(person_id)
-    tops = unread_for_person(person_id).pluck(:id)
+  def self.undelivered_thread_ids(person_id)
+    tops = undelivered_for_person(person_id).pluck(:id)
     moved = where(reply_to_id: tops).group(:reply_to_id).maximum(:id)
     tops.sort_by { |id| moved[id] || id }.reverse
   end
@@ -466,24 +501,32 @@ class PersonMessage < ApplicationRecord
   end
 
   ##
-  # Set threads a person picked in their mailbox to one state: read, unread, or
-  # in the Archived or Inbox folder. A state is set, never flipped, so a mixed
-  # pick ends up the same. Only a thread they are a member of is touched.
-  # +ids+ names each thread by the newest row its list showed: it is read
-  # through that row, so a reply the list never showed stays New.
+  # Set threads a person picked in their mailbox to one state: read, unread,
+  # delivered (+by+ the volunteer), undelivered, or in the Archived or Inbox
+  # folder. A state is set, never flipped, so a mixed pick ends up the same.
+  # Only a thread they are a member of is touched. +ids+ names each thread by
+  # the newest row its list showed: it is read or delivered through that row,
+  # so a reply the list never showed keeps its chip.
   # Returns the threads marked: an expired one is never unread
-  # (#thread_read?), and one unread already keeps every row it shows as New.
+  # (#thread_read?), one unread already keeps every row it shows as New, and
+  # one with nothing to hand over (#deliverable?) takes no delivery state.
   #
-  def self.mark_threads!(person_id, ids, state)
+  def self.mark_threads!(person_id, ids, state, by: nil)
     shown = where(id: ids).order(:id).pluck(:reply_to_id, :id).to_h { |top_id, id| [top_id || id, id] }
     threads = where(id: PersonMessageMember.where(person_id:, person_message_id: shown.keys).select(:person_message_id))
               .includes(:members, :replies).to_a
-    threads.reject!(&:has_expired?) if state == FOLDER_UNREAD
+    case state
+    when FOLDER_UNREAD then threads.reject!(&:has_expired?)
+    when STATE_DELIVERED then threads.select! { |thread| thread.deliverable?(person_id, through: shown[thread.id]) }
+    when FOLDER_UNDELIVERED then threads.select! { |thread| thread.deliverable?(person_id) }
+    end
     transaction do
       threads.each do |thread|
         case state
         when STATE_READ then thread.mark_thread_read!(person_id, through: shown[thread.id])
         when FOLDER_UNREAD then thread.mark_thread_unread!(person_id) if thread.thread_read?(person_id)
+        when STATE_DELIVERED then thread.mark_thread_delivered!(person_id, by:, through: shown[thread.id])
+        when FOLDER_UNDELIVERED then thread.unmark_thread_delivered!(person_id)
         when FOLDER_ARCHIVED, FOLDER_INBOX then thread.member(person_id).update!(archived: state == FOLDER_ARCHIVED)
         else raise ArgumentError, "Unknown thread state"
         end
@@ -496,6 +539,10 @@ class PersonMessage < ApplicationRecord
   #
   def self.count_unread(person_id)
     unread_for_person(person_id).count
+  end
+
+  def self.count_undelivered(person_id)
+    undelivered_for_person(person_id).count
   end
 
   # Each person's unread count, counted once however many announcements of a
@@ -794,7 +841,22 @@ class PersonMessage < ApplicationRecord
   # newest row someone else wrote, so that row alone reads New, or back to
   # never read with none.
   def mark_thread_unread!(user_id)
-    member(user_id).mark_unread_from!(thread_rows.reject { |row| row.sender?(user_id) }.max_by(&:id))
+    member(user_id).mark_unread_from!(newest_from_others(user_id))
+  end
+
+  # Mark the thread delivered for a person through the newest row someone else
+  # wrote (capped at +through+ when the page may not have shown newer replies).
+  # Passing only other people's rows keeps a person's own later reply from
+  # making a second press overwrite the first volunteer's delivery.
+  def mark_thread_delivered!(user_id, by:, through: nil)
+    return if has_expired?
+
+    newest = newest_from_others(user_id, through:)
+    member(user_id).mark_delivered!(newest, by:) if newest
+  end
+
+  def unmark_thread_delivered!(user_id)
+    member(user_id).unmark_delivered!
   end
 
   # Flip the thread's archived state for a person, their member row's, and
@@ -831,6 +893,39 @@ class PersonMessage < ApplicationRecord
     !read?(user_id)
   end
 
+  # A row is undelivered for a member when someone else wrote it, it has not
+  # expired, and its id is above both last_read_message_id and
+  # last_delivered_message_id.
+  def undelivered?(user_id)
+    return false if sender?(user_id) || has_expired?
+
+    membership = member(user_id)
+    return false unless membership
+
+    watermark = [membership.last_read_message_id, membership.last_delivered_message_id].compact.max
+    watermark.nil? || id > watermark
+  end
+
+  def thread_undelivered?(user_id)
+    return false if has_expired?
+
+    thread_rows.any? { |row| row.undelivered?(user_id) }
+  end
+
+  # There is something for HQ to hand over: not expired, and at least one row
+  # someone else wrote (within +through+ when capped at what the page showed).
+  def deliverable?(user_id, through: nil)
+    !has_expired? && newest_from_others(user_id, through:).present?
+  end
+
+  # Whether delivery reaches the newest row someone else wrote; false when
+  # nobody else wrote one.
+  def thread_delivered?(user_id)
+    newest = newest_from_others(user_id)
+    last_delivered = member(user_id)&.last_delivered_message_id
+    newest.present? && last_delivered.present? && last_delivered >= newest.id
+  end
+
   def sender?(user_id)
     (sender_person_id == user_id)
   end
@@ -860,13 +955,14 @@ class PersonMessage < ApplicationRecord
 
   ##
   # A reply lands in its thread wherever that is open (slice 5 of the
-  # messaging rework): every participant's stream [participant, thread top],
+  # messaging rework): every participant's stream [participant, thread top, namespace],
   # the author's included, which the pane subscribes to for the mailbox's
   # owner (common/messages/_messages_panel) -- on their own page and on the
   # Person and HQ pages viewing their mailbox. Each gets the card as that
-  # participant sees it, New or not. The author's form appends the same card,
-  # and Turbo's append replaces a child with the card's id, so it never shows
-  # twice. Before the card, the thread's row and the Unread count go to each
+  # namespace shows it (New on /me, Undelivered on Person and HQ). The author's
+  # form appends the same card, and Turbo's append replaces a child with the
+  # card's id, so it never shows twice. Before the cards, the thread's row and
+  # the tab count (unread on /me, undelivered on Person and HQ) go to each
   # participant's mailbox lists (MAILBOX_NAMESPACES), so on /me the read that
   # the card's arrival makes (thread_live_controller) answers after them. A new
   # thread top is open and listed nowhere yet, so it sends neither, which also
@@ -883,18 +979,25 @@ class PersonMessage < ApplicationRecord
                                  sender_person: :avatar_photo_attachment, members: :person).find(reply_to_id)
     top.participants.each do |participant|
       announcing(participant) do
+        undelivered = PersonMessage.count_undelivered(participant.id)
         MAILBOX_NAMESPACES.each do |namespace|
+          count = (namespace == "me") ? counts[participant.id] : undelivered
           Turbo::StreamsChannel.broadcast_render_to(
             participant, :messages, namespace,
             partial: "common/messages/list_reply",
-            locals: { message: top, owner: participant, namespace:, count: counts[participant.id] }
+            locals: { message: top, owner: participant, namespace:, count: }
           )
         end
       end
       announcing(participant) do
-        Turbo::StreamsChannel.broadcast_append_to(participant, top, target: "messages-thread",
-                                                                    partial: "common/messages/message_card",
-                                                                    locals: { message: self, owner: participant })
+        MAILBOX_NAMESPACES.each do |namespace|
+          Turbo::StreamsChannel.broadcast_append_to(
+            participant, top, namespace,
+            target: "messages-thread",
+            partial: "common/messages/message_card",
+            locals: { message: self, owner: participant, namespace: }
+          )
+        end
       end
     end
   end
@@ -917,6 +1020,12 @@ class PersonMessage < ApplicationRecord
   end
 
   private
+
+  def newest_from_others(user_id, through: nil)
+    rows = thread_rows.reject { |row| row.sender?(user_id) }
+    rows = rows.select { |row| row.id <= through } if through
+    rows.max_by(&:id)
+  end
 
   ##
   # Tell the recipient's open pages that a message arrived

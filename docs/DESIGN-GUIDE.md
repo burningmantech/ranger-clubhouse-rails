@@ -802,8 +802,8 @@ with no search leave the ring where it was. Owner-approved 2026-10-18; the cards
 @utility search-hit { @apply bg-warning/30 text-inherit rounded-sm; }  /* components/messages.css */
 ```
 
-Amber because unread is already warning vocabulary in the mailbox; 30% so it still reads on an
-unread row (`bg-warning/10`) and on the selected row's primary tint. The text keeps the colour of
+Amber because unread (`/me`) and undelivered (Person/HQ) are already warning vocabulary in the mailbox; 30% so it still reads on an
+amber row (`bg-warning/10`) and on the selected row's primary tint. The text keeps the colour of
 the line it sits in, so contrast is the line's own. It needs no `dark:` variant: the token
 re-resolves per theme. A bare `<mark>` shows nothing — `components/lexxy.css` takes the browser's
 highlighter off every one — so a mark always carries the class.
@@ -813,11 +813,11 @@ highlighter off every one — so a mark always carries the class.
 
 **Purpose:** a conversation's messages, drawn as a chat (`common/messages/_message_card`). The
 mailbox owner's own rows (`PersonMessage#sender?`) sit at the end of the thread in `bg-primary/15`;
-everyone else's sit at the start on `bg-base-300`, or `bg-warning/10` while unread, beside the "New"
-chip. The colours go on a wrapper around `[data-message-body]`, which read-state morphs never touch. Each bubble is `rounded-lg` with the corner nearest its author squared to `rounded-sm`, and is
+everyone else's sit at the start on `bg-base-300`, or `bg-warning/10` while unread on `/me` (beside the "New"
+chip) or undelivered on Person and HQ (beside the "Undelivered" chip). The colours go on a wrapper around `[data-message-body]`, which state morphs never touch. Each bubble is `rounded-lg` with the corner nearest its author squared to `rounded-sm`, and is
 at most five-sixths of the pane wide. The name and time sit above the bubble, on its side.
 `#messages-thread` is a column with `gap-4`, so the cards carry no margin. The header is one row:
-avatar, name and subject, then ghost toggles (the HQ loop's Next Unread stays outlined) that wrap
+avatar, name and subject, then action controls (the HQ loop's Next Undelivered stays outlined) that wrap
 under it on a phone, still at the end. Owner-approved
 2026-10-31 in `/impeccable live` ("two-sided bubbles", tint).
 

@@ -41,7 +41,7 @@ class Me::MessageSelectionTest < ApplicationSystemTestCase
     assert_selector "[role=tablist]"
     assert_no_selector "#{COLUMN} li input[type=checkbox]"
     assert_selector "#navbar-messages a[aria-label='1 unread message']"
-    assert_equal [@radio.id], PersonMessage.unread_thread_ids(@owner.id)
+    assert_equal [@radio.id], PersonMessage.retrieve_for_person(@owner.id, PersonMessage::FOLDER_UNREAD).map(&:id)
     assert_equal "Select conversations", page.evaluate_script("document.activeElement.ariaLabel")
 
     # Off again, a row opens as before.
