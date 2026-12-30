@@ -1,0 +1,38 @@
+<%# locals: (desk:, task:, person:, done:, panel_form:, event_info:, attachments:, checkout_form:, **) %>
+<% if panel_form == "scan" %>
+  <%= render "hq/shift_manage/panels/scan_form",
+             desk:, task:, person:, done:, event_info:, attachments:, checkout_form: %>
+<% else %>
+  <%
+    items = desk.assets_to_collect
+    first = items.first
+    question = if items.size == 1
+                 "May I have #{desk.asset_label(first.asset, short: true)} back?"
+               else
+                 "May I have these #{items.size} items back?"
+               end
+    skip_url = hq_shift_manage_path(person, { from: desk.next_key_after(:gear), said: desk.said_param }.compact)
+    scan_url = hq_shift_manage_path(person, { task: :gear, form: "scan", said: desk.said_param }.compact)
+
+    buttons = capture do
+  %>
+    <%= button_link "Check In #{desk.asset_label(first.asset, capitalized: true, short: true)}", :primary,
+                    assets_check_in_path(first), method: :patch, size: "lg" %>
+    <%= button_link "Skip", :ghost, skip_url, class: "ms-auto", data: { turbo_action: "replace" } %>
+  <% end %>
+
+  <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+    <%= hq_spoken_line("Ask #{person.callsign}", question) %>
+
+    <%= render "hq/shift_manage/panels/gear_row", person_asset: first, desk:, show_check_in: false %>
+    <% items.drop(1).each do |person_asset| %>
+      <%= render "hq/shift_manage/panels/gear_row", person_asset:, desk:, show_check_in: true %>
+    <% end %>
+
+    <% desk.assets_kept.each do |kept| %>
+      <p class="text-stone-muted"><%= desk.kept_asset_line(kept) %></p>
+    <% end %>
+
+    <p><%= link_to "Check out something else", scan_url, class: "tap-target-link", data: { turbo_action: "replace" } %></p>
+  <% end %>
+<% end %>

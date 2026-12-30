@@ -1,0 +1,26 @@
+<%# locals: (desk:, task:, person:, done:, panel_form:, event_info:, pogs:, half_pog_enabled:, **) %>
+<% if panel_form == "pogs" %>
+  <%= render "hq/shift_manage/panels/pogs_history", desk:, task:, person:, done:, pogs: %>
+<% else %>
+  <%
+    buttons = capture do
+  %>
+    <%= render "hq/shift_manage/panels/continue_button", desk:, person: %>
+  <% end %>
+
+  <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+    <% if desk.own_meals %>
+      <%= ui_callout_box :warning, accent: true, icon: "hand", class: "mb-3" do %>
+        <%= desk.own_meals.notice %>
+      <% end %>
+    <% else %>
+      <p class="mb-3">Meal pogs are handled at the end of the shift.</p>
+    <% end %>
+
+    <ul class="space-y-2">
+      <%= render "hq/shift_manage/panels/pogs_meta", desk:, person:, event_info:, pogs: %>
+    </ul>
+
+    <%= render "hq/shift_manage/panels/pog_dialog_buttons", person:, half_pog_enabled: %>
+  <% end %>
+<% end %>

@@ -1,0 +1,20 @@
+<%# locals: (desk:, task:, person:, done:, **) %>
+<%
+  leave_url = hq_shift_manage_path(person, task: :site, said: desk.said_with("leaving"))
+
+  buttons = capture do
+%>
+  <%= render "hq/shift_manage/panels/continue_button", desk:, person: %>
+<% end %>
+
+<%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+  <% if desk.next_sign_up_summary %>
+    <p><%= desk.next_sign_up_summary %>.</p>
+  <% else %>
+    <p><%= person.callsign %> has no more sign-ups for <%= Current.year %>.</p>
+  <% end %>
+  <p>
+    Leaving early?
+    <%= link_to "Start Site Check-Out", leave_url, class: "tap-target-link", data: { turbo_action: "replace" } %>
+  </p>
+<% end %>

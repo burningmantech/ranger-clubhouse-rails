@@ -9,7 +9,7 @@
   <% end %>
   <%# _top: escape the "modal" turbo-frame so the success redirect renders
       the page. %>
-  <%= ui_form(entry, hq_shift_manage_missing_request_path(shift_person, **shift_context),
+  <%= ui_form(entry, hq_shift_manage_missing_request_path(shift_person),
               method: :post, data: { turbo_frame: "_top" }) do |f| %>
     <%= f.select :position_id, position_options,
                  label: "Which position was the shift for?" %>

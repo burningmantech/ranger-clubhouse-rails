@@ -1,0 +1,17 @@
+<%# locals: (desk:, task:, person:, done:, **) %>
+<%
+  buttons = capture do
+%>
+  <%= render "hq/shift_manage/panels/continue_button", desk:, person: %>
+  <% unless person.is_applicant? %>
+    <%= button_link "Open Messages", :secondary, hq_messages_path(person) %>
+  <% end %>
+<% end %>
+
+<%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+  <% if person.is_applicant? %>
+    <%= render "common/messages/applicant_notice", person: %>
+  <% else %>
+    <p class="text-stone-muted">Nothing to deliver.</p>
+  <% end %>
+<% end %>

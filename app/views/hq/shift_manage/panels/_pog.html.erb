@@ -1,0 +1,72 @@
+<%# locals: (desk:, task:, person:, done:, panel_form:, ended_entry:, event_info:, pogs:, half_pog_enabled:, **) %>
+<% if panel_form == "pogs" %>
+  <%= render "hq/shift_manage/panels/pogs_history", desk:, task:, person:, done:, pogs: %>
+<% elsif task.state == :open %>
+  <%
+    total = desk.total_meal_pogs_owed
+    count = total > 1 ? "Pog #{desk.given_meal_pogs + 1} of #{total}" : nil
+    give_words = if desk.given_meal_pogs.positive?
+                   "Give #{person.callsign} #{desk.pogs_due} more #{"meal pog".pluralize(desk.pogs_due)}."
+                 else
+                   "Give #{person.callsign} #{desk.pogs_due} #{"meal pog".pluralize(desk.pogs_due)}."
+                 end
+    no_pog_url = hq_shift_manage_path(person, from: :pogs, said: desk.said_with("no_pog"))
+
+    buttons = capture do
+  %>
+    <%= button_link "Record Meal Pog", :primary,
+                    hq_shift_manage_pogs_path(person, due: 1, timesheet_id: ended_entry.id),
+                    method: :post, size: "lg" %>
+    <%= button_link "No Pog Needed", :ghost, no_pog_url, class: "ms-auto", data: { turbo_action: "replace" } %>
+  <% end %>
+
+  <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, count:, buttons: } do %>
+    <%= hq_spoken_line("Do", give_words) %>
+    <%= render "hq/shift_manage/panels/pog_entry_warning", ended_entry: %>
+
+    <ul class="space-y-2">
+      <%= render "hq/shift_manage/panels/pog_hours_line", desk: %>
+      <li>
+        <%= fa_icon "circle-check", :solid, class: "icon-success", end: 2 %>No meal pass for
+        <%= hq_event_period_label(event_info) %>.
+      </li>
+      <%= render "hq/shift_manage/panels/pogs_meta", desk:, person:, event_info:, pogs: %>
+    </ul>
+
+    <div class="mt-3">
+      <%= button_row do %>
+        <% if half_pog_enabled %>
+          <%= button_link "Record 1/2 Meal Pog", :secondary,
+                          hq_shift_manage_new_pog_path(person, pog: PersonPog::POG_HALF_MEAL),
+                          data: { turbo_stream: true } %>
+        <% end %>
+        <%= button_link "Record Shower Pog", :secondary,
+                        hq_shift_manage_new_pog_path(person, pog: PersonPog::POG_SHOWER),
+                        data: { turbo_stream: true } %>
+      <% end %>
+    </div>
+  <% end %>
+<% else %>
+  <%
+    all_given_words = if desk.pogs_due.positive?
+                        "#{person.callsign} has #{pluralize(desk.given_meal_pogs, "meal pog")} for this shift. No more needed."
+                      elsif desk.total_meal_pogs_owed > 1
+                        "#{person.callsign} has both meal pogs for this shift."
+                      else
+                        "#{person.callsign} has the meal pog for this shift."
+                      end
+    buttons = capture do
+  %>
+    <%= render "hq/shift_manage/panels/continue_button", desk:, person: %>
+  <% end %>
+
+  <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+    <%= hq_spoken_line("Done", all_given_words) %>
+
+    <ul class="space-y-2">
+      <%= render "hq/shift_manage/panels/pogs_meta", desk:, person:, event_info:, pogs: %>
+    </ul>
+
+    <%= render "hq/shift_manage/panels/pog_dialog_buttons", person:, half_pog_enabled: %>
+  <% end %>
+<% end %>

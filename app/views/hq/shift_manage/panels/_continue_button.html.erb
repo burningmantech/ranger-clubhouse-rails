@@ -1,0 +1,15 @@
+<%# locals: (desk:, person:, variant: :primary, size: "lg", from: nil, said: desk.said_param) %>
+<% next_task = from ? desk.next_other_task(desk.stage.key) : desk.next_task %>
+<% if next_task %>
+  <% if from %>
+    <%= button_link "Continue", variant,
+                    hq_shift_manage_path(person, { from:, said: }.compact),
+                    size:, data: { turbo_action: "replace" } %>
+  <% else %>
+    <%= button_link "Continue to #{next_task.title}", variant,
+                    hq_shift_manage_path(person, { task: next_task.key, said: }.compact),
+                    size:, data: { turbo_action: "replace" } %>
+  <% end %>
+<% else %>
+  <%= button_action "Next Person", variant, size:, data: { action: "hq-shift#nextPerson" } %>
+<% end %>

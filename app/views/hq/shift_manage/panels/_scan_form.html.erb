@@ -1,0 +1,26 @@
+<%# locals: (desk:, task:, person:, done:, event_info:, attachments:, checkout_form:, **) %>
+<%
+  back_url = hq_shift_manage_path(person, { task: :gear, said: desk.said_param }.compact)
+  signed = event_info&.signed_radio_checkout_agreement
+
+  buttons = capture do
+%>
+  <% if signed %>
+    <%= submit_button "Check Out", size: "lg", form: "hq-gear-scan-form" %>
+    <%= button_link "Back to Radios & Gear", :secondary, back_url, data: { turbo_action: "replace" } %>
+  <% else %>
+    <%= button_link "Back to Radios & Gear", :primary, back_url, size: "lg", data: { turbo_action: "replace" } %>
+  <% end %>
+<% end %>
+
+<%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+  <%= hq_spoken_line("Do", "Scan what #{person.callsign} is taking.") %>
+  <% if signed %>
+    <%= render "hq/shift_manage/panels/radio_authorization", person:, event_info: %>
+    <%= render "common/assets/checkout_form",
+               checkout_form:, attachments:, autofocus: false,
+               form_id: "hq-gear-scan-form", submit_variant: nil %>
+  <% else %>
+    <%= render "common/assets/radio_agreement_warning", person: %>
+  <% end %>
+<% end %>

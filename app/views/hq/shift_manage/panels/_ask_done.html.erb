@@ -1,0 +1,15 @@
+<%# locals: (desk:, task:, person:, done:, **) %>
+<%
+  yes_url = hq_shift_manage_path(person, task: :site, said: desk.said_with("leaving"))
+  no_url = hq_shift_manage_path(person, from: :site, said: desk.said_with("coming_back"))
+
+  buttons = capture do
+%>
+  <%= button_link "Yes, Done for the Year", :primary, yes_url, size: "lg", data: { turbo_action: "replace" } %>
+  <%= button_link "No, Coming Back", :secondary, no_url, data: { turbo_action: "replace" } %>
+<% end %>
+
+<%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+  <%= hq_spoken_line("Ask #{person.callsign}", "Are you done rangering for this year?") %>
+  <p><%= person.callsign %> has no more sign-ups for <%= Current.year %>.</p>
+<% end %>

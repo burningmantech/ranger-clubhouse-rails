@@ -1,0 +1,9 @@
+<%# locals: (duty:) %>
+<% on_duty = duty[0].start_with?("On Duty") %>
+<div class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3 px-4 py-2 min-h-9 rounded-lg border <%= on_duty ? "bg-success/10 border-success/30" : "bg-base-200 border-base-300" %>">
+  <%= fa_icon on_duty ? "person-walking" : "bed", :solid, class: on_duty ? "icon-success" : "text-stone-icon" %>
+  <strong class="text-lg text-heading"><%= duty[0] %></strong>
+  <% if duty[1].present? %>
+    <span class="flex-1"><%= duty[1] %></span>
+  <% end %>
+</div>

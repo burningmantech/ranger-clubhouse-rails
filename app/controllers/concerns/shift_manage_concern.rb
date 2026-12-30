@@ -1,11 +1,12 @@
 # frozen_string_literal: true
 
 # Shift check in/out actions shared by the self-serve page
-# (Me::ShiftManageController) and the admin person shift-manage page
-# (Person::TimesheetsController). The command logic lives in ShiftManage;
-# this concern maps its result statuses onto redirects (terminal outcomes)
-# and turbo-stream modals (interstitials: blockers, too-short shift,
-# position correction). Shared templates live in app/views/common/shift_manage/.
+# (Me::ShiftManageController), the admin person shift-manage page
+# (Person::TimesheetsController), and the HQ Window (Hq::ShiftManageController).
+# The command logic lives in ShiftManage; this concern maps its result statuses
+# onto redirects (terminal outcomes) and turbo-stream modals (interstitials:
+# blockers, too-short shift, position correction). Shared templates live in
+# app/views/common/shift_manage/.
 #
 # Includers must define (exposed to the shared views as helper methods):
 #   shift_person                - the Person being checked in or out
@@ -18,18 +19,9 @@
 #   shift_split_path            - GET renders the split modal, POST splits the shift
 #   shift_delete_mistake_path   - DELETE target for an accidental entry
 #
-# Includers may override allow_correction_on_end? (default false) to offer
-# "End Shift & Submit Correction" on the on-duty panel. It only works where the
-# return path can re-open the correction modal for the just-ended entry, which
-# today is the HQ Window alone (upstream @allowCorrectionOnEnd).
-# shift_start_withheld? (default false) hides what starts a shift, namely the
-# picker, Split Shift and Resume, which the HQ Window does until the person's
-# entries are reviewed.
-#
-# A successful start, end or split sets @shift_transition (:started / :ended /
-# :split) before redirecting. Includers whose return path encodes "a shift was
-# just handled" in the URL read it there; every failure leaves it nil, so a
-# refused check-in cannot redirect as though one had happened.
+# Optional to override:
+#   shift_started_path          - where redirects land after a successful start,
+#                                 split, or resume (defaults to shift_return_path)
 module ShiftManageConcern
   extend ActiveSupport::Concern
 
@@ -40,13 +32,8 @@ module ShiftManageConcern
     helper_method :shift_person, :shift_self_serve?, :shift_return_path,
                   :shift_start_path, :shift_end_path, :shift_resignin_path,
                   :shift_correct_position_path, :shift_split_path, :shift_delete_mistake_path,
-                  :shift_can_force?, :shift_positions, :resumable_shift,
-                  :allow_correction_on_end?, :shift_start_withheld?
+                  :shift_can_force?, :shift_positions, :resumable_shift
   end
-
-  def allow_correction_on_end? = false
-
-  def shift_start_withheld? = false
 
   def start_shift
     result = ShiftManage.sign_in(person: shift_person,
@@ -59,8 +46,7 @@ module ShiftManageConcern
     callsign = shift_person.callsign
     case result.status
     when :success
-      @shift_transition = :started
-      redirect_to shift_return_path, success: "#{callsign} is on shift. Happy dusty adventures."
+      redirect_to shift_started_path, success: "#{callsign} is on shift. Happy dusty adventures."
     when :blocked
       render_shift_modal "blocked_modal",
                          blockers: result.blockers,
@@ -95,7 +81,6 @@ module ShiftManageConcern
     # text: a toast dismisses itself, and this has to be seen. The next page
     # pulls it out in load_shift_manage_state and opens converted_modal.
     flash[:status_converted] = true if result.now_active
-    @shift_transition = :ended
     redirect_to shift_return_path, success: "#{shift_person.callsign} signed off. Enjoy your rest."
   end
 
@@ -110,7 +95,7 @@ module ShiftManageConcern
     result = ShiftManage.resignin(entry)
     case result.status
     when :success
-      redirect_to shift_return_path,
+      redirect_to shift_started_path,
                   success: "#{shift_person.callsign} is back on shift with #{entry.position.title}."
     when :already_on_duty
       redirect_to shift_return_path, error: "#{shift_person.callsign} is already on duty."
@@ -178,8 +163,7 @@ module ShiftManageConcern
     case result.status
     when :success
       flash[:status_converted] = true if result.now_active
-      @shift_transition = :split
-      redirect_to shift_return_path,
+      redirect_to shift_started_path,
                   success: "#{old_position} shift ended. #{shift_person.callsign} is on shift with " \
                            "#{result.entry.position.title}."
     when :blocked
@@ -212,6 +196,8 @@ module ShiftManageConcern
   end
 
   private
+
+  def shift_started_path = shift_return_path
 
   # Data the check-in/out panel needs; host page actions call this.
   # shift_positions is NOT loaded here — the eligibility pass behind it is

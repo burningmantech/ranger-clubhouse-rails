@@ -1,0 +1,10 @@
+<%# locals: (desk:, task:, person:, done:, **) %>
+<%
+  buttons = capture do
+%>
+  <%= button_action "Next Person", :primary, size: "lg", data: { action: "hq-shift#nextPerson" } %>
+<% end %>
+
+<%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+  <p>See the notice above. <%= person.callsign %> cannot check in to a shift.</p>
+<% end %>

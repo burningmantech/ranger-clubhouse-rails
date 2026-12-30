@@ -624,6 +624,34 @@ class ShiftManageTest < ActiveSupport::TestCase
     assert_equal :not_signed_off, ShiftManage.resignin(entry).status
   end
 
+  test "resignin refuses a suspended person and leaves off_duty in place" do
+    entry = start_shift!
+    travel 2.hours
+    ShiftManage.sign_off(entry, user: @operator)
+    @person.update_columns(status: Person::SUSPENDED)
+
+    result = ShiftManage.resignin(entry.reload)
+
+    assert_equal :status_not_eligible, result.status
+    assert_not_nil entry.reload.off_duty
+  end
+
+  test "resignin resets a verified entry to unverified and keeps a pending correction" do
+    verified = start_shift!
+    travel 2.hours
+    ShiftManage.sign_off(verified, user: @operator)
+    verified.update_columns(review_status: Timesheet::STATUS_VERIFIED)
+
+    assert_equal :success, ShiftManage.resignin(verified.reload).status
+    assert_equal Timesheet::STATUS_UNVERIFIED, verified.reload.review_status
+
+    ShiftManage.sign_off(verified, user: @operator)
+    verified.update_columns(review_status: Timesheet::STATUS_PENDING)
+
+    assert_equal :success, ShiftManage.resignin(verified.reload).status
+    assert_equal Timesheet::STATUS_PENDING, verified.reload.review_status
+  end
+
   test "recently_signed_off_entry finds only a shift ended within the window" do
     entry = start_shift!
     travel 2.hours
@@ -633,6 +661,16 @@ class ShiftManageTest < ActiveSupport::TestCase
 
     travel 2.hours
     assert_nil ShiftManage.recently_signed_off_entry(@person)
+  end
+
+  test "just_started? is true inside the resignin window and false past the hour" do
+    entry = start_shift!
+
+    travel 59.minutes
+    assert ShiftManage.just_started?(entry)
+
+    travel 2.minutes
+    assert_not ShiftManage.just_started?(entry)
   end
 
   # --- delete_mistake ---

@@ -1,0 +1,16 @@
+<%# locals: (person:, half_pog_enabled:) %>
+<div class="mt-3">
+  <%= button_row do %>
+    <%= button_link "Record Meal Pog", :secondary,
+                    hq_shift_manage_new_pog_path(person, pog: PersonPog::POG_MEAL),
+                    data: { turbo_stream: true } %>
+    <% if half_pog_enabled %>
+      <%= button_link "Record 1/2 Meal Pog", :secondary,
+                      hq_shift_manage_new_pog_path(person, pog: PersonPog::POG_HALF_MEAL),
+                      data: { turbo_stream: true } %>
+    <% end %>
+    <%= button_link "Record Shower Pog", :secondary,
+                    hq_shift_manage_new_pog_path(person, pog: PersonPog::POG_SHOWER),
+                    data: { turbo_stream: true } %>
+  <% end %>
+</div>

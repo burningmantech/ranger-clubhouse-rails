@@ -1419,6 +1419,7 @@ Rails.application.routes.draw do
       get "shift/split", action: :new_split
       post "shift/split", action: :split_shift
       delete "shift/entry", action: :delete_mistake
+      post "messages/:message_id/delivered", action: :deliver_message, as: :deliver_message
       patch "timesheet/:timesheet_id/verify", action: :verify_timesheet, as: :verify_timesheet
       patch "timesheet/:timesheet_id/unverify", action: :unverify_timesheet, as: :unverify_timesheet
       get "timesheet/:timesheet_id/correction", action: :correction_form, as: :correction_form

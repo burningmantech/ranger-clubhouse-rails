@@ -50,7 +50,7 @@ class PersonPog < ApplicationRecord
   # still scopes Person › Pogs by created_at.
   scope :issued_in, ->(year) { where_year("person_pog.issued_at", year) }
 
-  before_validation :default_issued_at, on: :create
+  before_validation :default_timestamps, on: :create
 
   def pog_label
     POG_LABELS[pog]
@@ -71,7 +71,7 @@ class PersonPog < ApplicationRecord
 
   # Find all the pogs given to a person
   def self.find_for_query(person_id: nil, year: nil)
-    scope = includes(:issued_by).order(created_at: :desc)
+    scope = includes(:issued_by).order(created_at: :desc, id: :desc)
     scope = scope.where(person_id:) if person_id
     scope = scope.where(created_at: Time.zone.local(year)...Time.zone.local(year + 1)) if year
 
@@ -87,8 +87,11 @@ class PersonPog < ApplicationRecord
 
   private
 
-  def default_issued_at
-    self.issued_at = Time.current if issued_at.blank?
+  # Set before ActiveRecord::Timestamp so Groundhog Day (Current.time) wins
+  # over Time.current on the training server.
+  def default_timestamps
+    self.issued_at = Current.time if issued_at.blank?
+    self.created_at = Current.time if created_at.blank?
   end
 
   def timesheet_belongs_to_person

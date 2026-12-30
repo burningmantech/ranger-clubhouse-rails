@@ -1,0 +1,92 @@
+<%# locals: (desk:, task:, person:, done:, panel_form:, on_duty_entry:, is_shiny_penny: false, recommend_burn_weekend: false, **) %>
+<% entry = on_duty_entry %>
+<% if panel_form == "split" %>
+  <%
+    positions = shift_positions.reject { |position| position.id == entry.position_id }
+    cancel_url = hq_shift_manage_path(person, { task: :shift, said: desk.said_param }.compact)
+    barcodes = desk.held_radio_barcodes
+
+    buttons = capture do
+  %>
+    <% if positions.any? %>
+      <%= submit_button "Split Shift", size: "lg", form: "hq-split-shift-form" %>
+      <%= button_link "Cancel", :secondary, cancel_url, data: { turbo_action: "replace" } %>
+    <% else %>
+      <%= button_link "Cancel", :primary, cancel_url, size: "lg", data: { turbo_action: "replace" } %>
+    <% end %>
+  <% end %>
+
+  <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+    <%= hq_spoken_line("Ask #{person.callsign}", "Which position are you going to?") %>
+    <p class="mb-3">
+      This ends <%= entry.position.title %> and starts the new shift at once.<% if barcodes.any? %>
+        <%= person.callsign %> keeps <%= barcodes.size == 1 ? "radio #{barcodes.first}" : "#{barcodes.size} radios" %>.<% end %>
+    </p>
+    <% if entry.too_short? %>
+      <%= ui_callout_box :warning, class: "mb-3" do %>
+        This shift started <%= hour_minute_words(entry.duration) %> ago. If the wrong position was
+        picked at check-in, use Correct Position instead.
+      <% end %>
+    <% end %>
+    <% if positions.empty? %>
+      <%= ui_empty_state "No other positions are available for check-in." %>
+    <% else %>
+      <%= ui_form(nil, shift_split_path, html: { id: "hq-split-shift-form" }) do |f| %>
+        <%= hidden_field_tag :entry_id, entry.id %>
+        <%= f.select :position_id, positions.map { |position| [position.title, position.id] },
+                     { label: "Position", include_blank: "Select a position", required: true,
+                       width: "w-full" } %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% else %>
+  <%
+    split_url = hq_shift_manage_path(person, { task: :shift, form: "split", said: desk.said_param }.compact)
+    previous = resumable_shift
+
+    buttons = capture do
+  %>
+    <%= button_link "End Shift", :primary,
+                    shift_end_path(entry_id: entry.id),
+                    method: :post, size: "lg" %>
+    <% if person.can_work? %>
+      <%= button_link "Split Shift", :secondary, split_url, data: { turbo_action: "replace" } %>
+    <% end %>
+    <%= button_link "Correct Position", :secondary, shift_correct_position_path,
+                    data: { turbo_stream: true } %>
+  <% end %>
+
+  <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+    <%= hq_spoken_line("Ask #{person.callsign}", "Are you finished with your #{entry.position.title} shift?") %>
+
+    <%= ui_label_value(layout: :fitted) do |list| %>
+      <% list.row "Position", entry.position.title %>
+      <% list.row "Started", datetime_format(entry.on_duty) %>
+      <% list.row "Length", hour_minute_words(entry.duration) %>
+      <% list.row "Credits", credit_format(entry.credits) %>
+      <% unless entry.position.count_hours %>
+        <% list.row "Appreciations" do %>
+          <%= fa_icon "ban", :solid, class: "icon-warning" %>
+          <%= entry.position.title %> hours do not count toward provisions (meals, showers, event
+          radio) or appreciations.
+        <% end %>
+      <% end %>
+    <% end %>
+
+    <% if previous %>
+      <p class="mt-3">
+        Before this: <%= previous.position.title %>, until <%= datetime_format(previous.off_duty) %>.
+      </p>
+      <%= render "common/shift_manage/resume_shift_button", entry:, previous: %>
+    <% end %>
+
+    <% if entry.slot&.url.present? %>
+      <%= ui_callout_box :info, class: "mt-3" do %>
+        More information about this shift: <%= hyperlink_text(entry.slot.url) %>
+      <% end %>
+    <% end %>
+
+    <%= render "hq/shift_manage/panels/shift_notices",
+               person:, is_shiny_penny:, recommend_burn_weekend: %>
+  <% end %>
+<% end %>

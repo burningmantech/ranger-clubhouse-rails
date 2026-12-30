@@ -1,0 +1,13 @@
+<%# locals: (person:, is_shiny_penny: false, recommend_burn_weekend: false) %>
+<% if is_shiny_penny || recommend_burn_weekend %>
+  <%= ui_callout_box :info, accent: true, icon: "face-smile-beam", icon_type: :regular, class: "mt-3" do %>
+    <% if is_shiny_penny %>
+      <div><%= person.callsign %> is a Shiny Penny. Welcome them to the department!</div>
+    <% end %>
+    <% if recommend_burn_weekend %>
+      <div>
+        Ask <%= person.callsign %> if they are interested in rangering a Burn Weekend shift.
+      </div>
+    <% end %>
+  <% end %>
+<% end %>

@@ -1,0 +1,30 @@
+<%# locals: (desk:, person:) %>
+<% site_panel = desk.tasks.last.panel %>
+<nav aria-label="Tasks" class="task-rail shrink-0 rounded-lg border border-base-300 overflow-hidden bg-base-100" data-active-ignore>
+  <ul class="grid grid-cols-2 @2xl:grid-cols-1">
+    <% desk.tasks.each do |task| %>
+      <%
+        selected = task.key == desk.stage.key
+        display_state = task.key == desk.next_key ? :next : task.state
+        said = if task.key == :site && !%i[ask_done off_site].include?(site_panel)
+                 desk.said_with("leaving")
+               else
+                 desk.said_param
+               end
+        url = hq_shift_manage_path(person, { task: task.key, said: }.compact)
+      %>
+      <li>
+        <%= link_to url,
+                    class: "review-line no-decoration flex items-center gap-3 px-3 py-2 min-h-16 hover:bg-base-200",
+                    data: { turbo_action: "replace", task: task.key },
+                    aria: { current: ("true" if selected) } do %>
+          <span class="text-lg"><%= hq_task_state_icon(display_state) %></span>
+          <span class="min-w-0">
+            <span class="block font-semibold <%= %i[later none].include?(task.state) ? "text-stone-muted" : "text-heading" %>"><%= task.title %></span>
+            <span class="block text-sm <%= task.state == :open ? "text-body" : "text-stone-muted" %>"><%= task.status %></span>
+          </span>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+</nav>

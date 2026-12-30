@@ -330,7 +330,7 @@ knowingly rather than by drift.
 | `shadow-xs` | Cards, subtle elevation |
 | `shadow-sm` | Buttons, dropdowns |
 | `shadow-md` | Modals, overlays |
-| `shadow-lg` | Popovers, menus; a pinned bar that content scrolls beneath (the HQ window's checklist strip) |
+| `shadow-lg` | Popovers, menus, autocomplete dropdowns |
 | `shadow-xl` | Prominent overlays |
 
 **Flat by default** (DESIGN.md): a new component gets no shadow. Region lift belongs to `.box`,

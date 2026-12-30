@@ -1,0 +1,25 @@
+<%# locals: (desk:, task:, person:, done:, **) %>
+<%
+  not_done_url = hq_shift_manage_path(person, { task: :site, said: desk.said_without("leaving") }.compact)
+  checks = []
+  checks << "Messages delivered" unless person.is_applicant?
+  checks << "Timesheet reviewed"
+  checks << "Radios and gear returned"
+
+  buttons = capture do
+%>
+  <%= button_link "Mark Off Site", :primary,
+                  hq_shift_manage_off_site_path(person),
+                  method: :post, size: "lg" %>
+  <%= button_link "Not Done Yet", :secondary, not_done_url, data: { turbo_action: "replace" } %>
+<% end %>
+
+<%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+  <%= hq_spoken_line("Tell #{person.callsign}", "Thank you for rangering this year!") %>
+
+  <ul class="space-y-2">
+    <% checks.each do |line| %>
+      <li><%= fa_icon "circle-check", :solid, class: "icon-success", end: 2 %><%= line %></li>
+    <% end %>
+  </ul>
+<% end %>

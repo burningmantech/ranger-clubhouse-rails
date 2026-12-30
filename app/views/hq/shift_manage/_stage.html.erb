@@ -1,0 +1,27 @@
+<%# locals: (task:, done: nil, count: nil, buttons: nil, body_id: nil) %>
+<section id="hq-stage" class="task-stage flex-1 min-w-0 flex flex-col rounded-lg border border-primary bg-base-100"
+         aria-labelledby="stage-title"
+         data-hq-shift-target="stage"
+         data-action="click->hq-shift#ignoreRepeatPress:capture">
+  <div class="flex items-center gap-3 px-5 pt-4 pb-3 border-b border-base-300">
+    <h2 id="stage-title" tabindex="-1" data-hq-shift-target="stageHeading" class="heading-section text-heading shrink-0 focus:outline-none">
+      <%= fa_icon task.icon, :solid, class: "text-stone-icon", end: 2 %><%= task.title %>
+    </h2>
+    <% if count.present? %>
+      <span class="text-stone-muted"><%= count %></span>
+    <% end %>
+    <% if done.present? %>
+      <span class="ms-auto text-success" data-hq-shift-target="done">
+        <%= fa_icon "check", :solid, end: 1 %><%= done %>
+      </span>
+    <% end %>
+  </div>
+  <div id="<%= body_id || "hq-stage-body-#{task.key}" %>" class="flex-1 min-h-0 px-5 py-4 overflow-y-auto">
+    <%= yield %>
+  </div>
+  <% if buttons.present? %>
+    <div class="flex flex-wrap items-center gap-2 px-5 py-4 border-t border-base-300">
+      <%= buttons %>
+    </div>
+  <% end %>
+</section>

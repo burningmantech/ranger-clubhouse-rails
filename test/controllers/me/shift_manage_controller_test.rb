@@ -61,18 +61,6 @@ class Me::ShiftManageControllerTest < ActionDispatch::IntegrationTest
     assert_select "a", text: /Correct Position/
   end
 
-  test "on duty, self-serve does not offer end shift with correction" do
-    start_shift!
-
-    get me_shift_manage_path
-
-    assert_response :success
-    # allow_correction_on_end? is false here: only the HQ Window's return path
-    # carries ctx_correction, so the button would end the shift and silently
-    # drop the correction.
-    assert_select "a", text: /End Shift & Request Correction/, count: 0
-  end
-
   test "start shift checks the person in and logs the check-in" do
     post me_shift_manage_start_path, params: { position_id: @position.id }
 

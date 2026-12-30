@@ -1,0 +1,18 @@
+<%# locals: (desk:, person:, event_info:, pogs:) %>
+<li>
+  <% if event_info&.showers %>
+    <%= fa_icon "ban", :solid, class: "icon-error", end: 2 %>No shower pog: has a Wet Spot Access BMID.
+  <% else %>
+    <%= fa_icon "shower", :solid, class: "text-stone-icon", end: 2 %>Shower pog: one for every 40 hours on duty.
+  <% end %>
+</li>
+<% if pogs.any? %>
+  <% last = pogs.find { |pog| pog.status != PersonPog::STATUS_CANCELLED } %>
+  <li>
+    <%= fa_icon "clock", :regular, class: "text-stone-icon", end: 2 %><% if last %>Last pog:
+    <%= last.pog_label %>, <%= datetime_format(last.issued_at) %>.
+    <% end %><%= link_to "Show all pogs (#{pogs.size})",
+                         hq_shift_manage_path(person, { task: :pogs, form: "pogs", said: desk.said_param }.compact),
+                         data: { turbo_action: "replace" } %>
+  </li>
+<% end %>

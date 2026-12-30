@@ -1,0 +1,54 @@
+<%# locals: (desk:, task:, person:, done:, panel_form:, ended_entry: nil, is_shiny_penny: false, recommend_burn_weekend: false, **) %>
+<% if !person.on_site %>
+  <%= render "hq/shift_manage/panels/off_site", desk:, task:, person:, done: %>
+<% elsif panel_form == "position" %>
+  <%= render "hq/shift_manage/panels/start_pick",
+             desk:, task:, person:, done:, panel_form:, is_shiny_penny:, recommend_burn_weekend: %>
+<% else %>
+  <%
+    slot = desk.shift_slot
+    timing_label, timing_value = desk.shift_slot_timing
+    position_line = [slot.position_title, slot.slot_description.presence].compact.join(", ")
+    different_url = hq_shift_manage_path(person, { task: :shift, form: "position", said: desk.said_param }.compact)
+
+    buttons = capture do
+  %>
+    <%= button_link "Start Shift", :primary,
+                    shift_start_path(position_id: slot.position_id, slot_id: slot.slot_id),
+                    method: :post, size: "lg" %>
+    <%= button_link "Different Position", :secondary, different_url,
+                    data: { turbo_action: "replace" } %>
+  <% end %>
+
+  <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+    <%= hq_spoken_line("Ask #{person.callsign}",
+                       "Are you here for your #{slot.position_title} shift at #{desk.shift_slot_clock_time}?") %>
+
+    <%= ui_label_value(layout: :fitted) do |list| %>
+      <% list.row "Position", position_line %>
+      <% list.row "Time", datetime_format(slot.slot_begins, slot.slot_ends, tz: slot.slot_timezone) %>
+      <% list.row timing_label, timing_value %>
+      <% if slot.slot_info.present? %>
+        <% list.row "More Information" do %>
+          <%= hyperlink_text(slot.slot_info) %>
+        <% end %>
+      <% end %>
+    <% end %>
+
+    <% if ended_entry %>
+      <div class="ruled-off">
+        <p>Just ended: <%= ended_entry.position.title %>, <%= hour_minute_words(ended_entry.duration) %>.</p>
+        <div class="flex-center-gap-2 flex-wrap">
+          <%= render "hq/shift_manage/panels/entry_review_status", person:, entry: ended_entry %>
+          <% if person.can_work? %>
+            <%= button_link "Resume Shift", :secondary, shift_resignin_path(entry_id: ended_entry.id),
+                            method: :post, class: "mt-3" %>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+
+    <%= render "hq/shift_manage/panels/shift_notices",
+               person:, is_shiny_penny:, recommend_burn_weekend: %>
+  <% end %>
+<% end %>

@@ -629,7 +629,7 @@ app/views/bmid/sanity_check/index.html.erb:77
 app/views/common/assets/_table.html.erb:46
 app/views/common/assets/_table.html.erb:59
 app/views/common/ticketing_maintenance/_results_table.html.erb:31
-app/views/hq/shift_manage/_pogs.html.erb:88
+app/views/hq/shift_manage/_pogs.html.erb:88 (since removed)
 app/views/mail/automatic_sign_out_mailer/notify.html.erb:20
 app/views/mail/rangers_who_need_saps_mailer/notify.html.erb:20
 app/views/ops/assets/show.html.erb:106

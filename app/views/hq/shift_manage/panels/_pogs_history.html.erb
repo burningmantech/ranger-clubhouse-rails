@@ -1,0 +1,61 @@
+<%# locals: (desk:, task:, person:, done:, pogs:, **) %>
+<%
+  back_url = hq_shift_manage_path(person, { task: :pogs, said: desk.said_param }.compact)
+
+  buttons = capture do
+%>
+  <%= button_link "Back to Meals & Showers", :primary, back_url, size: "lg", data: { turbo_action: "replace" } %>
+<% end %>
+
+<%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons:, count: pluralize(pogs.size, "pog") } do %>
+  <% if pogs.empty? %>
+    <%= ui_empty_state "No pogs have been issued yet." %>
+  <% else %>
+    <ul class="space-y-2">
+      <% pogs.each do |pog| %>
+        <%
+          status_text = if pog.pog == PersonPog::POG_HALF_MEAL && pog.status == PersonPog::STATUS_REDEEMED
+                          "Redeemed for Full Meal Pog"
+                        else
+                          pog.status_label
+                        end
+        %>
+        <li class="px-4 py-2 rounded-lg border border-base-300">
+          <div class="flex-center flex-wrap gap-x-3 gap-y-1">
+            <strong class="text-heading"><%= pog.pog_label %></strong>
+            <%= ui_badge status_text, pog.status == PersonPog::STATUS_CANCELLED ? :error : :secondary %>
+            <span class="text-stone-muted">
+              <%= datetime_format(pog.issued_at) %> by <%= callsign_link pog.issued_by %>
+            </span>
+          </div>
+          <% if pog.notes.present? %>
+            <div class="mt-1"><%= pog.notes %></div>
+          <% end %>
+          <% unless pog.status == PersonPog::STATUS_CANCELLED %>
+            <div class="mt-2">
+              <%= button_row do %>
+                <%= button_link "Edit Note", :secondary,
+                                hq_shift_manage_edit_pog_path(person, pog.id),
+                                data: { turbo_stream: true } %>
+                <% if pog.pog == PersonPog::POG_HALF_MEAL && pog.status == PersonPog::STATUS_ISSUED %>
+                  <%= button_link "Redeem for Full Meal Pog", :secondary,
+                                  hq_shift_manage_update_pog_path(person, pog.id, pog_op: "redeem"),
+                                  data: confirm_modal(
+                                    title: "Redeem for Full Meal Pog",
+                                    message: "Redeem this 1/2 Meal Pog for a Full Meal Pog? " \
+                                             "This cannot be undone.",
+                                    confirm_label: "Redeem Pog",
+                                    method: :patch
+                                  ) %>
+                <% end %>
+                <%= button_link "Cancel Pog", :error,
+                                hq_shift_manage_cancel_pog_form_path(person, pog.id),
+                                data: { turbo_stream: true } %>
+              <% end %>
+            </div>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+<% end %>

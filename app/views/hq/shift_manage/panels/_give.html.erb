@@ -1,0 +1,40 @@
+<%# locals: (desk:, task:, person:, done:, event_info:, assets_checked_out:, attachments:, checkout_form:, **) %>
+<%
+  needed = desk.radios_to_give
+  kind_word = needed.kind == :event ? "event radio" : "shift radio"
+  already_holding = assets_checked_out.any? do |row|
+    row.asset.type == Asset::TYPE_RADIO && (needed.kind == :shift ? row.asset.shift_only : !row.asset.shift_only)
+  end
+  count_phrase = "#{needed.count}#{already_holding ? " more" : ""} #{kind_word.pluralize(needed.count)}"
+  signed = event_info&.signed_radio_checkout_agreement
+
+  buttons = capture do
+%>
+  <% if signed %>
+    <%= submit_button "Check Out Radio", size: "lg", form: "hq-gear-checkout-form" %>
+    <%= button_link "No Radio Needed", :ghost,
+                    hq_shift_manage_path(person, from: :gear, said: desk.said_with("no_radio")),
+                    class: "ms-auto", data: { turbo_action: "replace" } %>
+  <% else %>
+    <%= render "hq/shift_manage/panels/continue_button", desk:, person:, from: desk.next_key_after(:gear) %>
+  <% end %>
+<% end %>
+
+<%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+  <% if signed %>
+    <%= hq_spoken_line("Do", "Hand #{person.callsign} #{count_phrase}. Scan it first.") %>
+
+    <%= render "hq/shift_manage/panels/radio_authorization", person:, event_info: %>
+
+    <% assets_checked_out.each do |person_asset| %>
+      <%= render "hq/shift_manage/panels/gear_row", person_asset:, desk: %>
+    <% end %>
+
+    <%= render "common/assets/checkout_form",
+               checkout_form:, attachments:, autofocus: false,
+               form_id: "hq-gear-checkout-form", submit_variant: nil %>
+  <% else %>
+    <%= hq_spoken_line("Stop", "Do not give #{person.callsign} a radio yet.", stop: true) %>
+    <%= render "common/assets/radio_agreement_warning", person: %>
+  <% end %>
+<% end %>

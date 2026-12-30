@@ -1,0 +1,35 @@
+<%# locals: (desk:, task:, person:, done:, undelivered_threads:, **) %>
+<%
+  thread = undelivered_threads.last
+  rows = thread ? thread.thread_rows.select { |row| row.undelivered?(person.id) } : []
+%>
+<% if rows.empty? %>
+  <%= render "hq/shift_manage/panels/messages_none", desk:, task:, person:, done: %>
+<% else %>
+  <%
+    first = rows.first
+    sender = first.reveals_author_to?(person.id) ? first.author_callsign : first.sender_name
+    count = undelivered_threads.size > 1 ? "Message 1 of #{undelivered_threads.size}" : nil
+    skip_url = hq_shift_manage_path(person, { from: desk.next_key_after(:messages), said: desk.said_param }.compact)
+
+    buttons = capture do
+  %>
+    <%= button_link "Mark As Delivered", :primary,
+                    hq_shift_manage_deliver_message_path(person, thread, shown_through: rows.last.id),
+                    method: :post, size: "lg" %>
+    <%= button_link "Open in Messages", :secondary, hq_message_path(person, thread) %>
+    <%= button_link "Skip", :ghost, skip_url, class: "ms-auto", data: { turbo_action: "replace" } %>
+  <% end %>
+
+  <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, count:, buttons:, body_id: "hq-stage-body-messages-#{thread.id}" } do %>
+    <%= hq_spoken_line("Tell #{person.callsign}", "You have a message from #{sender}.") %>
+    <% if thread.subject.present? %>
+      <h3 class="heading-title"><%= thread.subject %></h3>
+    <% end %>
+    <div class="flex flex-col space-y-3 mt-2">
+      <% rows.each do |row| %>
+        <%= render "common/messages/message_card", message: row, owner: person, namespace: "hq" %>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>
