@@ -1,4 +1,4 @@
-<%# locals: (pog:, warnings:, ended_entry:) %>
+<%# locals: (pog:, warnings:, shift_entry:) %>
 <%# Pog issue dialog (Ember port/components/hq-pogs.hbs pogToIssue modal):
     computed warnings, guidelines (suppressed for shower pogs), and an
     optional note. Turbo-streamed into the "modal" frame. %>
@@ -14,16 +14,16 @@
     <% end %>
   <% end %>
   <% unless pog.pog == PersonPog::POG_SHOWER %>
-    <%= render "hq/shift_manage/pog_guidelines" %>
+    <%= render "hq/shift_manage/pog_guidelines", id_prefix: "hq-pog-modal-guideline" %>
   <% end %>
   <%# _top: escape the "modal" turbo-frame; failures come back as a stream
       that replaces this dialog. %>
-  <%= ui_form(pog, hq_shift_manage_pogs_path(shift_person, **shift_context),
+  <%= ui_form(pog, hq_shift_manage_pogs_path(shift_person),
               method: :post, data: { turbo_frame: "_top" }) do |f| %>
     <%= f.hidden_field :pog %>
-    <% if ended_entry %>
-      <%# Links the pog to the just-ended shift entry. %>
-      <%= f.hidden_field :timesheet_id, value: ended_entry.id %>
+    <% if shift_entry %>
+      <%# Links the pog to the shift entry it is for. %>
+      <%= f.hidden_field :timesheet_id, value: shift_entry.id %>
     <% end %>
     <%= f.text_area :notes,
                     label: "Note (optional; do not record the barcode)",

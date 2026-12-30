@@ -1,0 +1,21 @@
+/*
+ * Task Rail (HQ Window Shift Check In/Out, layout A).
+ * The rail sits beside a fixed-height stage from a 42rem container up so the
+ * stage's primary button never shifts between tasks; longer panel bodies
+ * scroll inside the stage instead. Layered so markup utilities still win.
+ */
+@layer components {
+    @container (width >= 42rem) {
+        .task-rail {
+            width: 15rem;
+        }
+    }
+
+    .task-stage {
+        height: 28rem;
+    }
+
+    .task-rail .review-line:not([aria-current="true"]) {
+        padding-inline-start: 1rem;
+    }
+}

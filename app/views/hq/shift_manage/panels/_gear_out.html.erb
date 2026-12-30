@@ -1,0 +1,58 @@
+<%# locals: (desk:, task:, person:, done:, ended_entry: nil, event_info:, assets_checked_out:, attachments:, checkout_form:, **) %>
+<%
+  radios = assets_checked_out.select { |row| row.asset.type == Asset::TYPE_RADIO }
+  shift_radios = radios.select { |row| row.asset.shift_only }
+  signed = event_info&.signed_radio_checkout_agreement
+
+  all_set_line =
+    if desk.just_started_shift?
+      if shift_radios.size == 1
+        "You are all set. Bring radio #{shift_radios.first.asset.barcode} back after your shift."
+      elsif shift_radios.size > 1
+        "You are all set. Bring your #{shift_radios.size} shift radios back after your shift."
+      elsif radios.size == 1
+        "You are all set. Bring radio #{radios.first.asset.barcode} back at the end of the event."
+      elsif radios.size > 1
+        "You are all set. Bring your #{radios.size} radios back at the end of the event."
+      else
+        "You are all set."
+      end
+    end
+
+  buttons = capture do
+%>
+  <%= render "hq/shift_manage/panels/continue_button", desk:, person: %>
+<% end %>
+
+<%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+  <% if all_set_line %>
+    <%= hq_spoken_line("Tell #{person.callsign}", all_set_line) %>
+  <% end %>
+
+  <% if desk.burn_perimeter? %>
+    <%= ui_callout_box :warning, accent: true, title: "Radio May Not Be Required", icon: "hand", class: "mb-3" do %>
+      <%= person.callsign %> is on a shift that may not require a radio. Check with the
+      HQ Short or Lead if in doubt.
+    <% end %>
+  <% end %>
+
+  <% if event_info&.shift_radio_count.to_i.positive? && ended_entry.nil? && !desk.leaving? %>
+    <%= render "hq/shift_manage/panels/radio_authorization", person:, event_info: %>
+  <% end %>
+
+  <% if assets_checked_out.any? %>
+    <% assets_checked_out.each do |person_asset| %>
+      <%= render "hq/shift_manage/panels/gear_row", person_asset:, desk: %>
+    <% end %>
+  <% elsif !all_set_line %>
+    <p class="text-stone-muted">Nothing is checked out.</p>
+  <% end %>
+
+  <% if signed %>
+    <%= render "common/assets/checkout_form",
+               checkout_form:, attachments:, autofocus: false,
+               barcode_label: "Scan More Gear", submit_variant: :secondary %>
+  <% else %>
+    <%= render "common/assets/radio_agreement_warning", person: %>
+  <% end %>
+<% end %>

@@ -1,0 +1,59 @@
+<%# locals: (desk:, task:, person:, done:, panel_form:, is_shiny_penny: false, recommend_burn_weekend: false, **) %>
+<% if !person.on_site %>
+  <%= render "hq/shift_manage/panels/off_site", desk:, task:, person:, done: %>
+<% else %>
+  <%
+    other_slots = if panel_form == "position"
+                    desk.imminent_slots.reject { |slot| slot.slot_id == desk.shift_slot&.slot_id }
+                  else
+                    desk.imminent_slots
+                  end
+    cancel_url = hq_shift_manage_path(person, { task: :shift, said: desk.said_param }.compact)
+
+    buttons = capture do
+  %>
+    <% if shift_positions.any? %>
+      <%= submit_button "Start Shift", size: "lg", form: "hq-start-shift-form" %>
+    <% else %>
+      <%= render "hq/shift_manage/panels/continue_button", desk:, person: %>
+    <% end %>
+    <% if panel_form == "position" %>
+      <%= button_link "Cancel", :secondary, cancel_url, data: { turbo_action: "replace" } %>
+    <% end %>
+  <% end %>
+
+  <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+    <%= hq_spoken_line("Ask #{person.callsign}", "Which position are you here for?") %>
+
+    <% if other_slots.any? %>
+      <div class="mb-3">
+        <p class="mb-2">Other scheduled shifts starting soon:</p>
+        <%= button_row do %>
+          <% other_slots.each do |slot| %>
+            <%= button_link "Start #{slot.position_title} (#{desk.slot_clock_time_for(slot)})",
+                            :secondary,
+                            shift_start_path(position_id: slot.position_id, slot_id: slot.slot_id),
+                            method: :post %>
+          <% end %>
+        <% end %>
+      </div>
+    <% elsif desk.shift_slot.nil? %>
+      <p class="mb-3">
+        No sign-up starts in the next 60 minutes. An unscheduled shift is fine. If in doubt, ask the
+        HQ Short or Lead.
+      </p>
+    <% end %>
+
+    <% if shift_positions.empty? %>
+      <%= ui_empty_state "No positions are available for check-in." %>
+    <% else %>
+      <%= ui_form(nil, shift_start_path, html: { id: "hq-start-shift-form" }) do |f| %>
+        <%= f.select :position_id, shift_positions.map { |position| [position.title, position.id] },
+                     { label: "Position", include_blank: "Select a position", required: true, width: "w-full" } %>
+      <% end %>
+    <% end %>
+
+    <%= render "hq/shift_manage/panels/shift_notices",
+               person:, is_shiny_penny:, recommend_burn_weekend: %>
+  <% end %>
+<% end %>

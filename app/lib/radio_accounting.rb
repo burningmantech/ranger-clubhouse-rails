@@ -2,11 +2,9 @@
 
 # Radio checkout/collection accounting for the HQ window interface.
 #
-# Ported from the Ember clubhouse/utils/radio-accounting.js (staged in
-# port/utils/radio-accounting.js): +accounting+ is radioAccounting() and
-# +radio_todo+ is computeRadioTodo(). The upstream util itself mirrored,
-# exactly, the radio getters and decision tree that previously lived on
-# controllers/hq/shift.js and routes/hq/shift.js setupController.
+# Summarizes a person's currently checked-out radios against their event radio
+# limit and radio group provisions so HqShiftDesk can decide what to give or
+# collect.
 module RadioAccounting
   module_function
 
@@ -17,27 +15,17 @@ module RadioAccounting
   #                        come from a group the person has a radio group
   #                        provision for: outside the limit, never collected
   #                        as over it, still collected when the person is done
-  # collect_at_shift_end - event radios above the event event_radio_count limit, to be
+  # collect_at_shift_end - event radios above the event_radio_count limit, to be
   #                        collected at the end of the shift (0 when not over)
-  # collect_count        - total radios to collect now (shift radios + over-max
-  #                        event radios)
-  # over_max             - event radios to collect when the person is finished
-  #                        rangering the event (capped at event_radio_count)
-  Result = Struct.new(:shift_radios, :event_radios, :collect_count,
-                      :collect_at_shift_end, :over_max, :event_radio_count, :granted_radios,
-                      keyword_init: true) do
-    # Total radios currently checked out — the shift page's radioCount getter.
-    def radio_count
-      shift_radios + event_radios + granted_radios
-    end
-  end
+  Result = Struct.new(:shift_radios, :event_radios, :granted_radios, :collect_at_shift_end,
+                      keyword_init: true)
 
   # Compute the radio checkout/collection accounting for a person.
   #
   # @param assets_checked_out [Enumerable] the person's currently checked-out
   #   PersonAsset rows (each responds to +asset+, whose +type+ and
   #   +shift_only+ are read — a radio that is not shift-only is an event radio)
-  # @param event_radio_count [Integer] the event event_radio_count limit for the person
+  # @param event_radio_count [Integer] the event radio limit for the person
   # @param granted_group_ids [Array<Integer>] the radio asset groups the person
   #   holds a radio group provision for
   # @return [Result]
@@ -53,58 +41,8 @@ module RadioAccounting
     Result.new(
       shift_radios:,
       event_radios:,
-      collect_count: shift_radios + collect_at_shift_end,
-      collect_at_shift_end:,
-      over_max: event_radios > event_radio_count ? event_radio_count : event_radios,
-      event_radio_count:,
-      granted_radios:
+      granted_radios:,
+      collect_at_shift_end:
     )
-  end
-
-  # Decide which radio-related todo task (if any) the person should be nagged
-  # about, based on their on/off duty state, whether they have any more
-  # scheduled shifts, and their current radio accounting.
-  #
-  # @param off_duty [Boolean] true when the person is NOT currently on duty
-  # @param no_more_scheduled [Boolean] true when there are no more upcoming shifts
-  # @param accounting [Result] result of RadioAccounting.accounting
-  # @return [Symbol, nil] an HqTodo radio task key, or nil when none applies
-  def radio_todo(off_duty:, no_more_scheduled:, accounting:)
-    collect_count = accounting.collect_count
-    event_radios = accounting.event_radios
-    event_radio_count = accounting.event_radio_count
-    kept_radios = event_radios + accounting.granted_radios
-
-    unless off_duty
-      # Person is currently on duty.
-      return HqTodo::COLLECT_RADIO if collect_count.positive?
-      return HqTodo::COLLECT_RADIO_IF_DONE if kept_radios.positive? && no_more_scheduled
-
-      return nil
-    end
-
-    # Person is off duty / starting a shift.
-    if event_radio_count.positive?
-      if collect_count.positive?
-        # Person is above the event radio checkout limit and/or has a shift radio
-        HqTodo::COLLECT_RADIO
-      elsif no_more_scheduled && kept_radios.positive?
-        # Has radios, and has no more upcoming shifts.
-        HqTodo::COLLECT_RADIO_IF_DONE
-      elsif event_radios < event_radio_count
-        # Below their event radio issue count,
-        HqTodo::ISSUE_RADIO
-      end
-      # else, has an event radio, and still working - don't nag.
-    elsif collect_count.positive?
-      # Off duty with radios, and not event authorized?
-      HqTodo::COLLECT_RADIO
-    elsif no_more_scheduled && kept_radios.positive?
-      # Holds a granted specialized radio, and has no more upcoming shifts.
-      HqTodo::COLLECT_RADIO_IF_DONE
-    else
-      # No radio - Give 'em one.
-      HqTodo::ISSUE_RADIO
-    end
   end
 end

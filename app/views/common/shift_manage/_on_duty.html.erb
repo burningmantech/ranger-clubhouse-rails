@@ -27,36 +27,15 @@
   <%
     previous_title = previous.position.title
     current_title = entry.position.title
-    # End Shift stops to ask when a shift is this short. Here the confirmation has to.
-    resume_message =
-      if entry.too_short?
-        "The #{current_title} shift is less than #{Timesheet::TOO_SHORT_LENGTH / 60} minutes old. " \
-          "If it was started by mistake, cancel, then press End Shift and delete the entry. " \
-          "Otherwise it ends now and a new #{previous_title} shift starts right away."
-      else
-        "End the #{current_title} shift and go back to #{previous_title}? " \
-          "A new #{previous_title} shift starts right away."
-      end
   %>
-  <%# startPanel: on the HQ Window the hq-shift controller shows this, and Split
-      Shift below, once every entry is reviewed or skipped. %>
-  <%= tag.div data: { hq_shift_target: "startPanel" }, hidden: shift_start_withheld? do %>
-    <%= ui_callout_box :secondary, accent: true, title: "Previous Shift: #{previous_title}",
-                       icon: "rotate-left" do %>
-      <p class="mb-2">
-        <%= previous_title %> ended <%= datetime_format previous.off_duty %>. Resuming ends the
-        <%= current_title %> shift and starts a new <%= previous_title %> shift.
-      </p>
-      <%= button_link "Resume #{previous_title}", :secondary,
-                      shift_split_path(position_id: previous.position_id, entry_id: entry.id),
-                      icon: "rotate-left", icon_type: :solid, full_width: true,
-                      data: confirm_modal(
-                        title: "Resume #{previous_title}",
-                        message: resume_message,
-                        confirm_label: "Resume #{previous_title}",
-                        method: :post
-                      ) %>
-    <% end %>
+  <%= ui_callout_box :secondary, accent: true, title: "Previous Shift: #{previous_title}",
+                     icon: "rotate-left" do %>
+    <p class="mb-2">
+      <%= previous_title %> ended <%= datetime_format previous.off_duty %>. Resuming ends the
+      <%= current_title %> shift and starts a new <%= previous_title %> shift.
+    </p>
+    <%= render "common/shift_manage/resume_shift_button",
+               entry:, previous:, icon: "rotate-left", icon_type: :solid, full_width: true %>
   <% end %>
 <% end %>
 
@@ -76,14 +55,7 @@
     <%= button_link "Split Shift", :secondary, shift_split_path(entry_id: entry.id),
                     # solid: shuffle has no regular glyph in FA Free.
                     icon: "shuffle", icon_type: :solid,
-                    hidden: shift_start_withheld?,
-                    data: { turbo_stream: true, hq_shift_target: "startPanel" },
-                    full_width: true %>
-  <% end %>
-  <% if allow_correction_on_end? %>
-    <%= button_link "End Shift & Request Correction", :secondary,
-                    shift_end_path(entry_id: entry.id, submit_correction: 1),
-                    method: :post, icon: "pen-to-square",
+                    data: { turbo_stream: true },
                     full_width: true %>
   <% end %>
   <%= button_link "Correct Position", :secondary, shift_correct_position_path,

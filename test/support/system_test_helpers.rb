@@ -56,6 +56,13 @@ module SystemTestHelpers
     Capybara.current_session.driver.browser.manage.delete_cookie("session_id")
   end
 
+  # Closes the open dialog by its Close button. exact: while the dialog fades in
+  # its box is still invisible, and a loose "Close" then falls to the backdrop's
+  # full-screen "Close Dialog", which the driver scrolls the page behind to centre.
+  def close_dialog
+    within("dialog[open]") { click_on "Close", exact: true }
+  end
+
   # Poll a block until it returns truthy or Capybara's default wait elapses:
   # for what Capybara's matchers cannot wait on, a JS-set value or a row that
   # a fetch writes after the DOM has settled.

@@ -1,0 +1,35 @@
+<%# locals: (desk:, task:, person:, done:, **) %>
+<%
+  entry = desk.entries_to_review.first
+  count = desk.entries_to_review.size > 1 ? "Entry 1 of #{desk.entries_to_review.size}" : nil
+  skip_url = hq_shift_manage_path(person, { from: desk.next_key_after(:review), said: desk.said_param }.compact)
+
+  buttons = capture do
+%>
+  <%= button_link "Mark Entry as Correct", :primary,
+                  hq_shift_manage_verify_timesheet_path(person, entry.id),
+                  method: :patch, size: "lg" %>
+  <%= button_link "Request Correction", :secondary,
+                  hq_shift_manage_correction_form_path(person, entry.id),
+                  data: { turbo_stream: true } %>
+  <%= button_link "Skip", :ghost, skip_url, class: "ms-auto", data: { turbo_action: "replace" } %>
+<% end %>
+
+<%= render layout: "hq/shift_manage/stage", locals: { task:, done:, count:, buttons:, body_id: "hq-stage-body-review-#{entry.id}" } do %>
+  <%= hq_spoken_line("Ask #{person.callsign}", "Is this past shift right?") %>
+  <%= render "hq/shift_manage/panels/time_warnings", entry: %>
+
+  <%= ui_label_value(layout: :fitted) do |list| %>
+    <% list.row "Position", entry.position.title %>
+    <% list.row "Time", datetime_format(entry.on_duty, entry.off_duty) %>
+    <% list.row "Length", hour_minute_words(entry.duration) %>
+  <% end %>
+
+  <p class="mt-4">
+    A shift is missing?
+    <%= link_to "Add a missing timesheet request",
+                hq_shift_manage_new_missing_request_path(person),
+                data: { turbo_stream: true } %>,
+    or open <%= link_to "Timesheet / Corrections", person_timesheets_path(person) %>.
+  </p>
+<% end %>

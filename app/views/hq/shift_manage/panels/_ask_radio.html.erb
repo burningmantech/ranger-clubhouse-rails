@@ -1,0 +1,28 @@
+<%# locals: (desk:, task:, person:, done:, panel_form:, event_info:, attachments:, checkout_form:, **) %>
+<% if panel_form == "scan" %>
+  <%= render "hq/shift_manage/panels/scan_form",
+             desk:, task:, person:, done:, event_info:, attachments:, checkout_form: %>
+<% else %>
+  <%
+    no_radio_url = hq_shift_manage_path(person, from: :gear, said: desk.said_with("no_radio"))
+    scan_url = hq_shift_manage_path(person, { task: :gear, form: "scan", said: desk.said_param }.compact)
+
+    buttons = capture do
+  %>
+    <%= button_link "No Radio to Return", :primary, no_radio_url, size: "lg", data: { turbo_action: "replace" } %>
+    <%= button_link "Check Out a Radio", :secondary, scan_url, data: { turbo_action: "replace" } %>
+  <% end %>
+
+  <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+    <%= hq_spoken_line("Ask #{person.callsign}", "Do you have a radio to return?") %>
+
+    <p>
+      No radios were checked out for this shift. If <%= person.callsign %> has one to return,
+      take it. If <%= person.callsign %> keeps an event radio, check it out to them now.
+    </p>
+
+    <% desk.assets_kept.each do |kept| %>
+      <p class="text-stone-muted"><%= desk.kept_asset_line(kept) %></p>
+    <% end %>
+  <% end %>
+<% end %>

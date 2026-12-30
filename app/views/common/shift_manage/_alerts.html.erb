@@ -35,8 +35,8 @@
   <% end %>
 <% end %>
 
-<% if person.can_work? && !shift_self_serve? && !@on_duty_entry &&
-      @shift_training_passed && @upcoming_slots.imminent.none? %>
+<% if local_assigns.fetch(:unscheduled_notice, true) && person.can_work? && !shift_self_serve? &&
+      !@on_duty_entry && @shift_training_passed && @upcoming_slots.imminent.none? %>
   <%= ui_callout_box :secondary, title: "An Unscheduled Shift Is Fine",
                      icon: "thumbs-up", icon_type: :regular do %>
     <p class="mb-2">

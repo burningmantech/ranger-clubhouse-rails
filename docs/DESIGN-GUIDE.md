@@ -229,10 +229,11 @@ explicit user confirmation before implementation.
 classes on radio labels in a `join`), the profile photo upload's drag-and-drop dropzone (`profile_photos/new`),
 the person Overview's rail of actions (`person/_actions`: the page's actions laid open as a group of
 `dropdown_item` links beside the facts, chosen from its mockup 2026-11-23), the Shift Lead Report's report bar
-(`scheduling/shift_lead/_report_bar`: no stat row, chosen from its mockup 2026-12-27) and Spigot Flow's shaded
+(`scheduling/shift_lead/_report_bar`: no stat row, chosen from its mockup 2026-12-27), Spigot Flow's shaded
 weekly counts (`vc/spigot_flow_report/_weekly_counts`, five `bg-primary` tints in
-`Vc::SpigotFlowReportHelper::SPIGOT_SHADES`, chosen from its mockup 2026-12-28) stay as one-off markup. Each
-becomes a helper on its second use.
+`Vc::SpigotFlowReportHelper::SPIGOT_SHADES`, chosen from its mockup 2026-12-28) and the HQ shift page's Task
+Rail (`hq/shift_manage/_task_list` and `_stage`, `components/task-rail.css`, chosen from its mockup 2026-12-29)
+stay as one-off markup. Each becomes a helper on its second use.
 
 **Example approval request:**
 
@@ -624,7 +625,7 @@ token. Guarded by `test/views/list_indent_test.rb`. Lines that each start with a
 | `shadow-xs` | Cards, subtle elevation |
 | `shadow-sm` | Buttons, dropdowns      |
 | `shadow-md` | Modals, overlays        |
-| `shadow-lg` | Popovers, menus; a pinned bar that content scrolls beneath (the HQ window's checklist strip) |
+| `shadow-lg` | Popovers, menus, autocomplete dropdowns |
 | `shadow-xl` | Prominent overlays      |
 
 **Custom shadow (hero panels):**
@@ -1728,10 +1729,6 @@ Both helpers render native `<details>` / `<summary>` markup:
 
 `summary_class:` sets the weight, size and ink of the summary's text, nothing else: never its focus ring,
 outline or layout, which the helpers own. An icon in a title goes inside it as `fa_icon … end: 2`.
-
-The HQ window's guided-flow sections (`hq/shift_manage/_section`, a hand-built `collapse` whose border shows its
-state) and its pinned checklist strip (`hq/shift_manage/_todo_list`, a sticky strip, not a card, with the
-`shadow-lg` of a pinned bar) are purpose-built and keep their own markup.
 
 ### Select Mode
 

@@ -1,0 +1,13 @@
+<%# locals: (desk:, task:, person:, done:, **) %>
+<%
+  buttons = capture do
+%>
+  <%= render "hq/shift_manage/panels/continue_button", desk:, person: %>
+<% end %>
+
+<%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+  <%= hq_spoken_line("Tell #{person.callsign}", "Thank you. See you next shift!") %>
+  <% if desk.next_task.nil? %>
+    <p>Every task for this check-out is done.</p>
+  <% end %>
+<% end %>

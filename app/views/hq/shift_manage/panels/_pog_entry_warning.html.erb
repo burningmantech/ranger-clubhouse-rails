@@ -1,0 +1,16 @@
+<%# locals: (ended_entry:) %>
+<% if ended_entry&.verification_required? %>
+  <div class="mb-3">
+    <strong class="text-error">
+      <%= fa_icon "triangle-exclamation", :solid, end: 2 %>No one has reviewed this timesheet
+      entry. Review it now so the shift duration is accurate.
+    </strong>
+  </div>
+<% elsif ended_entry&.status_pending? %>
+  <div class="mb-3">
+    <strong class="text-error">
+      <%= fa_icon "hourglass", :solid, end: 2 %>The timesheet entry has a pending correction.
+      The shift duration might be incorrect.
+    </strong>
+  </div>
+<% end %>

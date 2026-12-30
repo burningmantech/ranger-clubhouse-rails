@@ -1,9 +1,9 @@
-<%# locals: (checkout_form:, attachments:, autofocus: true) %>
+<%# locals: (checkout_form:, attachments:, autofocus: true, barcode_label: "Barcode", form_id: nil, submit_variant: :primary) %>
 <%# Shared barcode checkout form (extracted from the person assets page;
     upstream: port/api/AssetController.php checkout). POSTs to
     assets_checkout_path from AssetManagementConcern. Expired assets come back
     as the force-checkout interstitial modal (common/assets/_expired_modal). %>
-<%= ui_form(checkout_form, assets_checkout_path, method: :post) do |f| %>
+<%= ui_form(checkout_form, assets_checkout_path, method: :post, html: (form_id ? { id: form_id } : {})) do |f| %>
   <%= form_row do %>
     <div class="mb-3">
       <%# The HQ barcode choreography targets the input by id, and the
@@ -11,7 +11,7 @@
           label by hand, with the builder's label classes and the visible
           "(required)" word its required_marker prints. %>
       <%= f.label :barcode, for: "checkout-barcode", class: AppFormBuilder::LABEL_CLASSES do %>
-        Barcode<span class="ml-2 text-sm text-error">(required)</span>
+        <%= barcode_label %><span class="ml-2 text-sm text-error">(required)</span>
       <% end %>
       <%= f.text_field :barcode, wrapper: false, required: true, maxlength: 25,
                        autofocus: autofocus, id: "checkout-barcode" %>
@@ -22,7 +22,9 @@
                             :description,
                             { include_blank: "No attachment", label: "Attachment (optional)" } %>
   <% end %>
-  <%= button_row do %>
-    <%= f.submit "Check Out" %>
+  <% if submit_variant %>
+    <%= button_row do %>
+      <%= f.submit "Check Out", variant: submit_variant %>
+    <% end %>
   <% end %>
 <% end %>

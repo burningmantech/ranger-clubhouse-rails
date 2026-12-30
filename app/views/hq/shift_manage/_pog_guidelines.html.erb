@@ -1,3 +1,4 @@
+<%# locals: (id_prefix: "hq-pog-guideline") %>
 <%# Meal pog guidelines — ported from port/components/hq-pog-guidelines.hbs with
     the ReadMore expanders rebuilt on the existing read-more Stimulus pattern.
     Rendered inside the pog issue dialog for meal-type pogs only (suppressed for
@@ -6,7 +7,7 @@
 Meal pog guidelines:
 <div class="my-2 mx-3">
   <%= render layout: "hq/shift_manage/pog_guideline",
-             locals: { icon: "utensils", id: "hq-pog-guideline-1",
+             locals: { icon: "utensils", id: "#{id_prefix}-1",
                        heading: "One pog for 6+ hours, two for 10+ hours — for one of " \
                                 "the next three meals, not 24-hour period" } do %>
     Issue a pog only for one of the three meals after the shift ends &mdash; not for a
@@ -16,7 +17,7 @@ Meal pog guidelines:
   <% end %>
 
   <%= render layout: "hq/shift_manage/pog_guideline",
-             locals: { icon: "ban", id: "hq-pog-guideline-2",
+             locals: { icon: "ban", id: "#{id_prefix}-2",
                        heading: "No pog for a shift under 6 hours — unless they rangered " \
                                 "two back-to-back shifts totaling 6+ hours" } do %>
     <p class="mb-2">
@@ -28,7 +29,7 @@ Meal pog guidelines:
   <% end %>
 
   <%= render layout: "hq/shift_manage/pog_guideline",
-             locals: { icon: "people-group", id: "hq-pog-guideline-3",
+             locals: { icon: "people-group", id: "#{id_prefix}-3",
                        heading: "Mentors, Sandman, and Gerlach Patrol handle their own " \
                                 "— no pogs issued" } do %>
     <p class="mb-2">
@@ -40,7 +41,7 @@ Meal pog guidelines:
   <% end %>
 
   <%= render layout: "hq/shift_manage/pog_guideline",
-             locals: { icon: "shuffle", id: "hq-pog-guideline-4",
+             locals: { icon: "shuffle", id: "#{id_prefix}-4",
                        heading: "Pog swaps — only for the same three-meal window and " \
                                 "only one swap allowed" } do %>
     <p class="mb-2">
@@ -52,7 +53,7 @@ Meal pog guidelines:
   <% end %>
 
   <%= render layout: "hq/shift_manage/pog_guideline",
-             locals: { icon: "person-walking-arrow-loop-left", id: "hq-pog-guideline-5",
+             locals: { icon: "person-walking-arrow-loop-left", id: "#{id_prefix}-5",
                        heading: "Forgotten Pog — only for the three-meal window after " \
                                 "the shift" } do %>
     <p class="mb-2">
@@ -64,7 +65,7 @@ Meal pog guidelines:
   <% end %>
 
   <%= render layout: "hq/shift_manage/pog_guideline",
-             locals: { icon: "question", id: "hq-pog-guideline-6",
+             locals: { icon: "question", id: "#{id_prefix}-6",
                        heading: "Questions and Exceptions" } do %>
     <p class="mb-2">
       For questions, talk with the HQ Short or HQ Lead. For exceptions, refer the person to

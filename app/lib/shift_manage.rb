@@ -157,6 +157,7 @@ module ShiftManage
     # change itself is audit-logged by the Timesheet model.
     def resignin(entry)
       return Result.new(status: :not_signed_off) if entry.off_duty.nil?
+      return Result.new(status: :status_not_eligible) unless entry.person.can_work?
 
       on_duty = Timesheet.find_person_on_duty(entry.person_id)
       return Result.new(status: :already_on_duty, entry: on_duty) if on_duty
@@ -165,6 +166,7 @@ module ShiftManage
       entry.next_timesheet&.update_columns(previous_timesheet_id: nil)
       entry.next_timesheet_id = nil
       entry.off_duty = nil
+      entry.review_status = Timesheet::STATUS_UNVERIFIED if entry.status_verified?
       entry.audit_reason = "re-signin"
       entry.save!(validate: false)
       TimesheetManagement.unconfirm_timesheet(entry, "re-signin")
@@ -184,6 +186,9 @@ module ShiftManage
                .order(off_duty: :desc, id: :desc)
                .first
     end
+
+    # Whether the shift began within the resignin window: the visit that started it is probably still at the window.
+    def just_started?(entry) = entry.on_duty >= RESIGNIN_WINDOW.ago(Current.time)
 
     # Delete a shift that was started by mistake. Only a still on-duty entry
     # qualifies; the deletion itself is audit-logged by the Timesheet model.

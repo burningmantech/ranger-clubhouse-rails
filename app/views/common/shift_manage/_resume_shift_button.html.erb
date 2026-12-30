@@ -1,0 +1,32 @@
+<%# locals: (entry:, previous:, label: nil, icon: nil, icon_type: :solid, full_width: false) %>
+<%
+  previous_title = previous.position.title
+  current_title = entry.position.title
+  # End Shift stops to ask when a shift is this short. Here the confirmation has to.
+  resume_message =
+    if entry.too_short?
+      "The #{current_title} shift is less than #{Timesheet::TOO_SHORT_LENGTH / 60} minutes old. " \
+        "If it was started by mistake, cancel, then press End Shift and delete the entry. " \
+        "Otherwise it ends now and a new #{previous_title} shift starts right away."
+    else
+      "End the #{current_title} shift and go back to #{previous_title}? " \
+        "A new #{previous_title} shift starts right away."
+    end
+  button_text = label || "Resume #{previous_title}"
+  options = {
+    data: confirm_modal(
+      title: button_text,
+      message: resume_message,
+      confirm_label: button_text,
+      method: :post
+    )
+  }
+  if icon
+    options[:icon] = icon
+    options[:icon_type] = icon_type
+  end
+  options[:full_width] = true if full_width
+%>
+<%= button_link(button_text, :secondary,
+                shift_split_path(position_id: previous.position_id, entry_id: entry.id),
+                **options) %>

@@ -104,6 +104,23 @@ class PersonPogTest < ActiveSupport::TestCase
     assert results.first.association(:issued_by).loaded?
   end
 
+  test "create defaults issued_at and created_at to Current.time under groundhog day and orders ties by id desc" do
+    groundhog = Time.zone.local(2025, 8, 30, 14, 0, 0)
+    Current.groundhog_day_time = groundhog
+
+    first = build_pog(issued_at: nil)
+    first.save!
+    second = build_pog(issued_at: nil)
+    second.save!
+
+    assert_equal groundhog, first.issued_at
+    assert_equal groundhog, first.created_at
+    results = PersonPog.find_for_query(person_id: first.person_id, year: 2025).to_a
+    assert_equal [second.id, first.id], results.map(&:id)
+  ensure
+    Current.groundhog_day_time = nil
+  end
+
   private
 
   def build_pog(**attributes)

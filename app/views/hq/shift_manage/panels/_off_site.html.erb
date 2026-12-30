@@ -1,0 +1,31 @@
+<%# locals: (desk:, task:, person:, done:, **) %>
+<% if desk.leaving? %>
+  <%
+    buttons = capture do
+  %>
+    <%= button_action "Next Person", :primary, size: "lg", data: { action: "hq-shift#nextPerson" } %>
+    <%= button_link "Begin On-Site Registration", :secondary, hq_site_registration_path(person) %>
+  <% end %>
+
+  <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+    <%= hq_spoken_line("Done", "#{person.callsign} is checked out for the year.") %>
+    <% if desk.outstanding.any? %>
+      <p>Still open: <%= desk.outstanding_summary %>.</p>
+    <% else %>
+      <p>Nothing is left to do.</p>
+    <% end %>
+  <% end %>
+<% else %>
+  <%
+    buttons = capture do
+  %>
+    <%= button_link "Begin On-Site Registration", :primary,
+                    hq_site_registration_path(person), size: "lg" %>
+    <%= button_action "Next Person", :secondary, data: { action: "hq-shift#nextPerson" } %>
+  <% end %>
+
+  <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+    <%= hq_spoken_line(nil, "#{person.callsign} is marked off site.") %>
+    <p>Follow the Site Registration procedures before you sign this person into a shift.</p>
+  <% end %>
+<% end %>

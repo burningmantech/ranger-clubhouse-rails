@@ -45,13 +45,8 @@
       <p class="mb-2">
         Use this option if the shift really was this short. The shift will be ended.
       </p>
-      <%# submit_correction rides through: this modal renders inside the same
-          request as the End Shift POST, so dropping it here would silently turn
-          "End Shift & Request Correction" into a plain end on a short entry —
-          exactly when a time correction is most likely. %>
       <%= button_link "Duration Is Correct — End Shift", :secondary,
-                      shift_end_path(entry_id: entry.id, confirmed: 1,
-                                     submit_correction: params[:submit_correction].presence),
+                      shift_end_path(entry_id: entry.id, confirmed: 1),
                       method: :post, icon: "check", icon_type: :solid,
                       data: { turbo_frame: "_top" },
                       full_width: true, class: "text-base" %>

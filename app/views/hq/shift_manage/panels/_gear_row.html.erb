@@ -1,0 +1,34 @@
+<%# locals: (person_asset:, desk:, show_check_in: true) %>
+<%
+  asset = person_asset.asset
+  is_radio = asset.type == Asset::TYPE_RADIO
+  details = safe_join([
+    safe_join(["Out since ", datetime_format(person_asset.checked_out)]),
+    asset.description.presence,
+    asset.asset_group&.title.presence,
+    person_asset.attachment&.description.presence
+  ].compact, " · ")
+%>
+<div class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3 px-4 py-2 rounded-lg border border-base-300">
+  <%= fa_icon(is_radio ? "walkie-talkie" : "tag", :solid, class: "text-stone-icon") %>
+  <strong class="text-heading"><%= desk.asset_label(asset, capitalized: true, short: true) %></strong>
+  <% if is_radio %>
+    <% if asset.shift_only %>
+      <%= ui_badge "Shift", :warning %>
+    <% elsif desk.granted_radio?(person_asset) %>
+      <%= ui_badge "Specialized", :secondary %>
+    <% else %>
+      <%= ui_badge "Event", :secondary %>
+    <% end %>
+  <% else %>
+    <%= render "common/assets/duration_label", asset: %>
+  <% end %>
+  <span class="text-stone-muted grow"><%= details %></span>
+  <div class="flex-center-gap-2">
+    <%= button_link "Change Attachment", :secondary, assets_change_attachment_path(person_asset),
+                    data: { turbo_stream: true } %>
+    <% if show_check_in %>
+      <%= button_link "Check In", :secondary, assets_check_in_path(person_asset), method: :patch %>
+    <% end %>
+  </div>
+</div>

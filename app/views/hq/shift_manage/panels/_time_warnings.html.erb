@@ -1,0 +1,13 @@
+<%# locals: (entry:) %>
+<% if entry.time_warnings&.status == "out-of-range" %>
+  <div class="mb-2">
+    <%= ui_badge "Entry times are outside the scheduled times.", :warning,
+                 icon: "triangle-exclamation", icon_type: :solid, size: "base" %>
+  </div>
+<% end %>
+<% if timesheet_too_long?(entry) %>
+  <div class="mb-2">
+    <%= ui_badge "Entry might be too long at #{hour_minute_words(entry.duration)}.", :warning,
+                 icon: "triangle-exclamation", icon_type: :solid, size: "base" %>
+  </div>
+<% end %>

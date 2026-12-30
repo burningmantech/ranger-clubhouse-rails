@@ -14,7 +14,7 @@
     <% end %>
   <% end %>
   <p class="mb-3">Use this to mark a pog record as issued by mistake.</p>
-  <%= ui_form(pog, hq_shift_manage_update_pog_path(shift_person, pog.id, **shift_context),
+  <%= ui_form(pog, hq_shift_manage_update_pog_path(shift_person, pog.id),
               method: :patch, data: { turbo_frame: "_top" }) do |f| %>
     <%= hidden_field_tag :pog_op, "cancel" %>
     <%= f.text_area :notes, label: "Why is this pog being cancelled?",

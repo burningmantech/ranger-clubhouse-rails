@@ -1,0 +1,21 @@
+<%# locals: (desk:) %>
+<%
+  total = desk.total_meal_pogs_owed
+  split_positions = desk.ended_shift_chain.drop(1).map { |entry| entry.position.title }
+  duration_line = "#{hour_minute_words(desk.shift_seconds)} on duty"
+  duration_line += ", counting #{split_positions.to_sentence} before the split" if split_positions.any?
+  rule_line = if total > 1
+                "Two pogs are for 10 hours or more."
+              elsif total == 1 && desk.shift_seconds < 6.hours.to_i
+                "That is close to the 6 hours for one pog."
+              else
+                "One pog is for 6 hours or more."
+              end
+%>
+<li>
+  <% if total.positive? %>
+    <%= fa_icon "circle-check", :solid, class: "icon-success", end: 2 %>
+  <% else %>
+    <%= fa_icon "clock", :regular, class: "text-stone-icon", end: 2 %>
+  <% end %><%= duration_line %>. <%= rule_line %>
+</li>

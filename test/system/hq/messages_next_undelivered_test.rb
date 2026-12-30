@@ -38,7 +38,7 @@ class Hq::MessagesNextUndeliveredTest < ApplicationSystemTestCase
     sign_in(@operator)
     visit hq_message_path(@ranger, @newest)
     # The shell warns once per person that the operator is on no shift.
-    within("dialog[open]") { click_on "Close" }
+    close_dialog
     wait_for_controller "review-pane", REVIEW_PANE
     assert_selector "turbo-frame#messages-pane:not([disabled])", visible: :all
     # A page visit replaces <body>, which drops this; a frame visit keeps it.
@@ -89,7 +89,7 @@ class Hq::MessagesNextUndeliveredTest < ApplicationSystemTestCase
     sign_in(@operator)
     page.current_window.resize_to(1440, 1000)
     visit hq_messages_path(@ranger)
-    within("dialog[open]") { click_on "Close" }
+    close_dialog
     wait_for_controller "message-select", column
     wait_for_controller "checkbox-select-all", column
     assert_selector "#messages-unread-count", text: "2"
@@ -117,7 +117,7 @@ class Hq::MessagesNextUndeliveredTest < ApplicationSystemTestCase
       page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width:, height: 900, deviceScaleFactor: 1,
                                                                              mobile: false)
       visit hq_messages_path(@ranger)
-      within("dialog[open]") { click_on "Close" } if page.has_css?("dialog[open]", wait: 2)
+      close_dialog if page.has_css?("dialog[open]", wait: 2)
       wait_for_controller "review-pane", REVIEW_PANE
       columns = page.evaluate_script(<<~JS)
         (() => {
@@ -145,7 +145,7 @@ class Hq::MessagesNextUndeliveredTest < ApplicationSystemTestCase
       page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width:, height: 820, deviceScaleFactor: 1,
                                                                              mobile: false)
       visit hq_messages_path(@ranger)
-      within("dialog[open]") { click_on "Close" } if page.has_css?("dialog[open]", wait: 2)
+      close_dialog if page.has_css?("dialog[open]", wait: 2)
       wait_for_controller "review-pane", REVIEW_PANE
       assert_selector "turbo-frame#messages-pane:not([disabled])", visible: :all
       before = page.evaluate_script("document.querySelector('.drawer-content').scrollTop")
@@ -188,7 +188,7 @@ class Hq::MessagesNextUndeliveredTest < ApplicationSystemTestCase
       page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width:, height: 820, deviceScaleFactor: 1,
                                                                              mobile: false)
       visit hq_message_path(@ranger, bottom)
-      within("dialog[open]") { click_on "Close" } if page.has_css?("dialog[open]", wait: 2)
+      close_dialog if page.has_css?("dialog[open]", wait: 2)
       row = "a.review-line[aria-current=true][data-review-id='#{bottom.id}']"
       assert_selector row
       shown = stacked ? "aside.review-pane" : row
@@ -215,7 +215,7 @@ class Hq::MessagesNextUndeliveredTest < ApplicationSystemTestCase
     page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: 1920, height: 1080, deviceScaleFactor: 1,
                                                                            mobile: false)
     visit hq_message_path(@ranger, long)
-    within("dialog[open]") { click_on "Close" } if page.has_css?("dialog[open]", wait: 2)
+    close_dialog if page.has_css?("dialog[open]", wait: 2)
     wait_for_controller "review-pane", REVIEW_PANE
 
     # Halfway down the list, where the pane is stuck at the top of the screen.
@@ -248,7 +248,7 @@ class Hq::MessagesNextUndeliveredTest < ApplicationSystemTestCase
     sign_in(@operator)
     page.current_window.resize_to(1440, 1000)
     visit hq_message_path(@ranger, @newest)
-    within("dialog[open]") { click_on "Close" }
+    close_dialog
     wait_for_controller "message-select", column
     wait_for_controller "checkbox-select-all", column
     assert_selector "#{column} li", count: 2

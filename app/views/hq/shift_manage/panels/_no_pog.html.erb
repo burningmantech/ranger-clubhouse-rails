@@ -1,0 +1,38 @@
+<%# locals: (desk:, task:, person:, done:, panel_form:, ended_entry:, event_info:, pogs:, half_pog_enabled:, **) %>
+<% if panel_form == "pogs" %>
+  <%= render "hq/shift_manage/panels/pogs_history", desk:, task:, person:, done:, pogs: %>
+<% else %>
+  <%
+    buttons = capture do
+  %>
+    <%= render "hq/shift_manage/panels/continue_button", desk:, person: %>
+  <% end %>
+
+  <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+    <% if desk.own_meals %>
+      <%= ui_callout_box :warning, accent: true, icon: "hand", class: "mb-3" do %>
+        <%= desk.own_meals.notice %>
+      <% end %>
+    <% elsif ended_entry %>
+      <%= render "hq/shift_manage/panels/pog_entry_warning", ended_entry: %>
+      <% if desk.pogs_due.positive? %>
+        <p class="mb-3">No meal pog needed.</p>
+      <% else %>
+        <p class="mb-3">
+          <%= hour_minute_words(desk.shift_seconds) %> on duty. A meal pog is for a shift of 6 hours or more.
+          <% if half_pog_enabled %>
+            A 1/2 Meal Pog is available for a shift shorter than 6 hours.
+          <% end %>
+        </p>
+      <% end %>
+    <% else %>
+      <p class="mb-3">No shift just ended.</p>
+    <% end %>
+
+    <ul class="space-y-2">
+      <%= render "hq/shift_manage/panels/pogs_meta", desk:, person:, event_info:, pogs: %>
+    </ul>
+
+    <%= render "hq/shift_manage/panels/pog_dialog_buttons", person:, half_pog_enabled: %>
+  <% end %>
+<% end %>

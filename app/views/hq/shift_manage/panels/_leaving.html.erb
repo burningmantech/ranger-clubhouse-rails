@@ -1,0 +1,64 @@
+<%# locals: (desk:, task:, person:, done:, **) %>
+<%
+  item_verbs = {
+    messages: "Deliver",
+    review: "Review",
+    shift: "Go to Shift",
+    gear: "Collect"
+  }
+  start_labels = {
+    messages: "Start with Messages",
+    review: "Start with Timesheet Review",
+    shift: "Start with the Shift",
+    gear: "Start with Radios & Gear"
+  }
+  first_key = desk.outstanding.first.first
+  first_url = hq_shift_manage_path(person, { task: first_key, said: desk.said_param }.compact)
+  not_done_url = hq_shift_manage_path(person, { task: :site, said: desk.said_without("leaving") }.compact)
+  confirm_message = "Mark #{person.callsign} off site anyway? They still have: #{desk.outstanding_summary}. " \
+                    "Do this only if the HQ Lead agrees. They can be marked on site again later."
+  heading_words = if desk.outstanding.size == 1
+                    "Clear this item before #{person.callsign} leaves."
+                  else
+                    "Clear these #{pluralize(desk.outstanding.size, "item")} before #{person.callsign} leaves."
+                  end
+
+  buttons = capture do
+%>
+  <%= button_link start_labels.fetch(first_key), :primary, first_url, size: "lg", data: { turbo_action: "replace" } %>
+  <%= button_link "Not Done Yet", :ghost, not_done_url, class: "ms-auto", data: { turbo_action: "replace" } %>
+<% end %>
+
+<%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+  <%= hq_spoken_line("Do first", heading_words) %>
+
+  <% if desk.remaining_sign_up_count.positive? %>
+    <p class="text-stone-muted">
+      Still signed up for <%= pluralize(desk.remaining_sign_up_count, "shift") %>.
+    </p>
+  <% end %>
+
+  <ul class="divide-y divide-base-300">
+    <% desk.outstanding.each do |key, label| %>
+      <li class="flex-center justify-between gap-3 py-2">
+        <span><%= fa_icon "circle-exclamation", :solid, class: "icon-warning", end: 2 %><%= label %></span>
+        <%= button_link item_verbs.fetch(key), :secondary,
+                        hq_shift_manage_path(person, { task: key, said: desk.said_param }.compact),
+                        data: { turbo_action: "replace" } %>
+      </li>
+    <% end %>
+  </ul>
+
+  <div class="mt-3">
+    <%= button_row do %>
+      <%= button_link "Mark Off Site Anyway", :secondary,
+                      hq_shift_manage_off_site_path(person),
+                      data: confirm_modal(
+                        title: "Mark Off Site Anyway",
+                        message: confirm_message,
+                        confirm_label: "Mark Off Site Anyway",
+                        method: :post
+                      ) %>
+    <% end %>
+  </div>
+<% end %>

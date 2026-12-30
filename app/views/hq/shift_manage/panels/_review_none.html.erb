@@ -1,0 +1,17 @@
+<%# locals: (desk:, task:, person:, done:, **) %>
+<%
+  buttons = capture do
+%>
+  <%= render "hq/shift_manage/panels/continue_button", desk:, person: %>
+<% end %>
+
+<%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+  <p class="mb-3">Every past entry is reviewed.</p>
+  <p>
+    A shift is missing?
+    <%= link_to "Add a missing timesheet request",
+                hq_shift_manage_new_missing_request_path(person),
+                data: { turbo_stream: true } %>,
+    or open <%= link_to "Timesheet / Corrections", person_timesheets_path(person) %>.
+  </p>
+<% end %>
