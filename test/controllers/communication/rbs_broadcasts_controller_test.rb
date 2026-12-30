@@ -114,6 +114,7 @@ class Communication::RbsBroadcastsControllerTest < ActionDispatch::IntegrationTe
   end
 
   test "choosing a position brings back its shifts with everything else kept" do
+    travel_to Time.zone.local(Current.year, 7, 1, 12) # the shift two days ahead must stay in this year
     slot = Slot.create!(position: @position, begins: Current.time + 2.days,
                         ends: Current.time + 2.days + 8.hours, description: "Morning",
                         max: 10, begins_year: Current.year, active: true)
