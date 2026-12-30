@@ -1,18 +1,32 @@
 /*
  * Task Rail (HQ Window Shift Check In/Out, layout A).
- * The rail sits beside a fixed-height stage from a 42rem container up so the
- * stage's primary button never shifts between tasks; longer panel bodies
- * scroll inside the stage instead. Layered so markup utilities still win.
+ * The rail sits beside the stage from a 42rem container up. The stage is as
+ * tall as its content, up to the screen (the .review-pane ceiling, explained in
+ * review-pane.css) and, beside the rail, up to 34rem; a longer body scrolls
+ * inside it. Beside the rail its slot is always that tall: hq_shift_controller
+ * scrolls the slot into view once, on load, so whatever panel follows has its
+ * buttons on the screen and the page never grows, shrinks or moves.
+ * Layered so markup utilities still win.
  */
 @layer components {
+    .task-stage-slot {
+        --task-stage-height: calc((100dvh - 4rem) / var(--zoom, 1) - 2rem);
+    }
+
+    .task-stage {
+        max-height: var(--task-stage-height);
+    }
+
     @container (width >= 42rem) {
         .task-rail {
             width: 15rem;
         }
-    }
 
-    .task-stage {
-        height: 28rem;
+        .task-stage-slot {
+            --task-stage-height: min(34rem, calc((100dvh - 4rem) / var(--zoom, 1) - 2rem));
+
+            min-height: var(--task-stage-height);
+        }
     }
 
     .task-rail .review-line:not([aria-current="true"]) {

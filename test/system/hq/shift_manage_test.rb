@@ -6,9 +6,10 @@ require "application_system_test_case"
 # 1. Start, inline split, and end (via too-short modal) morph in place without
 #    moving scrollTop or growing history.
 # 2. Full check-in (two messages -> review -> imminent shift -> radio step) and
-#    check-out (end after 6 hours -> confirm -> radio step) keep the primary
-#    button in the same position, keep scrollTop unchanged, and keep the
-#    selected rail line highlighted after Turbo's load event.
+#    check-out (end after 6 hours -> confirm -> radio step) keep scrollTop
+#    unchanged and keep the selected rail line highlighted after Turbo's load event.
+# 3. The stage is as tall as its content, up to 34rem beside the task list, so a long
+#    message that arrives in place leaves the main button on a tablet's screen.
 class Hq::ShiftManageTest < ApplicationSystemTestCase
   include TimesheetAdminTestHelper # ensure_role / grant_role
 
@@ -81,7 +82,7 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
     assert_in_place(before_scroll, before_history, "after Split Shift")
 
     # Confirm the ended first half so Shift shows on_duty for the second half.
-    within("#hq-stage") { click_link "Mark Entry as Correct" }
+    within("#hq-stage") { click_link "Yes, Mark Correct" }
     assert_selector "nav a[data-task='gear'][aria-current='true']"
 
     find("nav a[data-task='shift']").click
@@ -105,7 +106,7 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
     page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
   end
 
-  test "check-in from two messages to radio and check-out after 6 hours keep primary button and scroll in place" do
+  test "check-in from two messages to radio and check-out after 6 hours keep the scroll in place" do
     PersonAgreement.create!(person_id: @ranger.id, year: Current.year,
                             agreement_tag: Document::RADIO_CHECKOUT_AGREEMENT_TAG)
     sender = person(:retired_ranger)
@@ -131,12 +132,14 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
                                                                            deviceScaleFactor: 1, mobile: false)
     visit hq_shift_manage_path(@ranger)
     close_dialog
+    # A plain visit opens on the unreviewed entry; this check-in starts at the messages.
+    assert_selected_line("review")
+    visit hq_shift_manage_path(@ranger, from: "messages")
     wait_for_controller "hq-shift", HQ_SHIFT
     arm_morph_tracking
 
     scroll_to_center("#hq-stage .btn-primary")
     scroll = drawer_scroll_top
-    primary_box = primary_button_position
     assert_operator scroll, :>, 0
 
     # Message 1 -> Message 2
@@ -145,21 +148,19 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
     assert_selector "nav a[data-task='messages'][aria-current='true']", text: /1 to deliver/
     assert_selected_line("messages")
     assert_equal scroll, drawer_scroll_top
-    assert_equal primary_box, primary_button_position
 
     # Message 2 -> Timesheet Review
     within("#hq-stage") { click_link "Mark As Delivered" }
     assert_selector "nav a[data-task='review'][aria-current='true']", text: /1 entry to review/
     assert_selected_line("review")
     assert_equal scroll, drawer_scroll_top
-    assert_equal primary_box, primary_button_position
 
     # Timesheet Review -> Shift (imminent sign-up)
-    within("#hq-stage") { click_link "Mark Entry as Correct" }
+    assert_primary_inside_stage_and_single_row("review")
+    within("#hq-stage") { click_link "Yes, Mark Correct" }
     assert_selector "nav a[data-task='shift'][aria-current='true']", text: /HQ Dirt starts at/
     assert_selected_line("shift")
     assert_equal scroll, drawer_scroll_top
-    assert_equal primary_box, primary_button_position
 
     # Shift -> Radios & Gear
     within("#hq-stage") { click_link "Start Shift" }
@@ -180,7 +181,6 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
 
     scroll_to_center("#hq-stage .btn-primary")
     scroll = drawer_scroll_top
-    primary_box = primary_button_position
     assert_operator scroll, :>, 0
     assert_selected_line("shift")
 
@@ -189,10 +189,9 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
     assert_selector "#hq-stage", text: /Is that right\?/
     assert_selected_line("shift")
     assert_equal scroll, drawer_scroll_top
-    assert_equal primary_box, primary_button_position
 
     # Confirm -> Radios & Gear (collect radio 1142)
-    within("#hq-stage") { click_link "Mark Entry as Correct" }
+    within("#hq-stage") { click_link "Yes, Mark Correct" }
     assert_selector "nav a[data-task='gear'][aria-current='true']", text: /Collect shift radio 1142/
     assert_selected_line("gear")
     assert_equal scroll, drawer_scroll_top
@@ -268,13 +267,12 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
     JS
     assert_operator scrolled_to, :>, 0
 
-    baseline_box = primary_button_position
     assert_primary_inside_stage_and_single_row("messages 1")
+    assert_primary_on_screen("a message longer than the screen")
 
     within("#hq-stage") { click_link "Mark As Delivered" }
     assert_selector "#hq-stage-body-messages-#{msg2.id}"
     assert_equal 0, page.evaluate_script("document.getElementById('hq-stage-body-messages-#{msg2.id}').scrollTop")
-    assert_equal baseline_box, primary_button_position
     assert_selector "#live-region", text: "Message marked as delivered.", visible: :all
 
     # 2. Repeat-press hold: real double click delivers one message, and an iPad-style second
@@ -300,7 +298,6 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
     # Deliver the last message -> Shift (imminent 36-char slot).
     within("#hq-stage") { click_link "Mark As Delivered" }
     assert_selector "#hq-stage", text: /Are you here for your #{Regexp.escape(long_title)} shift/
-    assert_equal baseline_box, primary_button_position
     assert_primary_inside_stage_and_single_row("start with 36-char title")
 
     # 3. Split from 40-char position into 36-char position -> confirm -> position_wrong -> on_duty -> ended.
@@ -313,39 +310,47 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
                             review_status: Timesheet::STATUS_UNVERIFIED)
     current.save!(validate: false)
 
-    # Confirm after split with 40-char title: no scrollbar, single row, primary stays put.
+    # Confirm after split with 40-char title: no scrollbar, single row.
     visit hq_shift_manage_path(@ranger, task: :shift)
     wait_for_controller "hq-shift", HQ_SHIFT
     assert_selector "#hq-stage", text: /on #{Regexp.escape(longer_title)}\. Is that right\?/
     assert_selector "#hq-stage a", text: "Go to Current Shift"
-    assert_equal baseline_box, primary_button_position
     assert_primary_inside_stage_and_single_row("confirm after split")
     assert_stage_body_no_scroll("confirm after split with 40-char title")
 
-    # position_wrong with 40-char title: no scrollbar, single row, primary stays put.
+    # position_wrong with 40-char title: no scrollbar, single row.
+    within("#hq-stage") { click_link "No, Fix Entry" }
+    assert_selector "#hq-stage", text: /What needs to be corrected\?/
+    assert_stage_body_no_scroll("corrections with 40-char title")
     within("#hq-stage") { click_link "Wrong Position" }
     assert_selector "#hq-stage", text: /Which position was this shift for\?/
-    assert_equal baseline_box, primary_button_position
     assert_primary_inside_stage_and_single_row("position_wrong")
     assert_stage_body_no_scroll("position_wrong with 40-char title")
+    assert_select_fits_longest_option("#hq-stage select")
+    page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: 375, height: 812,
+                                                                           deviceScaleFactor: 1, mobile: false)
+    assert_stage_body_no_horizontal_scroll("position_wrong on a phone")
+    page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: 1180, height: 820,
+                                                                           deviceScaleFactor: 1, mobile: false)
 
     # Confirm prev so Shift shows on_duty (36-char title) with resumable shift in the body.
+    # Cancel goes back one step at a time: to the corrections, then to the question.
     within("#hq-stage") { click_link "Cancel" }
-    within("#hq-stage") { click_link "Mark Entry as Correct" }
+    assert_selector "#hq-stage", text: /What needs to be corrected\?/
+    within("#hq-stage") { click_link "Cancel" }
+    within("#hq-stage") { click_link "Yes, Mark Correct" }
     find("nav a[data-task='shift']").click
     assert_selector "#hq-stage", text: /Are you finished with your #{Regexp.escape(long_title)} shift\?/
     assert_selector "#hq-stage-body-shift", text: /Before this: #{Regexp.escape(longer_title)}, until/
-    assert_equal baseline_box, primary_button_position
     assert_primary_inside_stage_and_single_row("on_duty after split with 36-char title")
 
-    # Ended (verified) at 1180x820: single row, primary stays put.
+    # Ended (verified) at 1180x820: single row.
     current.update_columns(on_duty: 6.hours.ago, off_duty: 5.minutes.ago,
                            review_status: Timesheet::STATUS_VERIFIED)
     visit hq_shift_manage_path(@ranger, task: :shift)
     wait_for_controller "hq-shift", HQ_SHIFT
     assert_selector "#hq-stage", text: /Marked correct\./
     assert_selector "#hq-stage-body-shift a", text: "Start Another Shift"
-    assert_equal baseline_box, primary_button_position
     assert_primary_inside_stage_and_single_row("ended at 1180")
 
     # Suspended person at 1180x820: stage scrolls into view on connect so main button ends inside viewport.
@@ -353,14 +358,7 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
     visit hq_shift_manage_path(@ranger)
     wait_for_controller "hq-shift", HQ_SHIFT
     assert_selector "#hq-stage .btn-primary"
-    viewport_bottom = page.evaluate_script(<<~JS)
-      (() => {
-        const primary = document.querySelector("#hq-stage .btn-primary").getBoundingClientRect()
-        return { bottom: Math.round(primary.bottom), height: window.innerHeight }
-      })()
-    JS
-    assert_operator viewport_bottom["bottom"], :<=, viewport_bottom["height"],
-                    "suspended person's primary button fell below viewport: #{viewport_bottom.inspect}"
+    assert_primary_on_screen("suspended person")
   ensure
     page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
   end
@@ -381,6 +379,7 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
     sign_in(@operator)
     page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: 1180, height: 820,
                                                                            deviceScaleFactor: 1, mobile: false)
+    # A plain visit just after a start opens on the radio, with the barcode field ready.
     visit hq_shift_manage_path(@ranger)
     close_dialog
     wait_for_controller "hq-shift", HQ_SHIFT
@@ -446,10 +445,9 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
     close_dialog
     wait_for_controller "hq-shift", HQ_SHIFT
 
-    baseline_box = primary_button_position
     steps = [
       ["on_duty", "End Shift", /Are you finished with your #{Regexp.escape(long_title)} shift\?/],
-      ["confirm", "Mark Entry as Correct", /on #{Regexp.escape(long_title)}\. Is that right\?/],
+      ["confirm", "Yes, Mark Correct", /on #{Regexp.escape(long_title)}\. Is that right\?/],
       ["collect", "Check In Radio 12345678901", /May I have radio 12345678901 back\?/],
       ["pog", "Record Meal Pog", /Give #{Regexp.escape(@ranger.callsign)} 1 meal pog\./],
       ["ask_done", "Yes, Done for the Year", /Are you done rangering for this year\?/],
@@ -458,27 +456,25 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
 
     steps.each do |name, button_label, expected_text|
       assert_selector "#hq-stage", text: expected_text
-      assert_equal baseline_box, primary_button_position, "primary moved on #{name}"
       assert_primary_inside_stage_and_single_row(name)
       assert_stage_body_no_horizontal_scroll(name)
+      assert_stage_fits_content(name)
       wait_until_not_held
       find("#hq-stage .btn-primary", text: button_label).click
     end
 
     assert_selector "#hq-stage", text: /#{Regexp.escape(@ranger.callsign)} is checked out for the year\./
     assert_selector "#hq-stage .btn-primary", text: "Next Person"
-    assert_equal baseline_box, primary_button_position, "primary moved on off_site"
     assert_primary_inside_stage_and_single_row("off_site")
     assert_stage_body_no_horizontal_scroll("off_site")
     assert_not @ranger.reload.on_site
     assert_equal 1, PersonPog.where(person_id: @ranger.id, timesheet_id: entry.id).count
 
     # Also verify pog history (form=pogs) and leaving (with longest primary "Start with Timesheet Review")
-    # keep the primary button put, single-row footer, and zero horizontal overflow at 1180x820.
+    # keep a single-row footer and zero horizontal overflow at 1180x820.
     @ranger.update_columns(on_site: true)
     visit hq_shift_manage_path(@ranger, task: :pogs, form: "pogs")
     assert_selector "#hq-stage .btn-primary", text: "Back to Meals & Showers"
-    assert_equal baseline_box, primary_button_position, "primary moved on pogs history"
     assert_primary_inside_stage_and_single_row("pogs history")
     assert_stage_body_no_horizontal_scroll("pogs history")
 
@@ -488,11 +484,63 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
     past_unverified.save!(validate: false)
     visit hq_shift_manage_path(@ranger, task: :site, said: "leaving")
     assert_selector "#hq-stage .btn-primary", text: "Start with Timesheet Review"
-    assert_equal baseline_box, primary_button_position, "primary moved on leaving"
     assert_primary_inside_stage_and_single_row("leaving")
     assert_stage_body_no_horizontal_scroll("leaving")
   ensure
     page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
+  end
+
+  # The page keeps its real height here (no arm_morph_tracking), so a button below the
+  # screen or a page that jumps shows. The account note and the training alert push the
+  # panel down; without them it fits with no scrolling at all.
+  test "a long message that arrives in place keeps the main button on the screen and the page still" do
+    PersonAgreement.create!(person_id: @ranger.id, year: Current.year,
+                            agreement_tag: Document::RADIO_CHECKOUT_AGREEMENT_TAG)
+    Timesheet.new(person_id: @ranger.id, position_id: @first_position.id, on_duty: 5.minutes.ago,
+                  review_status: Timesheet::STATUS_UNVERIFIED).save!(validate: false)
+    sign_in(@operator)
+
+    walk_messages_in_place("notes 1180", 1180, 820)
+
+    PersonBanner.where(person_id: @ranger.id).delete_all
+    trained = Slot.create!(position_id: Position::TRAINING, begins: 10.days.ago, ends: 10.days.ago + 4.hours, active: true)
+    PersonSlot.create!(person_id: @ranger.id, slot_id: trained.id)
+    TraineeStatus.create!(person_id: @ranger.id, slot_id: trained.id, status: TraineeStatus::STATUS_PASSED)
+    walk_messages_in_place("clear 1180", 1180, 820)
+    assert_equal 0, drawer_scroll_top
+    walk_messages_in_place("clear 820", 820, 1180)
+    assert_equal 0, drawer_scroll_top
+  ensure
+    page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
+  end
+
+  test "a quick second tap is held on a plain link as on a button" do
+    Timesheet.new(person_id: @ranger.id, position_id: @first_position.id, on_duty: 2.days.ago,
+                  off_duty: 2.days.ago + 6.hours, review_status: Timesheet::STATUS_UNVERIFIED).save!(validate: false)
+    sign_in(@operator)
+    visit hq_shift_manage_path(@ranger)
+    close_dialog
+    wait_for_controller "hq-shift", HQ_SHIFT
+    assert_selector "#hq-stage a:not(.btn)", text: "Add a missing timesheet request"
+
+    wait_until_not_held
+    # Read on the link itself: past the stage's hold, ahead of Turbo's own preventDefault.
+    held = page.evaluate_script(<<~JS)
+      (() => {
+        const link = document.querySelector("#hq-stage a:not(.btn)")
+        const stopped = []
+        link.addEventListener("click", event => {
+          stopped.push(event.defaultPrevented)
+          event.preventDefault()
+          event.stopPropagation()
+        })
+        const tap = () => link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }))
+        tap()
+        tap()
+        return stopped
+      })()
+    JS
+    assert_equal [false, true], held
   end
 
   test "leave-page warnings fire only for an unstarted imminent shift or a typed barcode" do
@@ -621,15 +669,58 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
     page.evaluate_script("window.history.length")
   end
 
-  def primary_button_position
-    rect = page.evaluate_script(<<~JS)
+  # Below the content there is only the body's padding and the last block's margin.
+  def assert_stage_fits_content(context)
+    spare = page.evaluate_script(<<~JS)
       (() => {
-        const el = document.querySelector("#hq-stage .btn-primary")
-        const r = el.getBoundingClientRect()
-        return { top: Math.round(r.top), left: Math.round(r.left) }
+        const body = document.querySelector("#hq-stage > div[id^='hq-stage-body-']")
+        const content = document.createRange()
+        content.selectNodeContents(body)
+        return Math.round(body.getBoundingClientRect().bottom - content.getBoundingClientRect().bottom)
       })()
     JS
-    [rect["top"], rect["left"]]
+    assert_includes 0..40, spare, "blank space under the panel's content (#{context})"
+  end
+
+  def assert_primary_on_screen(context)
+    bottom, height = page.evaluate_script(<<~JS)
+      [Math.round(document.querySelector("#hq-stage .btn-primary").getBoundingClientRect().bottom), window.innerHeight]
+    JS
+    assert_operator bottom, :<=, height, "primary button fell below the screen (#{context})"
+  end
+
+  # Radio step -> a long message -> a short one -> the last task, each pressed in place.
+  def walk_messages_in_place(name, width, height)
+    sender = person(:retired_ranger)
+    long_body = (1..24).map { |i| "Paragraph #{i}: meet at HQ window before muster." }.join("\n\n")
+    { "Long #{name}" => long_body, "Short #{name}" => "Short note." }.each_with_index do |(subject, body), index|
+      PersonMessage.create!(message_type: PersonMessage::MESSAGE_TYPE_CONTACT, person_id: @ranger.id,
+                            creator_person_id: sender.id, sender_person_id: sender.id,
+                            sender_type: PersonMessage::SENDER_TYPE_PERSON,
+                            subject:, body:, created_at: (3 - index).hours.ago)
+    end
+    page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width:, height:,
+                                                                           deviceScaleFactor: 1, mobile: false)
+    visit hq_shift_manage_path(@ranger)
+    close_dialog if page.has_css?("dialog[open]", wait: 1)
+    wait_for_controller "hq-shift", HQ_SHIFT
+    assert_selected_line("gear")
+    assert_primary_on_screen("radio step, #{name}")
+    top = stage_top
+
+    { "No Radio Needed" => "Long #{name}", "Mark As Delivered" => "Short #{name}" }.each do |button, subject|
+      within("#hq-stage") { click_link button }
+      assert_selector "#hq-stage", text: subject
+      assert_primary_on_screen(subject)
+      assert_equal top, stage_top, "the page moved (#{subject})"
+    end
+    within("#hq-stage") { click_link "Mark As Delivered" }
+    assert_selector "nav a[data-task='messages']", text: /None to deliver/
+    assert_equal top, stage_top, "the page moved after the last message (#{name})"
+  end
+
+  def stage_top
+    page.evaluate_script("Math.round(document.getElementById('hq-stage').getBoundingClientRect().top)")
   end
 
   def assert_selected_line(task_key)
@@ -653,7 +744,7 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
       (() => {
         const stage = document.getElementById("hq-stage").getBoundingClientRect()
         const primary = document.querySelector("#hq-stage .btn-primary").getBoundingClientRect()
-        const footer = document.querySelector("#hq-stage > div:last-child")
+        const footer = document.querySelector("#hq-stage .btn-primary").parentElement
         const controls = [...footer.querySelectorAll("a, button, input[type='submit']")]
           .map(el => el.getBoundingClientRect())
         const centers = controls.map(r => Math.round(r.top + r.height / 2))
@@ -690,6 +781,21 @@ class Hq::ShiftManageTest < ApplicationSystemTestCase
     JS
     assert_operator dims["scrollWidth"], :<=, dims["clientWidth"],
                     "expected stage body not to scroll horizontally (#{context}): #{dims.inspect}"
+  end
+
+  # Nothing is picked yet, so the width comes from the list, not from the choice shown.
+  def assert_select_fits_longest_option(selector)
+    width, needed = page.evaluate_script(<<~JS)
+      (() => {
+        const select = document.querySelector(#{selector.to_json})
+        const style = getComputedStyle(select)
+        const ruler = document.createElement("canvas").getContext("2d")
+        ruler.font = style.font
+        const widest = Math.max(...[...select.options].map(option => ruler.measureText(option.text).width))
+        return [select.offsetWidth, widest + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)]
+      })()
+    JS
+    assert_in_delta needed, width, 6, "the select is not as wide as its longest option and its arrow"
   end
 
   def assert_barcode_ready(context)

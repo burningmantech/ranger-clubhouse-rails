@@ -24,7 +24,7 @@
   <% if signed %>
     <%= hq_spoken_line("Do", "Hand #{person.callsign} #{count_phrase}. Scan it first.") %>
 
-    <%= render "hq/shift_manage/panels/radio_authorization", person:, event_info: %>
+    <%= render "hq/shift_manage/panels/radio_authorization", desk:, person:, event_info: %>
 
     <% assets_checked_out.each do |person_asset| %>
       <%= render "hq/shift_manage/panels/gear_row", person_asset:, desk: %>

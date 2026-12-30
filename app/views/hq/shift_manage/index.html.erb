@@ -14,30 +14,32 @@
     <div class="flex flex-col @2xl:flex-row @2xl:items-start gap-3">
       <%= render "hq/shift_manage/task_list", desk: @desk, person: @person %>
 
-      <%= render "hq/shift_manage/panels/#{@desk.stage.panel}",
-                 desk: @desk,
-                 task: @desk.stage,
-                 person: @person,
-                 done: @done,
-                 panel_form: @panel_form,
-                 on_duty_entry: @on_duty_entry,
-                 ended_entry: @ended_entry,
-                 undelivered_threads: @undelivered_threads,
-                 correction_entry: @correction_entry,
-                 correction_position_options: @correction_position_options,
-                 started_at: @started_at,
-                 is_shiny_penny: @is_shiny_penny,
-                 recommend_burn_weekend: @recommend_burn_weekend,
-                 event_info: @event_info,
-                 assets_checked_out: @assets_checked_out,
-                 attachments: @attachments,
-                 checkout_form: @checkout_form,
-                 pogs: @pogs,
-                 half_pog_enabled: @half_pog_enabled %>
+      <div class="task-stage-slot flex-1 min-w-0" data-hq-shift-target="slot">
+        <%= render "hq/shift_manage/panels/#{@desk.stage.panel}",
+                   desk: @desk,
+                   task: @desk.stage,
+                   person: @person,
+                   done: @done,
+                   panel_form: @panel_form,
+                   on_duty_entry: @on_duty_entry,
+                   ended_entry: @ended_entry,
+                   undelivered_threads: @undelivered_threads,
+                   correction_entry: @correction_entry,
+                   correction_position_options: @correction_position_options,
+                   started_at: @started_at,
+                   is_shiny_penny: @is_shiny_penny,
+                   recommend_burn_weekend: @recommend_burn_weekend,
+                   event_info: @event_info,
+                   assets_checked_out: @assets_checked_out,
+                   attachments: @attachments,
+                   checkout_form: @checkout_form,
+                   pogs: @pogs,
+                   half_pog_enabled: @half_pog_enabled %>
+      </div>
     </div>
   </div>
 
-  <%# Kept below the stage so it does not shift the stage's primary button down on this task alone. %>
+  <%# Kept below the stage so the stage starts at the same place on every task. %>
   <% if @desk.stage.key == :pogs %>
     <%= ui_about "How This Page Works" do %>
       <%= render "hq/shift_manage/pog_guidelines" %>

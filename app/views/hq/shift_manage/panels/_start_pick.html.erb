@@ -48,8 +48,7 @@
       <%= ui_empty_state "No positions are available for check-in." %>
     <% else %>
       <%= ui_form(nil, shift_start_path, html: { id: "hq-start-shift-form" }) do |f| %>
-        <%= f.select :position_id, shift_positions.map { |position| [position.title, position.id] },
-                     { label: "Position", include_blank: "Select a position", required: true, width: "w-full" } %>
+        <%= hq_position_select f, :position_id, shift_positions.map { |position| [position.title, position.id] } %>
       <% end %>
     <% end %>
 

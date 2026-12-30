@@ -3,7 +3,7 @@
 # HQ Window shift page — /hq/:person_id/shift-manage.
 #
 # Uses the Task Rail layout (HqShiftDesk): all six tasks stay on the left and
-# one fixed-height stage on the right shows the current task. Every action
+# one stage on the right shows the current task. Every action
 # redirects back to this page with `from` (and `said` kept from the referer,
 # dropped after a shift start) so Turbo morphs the page in place.
 #
@@ -18,6 +18,7 @@ class Hq::ShiftManageController < ApplicationController
   PANEL_FORMS = {
     "position" => %i[start start_pick ended],
     "split" => %i[on_duty],
+    "correction" => %i[confirm],
     "started" => %i[confirm],
     "position_wrong" => %i[confirm],
     "scan" => %i[collect ask_radio],

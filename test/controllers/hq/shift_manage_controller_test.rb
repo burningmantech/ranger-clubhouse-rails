@@ -199,7 +199,8 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
     assert_unique_dom_ids
     assert_select "nav a[data-task='review'][aria-current='true']", text: /1 entry to review/
     assert_select "#hq-stage", text: /Is this past shift right\?/
-    assert_select "#hq-stage .btn-primary", count: 1, text: "Mark Entry as Correct"
+    assert_select "#hq-stage .btn-primary", count: 1, text: "Yes, Mark Correct"
+    assert_select "#hq-stage a[href=?]", hq_shift_manage_correction_form_path(@subject, entry.id), text: "No, Fix Entry"
     assert_select "#hq-stage a[href=?]", hq_shift_manage_new_missing_request_path(@subject)
     assert_select "#hq-stage a[href=?]", person_timesheets_path(@subject)
 
@@ -317,6 +318,47 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
     assert_equal "text/vnd.turbo-stream.html", response.media_type
     assert_match 'turbo-stream action="update" target="modal"', response.body
     assert_match "hq-correction-modal", response.body
+  end
+
+  test "the confirm panel answers its question with Yes or No, and No opens the three corrections" do
+    entry = create_timesheet!(review_status: Timesheet::STATUS_UNVERIFIED,
+                              on_duty: 4.hours.ago, off_duty: 5.minutes.ago)
+    question_path = hq_shift_manage_path(@subject, task: :shift, said: "leaving")
+    correction_path = hq_shift_manage_path(@subject, task: :shift, form: "correction", said: "leaving")
+    corrections = ["Started Earlier", "Wrong Position", "Something Else"]
+
+    get question_path
+    assert_response :success
+    assert_select "#hq-stage", text: /Is that right\?/
+    assert_select "#hq-stage .btn-primary", count: 1, text: "Yes, Mark Correct"
+    assert_select "#hq-stage a[href=?]", correction_path, text: "No, Fix Entry"
+    corrections.each { |label| assert_select "#hq-stage a", text: label, count: 0 }
+    # The answers come before the buttons that start a shift, for the Tab key and a screen reader.
+    assert_select "#hq-stage h3", text: "Back on Shift"
+    assert_equal ["Yes, Mark Correct", "No, Fix Entry", "Skip", "Resume Shift", "Start Another Shift"],
+                 css_select("#hq-stage .btn").map { |button| button.text.strip }
+
+    get correction_path
+    assert_response :success
+    assert_select "#hq-stage", text: /What needs to be corrected\?/
+    assert_equal %w[Position Time Length], css_select("#hq-stage dt").map { |term| term.text.strip }
+    assert_equal [*corrections, "Cancel"], css_select("#hq-stage .btn").map { |button| button.text.strip }
+    assert_select "#hq-stage a[href=?]", hq_shift_manage_correction_form_path(@subject, entry.id), text: "Something Else"
+    assert_select "#hq-stage a[href=?]", question_path, text: "Cancel"
+
+    %w[started position_wrong].each do |form|
+      get hq_shift_manage_path(@subject, task: :shift, form:, said: "leaving")
+      assert_response :success
+      assert_select "#hq-stage a[href=?]", correction_path, text: "Cancel"
+    end
+
+    # A shift that looks too long says so on both steps.
+    slot = Slot.create!(position_id: entry.position_id, begins: 20.hours.ago, ends: 14.hours.ago, active: true)
+    entry.update_columns(on_duty: 20.hours.ago, slot_id: slot.id)
+    [question_path, correction_path].each do |path|
+      get path
+      assert_select "#hq-stage .badge", text: /Entry might be too long/
+    end
   end
 
   test "Started Earlier inline form handles midnight rollover and enforces note validation at 422" do
@@ -575,16 +617,16 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "each form value is ignored when it does not fit the active panel" do
-    # Off duty with no imminent slot (:start_pick): split, started, position_wrong do not fit.
-    %w[split started position_wrong bogus].each do |bad_form|
+    # Off duty with no imminent slot (:start_pick): split and the correction forms do not fit.
+    %w[split correction started position_wrong bogus].each do |bad_form|
       get hq_shift_manage_path(@subject, task: :shift, form: bad_form)
       assert_response :success
       assert_select "#hq-stage", text: /Which position are you here for\?/
     end
 
-    # On duty (:on_duty): position, started, position_wrong do not fit.
+    # On duty (:on_duty): position and the correction forms do not fit.
     create_timesheet!(review_status: Timesheet::STATUS_VERIFIED, on_duty: 2.hours.ago, off_duty: nil)
-    %w[position started position_wrong].each do |bad_form|
+    %w[position correction started position_wrong].each do |bad_form|
       get hq_shift_manage_path(@subject, task: :shift, form: bad_form)
       assert_response :success
       assert_select "#hq-stage", text: /Are you finished with your/
@@ -652,6 +694,7 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
     get hq_shift_manage_path(@subject, task: :shift)
     assert_response :success
     assert_select "#hq-stage a", text: "Resume Shift", count: 0
+    assert_select "#hq-stage h3", text: "Back on Shift", count: 0
 
     ended.update_columns(review_status: Timesheet::STATUS_VERIFIED)
     get hq_shift_manage_path(@subject, task: :shift)
@@ -705,7 +748,50 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
 
   # --- Step 4 panels: Gear, Pogs, Site --------------------------------------
 
+  test "Radios & Gear lists what a person may have only when it is known, signed for and allowed" do
+    Setting.find_or_create_by(name: Setting::RADIO_INFO_AVAILABLE).update!(value: "false")
+    Rails.cache.clear
+    create_timesheet!(review_status: Timesheet::STATUS_VERIFIED, on_duty: 2.hours.ago, off_duty: nil)
+    listed = lambda do
+      get hq_shift_manage_path(@subject, task: :gear)
+      assert_response :success
+      assert_select "#hq-stage h3", text: /May Have/, count: css_select("#hq-stage ul.list-bulleted").size
+      css_select("#hq-stage ul.list-bulleted li").map { |li| li.text.squish }
+    end
+
+    # Not signed, then signed before the radio information is in.
+    assert_empty listed.call
+    PersonAgreement.create!(person_id: @subject.id, year: Current.year,
+                            agreement_tag: Document::RADIO_CHECKOUT_AGREEMENT_TAG)
+    assert_empty listed.call
+
+    # Signed, with no extra shift radio.
+    Setting.find_by(name: Setting::RADIO_INFO_AVAILABLE).update!(value: "true")
+    Rails.cache.clear
+    assert_equal ["Shift radios only, returned after each shift"], listed.call
+
+    @subject.update_columns(status: Person::SUSPENDED)
+    assert_empty listed.call
+    @subject.update_columns(status: Person::ACTIVE)
+
+    # An event radio, before and after it is handed out.
+    Provision.create!(person: @subject, type: Provision::EVENT_RADIO, status: Provision::AVAILABLE,
+                      source_year: Current.year, expires_on: Date.new(Current.year, 12, 31))
+    assert_equal ["1 event radio, kept until the end of the event"], listed.call
+    issue_event_radio!
+    assert_equal ["1 event radio, already checked out"], listed.call
+
+    # A specialized radio takes the event radio's place.
+    group = AssetGroup.create!(type: Asset::TYPE_RADIO, title: "Command Operations")
+    Provision.create!(person: @subject, type: Provision::RADIO_GROUP, asset_group: group,
+                      status: Provision::AVAILABLE, source_year: Current.year)
+    Asset.find_by!(barcode: "HQEVENT1").update_columns(asset_group_id: group.id)
+    assert_equal ["A specialized radio from Command Operations, already checked out"], listed.call
+  end
+
   test "the gear panel names radio grants and has exactly one primary button with or without agreement" do
+    Setting.find_or_create_by(name: Setting::RADIO_INFO_AVAILABLE).update!(value: "true")
+    Rails.cache.clear
     group = AssetGroup.create!(type: Asset::TYPE_RADIO, title: "Command Operations")
     Provision.create!(person: @subject, type: Provision::RADIO_SHIFT, status: Provision::AVAILABLE, source_year: 2026)
     Provision.create!(person: @subject, type: Provision::RADIO_GROUP, asset_group: group,
@@ -734,9 +820,9 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
     get hq_shift_manage_path(@subject, task: :gear)
     assert_response :success
     assert_select "#hq-stage", text: /Hand #{Regexp.escape(@subject.callsign)} 2 shift radios\. Scan it first\./
-    assert_select "#hq-stage", text: /1 additional shift radio/
-    assert_select "#hq-stage", text: /specialized radio from:\s+Command Operations/
-    assert_select "#hq-stage", text: /only authorized for/, count: 0
+    assert_equal ["Shift radios, returned after each shift", "1 additional shift radio",
+                  "A specialized radio from Command Operations"],
+                 css_select("#hq-stage ul.list-bulleted li").map { |li| li.text.squish }
     assert_select "#hq-stage input#checkout-barcode", count: 1
     assert_select "#hq-stage input[type='submit'][value='Check Out Radio'].btn-primary", count: 1
     assert_select "#hq-stage .btn-primary", count: 1
@@ -755,8 +841,6 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
 
     # Event radio allowance reads "1 event radio".
     PersonAsset.where(person_id: @subject.id).delete_all
-    Setting.find_or_create_by(name: Setting::RADIO_INFO_AVAILABLE).update!(value: "true")
-    Rails.cache.clear
     Provision.create!(person: @subject, type: Provision::EVENT_RADIO, status: Provision::AVAILABLE,
                       source_year: Current.year, expires_on: Date.new(Current.year, 12, 31))
     get hq_shift_manage_path(@subject, task: :gear)
@@ -1546,8 +1630,8 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_select "nav a[data-task='shift'][aria-current='true']", text: /Confirm HQ Dirt/
     assert_select "#hq-stage", text: /Is that right\?/
-    assert_select "#hq-stage h3", text: "Request a Correction"
-    assert_select "#hq-stage .btn-primary", count: 1, text: "Mark Entry as Correct"
+    assert_select "#hq-stage h3", text: "Current Shift"
+    assert_select "#hq-stage .btn-primary", count: 1, text: "Yes, Mark Correct"
     assert_select "#hq-stage a[data-turbo-confirm*='new HQ Dirt shift'][data-turbo-confirm*='>Resume Shift<']",
                   text: "Resume Shift"
     assert_select "div[data-controller='hq-shift'][data-hq-shift-warn-no-shift-started-value='false']"
@@ -1608,6 +1692,7 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
     get hq_shift_manage_path(@subject)
     assert_response :success
     assert_select "nav a[data-task='shift']", text: /started at 11:01/
+    assert_select "nav a[data-task='gear'][aria-current='true']"
     assert_select "div[data-controller='hq-shift'][data-hq-shift-warn-no-shift-started-value='false']"
 
     entry.update_columns(on_duty: 61.minutes.ago)
@@ -1862,7 +1947,7 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
     Provision.create!(person: @subject, type: Provision::RADIO_SHIFT, status: Provision::AVAILABLE,
                       source_year: Current.year)
 
-    # _give omits "None is checked out." and _gear_out shows authorization when shift_radio_count > 0.
+    # _give omits "None is checked out." and _gear_out shows authorization until the shift ends.
     get hq_shift_manage_path(@subject, task: :gear)
     assert_response :success
     assert_select "#hq-stage", text: /None is checked out\./, count: 0
@@ -1886,7 +1971,7 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
 
     get hq_shift_manage_path(@subject, task: :gear)
     assert_response :success
-    assert_select "#hq-stage", text: /Also granted 1 additional shift radio\./
+    assert_select "#hq-stage li", text: "1 additional shift radio"
     assert_select "#hq-stage", text: /Out since Sun Aug 30 @ 11:55 · Motorola XPR · Ranger Radios · Speaker Mic/
     assert_select "#hq-stage .badge", text: "Permanent"
 
@@ -1903,13 +1988,13 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
 
     get hq_shift_manage_path(@subject, task: :gear, form: "scan")
     assert_response :success
-    assert_select "#hq-stage", text: /Also granted 1 additional shift radio\./
+    assert_select "#hq-stage li", text: "1 additional shift radio"
 
     # _gear_out hides authorization when an ended shift just finished or when leaving.
     PersonAsset.where(person_id: @subject.id).delete_all
     get hq_shift_manage_path(@subject, task: :gear, said: "no_radio")
     assert_response :success
-    assert_select "#hq-stage", text: /Also granted 1 additional shift radio\./, count: 0
+    assert_select "#hq-stage li", text: "1 additional shift radio", count: 0
   end
 
   test "messages panel falls back to messages_none when another worker delivered the mail before render" do

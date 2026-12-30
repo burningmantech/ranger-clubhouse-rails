@@ -42,6 +42,16 @@ module HqHelper
     end
   end
 
+  # The position choice on the Shift panels, as wide as its longest title.
+  # appearance-none: Chrome's customizable select, which daisyUI turns on, is
+  # only as wide as the option picked, so it would grow and shrink with it.
+  # High contrast drops the arrow daisyUI draws, so there the browser's own is back.
+  def hq_position_select(form, attribute, positions, label: "Position")
+    form.select attribute, positions,
+                { label:, include_blank: "Select a position", required: true, width: "w-auto max-w-full" },
+                { class: "appearance-none forced-colors:appearance-auto" }
+  end
+
   # Period label from EVENT_PERIOD_ROWS for the current event period.
   def hq_event_period_label(event_info)
     key = event_info&.event_period&.to_sym

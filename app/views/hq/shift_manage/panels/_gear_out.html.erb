@@ -36,8 +36,8 @@
     <% end %>
   <% end %>
 
-  <% if event_info&.shift_radio_count.to_i.positive? && ended_entry.nil? && !desk.leaving? %>
-    <%= render "hq/shift_manage/panels/radio_authorization", person:, event_info: %>
+  <% if signed && ended_entry.nil? && !desk.leaving? %>
+    <%= render "hq/shift_manage/panels/radio_authorization", desk:, person:, event_info: %>
   <% end %>
 
   <% if assets_checked_out.any? %>

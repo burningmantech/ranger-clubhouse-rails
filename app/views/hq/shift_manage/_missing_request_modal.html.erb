@@ -5,7 +5,7 @@
 <%= modal_dialog id: "hq-missing-request-modal", size: :lg, title: "Add Missing Timesheet Request", frame: false do %>
   <%= ui_callout_box :warning do %>
     Use this form only for a shift with no timesheet entry at all. To fix an existing
-    entry, use its <em>Request Correction</em> button instead.
+    entry, open <em>Timesheet / Corrections</em> and use that entry's button there instead.
   <% end %>
   <%# _top: escape the "modal" turbo-frame so the success redirect renders
       the page. %>

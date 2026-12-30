@@ -16,7 +16,7 @@
 <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
   <%= hq_spoken_line("Do", "Scan what #{person.callsign} is taking.") %>
   <% if signed %>
-    <%= render "hq/shift_manage/panels/radio_authorization", person:, event_info: %>
+    <%= render "hq/shift_manage/panels/radio_authorization", desk:, person:, event_info: %>
     <%= render "common/assets/checkout_form",
                checkout_form:, attachments:, autofocus: false,
                form_id: "hq-gear-scan-form", submit_variant: nil %>

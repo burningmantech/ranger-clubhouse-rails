@@ -53,7 +53,8 @@ class HqShiftDeskTest < ActiveSupport::TestCase
   # --- The 20 mockup moments ------------------------------------------------
 
   test "moment in-1: deliver the messages" do
-    desk = build_desk(undelivered_count: 2, timesheets: [past_unverified], slots: imminent_dirt_slots)
+    desk = build_desk(undelivered_count: 2, timesheets: [past_unverified], slots: imminent_dirt_slots,
+                      from: :messages)
 
     assert_scene desk,
                  stage: :messages, next_key: :messages,
@@ -69,7 +70,8 @@ class HqShiftDeskTest < ActiveSupport::TestCase
   end
 
   test "moment in-1b: the second message" do
-    desk = build_desk(undelivered_count: 1, timesheets: [past_unverified], slots: imminent_dirt_slots)
+    desk = build_desk(undelivered_count: 1, timesheets: [past_unverified], slots: imminent_dirt_slots,
+                      from: :messages)
 
     assert_scene desk,
                  stage: :messages, next_key: :messages,
@@ -137,7 +139,7 @@ class HqShiftDeskTest < ActiveSupport::TestCase
     on_duty = make_entry(id: 10, position: DIRT, on_duty: Time.zone.local(2026, 8, 30, 17, 25, 0),
                          off_duty: nil, slot_id: 10)
     tomorrow = shift_slot(id: 20, position: DIRT, begins: Time.zone.local(2026, 8, 31, 12, 0, 0))
-    desk = build_desk(on_duty_entry: on_duty, timesheets: [on_duty],
+    desk = build_desk(on_duty_entry: on_duty, timesheets: [on_duty], from: :shift,
                       slots: Scheduling::Query::StartingSlots.new(upcoming: [tomorrow]))
 
     assert_scene desk,
@@ -157,7 +159,7 @@ class HqShiftDeskTest < ActiveSupport::TestCase
     on_duty = make_entry(id: 10, position: DIRT, on_duty: Time.zone.local(2026, 8, 30, 17, 25, 0),
                          off_duty: nil, slot_id: 10)
     tomorrow = shift_slot(id: 20, position: DIRT, begins: Time.zone.local(2026, 8, 31, 12, 0, 0))
-    desk = build_desk(on_duty_entry: on_duty, timesheets: [on_duty],
+    desk = build_desk(on_duty_entry: on_duty, timesheets: [on_duty], from: :shift,
                       slots: Scheduling::Query::StartingSlots.new(upcoming: [tomorrow]),
                       assets: [shift_radio("1142")])
 
@@ -500,7 +502,7 @@ class HqShiftDeskTest < ActiveSupport::TestCase
 
   test "Burn Perimeter on duty says may not need a radio and no_radio marks done" do
     on_duty = make_entry(id: 10, position: BURN, on_duty: 5.minutes.ago, off_duty: nil)
-    burn_desk = build_desk(on_duty_entry: on_duty, timesheets: [on_duty])
+    burn_desk = build_desk(on_duty_entry: on_duty, timesheets: [on_duty], from: :shift)
 
     assert_task burn_desk, :gear, :none, "May not need a radio", :gear_out
     assert_nil burn_desk.radios_to_give
@@ -1089,9 +1091,65 @@ class HqShiftDeskTest < ActiveSupport::TestCase
     assert_equal :site, from_site.stage.key
     assert_nil from_site.next_key
 
-    initial = build_desk(person: off, undelivered_count: 1, timesheets: [past_unverified])
+    initial = build_desk(person: off, undelivered_count: 1)
     assert_equal :site, initial.stage.key
     assert_nil initial.next_key
+  end
+
+  test "a plain visit opens on unreviewed entries, then the shift, then the first open task" do
+    on_duty = make_entry(id: 10, position: DIRT, on_duty: 2.hours.ago, off_duty: nil)
+    ended = make_entry(id: 12, position: DIRT, on_duty: 4.hours.ago, off_duty: 5.minutes.ago,
+                       review_status: Timesheet::STATUS_UNVERIFIED)
+    opens_on = ->(**state) { build_desk(undelivered_count: 1, **state).stage.key }
+
+    assert_equal :review, opens_on.(on_duty_entry: on_duty, timesheets: [past_unverified, on_duty])
+    assert_equal :review, opens_on.(person: make_person(on_site: false), timesheets: [past_unverified])
+    assert_equal :shift, opens_on.(on_duty_entry: on_duty, timesheets: [on_duty])
+    assert_equal :shift, opens_on.(ended_entry: ended, timesheets: [ended])
+    assert_equal :messages, opens_on.()
+    assert_equal :messages, opens_on.(slots: imminent_dirt_slots)
+
+    # An address that names a task, or the one just finished, keeps its own order.
+    assert_equal :gear, opens_on.(on_duty_entry: on_duty, timesheets: [past_unverified, on_duty], task: :gear)
+    assert_equal :messages, opens_on.(on_duty_entry: on_duty, timesheets: [past_unverified, on_duty], from: :site)
+  end
+
+  test "a plain visit opens on the radio while a shift has just started" do
+    on_duty = make_entry(id: 10, position: DIRT, on_duty: 59.minutes.ago, off_duty: nil)
+    older = make_entry(id: 11, position: DIRT, on_duty: 61.minutes.ago, off_duty: nil)
+    opens_on = ->(**state) { build_desk(undelivered_count: 1, **state).stage }
+
+    assert_equal [:gear, :give], opens_on.(on_duty_entry: on_duty, timesheets: [on_duty]).to_h.values_at(:key, :panel)
+    assert_equal [:gear, :gear_out], opens_on.(on_duty_entry: on_duty, timesheets: [on_duty],
+                                               assets: [shift_radio("1142")]).to_h.values_at(:key, :panel)
+    assert_equal :shift, opens_on.(on_duty_entry: older, timesheets: [older]).key
+    assert_equal :gear, opens_on.(on_duty_entry: older, timesheets: [older], said: "resumed").key
+    assert_equal :review, opens_on.(on_duty_entry: on_duty, timesheets: [past_unverified, on_duty]).key
+
+    # After a split, the first half is confirmed before the radio.
+    first = make_entry(id: 9, position: TECH, on_duty: 3.hours.ago, off_duty: 5.minutes.ago)
+    second = make_entry(id: 12, position: DIRT, on_duty: 5.minutes.ago, off_duty: nil, previous_timesheet_id: first.id)
+    assert_equal :shift, opens_on.(on_duty_entry: second, timesheets: [first, second]).key
+    first.review_status = Timesheet::STATUS_VERIFIED
+    assert_equal :gear, opens_on.(on_duty_entry: second, timesheets: [first, second]).key
+  end
+
+  test "radios already out are known, and a specialized one stands in for the event radio" do
+    group = FakeGroup.new(id: 7)
+    info = make_event_info(event_radio_count: 2, radio_groups: [group])
+
+    one = build_desk(event_info: info, assets: [event_radio("2201")])
+    assert_not one.event_radios_out?
+    assert_not one.specialized_radio_out?
+    assert_not one.radio_group_out?(group)
+
+    both = build_desk(event_info: info, assets: [event_radio("2201"), event_radio("2202", id: 2)])
+    assert both.event_radios_out?
+
+    specialized = build_desk(event_info: info, assets: [event_radio("2203", group_id: 7)])
+    assert_not specialized.event_radios_out?
+    assert specialized.specialized_radio_out?
+    assert specialized.radio_group_out?(group)
   end
 
   test "excluded_slots excludes slots of earlier entries in timesheets such as first half of a split" do
@@ -1286,7 +1344,8 @@ class HqShiftDeskTest < ActiveSupport::TestCase
       desk.split?, desk.just_started_shift?,
       desk.leaving?, desk.may_start?, desk.warn_no_shift_started?, desk.own_meals, desk.burn_perimeter?,
       desk.said_param, desk.next_task,
-      desk.held_radio_barcodes, desk.shift_slot_clock_time, desk.shift_slot_timing
+      desk.held_radio_barcodes, desk.shift_slot_clock_time, desk.shift_slot_timing,
+      desk.event_radios_out?, desk.specialized_radio_out?
     ]
   end
 
