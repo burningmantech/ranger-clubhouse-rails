@@ -171,6 +171,7 @@ class Person::SchedulingControllerTest < ActionDispatch::IntegrationTest
   # the controller's _prefixes — so it only ever found the copy under
   # me/available_sign_ups and raised MissingTemplate in this namespace.
   test "signing up for an MVR position renders the additional info modal" do
+    travel_to Time.zone.local(Current.year, 7, 1, 12) # the shift two days ahead must stay in this year
     # Clear the current-year signup requirements, which would otherwise bounce
     # the request before it reaches the signup.
     @target.update!(bpguid: "test-bpguid")

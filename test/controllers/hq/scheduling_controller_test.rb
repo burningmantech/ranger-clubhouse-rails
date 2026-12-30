@@ -159,6 +159,7 @@ class Hq::SchedulingControllerTest < ActionDispatch::IntegrationTest
   # data — a past-year sign-up that the person page WOULD show (see the contrast
   # test below) stays invisible here.
   test "schedule index ignores a year parameter and stays on the current year" do
+    travel_to Time.zone.local(Current.year, 7, 1, 12) # the shift two days ahead must stay in this year
     past_slot, _current_slot = signed_up_slots_across_two_years
 
     get hq_scheduling_path(@subject, year: @past_year)

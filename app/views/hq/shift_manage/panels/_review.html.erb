@@ -6,12 +6,12 @@
 
   buttons = capture do
 %>
-  <%= button_link "Mark Entry as Correct", :primary,
+  <%= button_link "Yes, Mark Correct", :primary,
                   hq_shift_manage_verify_timesheet_path(person, entry.id),
                   method: :patch, size: "lg" %>
-  <%= button_link "Request Correction", :secondary,
+  <%= button_link "No, Fix Entry", :secondary,
                   hq_shift_manage_correction_form_path(person, entry.id),
-                  data: { turbo_stream: true } %>
+                  size: "lg", data: { turbo_stream: true } %>
   <%= button_link "Skip", :ghost, skip_url, class: "ms-auto", data: { turbo_action: "replace" } %>
 <% end %>
 

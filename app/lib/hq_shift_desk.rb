@@ -145,6 +145,17 @@ class HqShiftDesk
 
   def granted_radio?(row) = @granted_group_ids.include?(row.asset.asset_group_id)
 
+  def radio_group_out?(group)
+    held_radios.any? { |row| event_radio?(row) && row.asset.asset_group_id == group.id }
+  end
+
+  # A specialized radio takes the place of an event radio (compute_needed_radios).
+  def specialized_radio_out? = @radio_accounting.granted_radios.positive?
+
+  def event_radios_out?
+    @event_radio_count.positive? && @radio_accounting.event_radios >= @event_radio_count
+  end
+
   def asset_label(asset, capitalized: false, short: false)
     if asset.type == Asset::TYPE_RADIO
       text = if short
@@ -442,7 +453,8 @@ class HqShiftDesk
   end
 
   def select_stage
-    return find_task(@task) if @task
+    key = @task || (opening_key unless @from)
+    return find_task(key) if key
 
     unless @person.on_site
       if @from
@@ -452,12 +464,19 @@ class HqShiftDesk
       return find_task(:site)
     end
 
-    fallback = if @from == :shift && just_started_shift?
-                 :gear
-               else
-                 @from || (@on_duty_entry ? :gear : :site)
-               end
+    fallback = @from == :shift && just_started_shift? ? :gear : (@from || :site)
     ordered_from(@from || :messages).find { |task| stops_panel?(task) } || find_task(fallback)
+  end
+
+  # Where a plain visit (no task or from in the address) opens, ahead of the
+  # usual order. A shift that just ended is reviewed on the Shift panel; one that
+  # just started opens on the radio, not on End Shift.
+  def opening_key
+    return :review if @entries_to_review.any?
+    return :shift if @entry_to_confirm
+    return :gear if just_started_shift?
+
+    :shift if @on_duty_entry
   end
 
   def select_next_key

@@ -7,17 +7,17 @@ const REPEAT_PRESS_HOLD_MS = 500;
 //
 // Owns:
 //  - giving this page's own forms the replace action so Turbo morphs in place
-//  - holding stage buttons briefly across presses and morphs so accidental
+//  - holding stage buttons and links briefly across presses and morphs so accidental
 //    double taps do not act on the next item (letting scanner Enter through)
 //  - announcing check-marked completion messages through the layout's live region
 //  - leave-page guards ("No Shift Started" and "Barcode Not Checked Out"),
 //    exempting visits that stay on this page
-//  - bringing the stage into view once on load, focusing the barcode field or
+//  - bringing the stage's slot into view once on load, focusing the barcode field or
 //    stage heading after a morph without scrolling, and emptying the field when
 //    the expired-asset dialog closes
 //  - Next Person opening the navbar search bar
 export default class extends UnsavedChanges {
-    static targets = ["stage", "stageHeading", "done"];
+    static targets = ["slot", "stageHeading", "done"];
     static outlets = ["search-bar"];
 
     static values = {
@@ -44,8 +44,8 @@ export default class extends UnsavedChanges {
         // dialog `close` does not bubble, so listen in the capture phase.
         document.addEventListener("close", this.handleDialogClose, true);
         super.connect();
-        if (this.hasStageTarget) {
-            this.stageTarget.scrollIntoView({ block: "nearest" });
+        if (this.hasSlotTarget) {
+            this.slotTarget.scrollIntoView({ block: "nearest" });
         }
         this.focusBarcode();
     }
@@ -73,13 +73,13 @@ export default class extends UnsavedChanges {
         this.heldUntil = Math.max(this.heldUntil, performance.now() + REPEAT_PRESS_HOLD_MS);
     }
 
-    // The primary button stays in one place while the stage morphs, so a quick
-    // second tap (which iPad Safari sends as detail: 1) or repeated Enter would
-    // act on the next item. Hold stage buttons briefly while submitting and
+    // The next item's button or link can land under the pointer when the stage
+    // morphs, so a quick second tap (which iPad Safari sends as detail: 1) or
+    // repeated Enter would act on it. Hold them briefly while submitting and
     // after each press or morph; let Enter-in-a-field through so barcode scans
     // are never dropped.
     ignoreRepeatPress(event) {
-        const button = event.target.closest(".btn");
+        const button = event.target.closest(".btn, a[href], button");
         if (!button) {
             return;
         }

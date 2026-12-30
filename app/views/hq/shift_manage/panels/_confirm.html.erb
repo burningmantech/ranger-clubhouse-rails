@@ -1,14 +1,15 @@
 <%# locals: (desk:, task:, person:, done:, panel_form:, on_duty_entry:, correction_entry:, correction_position_options:, started_at:, is_shiny_penny: false, recommend_burn_weekend: false, **) %>
 <%
   entry = correction_entry || desk.entry_to_confirm
-  cancel_url = hq_shift_manage_path(person, { task: :shift, said: desk.said_param }.compact)
+  question_url = hq_shift_manage_path(person, { task: :shift, said: desk.said_param }.compact)
+  correction_url = hq_shift_manage_path(person, { task: :shift, form: "correction", said: desk.said_param }.compact)
 %>
 <% if panel_form == "started" %>
   <%
     buttons = capture do
   %>
     <%= submit_button "Send Correction Request", size: "lg", form: "hq-started-correction-form" %>
-    <%= button_link "Cancel", :secondary, cancel_url, data: { turbo_action: "replace" } %>
+    <%= button_link "Cancel", :secondary, correction_url, data: { turbo_action: "replace" } %>
   <% end %>
 
   <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
@@ -44,7 +45,7 @@
     buttons = capture do
   %>
     <%= submit_button "Send Correction Request", size: "lg", form: "hq-position-correction-form" %>
-    <%= button_link "Cancel", :secondary, cancel_url, data: { turbo_action: "replace" } %>
+    <%= button_link "Cancel", :secondary, correction_url, data: { turbo_action: "replace" } %>
   <% end %>
 
   <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
@@ -58,9 +59,7 @@
     <%= ui_form(entry, hq_shift_manage_submit_correction_path(person, entry.id),
                 method: :patch, html: { id: "hq-position-correction-form", class: "mt-3" }) do |f| %>
       <%= hidden_field_tag :panel_form, "position_wrong" %>
-      <%= f.select :desired_position_id, position_choices,
-                   { label: "Correct Position", include_blank: "Select a position", required: true,
-                     width: "w-full" } %>
+      <%= hq_position_select f, :desired_position_id, position_choices, label: "Correct Position" %>
       <%= f.text_field :additional_notes,
                        label: "Note",
                        required: true,
@@ -68,11 +67,36 @@
                        maxlength: 1000 %>
     <% end %>
   <% end %>
+<% elsif panel_form == "correction" %>
+  <%
+    started_url = hq_shift_manage_path(person, { task: :shift, form: "started", said: desk.said_param }.compact)
+    position_wrong_url = hq_shift_manage_path(person, { task: :shift, form: "position_wrong", said: desk.said_param }.compact)
+    buttons = capture do
+  %>
+    <%= button_link "Cancel", :secondary, question_url, data: { turbo_action: "replace" } %>
+  <% end %>
+
+  <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+    <%= hq_spoken_line("Ask #{person.callsign}", "What needs to be corrected?") %>
+    <%= render "hq/shift_manage/panels/time_warnings", entry: %>
+
+    <%= ui_label_value(layout: :fitted) do |list| %>
+      <% list.row "Position", entry.position.title %>
+      <% list.row "Time", datetime_format(entry.on_duty, entry.off_duty) %>
+      <% list.row "Length", hour_minute_words(entry.duration) %>
+    <% end %>
+
+    <div class="mt-4"><%= button_row do %>
+      <%= button_link "Started Earlier", :secondary, started_url, data: { turbo_action: "replace" } %>
+      <%= button_link "Wrong Position", :secondary, position_wrong_url, data: { turbo_action: "replace" } %>
+      <%= button_link "Something Else", :secondary,
+                      hq_shift_manage_correction_form_path(person, entry.id),
+                      data: { turbo_stream: true } %>
+    <% end %></div>
+  <% end %>
 <% else %>
   <%
     skip_url = hq_shift_manage_path(person, { from: desk.next_key_after(:shift), said: desk.said_param }.compact)
-    started_url = hq_shift_manage_path(person, { task: :shift, form: "started", said: desk.said_param }.compact)
-    position_wrong_url = hq_shift_manage_path(person, { task: :shift, form: "position_wrong", said: desk.said_param }.compact)
     previous = resumable_shift if desk.split? && on_duty_entry && person.on_site
     go_current_url = hq_shift_manage_path(person, { task: :shift, form: "current", said: desk.said_param }.compact)
     start_another_form = desk.shift_slot ? "current" : "position"
@@ -80,9 +104,13 @@
 
     buttons = capture do
   %>
-    <%= button_link "Mark Entry as Correct", :primary,
+    <%= button_link "Yes, Mark Correct", :primary,
                     hq_shift_manage_verify_timesheet_path(person, entry.id),
                     method: :patch, size: "lg" %>
+    <%= button_link "No, Fix Entry", :secondary, correction_url, size: "lg", data: { turbo_action: "replace" } %>
+    <%= button_link "Skip", :ghost, skip_url, class: "ms-auto", data: { turbo_action: "replace" } %>
+  <% end %>
+  <% shift_buttons = capture do %>
     <% if desk.split? && previous %>
       <%= render "common/shift_manage/resume_shift_button",
                  entry: on_duty_entry, previous:, label: "Resume Shift" %>
@@ -91,10 +119,20 @@
                       shift_resignin_path(entry_id: entry.id),
                       method: :post %>
     <% end %>
-    <%= button_link "Skip", :ghost, skip_url, class: "ms-auto", data: { turbo_action: "replace" } %>
+    <% if desk.split? && on_duty_entry %>
+      <%= button_link "Go to Current Shift", :secondary, go_current_url, data: { turbo_action: "replace" } %>
+    <% elsif desk.may_start? %>
+      <%= button_link "Start Another Shift", :secondary, start_another_url, data: { turbo_action: "replace" } %>
+    <% end %>
+  <% end %>
+  <% after = capture do %>
+    <% if shift_buttons.present? %>
+      <h3 class="heading-title"><%= desk.split? ? "Current Shift" : "Back on Shift" %></h3>
+      <%= button_row { shift_buttons } %>
+    <% end %>
   <% end %>
 
-  <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons: } do %>
+  <%= render layout: "hq/shift_manage/stage", locals: { task:, done:, buttons:, after: } do %>
     <%= hq_spoken_line("Ask #{person.callsign}",
                        "You did #{hour_minute_words(entry.duration)} on #{entry.position.title}. Is that right?") %>
     <%= render "hq/shift_manage/panels/time_warnings", entry: %>
@@ -103,32 +141,6 @@
       <% list.row "Position", entry.position.title %>
       <% list.row "Time", datetime_format(entry.on_duty, entry.off_duty) %>
     <% end %>
-
-    <div class="ruled-off mt-2 pt-2">
-      <h3 class="heading-title">Request a Correction</h3>
-      <div class="mt-1">
-        <%= button_row do %>
-          <%= button_link "Started Earlier", :secondary, started_url, data: { turbo_action: "replace" } %>
-          <%= button_link "Wrong Position", :secondary, position_wrong_url, data: { turbo_action: "replace" } %>
-          <%= button_link "Something Else", :secondary,
-                          hq_shift_manage_correction_form_path(person, entry.id),
-                          data: { turbo_stream: true } %>
-        <% end %>
-      </div>
-      <% if desk.split? && on_duty_entry %>
-        <div class="mt-1.5">
-          <%= button_row do %>
-            <%= button_link "Go to Current Shift", :secondary, go_current_url, data: { turbo_action: "replace" } %>
-          <% end %>
-        </div>
-      <% elsif desk.may_start? %>
-        <div class="mt-1.5">
-          <%= button_row do %>
-            <%= button_link "Start Another Shift", :secondary, start_another_url, data: { turbo_action: "replace" } %>
-          <% end %>
-        </div>
-      <% end %>
-    </div>
 
     <%= render "hq/shift_manage/panels/shift_notices",
                person:, is_shiny_penny:, recommend_burn_weekend: %>

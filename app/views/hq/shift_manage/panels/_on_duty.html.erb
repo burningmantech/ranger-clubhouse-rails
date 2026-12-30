@@ -33,9 +33,7 @@
     <% else %>
       <%= ui_form(nil, shift_split_path, html: { id: "hq-split-shift-form" }) do |f| %>
         <%= hidden_field_tag :entry_id, entry.id %>
-        <%= f.select :position_id, positions.map { |position| [position.title, position.id] },
-                     { label: "Position", include_blank: "Select a position", required: true,
-                       width: "w-full" } %>
+        <%= hq_position_select f, :position_id, positions.map { |position| [position.title, position.id] } %>
       <% end %>
     <% end %>
   <% end %>
