@@ -1,0 +1,34 @@
+<%# locals: (presenter:, package:, info:, steps:, person:) %>
+<%
+  using = package.lsd_items.select(&:is_using?)
+  legal_name = "#{person.first_name} #{person.last_name}"
+  selected_method = using.map(&:delivery_method).uniq.one? ? using.first&.delivery_method : nil
+%>
+
+<%= ticket_step_question "How will your LSD items reach you?" %>
+
+<% if using.empty? %>
+  <%= ticket_step_box do %>
+    <% if package.lsd_finished_at.present? %>
+      You claimed no LSD items, so there is nothing to deliver.
+    <% else %>
+      Choose which LSD items you want first.
+    <% end %>
+  <% end %>
+  <div class="mt-3">
+    <%= button_link "Go to Your LSD Items", :secondary, me_tickets_lsd_path(step: "items"),
+                    icon: "ticket", icon_type: :solid, data: { turbo_action: "replace" } %>
+  </div>
+<% else %>
+  <%= render "me/tickets/delivery_choices",
+             url: me_tickets_lsd_delivery_path,
+             selected_method:,
+             info:,
+             legal_name:,
+             id_prefix: "choice-lsd-delivery" %>
+<% end %>
+
+<%= ticket_step_help do %>
+  <dt>Can I use a different delivery from my Ranger ticket?</dt>
+  <dd>Yes. This choice is only for your LSD items.</dd>
+<% end %>

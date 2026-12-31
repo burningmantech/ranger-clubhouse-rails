@@ -1,0 +1,34 @@
+<%# /me/tickets/lsd — Late Season Directed (LSD) items order page. %>
+<% info = @ticketing_info %>
+
+<%= hero_panel icon: "ticket", heading_level: :h1, id: "lsd-header",
+               back_to: ["Tickets & Stuff", me_tickets_path],
+               title: "Late Season Directed (LSD) Items",
+               description: "Choose which LSD items you want and how they reach you." %>
+
+<%= render "me/tickets/deadline_strip", info: %>
+
+<% unless @presenter.finished? %>
+  <%= ui_callout_box :secondary, icon: "ticket", icon_type: :solid, accent: true do %>
+    Your Ranger ticket and passes are a separate order.
+    <%= link_to "Go to Tickets and Vehicle Passes", me_tickets_path, class: "link link-primary font-semibold" %>
+  <% end %>
+<% end %>
+
+<%= render "me/tickets/rail",
+           steps: @lsd_steps,
+           order: @lsd_order,
+           presenter: @presenter,
+           package: @ticket_package,
+           info:,
+           person: current_user,
+           step_prefix: "me/tickets/lsd_steps",
+           rail_label: "Your LSD choices",
+           total_label: "LSD Total",
+           pay_by: info.lsd_paid_by,
+           finish_label: "Confirm LSD Items",
+           finish_url: me_tickets_lsd_finish_path,
+           finish_method: :post,
+           lsd: true %>
+
+<%= render "me/tickets/faqs_section", person: current_user %>

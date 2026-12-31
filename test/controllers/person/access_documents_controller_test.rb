@@ -137,6 +137,20 @@ class Person::AccessDocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_match @ticketing_admin.callsign, response.body
   end
 
+  test "saving a claimed Gift Vehicle Pass with postal delivery stores Will Call" do
+    document = access_document(:ar_vp_gift)
+
+    patch person_access_document_path(@target, document), params: {
+      access_document: {
+        status: AccessDocument::CLAIMED,
+        delivery_method: AccessDocument::DELIVERY_POSTAL
+      }
+    }
+
+    assert_redirected_to person_tickets_provisions_path(@target)
+    assert_equal AccessDocument::DELIVERY_WILL_CALL, document.reload.delivery_method
+  end
+
   test "user without the ticketing role cannot update" do
     sign_in_as(@viewer)
     document = access_document(:ar_spt)

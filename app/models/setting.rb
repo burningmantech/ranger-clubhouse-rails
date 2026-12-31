@@ -95,6 +95,8 @@ class Setting < ApplicationRecord
   TAS_DEFAULT_SOSAP_DATE = "TAS_DefaultSOSAPDate"
   TAS_DEFAULT_SAP_DATE = "TAS_DefaultSAPDate"
   TAS_LSD_PAY_BY_DATE_TIME = "TAS_LSD_PayByDateTime"
+  TAS_LSD_TICKET_COST = "TAS_LSD_Ticket_Cost"
+  TAS_LSD_VEHICLE_PASS_COST = "TAS_LSD_Vehicle_Pass_Cost"
   TAS_PAY_BY_DATE_TIME = "TAS_PayByDateTime"
   TAS_PICKUP_LOCATIONS = "TAS_Pickup_Locations"
   TAS_SPECIAL_PRICE_VEHICLE_PASS_COST = "TAS_Special_Price_Vehicle_Pass_Cost"
@@ -549,6 +551,16 @@ class Setting < ApplicationRecord
     TAS_LSD_PAY_BY_DATE_TIME => {
       description: "The date and time LSD items have to be paid for. Shown on various banners.",
       type: TYPE_DATETIME,
+      group: :ticketing
+    },
+    TAS_LSD_TICKET_COST => {
+      description: "LSD Ticket cost in dollars. (cents not supported)",
+      type: TYPE_INTEGER,
+      group: :ticketing
+    },
+    TAS_LSD_VEHICLE_PASS_COST => {
+      description: "LSD Vehicle Pass cost in dollars. (cents not supported)",
+      type: TYPE_INTEGER,
       group: :ticketing
     },
     TAS_PAY_BY_DATE_TIME => {

@@ -1,0 +1,26 @@
+<%# /me/tickets/summary — check choices before confirming, and the saved summary after. %>
+<% confirmed = @presenter.finished? %>
+
+<% if confirmed %>
+  <%= hero_panel icon: "ticket", heading_level: :h1, id: "tickets-summary-header", back_to: :dashboard,
+                 title: "Your Ticketing Summary",
+                 description: "See what you claimed, what it costs, and what to do next." %>
+<% else %>
+  <%= hero_panel icon: "ticket", heading_level: :h1, id: "tickets-summary-header",
+                 back_to: ["Tickets & Stuff", me_tickets_path],
+                 title: "Check Your Choices",
+                 description: "One last look before you confirm." %>
+<% end %>
+
+<%= render "me/tickets/summary",
+           presenter: @presenter,
+           package: @ticket_package,
+           info: @ticketing_info,
+           person: current_user,
+           ticket_steps: @ticket_steps,
+           ticket_order: @ticket_order,
+           lsd_steps: @lsd_steps,
+           lsd_order: @lsd_order,
+           mode: :member %>
+
+<%= render "me/tickets/faqs_section", person: current_user %>

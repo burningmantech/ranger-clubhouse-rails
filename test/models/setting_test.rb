@@ -199,4 +199,20 @@ class SettingTest < ActiveSupport::TestCase
     map_id = Setting.find!(Setting::GOOGLE_MAPS_MAP_ID)
     assert_includes map_id.description, "Map ID"
   end
+
+  test "TAS_LSD_Ticket_Cost and TAS_LSD_Vehicle_Pass_Cost are integer ticketing settings read by TicketingInfo" do
+    Setting.find!(Setting::TAS_LSD_TICKET_COST).update!(value: "575")
+    Setting.find!(Setting::TAS_LSD_VEHICLE_PASS_COST).update!(value: "150")
+
+    [Setting::TAS_LSD_TICKET_COST, Setting::TAS_LSD_VEHICLE_PASS_COST].each do |name|
+      setting = Setting.find!(name)
+      assert_equal Setting::TYPE_INTEGER, setting.type
+      assert_equal :ticketing, Setting::DESCRIPTIONS.fetch(name)[:group]
+      assert_includes setting.description, "cost in dollars. (cents not supported)"
+    end
+
+    info = TicketingInfo.new
+    assert_equal 575, info.lsd_cost
+    assert_equal 150, info.lsd_vp_cost
+  end
 end

@@ -1,0 +1,67 @@
+<%# locals: (presenter:, package:, info:, steps:, person:) %>
+<%
+  legal_name = "#{person.first_name} #{person.last_name}"
+  question = if presenter.using_vehicle_pass?
+               "How will your ticket and Vehicle Pass reach you?"
+             else
+               "How will your ticket reach you?"
+             end
+%>
+
+<% if presenter.ticket.nil? %>
+  <%= ticket_step_question "How will your ticket reach you?" %>
+  <%= ticket_step_box do %>
+    <% if presenter.all_tickets_banked? %>
+      Your ticket is banked, so there is nothing to deliver.
+    <% else %>
+      Choose what to do with your ticket first.
+    <% end %>
+  <% end %>
+  <div class="mt-3">
+    <%= button_link "Go to Event Ticket", :secondary, me_tickets_path(step: "ticket"),
+                    icon: "ticket", icon_type: :solid, data: { turbo_action: "replace" } %>
+  </div>
+
+<% elsif presenter.using_staff_credential? %>
+  <%= ticket_step_question question %>
+  <%= ticket_step_box do %>
+    <strong><%= presenter.using_vehicle_pass? ? "Your Staff Credential and Vehicle Pass are" : "Your Staff Credential is" %> picked up at Will Call.</strong>
+    This is set for you. There is nothing to choose.
+  <% end %>
+
+  <%= ticket_step_help do %>
+    <dt>Where do I pick it up?</dt>
+    <dd>
+      <% if (sc_rule = entry_rule(presenter.ticket)) %>
+        <p>At Staff Credentialing, <%= sc_rule %>. It is under your legal name, <%= legal_name %>.</p>
+      <% else %>
+        <p class="text-error"><%= fa_icon "triangle-exclamation", :solid, class: "icon-error", end: 1 %><strong>We don't have your pickup date on file. Contact the Ranger Ticketing Team.</strong></p>
+      <% end %>
+      <% if info.pickup_locations.present? %>
+        <div class="mt-1"><%= nl2br info.pickup_locations %></div>
+      <% else %>
+        <div class="mt-1">
+          <p class="text-error"><%= fa_icon "triangle-exclamation", :solid, class: "icon-error", end: 1 %><strong>Pickup locations aren't set yet. Contact the Ranger Ticketing Team.</strong></p>
+        </div>
+      <% end %>
+    </dd>
+    <dt>Can it be mailed?</dt>
+    <dd>No. A Staff Credential and its Vehicle Pass are always picked up.</dd>
+  <% end %>
+
+<% else %>
+  <%= ticket_step_question question %>
+
+  <%= render "me/tickets/delivery_choices",
+             url: me_tickets_delivery_path,
+             selected_method: presenter.ticket.delivery_method,
+             info:,
+             legal_name: %>
+
+  <%= ticket_step_help do %>
+    <dt>Worried about mail delays?</dt>
+    <dd>Pick Will Call. Your ticket waits for you at the Box Office.</dd>
+    <dt>Is mail charged twice?</dt>
+    <dd>No. One charge covers your ticket and Vehicle Pass.</dd>
+  <% end %>
+<% end %>

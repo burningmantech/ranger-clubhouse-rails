@@ -1,0 +1,86 @@
+<%# locals: (title:, order:, pay_by:, empty_change_url:, change_url:, show_change: true, closed: false, note: nil) %>
+<%= ui_section title, icon: "clipboard-check", icon_type: :solid do %>
+  <% if order.lines.empty? %>
+    <p>
+      <%= note.presence || "You claimed nothing here." %> There is nothing to pay.
+      <% if show_change && empty_change_url %>
+        <%= link_to empty_change_url, class: "link link-primary tap-target-link" do %>
+          Change<span class="sr-only"> <%= title %></span>
+        <% end %>
+      <% end %>
+    </p>
+  <% else %>
+    <% if note.present? %>
+      <p class="font-semibold mb-3"><%= fa_icon "circle-minus", :solid, class: "text-stone-icon", end: 2 %><%= note %></p>
+    <% end %>
+    <%= ui_table full_width: true do |t| %>
+      <%= t.header do %>
+        <%= t.heading "Item" %>
+        <%= t.heading "How You Get It" %>
+        <%= t.heading "Price", right: true %>
+        <% if show_change %>
+          <%= t.heading { tag.span("Change", class: "sr-only") } %>
+        <% end %>
+      <% end %>
+      <%= t.body do %>
+        <% order.lines.each do |line| %>
+          <%= t.row do %>
+            <%= t.row_header data: { label: nil } do %>
+              <span class="flex items-start gap-2">
+                <%= fa_icon line.icon, :solid, class: "text-stone-icon mt-0.5 shrink-0" %>
+                <span class="min-w-0">
+                  <span class="block font-semibold text-heading"><%= line.name %></span>
+                  <% if line.document && (line.document.staff_credential? || line.document.type == AccessDocument::SAP || line.document.type == AccessDocument::SAPSO) %>
+                    <% if (rule = entry_rule(line.document)) %>
+                      <span class="block font-normal">Enter <%= rule %></span>
+                    <% end %>
+                  <% end %>
+                </span>
+              </span>
+            <% end %>
+            <%= t.cell do %>
+              <% if closed && line.document&.delivery_none? %>
+                <span class="text-error font-semibold"><%= fa_icon "triangle-exclamation", :solid, class: "icon-error", end: 1 %>Not chosen. Contact the Ranger Ticketing Team.</span>
+              <% else %>
+                <%= line.delivery %>
+              <% end %>
+            <% end %>
+            <%= t.cell right: true, class: "font-semibold whitespace-nowrap" do %>
+              <% if line.price.nil? %>
+                Price to come
+              <% elsif line.price.zero? %>
+                Free
+              <% else %>
+                <%= dollars(line.price) %>
+              <% end %>
+            <% end %>
+            <% if show_change %>
+              <%= t.cell right: true, data: { label: nil } do %>
+                <%= link_to change_url.call(line), class: "link link-primary tap-target-link" do %>
+                  Change<span class="sr-only"> <%= line.name %></span>
+                <% end %>
+              <% end %>
+            <% end %>
+          <% end %>
+        <% end %>
+
+        <%= t.row state: :total do %>
+          <%= t.row_header "Total", data: { label: nil } %>
+          <%= t.cell data: { label: nil } do %>
+            <% if order.total&.zero? %>
+              Nothing to pay
+            <% elsif pay_by.present? %>
+              Pay by <%= full_datetime_format(pay_by) %>
+            <% end %>
+          <% end %>
+          <%= t.cell right: true, class: "whitespace-nowrap", data: { label: nil } do %>
+            <%= order.total.nil? ? "Price to come" : dollars(order.total) %>
+          <% end %>
+          <% if show_change %>
+            <%= t.cell "", data: { label: nil }, class: "hidden lg:table-cell" %>
+          <% end %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

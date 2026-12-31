@@ -159,7 +159,7 @@ class Provision < ApplicationRecord
     #   is_allocated: true for allocated only, false for earned only
     #
     def find_for_query(query)
-      scope = order(:type, :source_year).includes(:asset_group)
+      scope = order(:type, :source_year, :id).includes(:asset_group)
 
       status = query[:status]
       person_id = query[:person_id]
@@ -251,6 +251,7 @@ class Provision < ApplicationRecord
           where(person_id: allocated_person_ids, status: BANKED)
         )
         .where.not(type: EVENT_ONLY_TYPES)
+        .order(:id)
     end
 
     # Build a package summary from provisions

@@ -1,0 +1,20 @@
+<%# locals: (title:, icon:, items:, show_change: true) %>
+<%= ui_section title, icon:, icon_type: :solid do %>
+  <ul class="divide-y divide-line">
+    <% items.each do |item| %>
+      <li class="flex items-center justify-between gap-3 py-1.5">
+        <span>
+          <span class="font-semibold text-heading"><%= item[:name] %></span>
+          <% if item[:detail].present? %>
+            <span class="text-stone-muted"><%= item[:detail] %></span>
+          <% end %>
+        </span>
+        <% if show_change && item[:url].present? %>
+          <%= link_to item[:url], class: "link link-primary tap-target-link shrink-0" do %>
+            Change<span class="sr-only"> <%= item[:name] %></span>
+          <% end %>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+<% end %>

@@ -1,0 +1,63 @@
+<%# locals: (presenter:, package:, info:, steps:, person:) %>
+<% gifts = package.gift_items %>
+
+<%= ticket_step_question "Do you want your Gift Ticket, and how will it reach you?" %>
+
+<% gifts.each_with_index do |gift, idx| %>
+  <% group_label_id = gifts.many? ? "gift-heading-#{gift.id}" : "ticket-question" %>
+  <% if gifts.many? %>
+    <h4 id="<%= group_label_id %>" class="heading-title text-heading <%= "mt-4 " if idx.positive? %>mb-2">
+      Gift Ticket <%= idx + 1 %> of <%= gifts.size %>
+    </h4>
+  <% end %>
+
+  <% if gift.status == AccessDocument::CLAIMED || gift.is_qualified? %>
+    <%= ui_choice_group labelled_by: group_label_id do %>
+      <%= ui_choice_card "Claim: Will Call Pickup", me_tickets_delivery_path,
+                         params: { delivery_method: AccessDocument::DELIVERY_WILL_CALL, document_id: gift.id, step: "gift" },
+                         price: "Free",
+                         selected: gift.is_using? && gift.delivery_will_call?,
+                         id: "choice-gift-#{gift.id}-will-call" do %>
+        <span class="block">Pick up at the Box Office.</span>
+      <% end %>
+
+      <%= ui_choice_card "Claim: USPS Standard Mail", me_tickets_delivery_path,
+                         params: { delivery_method: AccessDocument::DELIVERY_POSTAL, document_id: gift.id, step: "gift" },
+                         price: "Free",
+                         selected: gift.is_using? && gift.delivery_postal?,
+                         id: "choice-gift-#{gift.id}-postal" do %>
+        <span class="block">Mailed to you at no cost.</span>
+      <% end %>
+
+      <%= ui_choice_card "Claim: USPS Priority Mail", me_tickets_delivery_path,
+                         params: { delivery_method: AccessDocument::DELIVERY_PRIORITY, document_id: gift.id, step: "gift" },
+                         price: "Free",
+                         selected: gift.is_using? && gift.delivery_priority?,
+                         id: "choice-gift-#{gift.id}-priority" do %>
+        <span class="block">Mailed to you at no cost.</span>
+      <% end %>
+
+      <%= ui_choice_card(gift.is_using? ? "Release Gift Ticket" : "No Gift Ticket",
+                         me_tickets_document_status_path(gift),
+                         params: { status: AccessDocument::QUALIFIED, step: "gift" },
+                         selected: gift.declined?,
+                         id: "choice-gift-#{gift.id}-none") do %>
+        <span class="block"><%= gift.is_using? ? "You can claim it again until ticketing closes." : "You can still claim it until ticketing closes." %></span>
+      <% end %>
+    <% end %>
+  <% else %>
+    <%= render "me/tickets/contact_ticketing",
+               message: "Your #{gift.type_label} is in a state you can't change from here." %>
+  <% end %>
+<% end %>
+
+<div class="mt-3">
+  <%= render "me/tickets/ticket_gift_conditions" %>
+</div>
+
+<%= ticket_step_help do %>
+  <dt>Is it separate from my ticket?</dt>
+  <dd>Yes. It has its own delivery, and it ships free.</dd>
+  <dt>Can I save it for later?</dt>
+  <dd>No. It is only good for the upcoming event.</dd>
+<% end %>

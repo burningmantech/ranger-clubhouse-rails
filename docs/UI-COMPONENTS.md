@@ -1742,6 +1742,49 @@ sidebar_item(title, url, active: nil, active_prefix: false, theme: "me", root: f
 
 ---
 
+### ui_task_rail_link & task_state_icon
+
+**File:** `app/helpers/ui_components/task_rail_helper.rb`
+
+Shared row link and state icons for a Task Rail (used by HQ › Shift Check In/Out and Me › Tickets & Stuff). Reuses `.review-line` for the selected row highlight.
+
+```ruby
+ui_task_rail_link(task, url, current:, state: task.state, **options)
+task_state_icon(state)
+```
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `task` | Object | required | Responds to `title`, `status`, and `state` |
+| `url` | String | required | Destination URL (navigated with `data-turbo-action="replace"`) |
+| `current:` | Boolean | required | Marks the active row with `aria-current="true"` |
+| `state:` | Symbol | `task.state` | Icon state override (`:done`, `:next`, `:needed`, `:open`, `:none`, `:later`) |
+
+---
+
+### ui_choice_card
+
+**File:** `app/helpers/ui_components/choice_card_helper.rb`
+**Styles:** `app/assets/stylesheets/components/choice-card.css`
+
+A radio-style choice rendered as a full-width card button (`button_to`) that submits in place via Turbo `replace`. Cards sit inside a `role="group"` labelled by the step's question.
+
+```ruby
+ui_choice_card(title, url, params: {}, price: nil, selected: false, id:, confirm: nil) { ... }
+```
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `title` | String | required | Card heading (`heading-title`) |
+| `url` | String | required | Submission URL |
+| `params:` | Hash | `{}` | Hidden form parameters submitted with the button |
+| `price:` | String | `nil` | Optional price label aligned at the end of the title row |
+| `selected:` | Boolean | `false` | Marks the card with `choice-card-on`, `aria-pressed="true"`, and a solid primary check |
+| `id:` | String | required | Stable DOM id so Stimulus can restore focus after a morph |
+| `confirm:` | String | `nil` | Optional `data-turbo-confirm` message |
+
+---
+
 ## Notifications
 
 ### ui_callout_box

@@ -14,11 +14,11 @@ module DashboardTasks
       return skip_task if facts.ticketing_period != "open" || !facts.ticketing_package
 
       tickets = TicketHelper.build_tickets(facts)
-      if tickets.qualified_count > 0 || tickets.not_finished
+      if tickets.qualified_count > 0 || tickets.not_finished || tickets.lsd_waiting
         action_needed(
           partial: "dashboard_tickets",
           immediate: true,
-          payload: DashboardTaskResult::Payload.new(tickets:)
+          payload: DashboardTaskResult::Payload.new(tickets:, ticketing_open: true)
         )
       else
         completed(

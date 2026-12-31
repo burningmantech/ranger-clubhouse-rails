@@ -25,12 +25,12 @@
                      width: "w-full sm:w-32" } %>
     <% end %>
     <%= ui_callout_box :info do %>
-      Gift, LSD, vehicle pass, and SAP items always expire after the event. Qualified LSD items are saved as claimed
+      Gift, LSD, vehicle pass, and SAP items always expire after the event.
     <% end %>
 
     <%= f.select :delivery_method, TicketsProvisionsHelper::DELIVERY_METHOD_OPTIONS,
                  { label: "Delivery Method",
-                   help_text: "SAPs always emailed. SCs are always Will Call",
+                   help_text: "SAPs are always emailed. Staff Credentials and Gift Vehicle Passes are always Will Call.",
                    width: "w-full sm:w-56" } %>
   <% end %>
 

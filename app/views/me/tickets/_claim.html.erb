@@ -1,0 +1,34 @@
+<%# locals: () %>
+<%
+  info = @ticketing_info
+  finish_label = @presenter.finished? ? "Back to Summary" : "Review and Confirm"
+%>
+
+<%= hero_panel icon: "ticket", heading_level: :h1, id: "tickets-header", back_to: :dashboard,
+               title: "Tickets & Stuff",
+               description: "Choose what to do with your ticket, passes, and provisions." %>
+
+<%= render "me/tickets/deadline_strip", info: %>
+
+<% if @ticket_package.lsd_items.any? && !@presenter.lsd_finished? %>
+  <%= ui_callout_box :secondary, icon: "ticket", icon_type: :solid, accent: true do %>
+    You also have Late Season Directed (LSD) items. They are a separate order.
+    <%= link_to "Go to LSD Items", me_tickets_lsd_path, class: "link link-primary font-semibold" %>
+  <% end %>
+<% end %>
+
+<%= render "me/tickets/rail",
+           steps: @ticket_steps,
+           order: @ticket_order,
+           presenter: @presenter,
+           package: @ticket_package,
+           info:,
+           person: current_user,
+           step_prefix: "me/tickets/steps",
+           rail_label: "Your ticketing choices",
+           total_label: "Total",
+           pay_by: info.paid_by,
+           finish_label:,
+           finish_url: me_tickets_summary_path %>
+
+<%= render "me/tickets/faqs_section", person: current_user %>

@@ -65,14 +65,32 @@ module DashboardFactsFactory
   end
 
   # An access document fake responding to every predicate TicketHelper.build_tickets
-  # reads, plus the +type+/+name+/+type_label+ the _dashboard_tickets partial renders.
+  # and TicketOverviewPresenter read, plus the +type+/+name+/+type_label+ the
+  # _dashboard_tickets partial renders.
   def access_doc(using: false, regular: false, banked: false, qualified: false,
-                 type: AccessDocument::STAFF_CREDENTIAL, name: nil, type_label: "Ticket")
+                 type: AccessDocument::STAFF_CREDENTIAL, name: nil, type_label: "Ticket",
+                 delivery_method: AccessDocument::DELIVERY_WILL_CALL)
+    status = if using
+               AccessDocument::CLAIMED
+             elsif banked
+               AccessDocument::BANKED
+             elsif qualified
+               AccessDocument::QUALIFIED
+             else
+               AccessDocument::CANCELLED
+             end
     OpenStruct.new(
       is_using?: using,
       regular_ticket?: regular,
+      staff_credential?: type == AccessDocument::STAFF_CREDENTIAL,
+      using_vehicle_pass?: using && [AccessDocument::VEHICLE_PASS_SP, AccessDocument::VEHICLE_PASS_GIFT].include?(type),
+      available?: using || qualified,
       is_banked?: banked,
       is_qualified?: qualified,
+      delivery_none?: delivery_method == AccessDocument::DELIVERY_NONE,
+      delivery_method:,
+      delivery_method_label: delivery_method,
+      status:,
       type:,
       name:,
       type_label:
@@ -84,17 +102,23 @@ module DashboardFactsFactory
   # so TicketingOpen resolves to COMPLETED and the partial exercises its claimed branch.
   def ticketing_package(
     access_documents: [access_doc(using: true, regular: true, type_label: "Setup Access Pass")],
-    gift_items: [], lsd_items: [], provisions_banked: true, provision_records: [],
-    started_at: Time.utc(2026, 6, 1), finished_at: Time.utc(2026, 6, 2)
+    gift_items: [], lsd_items: [], provisions: nil, provisions_bankable: true,
+    provisions_banked: true, provision_records: [], shift_radios: 0, radio_groups: [],
+    started_at: Time.utc(2026, 6, 1), finished_at: Time.utc(2026, 6, 2), lsd_finished_at: nil
   )
     OpenStruct.new(
       access_documents:,
       gift_items:,
       lsd_items:,
+      provisions:,
+      provisions_bankable:,
       provisions_banked:,
       provision_records:,
+      shift_radios:,
+      radio_groups:,
       started_at:,
-      finished_at:
+      finished_at:,
+      lsd_finished_at:
     )
   end
 

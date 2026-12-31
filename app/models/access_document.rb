@@ -37,10 +37,6 @@ class AccessDocument < ApplicationRecord
   SPECIAL_TICKET_TYPES = [GIFT, LSD].freeze
   SPECIAL_VP_TYPES = [VEHICLE_PASS_LSD].freeze
 
-  DELIVERABLE_TYPES = [
-    GIFT, LSD, SPT, STAFF_CREDENTIAL, VEHICLE_PASS_GIFT, VEHICLE_PASS_SP
-  ].freeze
-
   HAS_ACCESS_DATE_TYPES = [STAFF_CREDENTIAL, SAP, SAPSO].freeze
 
   EXPIRE_THIS_YEAR_TYPES = [
@@ -100,6 +96,7 @@ class AccessDocument < ApplicationRecord
   before_save :set_created_at_if_blank
   before_save :set_expiry_date_for_expire_this_year
   before_save :set_delivery_method_by_type
+  before_save :clear_declined_unless_qualified
   before_save :clear_name_for_non_name_types
   before_save :clear_access_date_for_non_access_date_types
   before_save :prepend_additional_comments
@@ -162,16 +159,8 @@ class AccessDocument < ApplicationRecord
         scope = scope.includes(:person)
         scope.sort_by { |row| row.person&.callsign&.downcase || "" }
       else
-        scope.order(:source_year)
+        scope.order(:source_year, :id)
       end
-    end
-
-    # Check if no available tickets exist -- must have an unbanked ticket.
-    def no_available_tickets?(person_id)
-      where(person_id: person_id)
-        .where(type: REGULAR_TICKET_TYPES)
-        .where(status: AVAILABLE_STATUSES)
-        .none?
     end
 
     # Did the person claim a ticket or a SAP?
@@ -182,11 +171,12 @@ class AccessDocument < ApplicationRecord
         .exists?
     end
 
-    # Find all available (qualified, claimed, banked) deliverables for a person
-    def find_all_available_deliverables_for_person(person_id)
-      where(person_id: person_id)
-        .where(type: DELIVERABLE_TYPES)
-        .where(status: [QUALIFIED, CLAIMED, BANKED])
+    # Can this person enter early themselves? SAPs for significant others depend on it.
+    def early_entry?(person_id)
+      where(person_id:)
+        .where(type: [STAFF_CREDENTIAL, SAP])
+        .where(status: [CLAIMED, SUBMITTED])
+        .exists?
     end
 
     # Find a candidate SAP for a person
@@ -454,13 +444,19 @@ class AccessDocument < ApplicationRecord
       self.delivery_method = DELIVERY_EMAIL
     when STAFF_CREDENTIAL
       self.delivery_method = DELIVERY_WILL_CALL
-    when GIFT, VEHICLE_PASS_GIFT
+    when VEHICLE_PASS_GIFT
+      if is_using?
+        self.delivery_method = DELIVERY_WILL_CALL
+      elsif status == QUALIFIED
+        self.delivery_method = DELIVERY_NONE
+      end
+    when VEHICLE_PASS_SP, GIFT, LSD, VEHICLE_PASS_LSD
       self.delivery_method = DELIVERY_NONE if status == QUALIFIED
-    when LSD, VEHICLE_PASS_LSD
-      # LSD items are uploaded to the Clubhouse AFTER the recipient has stated they want the goodies.
-      # End-users are only told about the items and not given an opportunity to decline.
-      self.status = CLAIMED if status == QUALIFIED
     end
+  end
+
+  def clear_declined_unless_qualified
+    self.declined = false unless is_qualified?
   end
 
   def clear_name_for_non_name_types

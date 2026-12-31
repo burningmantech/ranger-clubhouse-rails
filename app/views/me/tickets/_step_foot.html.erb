@@ -1,0 +1,30 @@
+<%# locals: (steps:, finish_label:, finish_url:, finish_method: :get, lsd: false) %>
+<%
+  current = steps.current
+  following = steps.following
+  step_url = ->(key) { lsd ? me_tickets_lsd_path(step: key) : me_tickets_path(step: key) }
+  finish_opts = { icon: "check", icon_type: :solid, disabled: steps.missing.any? }
+  finish_opts[:method] = finish_method if finish_method != :get
+  next_for_needed = following || steps.list[steps.position]
+%>
+
+<% if current.state == :needed %>
+  <% if next_for_needed %>
+    <%= button_link "Next: #{next_for_needed.title}", :primary, step_url.call(next_for_needed.key),
+                    icon: "arrow-right", icon_type: :solid, disabled: true %>
+  <% else %>
+    <%= button_link finish_label, :primary, finish_url, **finish_opts.merge(disabled: true) %>
+  <% end %>
+  <span class="text-stone-muted">Choose one to go on.</span>
+<% elsif following.nil? %>
+  <%= button_link finish_label, :primary, finish_url, **finish_opts %>
+  <span class="text-stone-muted"><%= fa_icon "check", :solid, end: 1 %>Saved as you go.</span>
+<% elsif current.state == :open %>
+  <%= button_link "Skip to #{following.title}", :secondary, step_url.call(following.key),
+                  icon: "arrow-right", icon_type: :solid, data: { turbo_action: "replace" } %>
+  <span class="text-stone-muted"><%= fa_icon "check", :solid, end: 1 %>Saved as you go.</span>
+<% else %>
+  <%= button_link "Next: #{following.title}", :primary, step_url.call(following.key),
+                  icon: "arrow-right", icon_type: :solid, data: { turbo_action: "replace" } %>
+  <span class="text-stone-muted"><%= fa_icon "check", :solid, end: 1 %>Saved as you go.</span>
+<% end %>

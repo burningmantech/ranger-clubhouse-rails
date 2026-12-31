@@ -1,16 +1,11 @@
-<%# locals: (step:,facts:) %>
+<%# locals: (step:, facts:) %>
 <% tickets = step.payload.tickets %>
 <div class="mt-1">
   <% if tickets.not_finished %>
-    <p class="text-error font-bold"><%= fa_icon "triangle-exclamation", :solid, class: "icon-error" %>
-      Ticketing incomplete!</p>
-    <p class="text-base">Finish all steps or you may not attend.</p>
-  <% elsif tickets.no_address %>
-    <p class="text-error font-bold"><%= fa_icon "location-dot", :solid, class: "icon-error" %> Need delivery
-      address!</p>
+    <p class="text-error font-bold"><%= fa_icon "triangle-exclamation", :solid, class: "icon-error", end: 1 %>Your ticketing is not finished.</p>
+    <p class="text-base">Confirm your choices, or you may not be able to attend.</p>
   <% elsif tickets.qualified_count > 0 %>
-    <p class="text-error font-bold"><%= fa_icon "ticket", :solid, class: "icon-error" %> Items unclaimed or
-      not banked.</p>
+    <p class="text-error font-bold"><%= fa_icon "ticket", :solid, class: "icon-error", end: 1 %>Items unclaimed or not banked.</p>
   <% elsif tickets.claimed.present? %>
     <p><b><%= pluralize(tickets.claimed.length, "item") %> claimed:</b></p>
     <ul class="list-bulleted">
@@ -26,9 +21,13 @@
         </li>
       <% end %>
     </ul>
-  <% else %>
-    <p class="text-error font-semibold"><%= fa_icon "ticket", :solid, class: "icon-error" %> No tickets
-      claimed yet.</p>
+  <% elsif !(tickets.lsd_waiting && step.payload.ticketing_open) %>
+    <p class="text-error font-semibold"><%= fa_icon "ticket", :solid, class: "icon-error", end: 1 %>No tickets claimed yet.</p>
+  <% end %>
+
+  <% if tickets.lsd_waiting && step.payload.ticketing_open %>
+    <p class="mt-2 font-semibold text-warning"><%= fa_icon "ticket", :solid, class: "icon-warning", end: 1 %>LSD items are waiting for you.</p>
+    <%= link_to "Go To LSD Items", me_tickets_lsd_path, class: "tap-target-link" %>
   <% end %>
 
   <% if tickets.provision_items.present? %>
@@ -42,8 +41,7 @@
 </div>
 
 <% if tickets.banked_count > 0 %>
-  <p class="mt-2 text-sm text-stone-muted"><%= fa_icon "bank", :solid %> <%= pluralize(tickets.banked_count, "item") %>
-    banked.</p>
+  <p class="mt-2 text-sm text-stone-muted"><%= fa_icon "bank", :solid, end: 1 %><%= pluralize(tickets.banked_count, "item") %> banked.</p>
 <% end %>
 
 <div class="mt-2">
@@ -54,4 +52,3 @@
   <% end %>
 </div>
 <%= link_to "Go To Tickets & Stuff", me_tickets_path, class: "tap-target-link" %>
-

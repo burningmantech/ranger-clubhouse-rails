@@ -31,17 +31,6 @@ module HqHelper
 
   # --- Task Rail helpers ---------------------------------------------------
 
-  # State icon on a Task Rail line; :next marks the desk's next_key with the arrow.
-  def hq_task_state_icon(state)
-    case state
-    when :done then fa_icon("circle-check", :solid, class: "icon-success", label: "Done")
-    when :next then fa_icon("arrow-right", :solid, class: "text-primary", label: "Next")
-    when :open then fa_icon("circle", :regular, class: "text-body", label: "To do")
-    when :none then fa_icon("circle-minus", :solid, class: "text-stone-icon", label: "Nothing to do")
-    else fa_icon("clock", :regular, class: "text-stone-icon", label: "Later")
-    end
-  end
-
   # The position choice on the Shift panels, as wide as its longest title.
   # appearance-none: Chrome's customizable select, which daisyUI turns on, is
   # only as wide as the option picked, so it would grow and shrink with it.

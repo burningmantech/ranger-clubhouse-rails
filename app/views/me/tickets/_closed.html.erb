@@ -1,8 +1,7 @@
-<%# Ticketing period: CLOSED. Ported from port/components/ticketing-closed.hbs plus %>
-<%# the full claimed detail from port/components/ticket-overview.hbs.                 %>
+<%# locals: (person:) %>
 <% if person.is_applicant? %>
-  <%# An applicant's SAP comes with a training sign-up: no In-Person Training %>
-  <%# signed up for or passed this year means no SAP.                          %>
+  <%# An applicant's SAP comes with a training sign-up: no In-Person Training
+      signed up for or passed this year means no SAP. %>
   <%
     training = Training.retrieve_education(person.id, Position.find(Position::TRAINING), Current.year)
     sap_eligible = [Training::PASS, Training::PENDING].include?(training.status)
@@ -48,34 +47,33 @@
     <% end %>
   <% end %>
 <% else %>
-  <% presenter = TicketOverviewPresenter.new(@ticket_package, @ticketing_info) %>
+  <%
+    presenter = TicketOverviewPresenter.new(@ticket_package, @ticketing_info)
+    ticket_steps = TicketSteps.new(presenter)
+    ticket_order = TicketOrder.new(presenter)
+    if @ticket_package.lsd_items.any?
+      lsd_steps = LsdSteps.new(presenter)
+      lsd_order = TicketOrder.lsd(presenter)
+    end
+  %>
 
   <%= ui_callout_box :warning, icon: "lock", accent: true, title: "Ranger Ticketing Is Closed" do %>
-    <strong>You can't make changes here anymore.</strong> Your claimed items will be submitted to Burning Man Ticketing. Here's what's on file:
-  <% end %>
-
-  <% if presenter.has_entry_date_restrictions? %>
-    <%= ui_callout_box :error, accent: true, title: "Entry Date Restriction" do %>
-      <strong>Do not enter the event before <%= full_datetime_format(presenter.earliest_entry_date) %>.</strong>
-      You will be turned away if you arrive early. No exceptions.
-    <% end %>
-  <% end %>
-
-  <% if presenter.has_paid_items? %>
-    <%= ui_callout_box :info, icon: "credit-card", title: "Payment Required" do %>
-      <% if presenter.pricing_summary %>
-        <div class="mb-2">
-          <% presenter.pricing_summary.each do |item| %>
-            <div><strong><%= item[:label] %>:</strong> <%= dollars(item[:cost]) %></div>
-          <% end %>
-          <div class="mt-2 pt-2 border-t border-line"><strong>Total:</strong> <%= dollars(presenter.total_cost) %></div>
-        </div>
-      <% end %>
-      <p class="text-body">
+    <p><strong>You can't make changes here anymore.</strong> Your claimed tickets and passes will be submitted to Burning Man Ticketing.</p>
+    <% if @ticketing_info.ticket_vendor_name.present? %>
+      <p class="mt-1">
         Handled through <strong><%= @ticketing_info.ticket_vendor_name %></strong>, not the Clubhouse. Watch for an email from <%= @ticketing_info.ticket_vendor_email %>.
       </p>
     <% end %>
   <% end %>
 
-  <%= render "me/tickets/claimed_overview", presenter:, person: %>
+  <%= render "me/tickets/summary",
+             presenter:,
+             package: @ticket_package,
+             info: @ticketing_info,
+             person:,
+             ticket_steps:,
+             ticket_order:,
+             lsd_steps:,
+             lsd_order:,
+             mode: :closed %>
 <% end %>

@@ -12,6 +12,7 @@ class TicketAndProvisionsPackage
               :period,
               :started_at,
               :finished_at,
+              :lsd_finished_at,
               :visited_at,
               :provision_records,
               :provisions,
@@ -52,6 +53,7 @@ class TicketAndProvisionsPackage
     @period = Setting.get_value(Setting::TICKETING_PERIOD)
     @started_at = person_event.ticketing_started_at
     @finished_at = person_event.ticketing_finished_at
+    @lsd_finished_at = person_event.ticketing_lsd_finished_at
     @visited_at = person_event.ticketing_last_visited_at
 
     build_provisions(person_id)
@@ -79,9 +81,15 @@ class TicketAndProvisionsPackage
   # @param person_id [Integer] The ID of the person
   # @return [void]
   def build_provisions(person_id)
-    @provision_records = Provision.retrieve_usable_for_person_ids([person_id])
+    @provision_records = Provision.retrieve_usable_for_person_ids([person_id]).to_a
+    # Fall back to banked rows only when nothing is usable this year, so the page matches what the badge export uses.
+    if @provision_records.empty?
+      @provision_records = Provision.bankable.where(person_id:, status: Provision::BANKED).order(:id).to_a
+      banked = @provision_records.any?
+    else
+      banked = false
+    end
 
-    have_banked = false
     meals_expire = nil
     showers_expire = nil
     radio_expires = nil
@@ -90,8 +98,6 @@ class TicketAndProvisionsPackage
     have_allocated = package.have_allocated
 
     @provision_records.each do |provision|
-      have_banked = true if provision.status == Provision::BANKED
-
       case provision.type
       when Provision::MEALS
         meals_expire = provision.expires_on
@@ -113,6 +119,6 @@ class TicketAndProvisionsPackage
     end
 
     @provisions_bankable = !have_allocated
-    @provisions_banked = have_banked
+    @provisions_banked = banked
   end
 end

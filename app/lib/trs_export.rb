@@ -369,14 +369,12 @@ module TrsExport
     # @return [String, nil] nil when a gift ticket has no usable method
     def delivery_for(document)
       case document.type
-      when AccessDocument::STAFF_CREDENTIAL
+      when AccessDocument::STAFF_CREDENTIAL, AccessDocument::VEHICLE_PASS_GIFT
         CREDENTIAL_PICKUP
       when AccessDocument::SAP, AccessDocument::SAPSO
         PRINT_AT_HOME
       when AccessDocument::SPT, AccessDocument::LSD, AccessDocument::VEHICLE_PASS_LSD, AccessDocument::VEHICLE_PASS_SP
         postal_delivery(document.delivery_method)
-      when AccessDocument::VEHICLE_PASS_GIFT
-        document.delivery_postal? || document.delivery_priority? ? USPS_STANDARD_FOR_GIFT : UPS
       when AccessDocument::GIFT
         case document.delivery_method
         when AccessDocument::DELIVERY_POSTAL then USPS_STANDARD_FOR_GIFT
@@ -397,9 +395,9 @@ module TrsExport
     end
 
     # Per-document problem lists: the shared access-date validation plus the
-    # delivery rules from upstream's for_delivery payload. A vehicle pass with
-    # no delivery method is fine when its holder also has a staff credential
-    # (claimed or submitted) -- the pass travels with the credential.
+    # delivery and pairing rules. A Gift Vehicle Pass requires a claimed or
+    # submitted Staff Credential (it is always Will Call); paid tickets, LSD
+    # items, and SP Vehicle Passes require a delivery method.
     #
     # @return [Hash{AccessDocument => Array<String>}]
     def errors_for(documents)
@@ -412,10 +410,10 @@ module TrsExport
         errors << problem if problem
 
         case document.type
-        when AccessDocument::SPT
+        when AccessDocument::SPT, AccessDocument::LSD, AccessDocument::VEHICLE_PASS_LSD, AccessDocument::VEHICLE_PASS_SP
           errors << "missing delivery method" if document.delivery_none?
-        when AccessDocument::VEHICLE_PASS_GIFT, AccessDocument::VEHICLE_PASS_SP
-          errors << "missing delivery method" if document.delivery_none? && !sc_holder_ids.include?(document.person_id)
+        when AccessDocument::VEHICLE_PASS_GIFT
+          errors << "no claimed Staff Credential" unless sc_holder_ids.include?(document.person_id)
         end
 
         errors

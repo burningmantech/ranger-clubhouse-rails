@@ -6,29 +6,28 @@ require "ostruct"
 class DashboardTasks::TicketingClosedTest < ActiveSupport::TestCase
   def facts(**overrides) = DashboardFacts.new(**overrides)
 
-  # An access document fake responding to the predicates TicketHelper.build_tickets calls.
-  def access_doc(using: false, regular: false, banked: false, qualified: false, type: "gift")
-    OpenStruct.new(
-      is_using?: using,
-      regular_ticket?: regular,
-      is_banked?: banked,
-      is_qualified?: qualified,
-      type:
-    )
+  def access_doc(type: AccessDocument::GIFT, status: AccessDocument::QUALIFIED,
+                 delivery_method: AccessDocument::DELIVERY_NONE)
+    AccessDocument.new(type:, status:, delivery_method:)
   end
 
-  # A ticketing_package fake matching the surface TicketHelper.build_tickets reads.
-  def package(access_documents: [], gift_items: [], lsd_items: [],
-              provisions_banked: false, provision_records: [],
-              started_at: nil, finished_at: nil)
+  def package(access_documents: [], gift_items: [], lsd_items: [], provisions: nil,
+              provisions_bankable: true, provisions_banked: false, provision_records: [],
+              shift_radios: 0, radio_groups: [], started_at: nil, finished_at: nil,
+              lsd_finished_at: nil)
     OpenStruct.new(
       access_documents:,
       gift_items:,
       lsd_items:,
+      provisions:,
+      provisions_bankable:,
       provisions_banked:,
       provision_records:,
+      shift_radios:,
+      radio_groups:,
       started_at:,
-      finished_at:
+      finished_at:,
+      lsd_finished_at:
     )
   end
 
@@ -49,17 +48,20 @@ class DashboardTasks::TicketingClosedTest < ActiveSupport::TestCase
   test "closed period with package is completed with tickets and ticketing_open false" do
     pkg = package(
       access_documents: [
-        access_doc(using: true, regular: true),          # claimed
-        access_doc(banked: true),                        # banked_count
-        access_doc(qualified: true, regular: true),      # qualified_count
-        access_doc(qualified: true, type: AccessDocument::SAP) # not_critical_count
+        access_doc(type: AccessDocument::SPT, status: AccessDocument::CLAIMED,
+                   delivery_method: AccessDocument::DELIVERY_WILL_CALL),
+        access_doc(type: AccessDocument::STAFF_CREDENTIAL, status: AccessDocument::BANKED),
+        access_doc(type: AccessDocument::SPT, status: AccessDocument::QUALIFIED)
       ],
-      gift_items: [access_doc(using: true)],
-      lsd_items: [access_doc(using: true)],
+      gift_items: [access_doc(type: AccessDocument::GIFT, status: AccessDocument::CLAIMED,
+                              delivery_method: AccessDocument::DELIVERY_POSTAL)],
+      lsd_items: [access_doc(type: AccessDocument::LSD, status: AccessDocument::CLAIMED,
+                             delivery_method: AccessDocument::DELIVERY_WILL_CALL)],
       provisions_banked: false,
       provision_records: [:p1, :p2],
       started_at: Time.utc(2026, 6, 1),
-      finished_at: nil
+      finished_at: nil,
+      lsd_finished_at: nil
     )
 
     result = DashboardTasks::TicketingClosed.check(
@@ -71,13 +73,13 @@ class DashboardTasks::TicketingClosedTest < ActiveSupport::TestCase
     assert_equal false, result.payload.ticketing_open
 
     tickets = result.payload.tickets
-    # 1 claimed access doc + 1 gift + 1 lsd = 3 claimed
+    # 1 claimed regular ticket + 1 gift + 1 lsd = 3 claimed
     assert_equal 3, tickets.claimed.length
     assert_equal 1, tickets.banked_count
     assert_equal 1, tickets.qualified_count
-    assert_equal 1, tickets.not_critical_count
     assert_equal [:p1, :p2], tickets.provision_items
     assert tickets.not_finished
+    assert tickets.lsd_waiting
   end
 
   test "title metadata" do

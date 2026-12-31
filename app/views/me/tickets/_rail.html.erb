@@ -1,0 +1,78 @@
+<%# locals: (steps:, order:, presenter:, package:, info:, person:, step_prefix:, rail_label:, total_label:, pay_by:, finish_label:, finish_url:, finish_method: :get, lsd: false) %>
+<%
+  step_url = ->(key) { lsd ? me_tickets_lsd_path(step: key) : me_tickets_path(step: key) }
+  finish_variant = if steps.missing.empty? && steps.list.none? { |s| s.state == :open } && steps.following
+                     :primary
+                   else
+                     :secondary
+                   end
+  total_btn_opts = { disabled: steps.missing.any?, class: "w-full" }
+  total_btn_opts[:method] = finish_method if finish_method != :get
+%>
+
+<div class="rail-grid mb-4"
+     data-controller="ticket-steps"
+     data-ticket-steps-step-value="<%= steps.current.key %>"
+     data-active-ignore>
+  <ol class="contents" aria-label="<%= rail_label %>">
+    <% steps.list.each do |step| %>
+      <% current = step.key == steps.current.key %>
+      <li class="contents">
+        <%= ui_task_rail_link step, step_url.call(step.key),
+                              current:,
+                              class: "rail-row",
+                              data: { step: step.key } %>
+        <% if current %>
+          <section class="rail-stage" aria-labelledby="ticket-stage-title">
+            <div class="rail-stage-head">
+              <h2 id="ticket-stage-title" class="heading-section text-heading max-lg:sr-only">
+                <%= fa_icon step.icon, :solid, class: "text-stone-icon", end: 2 %><%= step.title %>
+              </h2>
+              <span class="hidden lg:inline text-stone-muted whitespace-nowrap">
+                <%= steps.position %> of <%= steps.list.size %>
+              </span>
+            </div>
+            <div class="rail-stage-body">
+              <%= render "#{step_prefix}/#{step.key}",
+                         presenter:,
+                         package:,
+                         info:,
+                         steps:,
+                         person: %>
+            </div>
+            <div class="rail-stage-foot">
+              <%= render "me/tickets/step_foot",
+                         steps:,
+                         finish_label:,
+                         finish_url:,
+                         finish_method:,
+                         lsd: %>
+            </div>
+          </section>
+        <% end %>
+      </li>
+    <% end %>
+  </ol>
+
+  <div class="rail-total">
+    <div class="rail-total-head">
+      <span class="heading-title"><%= total_label %></span>
+      <span class="rail-total-amount">
+        <%= order.total.nil? ? "Price to come" : dollars(order.total) %>
+      </span>
+    </div>
+    <p class="rail-total-sub">
+      <% if order.total&.zero? %>
+        Nothing to pay so far
+      <% elsif pay_by.present? %>
+        Pay by <%= full_datetime_format(pay_by) %>
+      <% end %>
+    </p>
+    <% if steps.missing.any? %>
+      <p class="text-sm text-warning mb-2">
+        Still needed: <%= steps.missing.map(&:title).join(", ") %>.
+      </p>
+    <% end %>
+    <%= button_link finish_label, finish_variant, finish_url, **total_btn_opts %>
+  </div>
+</div>

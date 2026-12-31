@@ -1,0 +1,29 @@
+<%# locals: (url:, selected_method:, info:, legal_name:, step: "delivery", id_prefix: "choice-delivery") %>
+<%= ui_choice_group do %>
+  <%= ui_choice_card "Will Call Pickup", url,
+                     params: { delivery_method: AccessDocument::DELIVERY_WILL_CALL, step: },
+                     price: "Free",
+                     selected: selected_method == AccessDocument::DELIVERY_WILL_CALL,
+                     id: "#{id_prefix}-will-call" do %>
+    <span class="block">Pick up at the Box Office<%= " from #{wday_month_day_format(info.box_office_open_date)}" if info.box_office_open_date.present? %>.</span>
+    <span class="block">Held under your legal name, <%= legal_name %>.</span>
+  <% end %>
+
+  <%= ui_choice_card "USPS Standard Mail", url,
+                     params: { delivery_method: AccessDocument::DELIVERY_POSTAL, step: },
+                     price: info.mail_standard_price ? "+ #{dollars(info.mail_standard_price)}" : "Price to come",
+                     selected: selected_method == AccessDocument::DELIVERY_POSTAL,
+                     id: "#{id_prefix}-postal" do %>
+    <span class="block">Mailed to you.</span>
+    <span class="block">You enter your address when you pay.</span>
+  <% end %>
+
+  <%= ui_choice_card "USPS Priority Mail", url,
+                     params: { delivery_method: AccessDocument::DELIVERY_PRIORITY, step: },
+                     price: info.mail_priority_price ? "+ #{dollars(info.mail_priority_price)}" : "Price to come",
+                     selected: selected_method == AccessDocument::DELIVERY_PRIORITY,
+                     id: "#{id_prefix}-priority" do %>
+    <span class="block">Mailed to you.</span>
+    <span class="block">You enter your address when you pay.</span>
+  <% end %>
+<% end %>

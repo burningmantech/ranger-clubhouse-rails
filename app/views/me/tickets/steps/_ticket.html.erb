@@ -1,0 +1,111 @@
+<%# locals: (presenter:, package:, info:, steps:, person:) %>
+<%
+  tickets = package.access_documents.select(&:regular_ticket?)
+  using = presenter.ticket
+
+  # Switching away from a claimed Staff Credential ends early entry when the
+  # member has no separate claimed/submitted SAP, cancelling any SO SAPs.
+  has_own_sap = package.access_documents.any? { |ad| ad.type == AccessDocument::SAP && ad.is_using? }
+  ends_early_entry = presenter.using_staff_credential? &&
+                     using.status == AccessDocument::CLAIMED &&
+                     !has_own_sap &&
+                     presenter.sap_so_list.any?
+%>
+
+<% if using && using.status == AccessDocument::SUBMITTED %>
+  <%= ticket_step_question "Your Ticket Is Locked In" %>
+  <%= ui_callout_box :info, icon: "lock", accent: true do %>
+    <p class="mb-2">Your <%= using.type_label %> is uploaded to the Burning Man ticketing system.</p>
+    <p><strong>You can't change it from the Clubhouse anymore.</strong></p>
+  <% end %>
+  <%= render "me/tickets/contact_ticketing",
+             variant: :info,
+             message: "Need a change after your ticket is submitted? The Ranger Ticketing Team can help." %>
+
+<% elsif tickets.empty? %>
+  <%= ticket_step_question "No Ranger Ticket to Claim This Year" %>
+  <%= ui_callout_box :secondary, icon: "circle-info", accent: true do %>
+    <p class="mb-2">You earned <%= credit_format(package.credits_earned) %> last event.</p>
+    <ul class="space-y-1 mb-2">
+      <li>A Special Price Ticket needed <%= credit_format(info.spt_credits) %>.</li>
+      <li>A Staff Credential needed <%= credit_format(info.sc_credits) %>.</li>
+    </ul>
+    <p><strong>There's nothing to claim or bank here.</strong></p>
+  <% end %>
+
+<% else %>
+  <%
+    question = if tickets.one?
+                 "Will you use your #{tickets.first.type_label} this year?"
+               else
+                 "You have more than one ticket. Which one will you use this year?"
+               end
+  %>
+  <%= ticket_step_question question %>
+
+  <%= ui_choice_group do %>
+    <% tickets.each do |ticket| %>
+      <%
+        title = tickets.one? ? "Claim Ticket" : "Claim #{ticket.type_label}"
+        price = ticket.staff_credential? ? "Free" : (dollars(info.spt_cost) || "Price to come")
+        confirm = if ends_early_entry && !ticket.staff_credential?
+                    ticket_so_removal_confirm("Claim your #{ticket.type_label}?", presenter.sap_so_list)
+                  end
+      %>
+      <%= ui_choice_card title, me_tickets_document_status_path(ticket),
+                         params: { status: AccessDocument::CLAIMED, step: "ticket" },
+                         price:,
+                         selected: ticket.is_using?,
+                         id: "choice-ticket-#{ticket.id}",
+                         confirm: do %>
+        <% if ticket.staff_credential? %>
+          <span class="block">Ticket and Setup Access Pass in one. Will Call pickup only.</span>
+        <% else %>
+          <span class="block">You are billed after ticketing closes.</span>
+        <% end %>
+        <span class="block">
+          Earned in <%= ticket.source_year %>.<%= " Expires after #{ticket.expiry_date.year}." if ticket.expiry_date.present? %><%= " Claiming it banks your other tickets." if tickets.many? %>
+        </span>
+      <% end %>
+    <% end %>
+
+    <%
+      bank_title = tickets.one? ? "Bank Ticket" : "Bank All Tickets"
+      bank_confirm = if ends_early_entry && !presenter.all_tickets_banked?
+                       ticket_so_removal_confirm(tickets.one? ? "Bank your Staff Credential?" : "Bank all tickets?", presenter.sap_so_list)
+                     end
+    %>
+    <%= ui_choice_card bank_title, me_tickets_bank_path,
+                       params: { step: "ticket" },
+                       selected: presenter.all_tickets_banked?,
+                       id: "choice-ticket-bank",
+                       confirm: bank_confirm do %>
+      <span class="block"><%= tickets.one? ? "Save it for a later year." : "Save them for a later year." %></span>
+      <% tickets.each do |ticket| %>
+        <% next if ticket.expiry_date.blank? %>
+        <% if ticket.expiry_date.year <= Current.year %>
+          <span class="block"><strong><%= ticket.type_label %> expires this year. Banking it means losing it.</strong></span>
+        <% else %>
+          <span class="block"><%= ticket.type_label %>: use it by September <%= ticket.expiry_date.year %>.</span>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <%= ticket_step_help do %>
+    <dt>Can I change my mind?</dt>
+    <dd>Yes, as often as you like until <%= info.submit_date.present? ? "#{full_datetime_format(info.submit_date)} Pacific" : "ticketing closes" %>.</dd>
+    <% if tickets.any? { |t| t.type == AccessDocument::SPT } %>
+      <dt>When do I pay?</dt>
+      <dd>
+        Burning Man Ticketing emails you after ticketing closes.<% if info.paid_by.present? %> Pay by <%= full_datetime_format(info.paid_by) %>, or you may not be able to attend.<% end %>
+      </dd>
+    <% end %>
+    <dt>Can I give it to someone?</dt>
+    <dd>No. It can't be transferred or sold.</dd>
+    <% if tickets.many? %>
+      <dt>Why only one?</dt>
+      <dd>Only one ticket can be used each year. The others are banked.</dd>
+    <% end %>
+  <% end %>
+<% end %>

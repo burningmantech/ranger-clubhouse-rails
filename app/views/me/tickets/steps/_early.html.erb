@@ -1,0 +1,170 @@
+<%# locals: (presenter:, package:, info:, steps:, person:) %>
+<%
+  docs = package.access_documents
+  sap_doc = docs.find { |ad| ad.type == AccessDocument::SAP }
+  sc_doc = docs.find(&:staff_credential?)
+  sc_using = presenter.using_staff_credential?
+  own_sap = sap_doc.present? && !sc_using
+  sap_submitted = sap_doc&.status == AccessDocument::SUBMITTED
+
+  question = if sc_using
+               "Your Staff Credential is your Setup Access Pass. Is anyone else coming early with you?"
+             else
+               "Do you need to arrive before the event opens?"
+             end
+%>
+
+<%= ticket_step_question question %>
+
+<% if sc_using %>
+  <%# Staff Credential covers the member; entry dates and SO SAPs render below. %>
+
+<% elsif own_sap && sap_submitted %>
+  <%= ui_callout_box :info, icon: "paper-plane" do %>
+    <strong>Sent to Burning Man Ticketing.</strong> Nothing more to do here.
+  <% end %>
+
+<% elsif own_sap %>
+  <%
+    release_confirm = if sap_doc.is_using?
+                        ticket_so_removal_confirm("Release your Setup Access Pass?", presenter.sap_so_list)
+                      end
+  %>
+  <%= ui_choice_group do %>
+    <%= ui_choice_card "Claim Setup Access Pass", me_tickets_document_status_path(sap_doc),
+                       params: { status: AccessDocument::CLAIMED, step: "early" },
+                       price: "Free",
+                       selected: sap_doc.is_using?,
+                       id: "choice-sap-claim" do %>
+      <% if (sap_rule = entry_rule(sap_doc)) %>
+        <span class="block">Enter <%= sap_rule %>.</span>
+      <% end %>
+      <span class="block">Emailed to <%= person.email %>.</span>
+    <% end %>
+
+    <%= ui_choice_card "No Early Entry", me_tickets_document_status_path(sap_doc),
+                       params: { status: AccessDocument::QUALIFIED, step: "early" },
+                       selected: sap_doc.declined?,
+                       id: "choice-sap-none",
+                       confirm: release_confirm do %>
+      <span class="block">You arrive after the event opens.</span>
+    <% end %>
+  <% end %>
+
+<% elsif sc_doc&.is_banked? && sap_doc.nil? %>
+  <p class="mb-3">
+    <strong>Because your Staff Credential is banked, you have no Setup Access Pass right now.</strong>
+  </p>
+  <%= render "me/tickets/contact_ticketing",
+             variant: :secondary,
+             message: "Need a separate SAP for yourself or your significant others? The ticketing team can set one up." %>
+
+<% elsif sc_doc&.is_qualified? && sap_doc.nil? %>
+  <%= ticket_step_box do %>
+    <strong>Once you claim your Staff Credential, we can show your exact entry date.</strong>
+  <% end %>
+  <div class="mt-3">
+    <%= button_link "Go to Event Ticket", :secondary, me_tickets_path(step: "ticket"),
+                    icon: "ticket", icon_type: :solid, data: { turbo_action: "replace" } %>
+  </div>
+
+<% elsif presenter.all_tickets_banked? %>
+  <p class="mb-3">
+    <strong>You do not have a Setup Access Pass set up.</strong>
+  </p>
+  <%= render "me/tickets/contact_ticketing",
+             variant: :secondary,
+             message: "Still planning to Ranger this event and need a SAP even though you are not using your tickets? The ticketing team can help." %>
+
+<% else %>
+  <p class="mb-3">
+    <strong>This is most likely a mistake.</strong> Every returning Ranger in good standing qualifies for a
+    Setup Access Pass, with early entry from Thursday at 00:01.
+  </p>
+  <%= render "me/tickets/contact_ticketing",
+             message: "We can't find a Setup Access Pass on your record. Let the ticketing team know so they can look into it." %>
+<% end %>
+
+<% if presenter.using_sap? %>
+  <%= render "me/tickets/entry_dates", presenter: %>
+<% end %>
+
+<%
+  max = info.sap_so_max.to_i
+  show_so_form = presenter.using_sap? && max.positive?
+  if show_so_form
+    so_default_date = info.sap_so_default_date
+    so_default_time = so_default_date.present? ? "#{wday_month_day_format(so_default_date)} @ 00:01" : nil
+    own = presenter.effective_sap
+    own_earlier = own.access_any_time ||
+                  (own.access_date.present? && so_default_date.present? && own.access_date.to_date < so_default_date.to_date)
+  end
+%>
+
+<%= ticket_step_help do %>
+  <dt>Is a Setup Access Pass a ticket?</dt>
+  <dd>No. It is not a ticket and not a Vehicle Pass. It only lets you, and only you, in early.</dd>
+  <% unless presenter.using_sap? %>
+    <dt>What if I arrive before my date?</dt>
+    <dd>You will be turned away. No exceptions.</dd>
+  <% end %>
+  <dt>Need to be on playa sooner?</dt>
+  <dd>For an operational reason, contact your Cadre or Manager.</dd>
+  <% if show_so_form %>
+    <dt>Who can have a SAP as a significant other?</dt>
+    <dd>Only people who are camping with you (and likely traveling with you) and whose absence would cause you significant burden. Children under 12 do not need one.</dd>
+    <dt>How many can I claim?</dt>
+    <dd>Up to <%= max %>. They are free.</dd>
+    <% if so_default_time %>
+      <dt>When can they enter?</dt>
+      <dd><strong>On or after <%= so_default_time %></strong><%= own_earlier ? ", even if your own date is earlier." : "." %></dd>
+    <% end %>
+    <dt>How do they get it?</dt>
+    <dd>Each SAP is emailed to you as a PDF with your name on it. Your significant other's name is stored separately in the ticketing system.</dd>
+    <% if info.ranger_ticketing_email.present? %>
+      <dt>Need more, or an earlier date?</dt>
+      <dd>Email the Ranger Ticketing Team at <%= mail_to info.ranger_ticketing_email, info.ranger_ticketing_email, class: "font-semibold" %>.</dd>
+    <% end %>
+  <% end %>
+<% end %>
+
+<% if show_so_form %>
+  <%
+    passes = presenter.sap_so_records
+    slots = [max, passes.size].max
+    has_unclaimed_so = passes.any?(&:is_qualified?)
+  %>
+  <%= ui_form(nil, me_tickets_sap_so_path, method: :patch, class: "mt-4",
+              data: { controller: "unsaved-changes", turbo_action: "replace" }) do |f| %>
+    <%= hidden_field_tag :step, "early" %>
+    <%= f.fieldset "SAPs for Significant Others" do %>
+      <% slots.times do |i| %>
+        <% pass = passes[i] %>
+        <% label = "Person #{i + 1}: Legal First and Last Name" %>
+        <% label = "#{label} (not claimed yet)" if pass&.is_qualified? %>
+        <div class="flex flex-wrap items-end gap-x-2">
+          <%= hidden_field_tag "names[][id]", pass ? pass.id : "new", id: nil %>
+          <%= f.text_field :"so_name_#{i}",
+                           name: "names[][name]",
+                           value: pass&.name,
+                           label:,
+                           maxlength: 100,
+                           width: "w-full sm:w-96" %>
+          <% if pass %>
+            <div class="mb-3">
+              <%= button_link "Remove", :secondary, me_tickets_sap_so_path,
+                              method: :patch,
+                              params: { step: "early", names: [{ id: pass.id, name: "" }] },
+                              icon: "xmark", icon_type: :solid,
+                              data: { turbo_action: "replace" } %>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+
+      <%= button_row do %>
+        <%= f.submit has_unclaimed_so ? "Claim SAPs" : "Save Names" %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

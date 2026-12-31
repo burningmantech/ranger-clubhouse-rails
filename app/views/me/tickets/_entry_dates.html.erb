@@ -1,0 +1,55 @@
+<%# locals: (presenter:) %>
+<%
+  own = presenter.effective_sap
+  others = presenter.sap_so_list
+  return unless own || others.any?
+
+  own_time = entry_time(own)
+  all_docs = [own, *others].compact
+  dated = all_docs.select { |doc| !doc.access_any_time && doc.access_date.present? }
+  latest = dated.max_by { |doc| doc.access_date.to_date }
+  show_wait_until = others.any? && latest.present? &&
+                    (all_docs.any?(&:access_any_time) || dated.map { |doc| doc.access_date.to_date }.uniq.size > 1)
+%>
+
+<% if own && own_time.nil? %>
+  <% missing_msg = if presenter.using_staff_credential?
+                     "Your Staff Credential is claimed, but its entry date is missing. The ticketing team can fix this."
+                   else
+                     "Your Setup Access Pass is claimed, but its entry date is missing. The ticketing team can fix this."
+                   end %>
+  <%= render "me/tickets/contact_ticketing", message: missing_msg %>
+<% end %>
+
+<% if own_time.present? || others.any? %>
+  <div class="entry-panel" role="note">
+    <h3 class="heading-title"><%= fa_icon "hand", :solid, end: 2 %>No Entry Before These Dates</h3>
+    <dl class="entry-dates">
+      <% if own_time.present? %>
+        <div>
+          <dt>You</dt>
+          <dd><%= own_time.upcase_first %></dd>
+        </div>
+      <% end %>
+      <% others.each do |so| %>
+        <div>
+          <dt><%= so.name %></dt>
+          <dd>
+            <% if (so_time = entry_time(so)) %>
+              <%= so_time.upcase_first %>
+            <% else %>
+              <span class="text-base font-semibold text-error">No entry date on file. Contact the Ranger Ticketing Team.</span>
+            <% end %>
+          </dd>
+        </div>
+      <% end %>
+    </dl>
+    <p>Arrive before your date and time and you will be turned away. <strong>No exceptions.</strong></p>
+    <% if show_wait_until %>
+      <p class="mt-1">
+        <strong>Arriving together? Wait until <%= entry_time(latest) %>.</strong>
+        The latest date in the group counts for everyone.
+      </p>
+    <% end %>
+  </div>
+<% end %>

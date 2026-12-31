@@ -1,0 +1,188 @@
+<%# locals: (presenter:, package:, info:, person:, ticket_steps:, ticket_order:, lsd_steps: nil, lsd_order: nil, mode: :member) %>
+<%
+  interactive = (mode == :member)
+  closed = (mode == :closed)
+  show_change = interactive
+
+  ranger_done = presenter.finished?
+  has_lsd = package.lsd_items.any?
+  lsd_done = has_lsd && presenter.lsd_finished?
+
+  show_next_steps = closed || ranger_done || lsd_done
+  include_ranger_next = closed || ranger_done
+  include_lsd_next = has_lsd && (closed || lsd_done)
+
+  legal_name = "#{person.first_name} #{person.last_name}"
+
+  lsd_owed = include_lsd_next && lsd_order && lsd_order.total&.positive?
+  ranger_owed = include_ranger_next && ticket_order.total&.positive?
+  free_ticket = include_ranger_next && presenter.ticket.present? && ticket_order.total&.zero?
+  gift_claimed = include_ranger_next && presenter.using_gift_ticket?
+  sc_claimed = include_ranger_next && presenter.using_staff_credential?
+  ranger_box_office = include_ranger_next && (
+    (presenter.using_special_priced_ticket? && presenter.using_will_call?) ||
+    package.gift_items.any? { |g| g.is_using? && g.delivery_will_call? }
+  )
+  lsd_box_office = include_lsd_next && package.lsd_items.any? { |ad| ad.is_using? && ad.delivery_will_call? }
+  any_box_office = ranger_box_office || lsd_box_office
+  emailed_saps = include_ranger_next && ((!presenter.using_staff_credential? && presenter.effective_sap.present?) || presenter.sap_so_list.any?)
+  any_next_step = lsd_owed || ranger_owed || free_ticket || gift_claimed || sc_claimed || any_box_office || emailed_saps
+
+  banked = banked_summary_items(presenter)
+  unclaimed = unclaimed_summary_items(presenter)
+%>
+
+<% if !closed && (ranger_done || lsd_done) %>
+  <%= ui_callout_box :success, icon: "circle-check", accent: true, title: "Your Choices Are Saved" do %>
+    <% if info.submit_date.present? %>
+      Change anything until <%= full_datetime_format(info.submit_date) %> Pacific.
+    <% else %>
+      Change anything until ticketing closes.
+    <% end %>
+  <% end %>
+<% end %>
+
+<% if !closed && ticket_steps.missing.any? %>
+  <%= ui_callout_box :warning, icon: "triangle-exclamation", accent: true, title: "Tickets and Vehicle Passes Still Need You" do %>
+    Still needed: <%= ticket_steps.missing.map(&:title).join(", ") %>.
+    <% if interactive %>
+      <%= link_to "Go to Tickets and Vehicle Passes", me_tickets_path(step: ticket_steps.missing.first.key), class: "link link-primary font-semibold" %>
+    <% end %>
+  <% end %>
+<% end %>
+
+<% if !closed && has_lsd && !lsd_done %>
+  <%= ui_callout_box :warning, icon: "triangle-exclamation", accent: true, title: "LSD Items Still Need You" do %>
+    <% if lsd_steps&.missing&.any? %>
+      Still needed: <%= lsd_steps.missing.map(&:title).join(", ") %>.
+    <% else %>
+      Confirm your LSD items to finish this order.
+    <% end %>
+    <% if interactive %>
+      <%= link_to "Go to LSD Items", me_tickets_lsd_path(step: lsd_steps&.missing&.first&.key || :items), class: "link link-primary font-semibold" %>
+    <% end %>
+  <% end %>
+<% end %>
+
+<%= render "me/tickets/entry_dates", presenter: %>
+
+<% if show_next_steps %>
+  <%= ui_section "Your Next Steps", icon: "list-check", icon_type: :solid do %>
+    <ol class="list-numbered space-y-2 text-body">
+      <% if lsd_owed %>
+        <li>
+          <strong>Pay <%= dollars(lsd_order.total) %> for your LSD items<%= " by #{full_datetime_format(info.lsd_paid_by)}" if info.lsd_paid_by.present? %>.</strong>
+          Burning Man Ticketing emails you.
+        </li>
+      <% end %>
+      <% if ranger_owed %>
+        <li>
+          <strong>Pay <%= dollars(ticket_order.total) %> for your Ranger tickets<%= " by #{full_datetime_format(info.paid_by)}" if info.paid_by.present? %>.</strong>
+          Pay on time or you may not be able to attend.<%= " This is a separate bill." if lsd_owed %>
+        </li>
+      <% end %>
+      <% if free_ticket %>
+        <li>
+          <strong>Open the email from Burning Man Ticketing and finish the checkout.</strong>
+          Do this even though it is free.
+        </li>
+      <% end %>
+      <% if gift_claimed %>
+        <li>
+          <strong>Watch your email on or after July 21st for a message from <%= info.ticket_vendor_email.presence || "Burning Man Ticketing" %>.</strong>
+          Click its link and finish the checkout for your Gift Ticket.
+        </li>
+      <% end %>
+      <% if sc_claimed %>
+        <li>
+          <% if (sc_rule = entry_rule(presenter.ticket)) %>
+            <strong>Pick up at Staff Credentialing <%= sc_rule %>.</strong> It is under your legal name, <%= legal_name %>.
+          <% else %>
+            <p class="text-error"><%= fa_icon "triangle-exclamation", :solid, class: "icon-error", end: 1 %><strong>We don't have your pickup date on file. Contact the Ranger Ticketing Team.</strong></p>
+          <% end %>
+          <% if info.pickup_locations.present? %>
+            <div class="mt-1"><%= nl2br info.pickup_locations %></div>
+          <% else %>
+            <p class="text-error mt-1"><%= fa_icon "triangle-exclamation", :solid, class: "icon-error", end: 1 %><strong>Pickup locations aren't set yet. Contact the Ranger Ticketing Team.</strong></p>
+          <% end %>
+        </li>
+      <% end %>
+      <% if any_box_office %>
+        <li>
+          <strong>Pick up at the Box Office<%= " from #{wday_month_day_format(info.box_office_open_date)}" if info.box_office_open_date.present? %>.</strong>
+          It is under your legal name, <%= legal_name %>.
+        </li>
+      <% end %>
+      <% if emailed_saps %>
+        <li>
+          <strong>Print your Setup Access Passes when they are emailed to <%= person.email %>.</strong>
+          They come after ticketing closes, up to a week before the event. Nobody enters before the dates above.
+        </li>
+      <% end %>
+      <% unless any_next_step %>
+        <li><strong>Nothing.</strong> You claimed no items that need action.</li>
+      <% end %>
+    </ol>
+  <% end %>
+<% end %>
+
+<%= render "me/tickets/receipt",
+           title: "Tickets and Vehicle Passes",
+           order: ticket_order,
+           pay_by: info.paid_by,
+           empty_change_url: me_tickets_path,
+           change_url: ->(line) { me_tickets_path(step: line.step) },
+           show_change:,
+           closed:,
+           note: unclaimed_ticket_note(presenter) %>
+
+<% if has_lsd && lsd_order && (closed || lsd_done || lsd_order.lines.any?) %>
+  <%= render "me/tickets/receipt",
+             title: "LSD Items",
+             order: lsd_order,
+             pay_by: info.lsd_paid_by,
+             empty_change_url: me_tickets_lsd_path,
+             change_url: ->(line) { me_tickets_lsd_path(step: line.step) },
+             show_change:,
+             closed: %>
+<% end %>
+
+<% if presenter.has_provisions? || presenter.radio_grant_items.any? %>
+  <%= render "me/tickets/provisions_summary", presenter:, show_change: %>
+<% end %>
+
+<% if banked.any? && unclaimed.any? %>
+  <div class="two-column-lg">
+    <%= render "me/tickets/summary_list", title: "Banked for a Later Year", icon: "box-archive", items: banked, show_change: %>
+    <%= render "me/tickets/summary_list", title: "Not Claimed", icon: "circle-minus", items: unclaimed, show_change: %>
+  </div>
+<% elsif banked.any? %>
+  <%= render "me/tickets/summary_list", title: "Banked for a Later Year", icon: "box-archive", items: banked, show_change: %>
+<% elsif unclaimed.any? %>
+  <%= render "me/tickets/summary_list", title: "Not Claimed", icon: "circle-minus", items: unclaimed, show_change: %>
+<% end %>
+
+<% if interactive && !ranger_done %>
+  <%= ui_section "Confirm Your Choices", icon: "check", icon_type: :solid do %>
+    <%= ui_form(nil, me_tickets_finish_path, method: :post) do |f| %>
+      <% if presenter.has_entry_dates? %>
+        <%= f.check_box :confirm_entry_dates,
+                        label: "I understand that nobody may enter before the date and time shown for them.",
+                        required: true %>
+      <% end %>
+      <%= button_row do %>
+        <%= f.submit "Confirm My Choices", disabled: ticket_steps.missing.any? %>
+      <% end %>
+      <p class="text-stone-muted mt-2">You can still change anything before the deadline.</p>
+    <% end %>
+  <% end %>
+<% end %>
+
+<%= ui_section "What Happens Next", icon: "list-ol", icon_type: :solid do %>
+  <ol class="list-numbered space-y-2 text-body">
+    <li>After the ticketing deadline, your claimed tickets and passes are uploaded to Burning Man ticketing.</li>
+    <li>You'll get an email with any next steps — including how to pay for and ship items.</li>
+    <li><strong>Finish the Burning Man checkout promptly</strong> — even for free items — or they may be delayed.</li>
+    <li>Claimed SAPs that aren't part of a Staff Credential are emailed to you automatically.</li>
+  </ol>
+<% end %>

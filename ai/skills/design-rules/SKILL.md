@@ -45,11 +45,10 @@ This design system uses priority markers to indicate rule severity:
 laid open as a group of `dropdown_item` links beside the facts, chosen from its mockup 2026-11-23),
 the People Location Map's Google map and count bubbles (`people/location_map/_map`,
 `location_map_controller.js`, chosen from its mockup 2026-12-20), the Shift Lead Report's report bar
-(`scheduling/shift_lead/_report_bar`: it has no `ui_stat_row`, chosen from its mockup 2026-12-27), Spigot
+(`scheduling/shift_lead/_report_bar`: it has no `ui_stat_row`, chosen from its mockup 2026-12-27), and Spigot
 Flow's shaded weekly counts (`vc/spigot_flow_report/_weekly_counts`, five `bg-primary` tints in
-`Vc::SpigotFlowReportHelper::SPIGOT_SHADES`, chosen from its mockup 2026-12-28), and the HQ shift page's
-Task Rail (`hq/shift_manage/_task_list` and `_stage`, `components/task-rail.css`, chosen from its mockup
-2026-12-29) stay as one-off markup. Each becomes a helper on its second use.
+`Vc::SpigotFlowReportHelper::SPIGOT_SHADES`, chosen from its mockup 2026-12-28) stay as one-off markup. Each
+becomes a helper on its second use.
 
 ---
 

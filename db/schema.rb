@@ -10,11 +10,12 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_000002) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_30_000002) do
   create_table "access_document", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "person_id", null: false
     t.column "type", "enum('gift_ticket','lsd_ticket','special_price_ticket','staff_credential','vehicle_pass_sp','vehicle_pass_gift','vehicle_pass_lsd','sap','sap_so')", null: false
     t.column "status", "enum('qualified','claimed','banked','used','cancelled','expired','submitted','turned_down')", default: "qualified", null: false
+    t.boolean "declined", default: false, null: false
     t.integer "source_year"
     t.datetime "access_date", precision: nil
     t.boolean "access_any_time", default: false, null: false
@@ -666,6 +667,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_000002) do
     t.datetime "ticketing_started_at", precision: nil
     t.datetime "ticketing_last_visited_at", precision: nil
     t.datetime "ticketing_finished_at", precision: nil
+    t.datetime "ticketing_lsd_finished_at", precision: nil
     t.datetime "pii_started_at", precision: nil
     t.datetime "pii_finished_at", precision: nil
     t.datetime "lms_enrolled_at", precision: nil

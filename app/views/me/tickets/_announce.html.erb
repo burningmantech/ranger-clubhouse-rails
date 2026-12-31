@@ -16,7 +16,8 @@
   <% end %>
 
   <% if pkg.lsd_items.any? %>
-    <%= ui_callout_box :success, icon: "ticket", accent: true, title: "Late Season Directed (LSD) Items Claimed" do %>
+    <%= ui_callout_box :success, icon: "ticket", accent: true, title: "Late Season Directed (LSD) Items Available" do %>
+      <p class="mb-2">Claim them once the Ranger ticketing window opens.</p>
       <ul class="list-bulleted space-y-1">
         <% pkg.lsd_items.each do |item| %>
           <li><%= item.type_label %></li>
