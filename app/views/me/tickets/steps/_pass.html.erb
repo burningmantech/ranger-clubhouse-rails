@@ -1,0 +1,58 @@
+<%# locals: (presenter:, package:, info:, steps:, person:) %>
+<% vp = presenter.vehicle_pass || presenter.vehicle_pass_doc %>
+
+<% if presenter.ticket.nil? && !presenter.using_vehicle_pass? %>
+  <%= ticket_step_question "Do you need a Vehicle Pass?" %>
+  <%= ticket_step_box do %>
+    <% if presenter.all_tickets_banked? %>
+      Your ticket is banked, so there is no Vehicle Pass to claim. Claim your ticket to unlock it.
+    <% else %>
+      <strong>Your Vehicle Pass unlocks once you claim your event ticket.</strong> A pass is no use on its own.
+    <% end %>
+  <% end %>
+  <div class="mt-3">
+    <%= button_link "Go to Event Ticket", :secondary, me_tickets_path(step: "ticket"),
+                    icon: "ticket", icon_type: :solid, data: { turbo_action: "replace" } %>
+  </div>
+
+<% elsif vp.nil? %>
+  <%= ticket_step_question "No Vehicle Pass This Year" %>
+  <%= ui_callout_box :info, accent: true do %>
+    <p class="mb-1"><strong>You didn't qualify for a Vehicle Pass this year.</strong></p>
+    <p>Vehicle Passes go to Rangers who qualified for a Staff Credential or a Special-Priced Ticket. If you believe this is a mistake, the Ranger Ticketing Team can help.</p>
+  <% end %>
+
+<% else %>
+  <%= ticket_step_question "Do you need a Vehicle Pass?" %>
+
+  <% price = presenter.using_staff_credential? ? "Free" : (dollars(info.sp_vp_cost) || "Price to come") %>
+  <%= ui_choice_group do %>
+    <%= ui_choice_card "Claim Vehicle Pass", me_tickets_document_status_path(vp),
+                       params: { status: AccessDocument::CLAIMED, step: "pass" },
+                       price:,
+                       selected: presenter.using_vehicle_pass?,
+                       id: "choice-pass-claim" do %>
+      <span class="block"><%= presenter.using_staff_credential? ? "Free with your Staff Credential." : "Billed with your ticket." %></span>
+      <span class="block">One pass lets one vehicle into the event.</span>
+    <% end %>
+
+    <%= ui_choice_card "No Vehicle Pass", me_tickets_document_status_path(vp),
+                       params: { status: AccessDocument::QUALIFIED, step: "pass" },
+                       selected: vp.declined?,
+                       id: "choice-pass-none" do %>
+      <span class="block">You do not need a Vehicle Pass.</span>
+    <% end %>
+  <% end %>
+
+  <%= ui_callout_box :warning, accent: true, title: "Arriving Early Together?", class: "mt-3" do %>
+    <strong>Everyone in the vehicle needs a Setup Access Pass or a Staff Credential, including you.</strong>
+    Children under 12 do not. Nobody in the vehicle may enter before the latest entry date among you.
+  <% end %>
+
+  <%= ticket_step_help do %>
+    <dt>Should I claim one just in case?</dt>
+    <dd>No. Only claim it if you'll really use it. Vehicle Passes are very limited. Each one directly affects ticket prices and our Bureau of Land Management event permit.</dd>
+    <dt>What if my plans change?</dt>
+    <dd>Release it, so another Ranger can use it. You can claim it again until ticketing closes.</dd>
+  <% end %>
+<% end %>

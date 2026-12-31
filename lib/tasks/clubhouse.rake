@@ -64,8 +64,8 @@ namespace :clubhouse do
       end
     end
 
-    puts "Claimed in #{year}: #{documents} access #{'document'.pluralize(documents)} put back to qualified " \
-         "(LSD items to claimed, where they start), #{provisions} #{'provision'.pluralize(provisions)} to available."
+    puts "Claimed in #{year}: #{documents} access #{'document'.pluralize(documents)} put back to qualified, " \
+         "#{provisions} #{'provision'.pluralize(provisions)} to available."
   end
 end
 

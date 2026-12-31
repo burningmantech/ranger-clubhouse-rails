@@ -10,7 +10,9 @@ class TicketingInfo
   attr_reader :box_office_open_date,
               :faqs,
               :is_enabled_for_pnv,
+              :lsd_cost,
               :lsd_paid_by,
+              :lsd_vp_cost,
               :mail_priority_price,
               :mail_standard_price,
               :paid_by,
@@ -55,6 +57,8 @@ class TicketingInfo
     @paid_by = Setting.get_value(Setting::TAS_PAY_BY_DATE_TIME)
 
     @lsd_paid_by = Setting.get_value(Setting::TAS_LSD_PAY_BY_DATE_TIME)
+    @lsd_cost = Setting.get_value(Setting::TAS_LSD_TICKET_COST)
+    @lsd_vp_cost = Setting.get_value(Setting::TAS_LSD_VEHICLE_PASS_COST)
 
     @spt_cost = Setting.get_value(Setting::TAS_SPECIAL_PRICE_TICKET_COST)
     @sp_vp_cost = Setting.get_value(Setting::TAS_SPECIAL_PRICE_VEHICLE_PASS_COST)

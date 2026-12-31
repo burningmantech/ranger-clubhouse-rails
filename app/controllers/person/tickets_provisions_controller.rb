@@ -24,10 +24,20 @@ class Person::TicketsProvisionsController < ApplicationController
   end
 
   # Read-only replica of the person's /me/tickets hub. Unlike the real page,
-  # viewing it does not stamp ticketing_last_visited_at.
+  # viewing it does not stamp ticketing_last_visited_at or ticketing_started_at.
   def dashboard
     @ticketing_info = TicketingInfo.new
     @ticket_package = TicketAndProvisionsPackage.new(@person.id)
     @missing_bpguid = @person.missing_bpguid?
+
+    return unless @ticketing_info.period == TicketingInfo::PERIOD_OPEN && !@person.is_applicant? && !@missing_bpguid
+
+    @presenter = TicketOverviewPresenter.new(@ticket_package, @ticketing_info)
+    @ticket_steps = TicketSteps.new(@presenter)
+    @ticket_order = TicketOrder.new(@presenter)
+    return if @ticket_package.lsd_items.empty?
+
+    @lsd_steps = LsdSteps.new(@presenter)
+    @lsd_order = TicketOrder.lsd(@presenter)
   end
 end

@@ -28,13 +28,13 @@ class ResetClaimsTaskTest < ActiveSupport::TestCase
     assert_equal %w[used used used cancelled], [earlier, again, unclaimed, cancelled].map { |row| row.reload.status }
   end
 
-  test "an LSD ticket goes back to claimed, where it starts" do
+  test "an LSD ticket goes back to qualified" do
     lsd = logged_document(:ar_vp_sp, "used", 2025 => { "status" => "claimed" })
     lsd.update_columns(type: "lsd_ticket")
 
     run_task("2025")
 
-    assert_equal "claimed", lsd.reload.status
+    assert_equal "qualified", lsd.reload.status
   end
 
   test "provisions claimed in the year go back to available" do

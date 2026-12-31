@@ -3,8 +3,10 @@
 module UiComponentsHelper
   include UiComponents::ActionBoxHelper
   include UiComponents::BadgeHelper
+  include UiComponents::ChoiceCardHelper
   include UiComponents::ClipboardHelper
   include UiComponents::FlashHelper
+  include UiComponents::TaskRailHelper
   include UiComponents::ToastHelper
   include UiComponents::UiAccordionHelper
   include UiComponents::UiAccentCardHelper

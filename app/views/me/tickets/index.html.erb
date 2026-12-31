@@ -1,4 +1,7 @@
-<%# /me/tickets — the Tickets & Provisions hub.                                %>
-<%# The body lives in _landing.html.erb, shared with the admin                 %>
-<%# person/tickets-provisions view-as-person page.                             %>
-<%= render "landing" %>
+<%# /me/tickets — the Tickets & Stuff claim page (open, eligible members) or
+    the period/ineligible landing page. %>
+<% if @ticket_steps %>
+  <%= render "claim" %>
+<% else %>
+  <%= render "landing" %>
+<% end %>

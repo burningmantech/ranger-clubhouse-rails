@@ -104,38 +104,51 @@ class Person::TicketsProvisionsControllerTest < ActionDispatch::IntegrationTest
     assert_match "RAD-#{expired.id}", response.body
   end
 
-  test "dashboard renders the view-as-person page without stamping a visit" do
+  test "dashboard renders the view-as-person page without forms, /me/tickets links, or stamping a visit" do
     sign_in_as(@ticketing_admin)
 
     get person_tickets_provisions_dashboard_path(@target)
 
     assert_response :success
     assert_match "This is how the Me &gt; Tickets &amp; Stuff page appears", response.body
+    assert_select "[role='heading']", text: /Ticketing Steps/
+    assert_select "main form", count: 0
+    assert_select "main a[href^='/me/tickets']", count: 0
+    assert_select "main input[type='checkbox']", count: 0
 
     event = PersonEvent.find_by(person_id: @target.id, year: Time.zone.now.year)
     assert_nil event&.ticketing_last_visited_at
+    assert_nil event&.ticketing_started_at
   end
 
   test "dashboard renders the finished overview for a member with a claimed Staff Credential" do
     access_document(:ar_staff_credential).update_columns(status: AccessDocument::CLAIMED)
+    access_document(:ar_spt).update_columns(status: AccessDocument::BANKED)
     finish_ticketing_for(@target)
     sign_in_as(@ticketing_admin)
 
     get person_tickets_provisions_dashboard_path(@target)
 
     assert_response :success
-    assert_match "Pickup at Staff Credentialing", response.body
+    assert_match "Will Call at Staff Credentialing", response.body
+    assert_match "Provisions don't go through Burning Man Ticketing.", response.body
+    assert_select "main form", count: 0
+    assert_select "main a[href^='/me/tickets']", count: 0
+    assert_select "main a", text: /Change/, count: 0
   end
 
   test "dashboard renders the finished overview for a member with a claimed Special Price Ticket" do
     access_document(:ar_spt).update_columns(status: AccessDocument::CLAIMED, delivery_method: AccessDocument::DELIVERY_POSTAL)
+    access_document(:ar_staff_credential).update_columns(status: AccessDocument::BANKED)
     finish_ticketing_for(@target)
     sign_in_as(@ticketing_admin)
 
     get person_tickets_provisions_dashboard_path(@target)
 
     assert_response :success
-    assert_match "Mailed via USPS Standard", response.body
+    assert_match "USPS Standard Mail", response.body
+    assert_select "main form", count: 0
+    assert_select "main a[href^='/me/tickets']", count: 0
   end
 
   test "dashboard renders the closed-period overview" do

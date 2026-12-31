@@ -86,11 +86,16 @@ The ticketing system operates in four distinct periods throughout the year:
 
 ### Vehicle Pass (VP)
 - **Type:** Vehicle entry permit
-- **Cost:** 
-  - Free when paired with Staff Credential
-  - `@ticketing_info.sp_vp_cost` when paired with Special-Priced Ticket
-- **Qualification:** Must have claimed a ticket (SC or SPT)
-- **Delivery:** Same method as paired ticket
+- **Cost:**
+  - Free when paired with Staff Credential (`VEHICLE_PASS_GIFT`)
+  - `@ticketing_info.sp_vp_cost` when paired with Special-Priced Ticket (`VEHICLE_PASS_SP`)
+  - `@ticketing_info.lsd_vp_cost` for Late Season Directed (`VEHICLE_PASS_LSD`)
+- **Qualification & Claim Rules:**
+  - `VEHICLE_PASS_SP` requires a claimed or submitted Special-Priced Ticket (`SPT`) and takes that ticket's delivery method (re-syncing if the member switches between two SPTs)
+  - `VEHICLE_PASS_GIFT` requires a claimed or submitted Staff Credential (`STAFF_CREDENTIAL`), is always Will Call at Staff Credentialing, and exports to TRS as `"Credential Pick Up"`. The TRS export flags a claimed Gift Vehicle Pass whose holder has no claimed or submitted Staff Credential.
+  - `VEHICLE_PASS_LSD` belongs to the separate LSD order and can be claimed or released on its own without a Ranger ticket
+  - Changing or banking a regular ticket releases any claimed SP or Gift Vehicle Pass whose matching ticket is no longer claimed or submitted
+- **Delivery:** Same method as paired ticket for SP/Gift passes; chosen on the LSD order for LSD passes
 - **Transfer:** Cannot be transferred or sold
 - **Payment:** Through Burning Man Ticketing System (if paid)
 
@@ -112,12 +117,14 @@ The ticketing system operates in four distinct periods throughout the year:
 - **Type:** Setup Access Pass for significant other
 - **Type Constant:** `AccessDocument::SAPSO` (`"sap_so"`)
 - **Cost:** Free
-- **Qualification:** Available to qualified Rangers
+- **Qualification:** Available to qualified Rangers who have claimed their own early entry (Staff Credential or SAP)
 - **Limit:** Maximum number defined in `@ticketing_info.sap_so_max`
 - **Features:**
   - Individual name recorded per SAP (`AccessDocument.name`)
   - Each has own `access_date` (may differ from user's SAP)
+  - Existing SO SAP records on file (qualified, claimed, or submitted) fill the names form and count toward the limit
   - Always emailed regardless of ticket delivery method
+  - Claimed SO SAPs are cancelled automatically whenever a status change on a regular ticket or SAP removes the member's own early entry (qualified ones remain on file)
 - **Delivery:** Email (PDF document)
 - **Transfer:** Cannot be transferred or sold
 
@@ -138,20 +145,20 @@ Provisions are appreciations given to qualified Rangers:
 
 #### Meal Passes
 - **Type:** Event meal access
-- **Cost:** Free
+- **Cost:** None shown (allocated or earned by volunteering)
 - **Integration:** Tied to user's BMID (event badge)
 - **Delivery:** No separate document; linked to BMID
 - **Variants:** Different meal plan types (defined in `Provisions.meals.title`)
 
 #### Wet Spot Access (Showers)
 - **Type:** Shower facility access
-- **Cost:** Free
+- **Cost:** None shown (allocated or earned by volunteering)
 - **Integration:** Tied to user's BMID (event badge)
 - **Delivery:** No separate document; linked to BMID
 
 #### Event Radios
 - **Type:** Communication equipment
-- **Cost:** Free (limited resource)
+- **Cost:** None shown (allocated or earned by volunteering) (limited resource)
 - **Qualification:** Based on:
   1. Volunteer hours from previous event, OR
   2. User's role within department for coming event
@@ -163,29 +170,30 @@ Provisions are appreciations given to qualified Rangers:
 
 ### Late Season Directed (LSD) Items
 
+LSD items are claimed in the Clubhouse as a separate order (`/me/tickets/lsd`) with their own delivery choice (Will Call, USPS Standard Mail, or USPS Priority Mail), their own pay-by date (`@ticketing_info.lsd_paid_by`), and their own prices. Either item may be claimed or released on its own, and LSD items cannot be banked. Payment is handled outside the Clubhouse through Burning Man Ticketing.
+
 #### LSD Ticket
-- **Type:** Late season ticket allocation
-- **Claiming:** Handled OUTSIDE the Clubhouse
-- **Recording:** Recorded IN Clubhouse for administration purposes
-- **UI:** Not part of user-facing claiming interface
+- **Type:** Late season ticket allocation (`AccessDocument::LSD`)
+- **Cost:** `@ticketing_info.lsd_cost`
+- **Claiming:** Claimed in the Clubhouse on `/me/tickets/lsd`; paid through Burning Man Ticketing
 
 #### LSD Vehicle Pass
-- **Type:** Late season vehicle pass allocation
-- **Claiming:** Handled OUTSIDE the Clubhouse
-- **Recording:** Recorded IN Clubhouse for administration purposes
-- **UI:** Not part of user-facing claiming interface
+- **Type:** Late season vehicle pass allocation (`AccessDocument::VEHICLE_PASS_LSD`)
+- **Cost:** `@ticketing_info.lsd_vp_cost`
+- **Claiming:** Claimed in the Clubhouse on `/me/tickets/lsd` (alone or with an LSD Ticket); paid through Burning Man Ticketing
 
 ---
 
 ## Delivery Methods
 
 ### Will Call
-- **Pickup:** At event gate/box office
+- **Pickup:** At event gate/box office (Staff Credential and Gift Vehicle Pass are picked up at Staff Credentialing and exported to TRS as `"Credential Pick Up"`)
 - **Name:** Items under user's legal name (`current_user.first_name` `current_user.last_name`)
-- **Applicable Items:** 
-  - Staff Credentials (always Will Call)
-  - Special-Priced Tickets (user choice)
-  - Vehicle Passes (follows paired ticket method)
+- **Applicable Items:**
+  - Staff Credentials and Gift Vehicle Passes (always Will Call at Staff Credentialing)
+  - Special-Priced Tickets and SP Vehicle Passes (user choice)
+  - Gift Tickets (user choice)
+  - LSD Tickets and LSD Vehicle Passes (user choice on the separate LSD order)
 - **Important:** User must have government ID matching legal name
 
 ### USPS Mail
@@ -194,8 +202,9 @@ Provisions are appreciations given to qualified Rangers:
   - Priority Mail: `@ticketing_info.mail_priority_price`
 - **Address:** Entered during checkout in Burning Man Ticketing System
 - **Applicable Items:**
-  - Special-Priced Tickets (user choice)
-  - Vehicle Passes (follows paired ticket method)
+  - Special-Priced Tickets and SP Vehicle Passes (one mail charge per Ranger order)
+  - Gift Tickets (user choice)
+  - LSD Tickets and LSD Vehicle Passes (one mail charge per LSD order, independent of the Ranger order)
 - **Important:** Address verification critical; cannot change after submission.
 
 ### Email
@@ -232,14 +241,16 @@ Provisions are appreciations given to qualified Rangers:
 - **Payment Deadline:** `@ticketing_info.paid_by`
 
 #### Late Season Directed Items
+- **Ticket Amount:** `@ticketing_info.lsd_cost`
+- **Vehicle Pass Amount:** `@ticketing_info.lsd_vp_cost`
 - **Payment Deadline:** `@ticketing_info.lsd_paid_by`
 
 #### Free Items
 - Staff Credential: Free
 - Vehicle Pass with Staff Credential: Free
 - Setup Access Passes: Free
-- Provisions: Free
 - Gift Tickets: Free
+- Provisions: No price is shown; provisions are allocated or earned through volunteering and never go through Burning Man Ticketing.
 
 ---
 
@@ -388,9 +399,9 @@ Event Radios are qualified based on **TWO** possible criteria:
 
 ### Important Distinctions
 
-- Event Radios are provisions (internal classification)
-- But NOT tied to BMID (unlike meals/showers)
-- Requires separate check-out process at event
+- Event Radios are provisions (internal classification) and earned ones can be banked
+- Shift radios (`Provision::RADIO_SHIFT`) and specialized radio group grants (`Provision::RADIO_GROUP`) are good for the current event only and cannot be banked
+- None of the radio types are tied to BMID (unlike meals/showers); they are checked out separately at Ranger HQ
 - Different qualification rules than other provisions
 
 ---
@@ -400,10 +411,10 @@ Event Radios are qualified based on **TWO** possible criteria:
 ### Late Season Directed (LSD) Items
 
 **LSD Tickets & LSD Vehicle Passes:**
-- **Claiming:** Handled OUTSIDE the Clubhouse through separate process
-- **Recording:** Recorded IN the Clubhouse for administration tracking
-- **UI Display:** May appear in user's records but not in claiming interface
-- **Purpose:** Administration needs to track these for reporting purposes
+- **Claiming:** Claimed in the Clubhouse on `/me/tickets/lsd` as a separate order from Ranger tickets, with its own delivery choice, pay-by date (`lsd_paid_by`), and prices (`lsd_cost`, `lsd_vp_cost`)
+- **Independent items:** An LSD Ticket and an LSD Vehicle Pass can each be claimed or released on its own; neither can be banked
+- **Delivery:** Every claimed LSD item must have a delivery method before TRS export (a claimed LSD item with no delivery method is a TRS export error)
+- **Payment:** Handled outside the Clubhouse through Burning Man Ticketing on its own bill and pay-by date
 
 ### Multiple SAPSOs with Individual Details
 
@@ -471,7 +482,10 @@ AccessDocument states:
 - is_using? - User has claimed this item
 - is_banked? - Item is banked for future use
 - available? - Item can be claimed
+- declined? - User explicitly declined or released this qualified optional item
 ```
+
+Declining or releasing an optional item (Vehicle Pass, Setup Access Pass, Gift Ticket, or LSD item) leaves its status `qualified` with `declined = true`; claiming or moving to any other status clears `declined`, while automatic releases (such as banking a ticket) leave `declined` false so the member is asked again.
 
 ---
 
@@ -482,6 +496,8 @@ Configuration and settings for ticketing system:
 - `period` - Current ticketing period
 - `spt_cost` - Special-Priced Ticket cost
 - `sp_vp_cost` - Special-Priced Vehicle Pass cost
+- `lsd_cost` - LSD Ticket cost
+- `lsd_vp_cost` - LSD Vehicle Pass cost
 - `spt_credits` - Credits threshold for SPT qualification
 - `sc_credits` - Credits threshold for SC qualification
 - `sap_default_date` - Default SAP entry date
@@ -490,6 +506,7 @@ Configuration and settings for ticketing system:
 - `sap_so_max` - Maximum SAPSO count
 - `submit_date` - Ticketing window close date
 - `paid_by` - Payment deadline
+- `lsd_paid_by` - LSD payment deadline
 - `ticket_vendor_name` - External ticketing system name
 - `ticket_vendor_email` - External ticketing contact
 
@@ -500,6 +517,8 @@ Wrapper for user's ticket/provision data:
 - `gift_items` - Gift tickets
 - `lsd_items` - LSD tickets and passes
 - `credits_earned` - User's service credits
+- `finished_at` - Timestamp when Ranger order was confirmed
+- `lsd_finished_at` - Timestamp when LSD order was confirmed
 
 ### Provisions
 User's provision allocations:
@@ -511,6 +530,7 @@ User's provision allocations:
 ### AccessDocument
 Individual ticket/pass/credential record:
 - `type` - Document type (see types above)
+- `declined` - Boolean, true when the member explicitly declined or released a qualified optional item
 - `access_date` - Entry date (for SAPs/SC)
 - `access_any_time` - Boolean, unrestricted entry (SC only)
 - `expiry_date` - Banking expiration date

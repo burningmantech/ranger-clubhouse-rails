@@ -1,0 +1,68 @@
+<%# locals: (presenter:, package:, info:, steps:, person:) %>
+<%
+  items = presenter.provision_items
+  have_provisions = items.any?
+  bankable = have_provisions && package.provisions_bankable
+  banked = have_provisions && package.provisions_banked
+  undecided = bankable && package.provision_records.any? { |p| p.bankable? && p.status == Provision::AVAILABLE }
+  expiring_this_year = presenter.provisions_expiring_this_year
+%>
+
+<%= ticket_step_question(bankable ? "Will you use your provisions this year, or save them?" : "Your provisions are set for this event.") %>
+
+<% if have_provisions %>
+  <%= render "me/tickets/provision_items", items:, bankable: %>
+
+  <% if bankable %>
+    <%= ui_choice_group do %>
+      <%= ui_choice_card "Use Provisions", me_tickets_provisions_path,
+                         params: { status: Provision::CLAIMED, step: "provisions" },
+                         selected: !banked && !undecided,
+                         id: "choice-provisions-claim" do %>
+        <span class="block">Use them at this event.</span>
+      <% end %>
+
+      <%= ui_choice_card "Bank Provisions", me_tickets_provisions_path,
+                         params: { status: Provision::BANKED, step: "provisions" },
+                         selected: banked,
+                         id: "choice-provisions-bank" do %>
+        <span class="block">Save all of them for a later year.</span>
+        <span class="block">Use each one before it expires.</span>
+        <% expiring_this_year.each do |item| %>
+          <span class="block"><strong><%= item.label %> expires this year. Banking it means losing it.</strong></span>
+        <% end %>
+      <% end %>
+    <% end %>
+
+    <% if undecided %>
+      <p class="text-stone-muted mt-2">Your provisions are used at this event unless you bank them.</p>
+    <% end %>
+  <% else %>
+    <%= ticket_step_box do %>
+      <strong>Allocated provisions are only good for this year's event.</strong> They can't be banked, so there is nothing to choose.
+    <% end %>
+  <% end %>
+<% end %>
+
+<% if presenter.radio_grant_items.any? %>
+  <div class="mt-4">
+    <h4 class="heading-title mb-2">Radios for This Event</h4>
+    <%= render "me/tickets/radio_grants", presenter: %>
+  </div>
+<% end %>
+
+<% if have_provisions || presenter.event_radios.positive? %>
+  <%= ticket_step_help do %>
+    <% if have_provisions && !bankable %>
+      <dt>Why can't I bank them?</dt>
+      <dd>You promised to volunteer in a specialized position, so you were allocated provisions. Your earned provisions are used together with them.</dd>
+    <% elsif bankable %>
+      <dt>When should I bank them?</dt>
+      <dd>Bank if you're taking this year off or planning a light Ranger schedule.</dd>
+    <% end %>
+    <% if presenter.event_radios.positive? %>
+      <dt>Is the radio guaranteed?</dt>
+      <dd>No. Event radios are limited.</dd>
+    <% end %>
+  <% end %>
+<% end %>

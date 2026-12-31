@@ -94,6 +94,113 @@ module TicketsProvisionsHelper
     end
   end
 
+  # Entry date and time for a Staff Credential, SAP, or SO SAP. Access dates
+  # are stored at midnight; entry opens one minute later.
+  def entry_time(document)
+    return nil unless document
+    return "any time" if document.access_any_time
+    return nil if document.access_date.blank?
+
+    "#{wday_month_day_format(document.access_date)} @ 00:01"
+  end
+
+  # Entry phrase for running prose: "any time", "on or after Thu Aug 20 @ 00:01", or nil.
+  def entry_rule(document)
+    time = entry_time(document)
+    return nil unless time
+    return "any time" if document.access_any_time
+
+    "on or after #{time}"
+  end
+
+  def ticket_step_question(text)
+    tag.h3(text, id: "ticket-question", tabindex: -1, class: "heading-title text-heading scroll-mt-24 mb-3")
+  end
+
+  def ticket_step_help(&block)
+    tag.div(tag.dl(capture(&block), class: "instruction-list"), class: "mt-4 pt-3 border-t border-base-300")
+  end
+
+  def ticket_step_box(icon: "lock", &block)
+    tag.div(class: "p-3 bg-base-200 rounded-lg flex items-start gap-2") do
+      safe_join([
+        fa_icon(icon, :solid, class: "text-stone-icon mt-0.5 shrink-0"),
+        tag.div(capture(&block))
+      ])
+    end
+  end
+
+  def ticket_so_removal_confirm(action_question, sap_so_list)
+    return nil if sap_so_list.empty?
+
+    names = sap_so_list.map(&:name).to_sentence
+    noun = sap_so_list.one? ? "the SAP" : "the SAPs"
+    "#{action_question} This also removes #{noun} for #{names}."
+  end
+
+  def provision_expiry_label(item, bankable:)
+    return "This event only" unless bankable
+    return if item.expires_on.blank?
+
+    "Expires September #{item.expires_on.year}"
+  end
+
+  def unclaimed_ticket_note(presenter)
+    return nil if presenter.ticket && presenter.using_vehicle_pass?
+
+    missing = []
+    unless presenter.ticket
+      if presenter.using_gift_ticket?
+        missing.push("Staff Credential", "Special Price Ticket")
+      else
+        missing << "ticket"
+      end
+    end
+    missing << "Vehicle Pass" unless presenter.using_vehicle_pass?
+
+    "No #{missing.to_sentence(two_words_connector: " or ", last_word_connector: " or ")} claimed."
+  end
+
+  def banked_summary_items(presenter)
+    presenter.package.access_documents.select { |ad| ad.regular_ticket? && ad.is_banked? }.map do |doc|
+      detail = doc.expiry_date ? "Use it by September #{doc.expiry_date.year}" : nil
+      { name: doc.type_label, detail:, url: me_tickets_path(step: :ticket) }
+    end
+  end
+
+  def unclaimed_summary_items(presenter)
+    package = presenter.package
+    items = []
+
+    has_any_vp = presenter.vehicle_pass_doc.present? || package.access_documents.any? do |ad|
+      [AccessDocument::VEHICLE_PASS_SP, AccessDocument::VEHICLE_PASS_GIFT].include?(ad.type) && ad.available?
+    end
+    if !presenter.using_vehicle_pass? && has_any_vp
+      detail = presenter.ticket ? "A vehicle can't enter without one" : "Needs a claimed ticket"
+      items << { name: "Vehicle Pass", detail:, url: me_tickets_path(step: :pass) }
+    end
+
+    if presenter.using_sap?
+      presenter.sap_so_records.select(&:is_qualified?).each do |doc|
+        name = doc.name.present? ? "SAP for #{doc.name}" : "SAP for a significant other"
+        items << { name:, detail: "They can't enter early", url: me_tickets_path(step: :early) }
+      end
+    else
+      items << { name: "Setup Access Pass", detail: "You can't enter early", url: me_tickets_path(step: :early) }
+    end
+
+    package.gift_items.select(&:is_qualified?).each do
+      items << { name: "Gift Ticket", detail: "Ends after this event", url: me_tickets_path(step: :gift) }
+    end
+
+    package.lsd_items.select(&:is_qualified?).each do |doc|
+      name = (doc.type == AccessDocument::LSD) ? "LSD Ticket" : "LSD Vehicle Pass"
+      items << { name:, detail: "Ends after this event", url: me_tickets_lsd_path(step: :items) }
+    end
+
+    items
+  end
+
   # Display-formatted column diffs for one change-log row.
   def access_document_change_rows(change)
     change.diffs.map do |column, old_value, new_value|

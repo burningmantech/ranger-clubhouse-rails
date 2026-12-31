@@ -195,19 +195,21 @@ Rails.application.routes.draw do
 
     scope path: "tickets", as: "tickets", controller: :tickets do
       get "/", action: :index
-      get "ticket", action: :ticket, as: :ticket
-      get "gift", action: :gift, as: :gift
-      get "vehicle-pass", action: :vehicle_pass, as: :vehicle_pass
-      get "provisions", action: :provisions, as: :provisions
-      get "sap", action: :sap, as: :sap
-      get "sap-so", action: :sap_so, as: :sap_so
-      get "review", action: :review, as: :review
+      get "summary", action: :summary, as: :summary
+      get "lsd", action: :lsd, as: :lsd
+      patch "lsd", action: :update_lsd
+      patch "lsd/delivery", action: :update_lsd_delivery, as: :lsd_delivery
+      post "lsd/finish", action: :finish_lsd, as: :lsd_finish
 
       patch "documents/:id/status", action: :update_status, as: :document_status
+      patch "bank", action: :bank_tickets, as: :bank
       patch "delivery", action: :update_delivery, as: :delivery
-      patch "sap-so", action: :update_sap_so
-      patch "provisions", action: :update_provisions
+      patch "sap-so", action: :update_sap_so, as: :sap_so
+      patch "provisions", action: :update_provisions, as: :provisions
       post "finish", action: :finish, as: :finish
+
+      get "*legacy", to: redirect("/me/tickets"),
+                     constraints: { legacy: /(?:ticket|gift|vehicle-pass|provisions|sap|sap-so|review)/ }
     end
 
     scope path: "timesheet" do

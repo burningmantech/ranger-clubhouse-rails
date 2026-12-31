@@ -108,10 +108,9 @@ class BulkUpload::TicketHandler < BulkUpload::Handler
     # mid-September date the column holds.
     #
     # delivery_method is passed for every type because the column is NOT NULL
-    # with no database default and set_delivery_method_by_type does not cover
-    # them all -- its SPT arm is guarded by status_changed?, which is false on a
-    # new record whose status equals the column default, and vehicle passes and
-    # LSD tickets have no arm at all. The callback still wins where it has an
+    # with no database default and set_delivery_method_by_type's SPT arm is
+    # guarded by status_changed?, which is false on a new record whose status
+    # equals the column default. The callback still wins where it has an
     # opinion: email for a SAP, will call for a credential.
     #
     # additional_comments is the model's own stamp, "<time> <callsign>: <text>"

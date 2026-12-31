@@ -2520,6 +2520,20 @@ fixed inside intro.js. The tour's only motion is the smooth scroll to a step, of
 **Copy:** each step is a Title Case heading and one or two short sentences, written
 in the templates, so `design-content` review reads it where it lives.
 
+### Task Rail (`ui_task_rail_link`, `task_state_icon`)
+
+**Helper:** `UiComponents::TaskRailHelper` (`app/helpers/ui_components/task_rail_helper.rb`)
+**Styles:** `app/assets/stylesheets/components/task-rail.css` (HQ), `app/assets/stylesheets/components/ticket-rail.css` (Tickets)
+
+A vertical list of tasks or choices paired with a single open stage that updates in place via Turbo `replace`. Each row shows a state icon (`:done`, `:next`, `:needed`, `:open`, `:none`, `:later`), title, and short status line, reusing `.review-line` (`aria-current="true"`) for the active highlight. On `/me/tickets`, the rail sits to the left of the open step from `lg` up and unfolds each open step beneath its row on smaller screens, with a running total box at the foot of the rail.
+
+### Choice Cards (`ui_choice_card`)
+
+**Helper:** `UiComponents::ChoiceCardHelper` (`app/helpers/ui_components/choice_card_helper.rb`)
+**Styles:** `app/assets/stylesheets/components/choice-card.css`
+
+A radio-like option drawn as a full-width bordered card (`button_to` with `aria-pressed` and `data-turbo-action="replace"`). A leading solid primary check marks the selected option (`choice-card-on`), with the option title in `heading-title`, an optional price aligned to the trailing edge, and supporting copy underneath. Group sibling cards inside `role="group"` labelled by the step's question heading.
+
 ---
 
 ## Form Patterns

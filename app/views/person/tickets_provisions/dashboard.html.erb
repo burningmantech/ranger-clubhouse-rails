@@ -11,4 +11,36 @@
   Action buttons are hidden, and viewing this page does not count as a visit by them.
 <% end %>
 
-<%= render "me/tickets/landing", person: @person, admin_view: true %>
+<% if @ticket_steps %>
+  <% [
+    ["Ticketing Steps", "list-check", @ticket_steps],
+    (["LSD Steps", "ticket", @lsd_steps] if @lsd_steps)
+  ].compact.each do |title, icon, step_group| %>
+    <%= ui_section title, icon:, icon_type: :solid do %>
+      <ol class="divide-y divide-line">
+        <% step_group.list.each do |step| %>
+          <li class="flex items-center gap-3 py-2">
+            <span class="text-lg"><%= task_state_icon(step.state) %></span>
+            <span class="min-w-0">
+              <span class="block font-semibold text-heading"><%= step.title %></span>
+              <span class="block text-sm text-stone-muted"><%= step.status %></span>
+            </span>
+          </li>
+        <% end %>
+      </ol>
+    <% end %>
+  <% end %>
+
+  <%= render "me/tickets/summary",
+             presenter: @presenter,
+             package: @ticket_package,
+             info: @ticketing_info,
+             person: @person,
+             ticket_steps: @ticket_steps,
+             ticket_order: @ticket_order,
+             lsd_steps: @lsd_steps,
+             lsd_order: @lsd_order,
+             mode: :admin %>
+<% else %>
+  <%= render "me/tickets/landing", person: @person, admin_view: true %>
+<% end %>

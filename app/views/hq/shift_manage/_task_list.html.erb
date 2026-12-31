@@ -14,16 +14,7 @@
         url = hq_shift_manage_path(person, { task: task.key, said: }.compact)
       %>
       <li>
-        <%= link_to url,
-                    class: "review-line no-decoration flex items-center gap-3 px-3 py-2 min-h-16 hover:bg-base-200",
-                    data: { turbo_action: "replace", task: task.key },
-                    aria: { current: ("true" if selected) } do %>
-          <span class="text-lg"><%= hq_task_state_icon(display_state) %></span>
-          <span class="min-w-0">
-            <span class="block font-semibold <%= %i[later none].include?(task.state) ? "text-stone-muted" : "text-heading" %>"><%= task.title %></span>
-            <span class="block text-sm <%= task.state == :open ? "text-body" : "text-stone-muted" %>"><%= task.status %></span>
-          </span>
-        <% end %>
+        <%= ui_task_rail_link task, url, current: selected, state: display_state, data: { task: task.key } %>
       </li>
     <% end %>
   </ul>

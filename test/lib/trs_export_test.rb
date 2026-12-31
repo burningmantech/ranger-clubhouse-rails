@@ -194,12 +194,11 @@ class TrsExportTest < ActiveSupport::TestCase
       [AccessDocument::LSD, AccessDocument::DELIVERY_POSTAL] => TrsExport::USPS_STANDARD,
       [AccessDocument::VEHICLE_PASS_LSD, AccessDocument::DELIVERY_PRIORITY] => TrsExport::USPS_PRIORITY,
       [AccessDocument::VEHICLE_PASS_SP, AccessDocument::DELIVERY_WILL_CALL] => TrsExport::WILL_CALL,
-      # Gift VPs never see the dead upstream Credential Pick Up branch: the
-      # vendor CSV has always received USPS/UPS, and that behavior is kept.
-      [AccessDocument::VEHICLE_PASS_GIFT, AccessDocument::DELIVERY_POSTAL] => TrsExport::USPS_STANDARD_FOR_GIFT,
-      [AccessDocument::VEHICLE_PASS_GIFT, AccessDocument::DELIVERY_PRIORITY] => TrsExport::USPS_STANDARD_FOR_GIFT,
-      [AccessDocument::VEHICLE_PASS_GIFT, AccessDocument::DELIVERY_WILL_CALL] => TrsExport::UPS,
-      [AccessDocument::VEHICLE_PASS_GIFT, AccessDocument::DELIVERY_NONE] => TrsExport::UPS,
+      # Gift VPs travel with the Staff Credential, which is always Credential Pick Up.
+      [AccessDocument::VEHICLE_PASS_GIFT, AccessDocument::DELIVERY_POSTAL] => TrsExport::CREDENTIAL_PICKUP,
+      [AccessDocument::VEHICLE_PASS_GIFT, AccessDocument::DELIVERY_PRIORITY] => TrsExport::CREDENTIAL_PICKUP,
+      [AccessDocument::VEHICLE_PASS_GIFT, AccessDocument::DELIVERY_WILL_CALL] => TrsExport::CREDENTIAL_PICKUP,
+      [AccessDocument::VEHICLE_PASS_GIFT, AccessDocument::DELIVERY_NONE] => TrsExport::CREDENTIAL_PICKUP,
       [AccessDocument::GIFT, AccessDocument::DELIVERY_POSTAL] => TrsExport::USPS_STANDARD_FOR_GIFT,
       [AccessDocument::GIFT, AccessDocument::DELIVERY_PRIORITY] => TrsExport::UPS,
       [AccessDocument::GIFT, AccessDocument::DELIVERY_WILL_CALL] => TrsExport::WILL_CALL
@@ -324,6 +323,40 @@ class TrsExportTest < ActiveSupport::TestCase
                  bad.map { |entry| [entry.document.person_id, entry.errors] }
   end
 
+  test "a gift vehicle pass requires a claimed or submitted staff credential, and an SP pass always needs delivery" do
+    lone_gift_vp = document(@ranger, type: AccessDocument::VEHICLE_PASS_GIFT)
+    assert_equal AccessDocument::DELIVERY_WILL_CALL, lone_gift_vp.reload.delivery_method
+
+    bad = TrsExport.build_rows(filter("all"))[:bad_documents]
+    assert_equal [[lone_gift_vp.id, ["no claimed Staff Credential"]]],
+                 bad.map { |entry| [entry.document.id, entry.errors] }
+
+    # With a claimed Staff Credential, the gift pass is no longer flagged.
+    sc = document(@ranger, type: AccessDocument::STAFF_CREDENTIAL, status: AccessDocument::CLAIMED, access_any_time: true)
+    assert_empty TrsExport.build_rows(filter("all"))[:bad_documents]
+
+    # With a submitted Staff Credential, the gift pass is still not flagged.
+    sc.update_column(:status, AccessDocument::SUBMITTED)
+    assert_empty TrsExport.build_rows(filter("all"))[:bad_documents]
+
+    # An SP Vehicle Pass without a delivery method is flagged even when its holder has a Staff Credential.
+    sp_vp = document(@ranger, type: AccessDocument::VEHICLE_PASS_SP)
+    bad = TrsExport.build_rows(filter("all"))[:bad_documents]
+    assert_equal [[sp_vp.id, ["missing delivery method"]]],
+                 bad.map { |entry| [entry.document.id, entry.errors] }
+  end
+
+  test "claimed LSD items without a delivery method are flagged" do
+    bare_lsd = document(@ranger, type: AccessDocument::LSD)
+    bare_lsd_vp = document(@ranger, type: AccessDocument::VEHICLE_PASS_LSD)
+    document(@alpha, type: AccessDocument::LSD, delivery_method: AccessDocument::DELIVERY_POSTAL)
+    document(@alpha, type: AccessDocument::VEHICLE_PASS_LSD, delivery_method: AccessDocument::DELIVERY_WILL_CALL)
+
+    errors = TrsExport.build_rows(filter("all"))[:bad_documents].to_h { |bad| [bad.document.id, bad.errors] }
+
+    assert_equal({ bare_lsd.id => ["missing delivery method"], bare_lsd_vp.id => ["missing delivery method"] }, errors)
+  end
+
   # --- export! -------------------------------------------------------------
 
   test "export stamps the audit comment and builds the vendor CSV" do
@@ -385,14 +418,14 @@ class TrsExportTest < ActiveSupport::TestCase
   end
 
   test "a gift vehicle pass rides with a staff credential only inside the batch" do
-    vp = document(@ranger, type: AccessDocument::VEHICLE_PASS_GIFT, delivery_method: AccessDocument::DELIVERY_POSTAL)
+    vp = document(@ranger, type: AccessDocument::VEHICLE_PASS_GIFT)
     sc = document(@ranger, type: AccessDocument::STAFF_CREDENTIAL, access_any_time: true)
-    lone_vp = document(@alpha, type: AccessDocument::VEHICLE_PASS_GIFT, delivery_method: AccessDocument::DELIVERY_POSTAL)
+    lone_vp = document(@alpha, type: AccessDocument::VEHICLE_PASS_GIFT)
     document(@alpha, type: AccessDocument::STAFF_CREDENTIAL, access_any_time: true) # not posted
 
     TrsExport.mark_submitted!([vp.id, sc.id, lone_vp.id])
 
     assert_match "delivery w/Staff Credential", vp.reload.comments
-    assert_match "delivery postal", lone_vp.reload.comments
+    assert_match "delivery will_call", lone_vp.reload.comments
   end
 end

@@ -1,0 +1,12 @@
+<%# locals: (items:, bankable:) %>
+<ul class="flex flex-wrap gap-x-5 gap-y-2 mb-3">
+  <% items.each do |item| %>
+    <% expiry_note = provision_expiry_label(item, bankable:) %>
+    <%= ui_icon_item item.icon, :solid, tone: "text-stone-icon" do %>
+      <span class="block"><%= item.label %></span>
+      <% if expiry_note %>
+        <span class="block text-stone-muted"><%= expiry_note %></span>
+      <% end %>
+    <% end %>
+  <% end %>
+</ul>

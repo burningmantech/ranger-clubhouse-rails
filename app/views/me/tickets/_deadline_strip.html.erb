@@ -1,0 +1,14 @@
+<%# locals: (info:) %>
+<div class="flex flex-wrap items-center gap-x-5 gap-y-1 mb-3">
+  <span>
+    <%= fa_icon "clock", :solid, class: "text-stone-icon", end: 2 %>
+    <% if info.submit_date.present? %>
+      <strong>Open until <%= full_datetime_format(info.submit_date) %> Pacific.</strong> Change anything until then.
+    <% else %>
+      <strong>Ticketing is open.</strong> Change anything until it closes.
+    <% end %>
+  </span>
+  <%= link_to "Ticketing Help and FAQs", "#ticketing-help",
+              data: { turbo: false },
+              class: "link link-primary tap-target-link" %>
+</div>

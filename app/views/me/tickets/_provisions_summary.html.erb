@@ -1,0 +1,41 @@
+<%# locals: (presenter:, show_change: true) %>
+<%
+  items = presenter.provision_items
+  bankable = items.any? && presenter.package.provisions_bankable
+  banked = items.any? && presenter.package.provisions_banked
+  expiring = banked ? presenter.provisions_expiring_this_year : []
+%>
+
+<%= ui_section "Provisions", icon: "utensils", icon_type: :solid do %>
+  <p class="mb-3">Provisions don't go through Burning Man Ticketing.</p>
+
+  <% if items.any? %>
+    <p class="mb-3">
+      <% if banked %>
+        <strong>Banked for a later year.</strong> Use each one before it expires.
+      <% elsif !bankable %>
+        <strong>Set for this event.</strong> Allocated provisions can't be banked.
+      <% else %>
+        <strong>You will use these at this event.</strong>
+      <% end %>
+      <% if show_change && bankable %>
+        <%= link_to me_tickets_path(step: :provisions), class: "link link-primary tap-target-link ms-2" do %>
+          Change<span class="sr-only"> Provisions</span>
+        <% end %>
+      <% end %>
+    </p>
+
+    <% if expiring.any? %>
+      <p class="mb-3 text-warning font-semibold">
+        <%= fa_icon "triangle-exclamation", :solid, class: "icon-warning", end: 1 %><% if expiring.one? %><%= expiring.first.label %> expires this year. Left banked, it is lost.<% else %><%= expiring.map(&:label).to_sentence %> expire this year. Left banked, they are lost.<% end %>
+      </p>
+    <% end %>
+
+    <%= render "me/tickets/provision_items", items:, bankable: %>
+  <% end %>
+
+  <% if presenter.radio_grant_items.any? %>
+    <%= ui_subheading "Radios for This Event" %>
+    <%= render "me/tickets/radio_grants", presenter: %>
+  <% end %>
+<% end %>

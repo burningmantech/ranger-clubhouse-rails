@@ -1,0 +1,80 @@
+<%# locals: (presenter:, package:, info:, steps:, person:) %>
+<%
+  tickets = package.lsd_items.select { |ad| ad.type == AccessDocument::LSD }
+  vps = package.lsd_items.select { |ad| ad.type == AccessDocument::VEHICLE_PASS_LSD }
+  using_tickets = tickets.select(&:is_using?)
+  using_vps = vps.select(&:is_using?)
+
+  both_selected = using_tickets.any? && using_vps.any?
+  ticket_only_selected = using_tickets.any? && using_vps.empty?
+  pass_only_selected = using_vps.any? && using_tickets.empty?
+  none_selected = using_tickets.empty? && using_vps.empty? && package.lsd_finished_at.present?
+
+  ticket_total = info.lsd_cost ? info.lsd_cost * tickets.size : nil
+  vp_total = info.lsd_vp_cost ? info.lsd_vp_cost * vps.size : nil
+  both_total = (ticket_total && vp_total) ? (ticket_total + vp_total) : nil
+
+  price_text = ->(amount) { amount ? dollars(amount) : "Price to come" }
+  ticket_phrase = (tickets.size > 1) ? "#{tickets.size} LSD Tickets" : "LSD Ticket"
+  vp_phrase = (vps.size > 1) ? "#{vps.size} Vehicle Passes" : "Vehicle Pass"
+%>
+
+<%= ticket_step_question "Which LSD items do you want?" %>
+
+<%= ui_choice_group do %>
+  <% if tickets.any? && vps.any? %>
+    <%= ui_choice_card "Ticket and Vehicle Pass", me_tickets_lsd_path,
+                       params: { choice: "both", step: "items" },
+                       price: price_text.call(both_total),
+                       selected: both_selected,
+                       id: "choice-lsd-both" do %>
+      <span class="block">
+        <%= ticket_phrase %> <%= price_text.call(info.lsd_cost) %><%= " each" if tickets.size > 1 %>,
+        <%= vp_phrase %> <%= price_text.call(info.lsd_vp_cost) %><%= " each" if vps.size > 1 %>.
+      </span>
+      <span class="block">One delivery for both.</span>
+    <% end %>
+  <% end %>
+
+  <% if tickets.any? %>
+    <%= ui_choice_card "Ticket Only", me_tickets_lsd_path,
+                       params: { choice: "ticket", step: "items" },
+                       price: price_text.call(ticket_total),
+                       selected: ticket_only_selected,
+                       id: "choice-lsd-ticket" do %>
+      <span class="block"><%= ticket_phrase %>, no Vehicle Pass.</span>
+    <% end %>
+  <% end %>
+
+  <% if vps.any? && (tickets.empty? || pass_only_selected) %>
+    <%= ui_choice_card "Vehicle Pass Only", me_tickets_lsd_path,
+                       params: { choice: "pass", step: "items" },
+                       price: price_text.call(vp_total),
+                       selected: pass_only_selected,
+                       id: "choice-lsd-pass" do %>
+      <% if vps.size > 1 %>
+        <span class="block"><%= vps.size %> Vehicle Passes. Each pass lets one vehicle into the event.</span>
+      <% else %>
+        <span class="block">One pass lets one vehicle into the event.</span>
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <%= ui_choice_card "No LSD Items", me_tickets_lsd_path,
+                     params: { choice: "none", step: "items" },
+                     selected: none_selected,
+                     id: "choice-lsd-none" do %>
+    <span class="block">You owe nothing for this order.</span>
+  <% end %>
+<% end %>
+
+<%= ticket_step_help do %>
+  <dt>What does LSD mean?</dt>
+  <dd>Late Season Directed. These items are set aside for you, on top of your Ranger ticket.</dd>
+  <dt>Is this part of my Ranger ticket?</dt>
+  <dd>No. It is its own order, with its own bill and its own pay-by date.</dd>
+  <dt>When do I pay?</dt>
+  <dd>
+    All LSD items must be paid for in advance. Burning Man Ticketing emails you.<%= " Pay by #{full_datetime_format(info.lsd_paid_by)}." if info.lsd_paid_by.present? %>
+  </dd>
+<% end %>
