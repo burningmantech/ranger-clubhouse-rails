@@ -64,15 +64,18 @@ module TrsExport
   # A selectable export filter. types: matching document types (nil = all);
   # person_statuses: :pnv (Alpha/Prospective holders only), :not_pnv, or nil;
   # combined: { ticket:, vp: } for "must have both" filters whose rows bundle
-  # one person's tickets and vehicle passes together.
-  Filter = Data.define(:slug, :label, :types, :person_statuses, :combined) do
+  # one person's tickets and vehicle passes together; per_person: a person's
+  # problem-free matching documents share one row, whichever they hold, and a
+  # document with a problem keeps a row of its own.
+  Filter = Data.define(:slug, :label, :types, :person_statuses, :combined, :per_person) do
     def combined? = !combined.nil?
 
     def exportable? = slug != ALL_FILTER
   end
 
-  # One table/CSV line: a single document, or a person's ticket+VP bundle on a
-  # combined filter. column_counts maps TRS request columns to quantities.
+  # One table/CSV line: a single document, or a person's bundle of documents
+  # on a combined or per-person filter. column_counts maps TRS request columns
+  # to quantities.
   Row = Data.define(:person, :documents, :note, :delivery, :column_counts, :errors) do
     def selectable? = errors.empty?
 
@@ -102,8 +105,8 @@ module TrsExport
 
   PNV_STATUSES = [Person::ALPHA, Person::PROSPECTIVE].freeze
 
-  filter = lambda do |slug, label, types: nil, person_statuses: nil, combined: nil|
-    Filter.new(slug:, label:, types:, person_statuses:, combined:)
+  filter = lambda do |slug, label, types: nil, person_statuses: nil, combined: nil, per_person: false|
+    Filter.new(slug:, label:, types:, person_statuses:, combined:, per_person:)
   end
 
   # The filter dropdown groups and slugs (written into document export comments
@@ -133,13 +136,14 @@ module TrsExport
       filter.call("sap_ranger", "SAP Ranger",
                   types: [AccessDocument::SAP], person_statuses: :not_pnv),
       filter.call("sap_ranger_plus_so", "SAP Ranger + Significant Other",
-                  types: [AccessDocument::SAP, AccessDocument::SAPSO], person_statuses: :not_pnv),
+                  types: [AccessDocument::SAP, AccessDocument::SAPSO], person_statuses: :not_pnv,
+                  per_person: true),
       filter.call("sap_so", "SAP Significant Other",
-                  types: [AccessDocument::SAPSO]),
+                  types: [AccessDocument::SAPSO], per_person: true),
       filter.call("sap_pnv", "SAP Prospective / Alpha",
                   types: [AccessDocument::SAP], person_statuses: :pnv),
       filter.call("sap_all", "SAP All",
-                  types: [AccessDocument::SAP, AccessDocument::SAPSO])
+                  types: [AccessDocument::SAP, AccessDocument::SAPSO], per_person: true)
     ]],
     ["Other Tickets", [
       filter.call("gift_ticket", "Gift Tickets", types: [AccessDocument::GIFT]),
@@ -205,7 +209,8 @@ module TrsExport
     end
 
     # Every claimed document visible under the filter, one Row per document
-    # (or per person on a combined filter), people ordered by callsign.
+    # (or per person on a combined or per-person filter), people ordered by
+    # callsign.
     #
     # @return [Hash] :rows -- [Row], :bad_documents -- page-wide [BadDocument],
     #   :format -- the filter's TrsFormat, nil on the All filter
@@ -218,6 +223,7 @@ module TrsExport
                       .sort_by { |person, _held| person.callsign.to_s.downcase }
                       .flat_map { |person, held| person_rows(filter, person, held, errors_by_document) }
       rows = flag_missing_columns(rows, format) if format
+      rows = bundle_per_person(rows, errors_by_document) if filter.per_person
 
       bad_documents = documents.filter_map do |document|
         BadDocument.new(document:, errors: errors_by_document[document]) if errors_by_document[document].any?
@@ -228,15 +234,24 @@ module TrsExport
 
     # Re-derive the filter's rows and keep only those whose documents were all
     # posted back. Anything posted that no longer lands in a kept row --
-    # no longer claimed, no longer matching the filter, or half of a broken
-    # ticket+VP pair -- comes back as Skipped instead.
+    # no longer claimed, no longer matching the filter, or on a row that now
+    # holds a document that was not posted (half of a ticket+VP pair, or a
+    # person's passes after they claimed another) -- comes back as Skipped
+    # instead.
     #
     # @return [Hash] :rows -- [Row], :skipped -- [Skipped], :format -- TrsFormat
     def rows_for_ids(filter, ids)
       posted = ids.to_set
       built = build_rows(filter)
-      rows = built[:rows].select { |row| row.documents.all? { |doc| posted.include?(doc.id) } }
-      { rows:, skipped: skipped_for(posted - rows.flat_map { |row| row.documents.map(&:id) }), format: built[:format] }
+      rows, partial = built[:rows].partition { |row| row.documents.all? { |doc| posted.include?(doc.id) } }
+      skipped = skipped_for(posted - document_ids(rows), partly_posted: document_ids(partial))
+      { rows:, skipped:, format: built[:format] }
+    end
+
+    # How many documents the rows carry. The pages count items, and a row of a
+    # combined or per-person filter holds more than one.
+    def item_count(rows)
+      rows.sum { |row| row.documents.size }
     end
 
     # Stamp the audit comment on every exported document and build the CSV.
@@ -459,6 +474,19 @@ module TrsExport
           .map { |doc| document_row(doc, errors_by_document) }
     end
 
+    # A per-person filter puts a person's problem-free rows on one. A row with
+    # a problem stays alone, so select-all still passes over that document
+    # only, and a request the format has no column for is never hidden inside
+    # a line that asks for the person's other documents.
+    def bundle_per_person(rows, errors_by_document)
+      rows.group_by(&:person).flat_map do |person, held|
+        clean, flagged = held.partition(&:selectable?)
+        next held if clean.size < 2
+
+        [bundle_row(person, clean.flat_map(&:documents), clean.first.delivery, errors_by_document)] + flagged
+      end
+    end
+
     # A combined filter bundles one person's tickets and vehicle passes into a
     # single row -- and only when they hold at least one of each.
     def combined_rows(filter, person, held, errors_by_document)
@@ -466,19 +494,26 @@ module TrsExport
       passes = held.select { |doc| doc.type == filter.combined[:vp] }
       return [] if tickets.empty? || passes.empty?
 
-      documents = tickets + passes
-      counts = Hash.new(0)
-      documents.each { |doc| counts[trs_column_and_date(doc).first] += 1 }
-
       delivery = if filter.combined[:ticket] == AccessDocument::STAFF_CREDENTIAL
                    CREDENTIAL_PICKUP
                  else
                    postal_delivery(tickets.first.delivery_method)
                  end
 
-      [Row.new(person:, documents:, note: documents.map { |doc| note_for(doc) }.join("+"),
-               delivery:, column_counts: counts,
-               errors: documents.flat_map { |doc| errors_by_document[doc] })]
+      [bundle_row(person, tickets + passes, delivery, errors_by_document)]
+    end
+
+    # One row for several of a person's documents: a count per request column,
+    # and the documents' notes joined with "+". A "+" inside a note can only
+    # come from a name a member typed, so it is taken out: left in, it would
+    # read as the start of another document.
+    def bundle_row(person, documents, delivery, errors_by_document)
+      counts = Hash.new(0)
+      documents.each { |doc| counts[trs_column_and_date(doc).first] += 1 }
+
+      Row.new(person:, documents:, note: documents.map { |doc| note_for(doc).tr("+", " ") }.join("+"),
+              delivery:, column_counts: counts,
+              errors: documents.flat_map { |doc| errors_by_document[doc] })
     end
 
     def document_row(document, errors_by_document)
@@ -503,7 +538,13 @@ module TrsExport
       end
     end
 
-    def skipped_for(missing_ids)
+    def document_ids(rows)
+      rows.flat_map { |row| row.documents.map(&:id) }.to_set
+    end
+
+    # partly_posted: the ids on rows the filter still builds, but which were
+    # not posted whole.
+    def skipped_for(missing_ids, partly_posted: Set.new)
       return [] if missing_ids.empty?
 
       found = AccessDocument.where(id: missing_ids.to_a).index_by(&:id)
@@ -513,6 +554,8 @@ module TrsExport
                    "no longer exists"
                  elsif document.status != AccessDocument::CLAIMED
                    "status is now #{document.status}"
+                 elsif partly_posted.include?(id)
+                   "its row now holds another item: select the row again"
                  else
                    "not in this filter's current rows"
                  end

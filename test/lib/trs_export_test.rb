@@ -5,7 +5,7 @@ require "test_helper"
 # Exercises TrsExport, the logic behind Ticketing > TRS Export: the filter
 # registry, the vendor CSV formats (which must stay byte-identical to the TRS
 # import template), the TRS column/delivery/note rules, row building for the
-# simple and combined filters, and the two commit operations.
+# simple, combined and per-person filters, and the two commit operations.
 #
 # The shared access_document fixtures belong to other suites and this module
 # reads the whole table, so every test starts from an empty one and builds
@@ -67,6 +67,8 @@ class TrsExportTest < ActiveSupport::TestCase
 
     assert_equal %w[staff_credential_vp spt_vp lsd_vp],
                  TrsExport::FILTERS.values.select(&:combined?).map(&:slug)
+    assert_equal %w[sap_ranger_plus_so sap_so sap_all],
+                 TrsExport::FILTERS.values.select(&:per_person).map(&:slug)
     assert_not filter("all").exportable?
     assert filter("staff_credential").exportable?
   end
@@ -238,6 +240,106 @@ class TrsExportTest < ActiveSupport::TestCase
                  ids.call("sap_all")
   end
 
+  test "the ranger plus significant other filter puts each person's passes on one row" do
+    sap = document(@ranger, type: AccessDocument::SAP, access_date: august(14))
+    so = document(@ranger, type: AccessDocument::SAPSO, access_date: august(14), name: "Plus One")
+    late_so = document(@ranger, type: AccessDocument::SAPSO, access_any_time: true, name: "Plus+Two")
+    lone = document(person(:active_ranger), type: AccessDocument::SAP, access_date: august(14))
+    document(@alpha, type: AccessDocument::SAP, access_date: august(14)) # not a Ranger: excluded
+
+    built = rows("sap_ranger_plus_so")
+    assert_equal [[sap.id, so.id, late_so.id], [lone.id]], built.map { |row| row.documents.map(&:id) },
+                 "one row for each person, a single pass included"
+    assert_equal 4, TrsExport.item_count(built)
+
+    row = built.first
+    assert_equal({ "sap_0814" => 2, "sap_anytime" => 1 }, row.column_counts)
+    assert_equal TrsExport::PRINT_AT_HOME, row.delivery
+    # The "+" typed in the name is gone: it would read as a fourth pass.
+    assert_equal ["SAP Fri 08/14 - RAD-#{sap.id}", "SOSAP Fri 08/14 - RAD-#{so.id} - for Plus One",
+                  "SOSAPAnytime - RAD-#{late_so.id} - for Plus Two"].join("+"), row.note
+    assert_predicate row, :selectable?
+  end
+
+  test "the significant other and all filters put each person's passes on one row too" do
+    sap = document(@ranger, type: AccessDocument::SAP, access_date: august(14))
+    so = document(@ranger, type: AccessDocument::SAPSO, access_date: august(14), name: "Plus One")
+    late_so = document(@ranger, type: AccessDocument::SAPSO, access_any_time: true, name: "Plus Two")
+    alpha_sap = document(@alpha, type: AccessDocument::SAP, access_date: august(14))
+    alpha_so = document(@alpha, type: AccessDocument::SAPSO, access_date: august(14), name: "Plus Three")
+
+    ids = ->(slug) { rows(slug).map { |row| row.documents.map(&:id) } }
+
+    # The Alpha's callsign sorts first.
+    assert_equal [[alpha_so.id], [so.id, late_so.id]], ids.call("sap_so")
+    assert_equal [[alpha_sap.id, alpha_so.id], [sap.id, so.id, late_so.id]], ids.call("sap_all")
+    assert_equal({ "sap_0814" => 1, "sap_anytime" => 1 }, rows("sap_so").last.column_counts)
+
+    assert_equal [[sap.id]], ids.call("sap_ranger"), "the filters of SAPs alone keep one row for each pass"
+    assert_equal [[alpha_sap.id]], ids.call("sap_pnv")
+  end
+
+  test "a person's row exports as one line and stamps every pass on it" do
+    sap = document(@ranger, type: AccessDocument::SAP, access_date: august(14))
+    so = document(@ranger, type: AccessDocument::SAPSO, access_date: august(14), name: "Plus One")
+    late_so = document(@ranger, type: AccessDocument::SAPSO, access_any_time: true, name: "Plus Two")
+    operator = person(:active_ranger)
+
+    result = TrsExport.export!(filter("sap_ranger_plus_so"), [sap.id, so.id, late_so.id], operator)
+
+    _header, line, extra = result[:csv].split("\n")
+    assert_nil extra, "one line for the person"
+    cells = line.split(",")
+    keys = trs_format(:unpaid).columns.map(&:last)
+    assert_equal "2", cells[keys.index("sap_0814")]
+    assert_equal "1", cells[keys.index("sap_anytime")]
+    assert_equal "SAP Fri 08/14 - RAD-#{sap.id}+SOSAP Fri 08/14 - RAD-#{so.id} - for Plus One+" \
+                 "SOSAPAnytime - RAD-#{late_so.id} - for Plus Two exported by CHID ##{operator.id}",
+                 cells[keys.index("note")]
+    [sap, so, late_so].each do |pass|
+      assert_match "exported with filter sap_ranger_plus_so", pass.reload.comments
+    end
+    assert_empty result[:skipped]
+  end
+
+  test "a pass with a problem keeps a row of its own beside the person's other passes" do
+    sap = document(@ranger, type: AccessDocument::SAP, access_date: august(14))
+    so = document(@ranger, type: AccessDocument::SAPSO, access_date: august(14), name: "Plus One")
+    dateless = document(@ranger, type: AccessDocument::SAPSO, name: "Plus Two")
+    early = document(@ranger, type: AccessDocument::SAPSO, access_date: august(7), name: "Plus Three")
+    # One clean pass beside a flagged one stays a plain row.
+    lone = document(person(:active_ranger), type: AccessDocument::SAP, access_date: august(14))
+    lone_dateless = document(person(:active_ranger), type: AccessDocument::SAPSO, name: "Plus Four")
+
+    built = rows("sap_ranger_plus_so")
+
+    assert_equal [[sap.id, so.id], [dateless.id], [early.id], [lone.id], [lone_dateless.id]],
+                 built.map { |row| row.documents.map(&:id) }
+    assert_equal [true, false, false, true, false], built.map(&:selectable?),
+                 "select-all still takes the passes with no problem"
+    assert_equal [[], ["missing access date"], ["no column for Setup Access Pass · Aug 7 in the Unpaid format"],
+                  [], ["missing access date"]], built.map(&:errors)
+
+    # Picked by hand, the flagged pass is a line of its own, as on the other
+    # filters: never a request missing from the line of the person's bundle.
+    result = TrsExport.export!(filter("sap_ranger_plus_so"), [sap.id, so.id, dateless.id], person(:active_ranger))
+    assert_equal [[sap.id, so.id], [dateless.id]], result[:rows].map { |row| row.documents.map(&:id) }
+    assert_equal 3, result[:csv].split("\n").size, "a header and two lines"
+  end
+
+  test "a person's row posted in part is left out, with the reason" do
+    sap = document(@ranger, type: AccessDocument::SAP, access_date: august(14))
+    so = document(@ranger, type: AccessDocument::SAPSO, access_date: august(14), name: "Plus One")
+
+    # What a page loaded before the significant other's pass was claimed posts.
+    result = TrsExport.export!(filter("sap_ranger_plus_so"), [sap.id], person(:active_ranger))
+
+    assert_empty result[:rows]
+    assert_equal [["RAD-#{sap.id}", "its row now holds another item: select the row again"]],
+                 result[:skipped].map { |skip| [skip.ref, skip.reason] }
+    [sap, so].each { |pass| assert_no_match(/exported with filter/, pass.reload.comments.to_s) }
+  end
+
   test "notes carry the TRS vocabulary, the reference, and the SO name" do
     document(@ranger, type: AccessDocument::SAPSO, access_date: august(14), name: "Plus One")
 
@@ -391,7 +493,7 @@ class TrsExportTest < ActiveSupport::TestCase
     result = TrsExport.export!(filter("staff_credential_vp"), [sc.id, banked.id], person(:active_ranger))
 
     assert_empty result[:rows]
-    assert_equal [["RAD-#{sc.id}", "not in this filter's current rows"],
+    assert_equal [["RAD-#{sc.id}", "its row now holds another item: select the row again"],
                   ["RAD-#{banked.id}", "status is now banked"]].sort,
                  result[:skipped].map { |skip| [skip.ref, skip.reason] }.sort
     assert_no_match(/exported with filter/, sc.reload.comments.to_s)

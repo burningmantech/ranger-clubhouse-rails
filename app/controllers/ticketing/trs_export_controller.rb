@@ -35,7 +35,8 @@ class Ticketing::TrsExportController < ApplicationController
     @result = TrsExport.export!(filter, ids, Current.person)
     if @result[:rows].empty?
       return redirect_to ticketing_trs_export_path(filter: filter.slug),
-                         alert: "None of the selected items are still exportable. Nothing was written."
+                         alert: "None of the selected items could be exported because the list has changed. " \
+                                "Nothing was written. Select them again."
     end
 
     @filter = filter
@@ -59,9 +60,10 @@ class Ticketing::TrsExportController < ApplicationController
   private
 
   # Validate the posted filter and checkbox ids, redirecting back to the index
-  # with an alert on anything unusable. Combined rows post their document ids
-  # comma-joined in one checkbox value; the ids are flattened here and the
-  # rows re-derived server side, so stale client groupings cannot leak through.
+  # with an alert on anything unusable. Combined and per-person rows post
+  # their document ids comma-joined in one checkbox value; the ids are
+  # flattened here and the rows re-derived server side, so stale client
+  # groupings cannot leak through.
   #
   # @return [Array(TrsExport::Filter, Array<Integer>)]
   def commit_params

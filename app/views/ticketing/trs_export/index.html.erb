@@ -14,15 +14,18 @@
   <% end %>
 <% end %>
 
+<%# Items are documents, as the batch limit and the Problems count them: a row
+    of a combined or per-person filter holds several. %>
+<% items = TrsExport.item_count(@rows) %>
 <%= ui_stat_row do %>
-  <%= ui_stat_box number_with_delimiter(@rows.size), "Items" %>
+  <%= ui_stat_box number_with_delimiter(items), "Items" %>
   <%= ui_stat_box number_with_delimiter(TrsExport::MAX_BATCH_SIZE), "Batch Limit" %>
   <% if @bad_documents.any? %>
     <%= ui_stat_box @bad_documents.size, "Problems", variant: :warning %>
   <% end %>
   <%# This filter's own count. Problems above is page-wide and by document; a row
       with no column in the filter's format is a problem on this filter alone. %>
-  <% passed_over = @filter.exportable? ? @rows.count { |row| !row.selectable? } : 0 %>
+  <% passed_over = @filter.exportable? ? TrsExport.item_count(@rows.reject(&:selectable?)) : 0 %>
   <% if passed_over.positive? %>
     <%= ui_stat_box number_with_delimiter(passed_over), "Skipped by Select All", variant: :warning %>
   <% end %>
@@ -76,7 +79,7 @@
   chips = @filter.exportable? ? [{ label: "Filter: #{@filter.label}", url: ticketing_trs_export_path }] : []
 %>
 <%= filter_bar id: "trs-export-filters", chips: chips, clear_url: ticketing_trs_export_path,
-               count: "Showing #{pluralize(@rows.size, 'item')}",
+               count: "Showing #{pluralize(items, 'item')}",
                url: ticketing_trs_export_path do |f| %>
   <%= f.select :filter, trs_filter_choices(@filter.slug),
                label: "Export Filter", width: "w-full sm:w-96",
