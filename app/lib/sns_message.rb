@@ -13,8 +13,11 @@ require "net/http"
 class SnsMessage
   # The only hosts allowed to serve a signing certificate or a subscription
   # confirmation. Both URLs arrive inside the message and both are fetched, so
-  # without this the sender chooses where this server makes requests.
-  AWS_HOST = /\A(?:[a-z0-9-]+\.)*amazonaws\.com\z/
+  # without this the sender chooses where this server makes requests. SNS's own
+  # host and no other AWS one: anyone can serve a file from an S3 bucket's
+  # amazonaws.com address, and a certificate fetched from there would verify
+  # whatever its owner signed.
+  AWS_HOST = /\Asns\.[a-z0-9-]+\.amazonaws\.com(?:\.cn)?\z/
 
   # The fields the signature covers, in the order SNS joins them. A field that
   # is absent from the message is left out of the string as well -- Subject is

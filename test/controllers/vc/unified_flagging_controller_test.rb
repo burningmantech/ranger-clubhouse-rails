@@ -152,6 +152,14 @@ class Vc::UnifiedFlaggingControllerTest < ActionDispatch::IntegrationTest
     assert_match "2026 Unified Flagging", response.body
   end
 
+  test "detail frame answers only for someone who has been a Prospective or an Alpha" do
+    sign_in_as(@admin)
+
+    get vc_unified_flagging_detail_path(@outsider, year: 2026)
+
+    assert_response :not_found
+  end
+
   test "detail frame renders one person's history" do
     sign_in_as(@admin)
 

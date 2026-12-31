@@ -48,6 +48,17 @@ class Me::PasswordControllerTest < ActionDispatch::IntegrationTest
     assert_not @person.authenticate("password"), "Old password should not work"
   end
 
+  test "a new password ends the person's other sign-ins and keeps this one" do
+    elsewhere = @person.sessions.create!(session_id: "elsewhere-#{SecureRandom.hex(8)}", data: "")
+
+    post me_profile_password_path, params: {
+      password_form: { old_password: "password", password: "newpassword123", password_confirmation: "newpassword123" }
+    }
+
+    assert_not Session.exists?(elsewhere.id)
+    assert Session.exists?(@test_session.id)
+  end
+
   test "should update password with minimum length password" do
     post me_profile_password_path, params: {
       password_form: {

@@ -53,7 +53,7 @@ module PersonConcern
   end
 
   def can_manage_callsign_or_status?
-    has_role? [Role::ADMIN, Role::VC_INTERFACE, Role::MENTOR_INTERFACE]
+    has_role?([Role::ADMIN, Role::VC_INTERFACE, Role::MENTOR_INTERFACE]) && !protected_account?(@person)
   end
 
   def can_see_contact_info?

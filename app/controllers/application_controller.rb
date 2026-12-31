@@ -272,6 +272,13 @@ class ApplicationController < ActionController::Base
     has_role? Role::ADMIN
   end
 
+  # Someone else's Admin or Tech Ninja account, seen by a person who is not an Admin. Its status, callsign and
+  # sign-in email are an Admin's to change: a status change strips permissions, and a password link goes to
+  # the email on file.
+  def protected_account?(person)
+    !is_admin? && person.id != Current.person_id && RoleManager.retrieve(person).has_raw_role?(Role::PROTECTED)
+  end
+
   # Memoized for the request: the menu asks this on every page load, and
   # Team.manageable_by? asks it again for anyone holding a roster role, so
   # without this an Event Manager paid the same probe twice per request. The

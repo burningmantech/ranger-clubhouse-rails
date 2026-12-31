@@ -66,9 +66,8 @@ class OauthClientTest < ActiveSupport::TestCase
     # Not the secret: a new client is given one before its rules are checked,
     # so the secret rule only ever has something to say on an existing client.
     assert_empty client.errors[:secret]
-    # Not the return address either -- the model asks only that it fit its
-    # column. See the note on the accepts_redirect_uri? test below for where
-    # the guard is.
+    # Not the return address either: a blank one is allowed, and the client
+    # is held to it once one is recorded (accepts_redirect_uri?, below).
     assert_empty client.errors[:redirect_uri]
   end
 
@@ -120,25 +119,24 @@ class OauthClientTest < ActiveSupport::TestCase
     assert @client.authenticate_secret(fixture_secret(@client))
   end
 
-  # The model used to refuse a return address that was not a full web address
-  # without a fragment. That validation is commented out and the admin form no
-  # longer offers the field, so nothing checks its shape on the way in, only
-  # that it fits its column -- this pins that, so the day it comes back a
-  # failure here says so.
-  #
-  # It is not the security boundary and never was. accepts_redirect_uri? is,
-  # and it is asked twice: sso_controller#authorize before a code is handed
-  # out, and sso/api_controller#token before one is redeemed.
-  test "the model no longer refuses any shape of return address" do
+  # A recorded address is compared character for character, so one a browser
+  # could never be sent to locks the website out without saying why. Blank is
+  # the owner's rule (2026-12-31): held to an address once one is recorded.
+  test "a return address is blank or a full web address without a fragment" do
+    ["", "https://learn.example.org/callback", "http://127.0.0.1:3221/sso/callback?x=1"].each do |fine|
+      @client.redirect_uri = fine
+      assert @client.valid?, "#{fine.inspect} should be allowed"
+    end
+
     ["learn.example.org/callback", "ftp://learn.example.org/", "https://learn.example.org/cb#top",
-     "https://learn.example.org/a b", ""].each do |any|
-      @client.redirect_uri = any
-      assert @client.valid?, "#{any.inspect} is no longer the model's business"
+     "https://learn.example.org/a b", "javascript:alert(1)"].each do |bad|
+      @client.redirect_uri = bad
+      assert_not @client.valid?, "#{bad.inspect} should be refused"
+      assert_predicate @client.errors[:redirect_uri], :any?
     end
   end
 
-  # This is the whole guard now that the validation is gone: an exact match
-  # against what is stored.
+  # The guard: an exact match against what is stored.
   test "a code may go only to the recorded address, written the same way" do
     assert @client.accepts_redirect_uri?(@client.redirect_uri)
     assert_not @client.accepts_redirect_uri?("#{@client.redirect_uri}/")
@@ -146,11 +144,15 @@ class OauthClientTest < ActiveSupport::TestCase
     assert_not @client.accepts_redirect_uri?([@client.redirect_uri])
   end
 
-  test "a client with nothing recorded accepts any address" do
+  # The owner's rule (2026-09-23): nothing recorded, any address. Narrowed to
+  # a web address, because the hand-back page puts it in a link and
+  # "javascript:" there would run on the Clubhouse's own page.
+  test "a client with nothing recorded accepts any web address and nothing else" do
     @client.redirect_uri = ""
-    assert @client.accepts_redirect_uri?("")
-    assert @client.accepts_redirect_uri?(nil)
     assert @client.accepts_redirect_uri?("https://anywhere.example.org/cb")
+    ["", nil, "javascript:alert(1)//", "data:text/html,x", "x\nhttps://anywhere.example.org/cb"].each do |uri|
+      assert_not @client.accepts_redirect_uri?(uri), "#{uri.inspect} is not a web address"
+    end
   end
 
   test "two clients cannot share an id" do

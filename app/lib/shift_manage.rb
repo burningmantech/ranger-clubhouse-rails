@@ -157,6 +157,8 @@ module ShiftManage
     # change itself is audit-logged by the Timesheet model.
     def resignin(entry)
       return Result.new(status: :not_signed_off) if entry.off_duty.nil?
+      # Resume undoes a shift just ended. Reopening an older one would record an open entry thousands of hours long.
+      return Result.new(status: :resume_window_closed) if entry.off_duty < RESIGNIN_WINDOW.ago(Current.time)
       return Result.new(status: :status_not_eligible) unless entry.person.can_work?
 
       on_duty = Timesheet.find_person_on_duty(entry.person_id)
