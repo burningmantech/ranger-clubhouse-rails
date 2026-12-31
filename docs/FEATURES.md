@@ -3180,7 +3180,8 @@ Gate: `ADMIN`, `EDIT_ACCESS_DOCS`; blocked until set: `TAS_DefaultSAPDate` (Gran
 Controller: `app/controllers/ticketing/maintenance_controller.rb` (`index`, `preview`, `commit`)
 Owner: `TicketingMaintenance` (`app/lib/ticketing_maintenance.rb`: registry `GROUPS`, slug lookup `find`), `TicketingMaintenance::Base` (`app/lib/ticketing_maintenance/base.rb`), `TicketingMaintenance::GrantTask` (`app/lib/ticketing_maintenance/grant_task.rb`)
 Touches: `access_document` (w), `access_document_changes` (w), `provision` (w), `action_logs` (w), `person`, `setting`, `bmid`, `timesheet`, `person_asset`, `asset`, `person_slot`, `slot`, `position`
-Verify: `test/controllers/ticketing/maintenance_controller_test.rb`, `test/lib/ticketing_maintenance_test.rb`
+Verify: `test/controllers/ticketing/maintenance_controller_test.rb`, `test/lib/ticketing_maintenance_test.rb`, `test/lib/reset_claims_task_test.rb`
+Runs: by hand in development only, `bin/rails "clubhouse:reset_claims[year]"` (`lib/tasks/clubhouse.rake`): the documents (by `access_document_changes`) and provisions (by `consumed_year`) claimed that year, used ones included, go back to `qualified` and `available`, to go through ticketing again
 Trap: preview and commit share `execute` (`commit:` false/true); commit saves each row via `save(validate: false)`, no transaction (a failed save shows in the ledger's error column), and renders `results` with a 422 — assert `:unprocessable_entity` on success.
 Trap: `TicketingMaintenance.maintenance_year`, `ExpireTickets.scope` and `ExpireProvisions.scope` read `Date.current`, not `Current.today`, so the Groundhog Day clock doesn't move them (grant tasks use `Current.year`) — tests use `travel_to`.
 
