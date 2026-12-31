@@ -24,6 +24,49 @@ namespace :clubhouse do
     count = BmidExport.delete_all_for_post_event
     puts "Deleted #{count} badge #{'export'.pluralize(count)}."
   end
+
+  desc "Development only: put the tickets and provisions claimed in a year (defaults to this year) back to unclaimed"
+  task :reset_claims, [:year] => :environment do |_task, args|
+    abort "This task runs only in development. Nothing was changed." unless Rails.env.local?
+
+    year = Integer(args[:year] || Current.year)
+
+    # The documents claimed in those years, from the change log. A logged status is a lone value,
+    # [old, new] or, in the oldest rows, ["status", old, new].
+    claimed_ids = lambda do |first, last|
+      logs = AccessDocumentChange.all.where_years(:created_at, first, last).where_like(:changes, '%"claimed"%')
+      logs.filter_map do |log|
+        status = log.changes.is_a?(Hash) ? log.changes["status"] : log.changes.assoc("status")
+        log.record_id if Array(status).last == AccessDocument::CLAIMED
+      end
+    end
+
+    reset = lambda do |records, status|
+      records.each do |record|
+        record.status = status
+        record.audit_reason = "claims from #{year} reset"
+        record.save!(validate: false)
+      end.size
+    end
+
+    # Development logs every query to STDOUT.
+    documents, provisions = Rails.logger.silence do
+      # A document claimed again in a later year was used in that one.
+      ids = claimed_ids.call(year, year) - claimed_ids.call(year + 1, Current.year)
+      claimed = AccessDocument.where(id: ids, status: [AccessDocument::CLAIMED, AccessDocument::SUBMITTED, AccessDocument::USED])
+
+      # Only the member's own claim and the post-event cleanup fill in consumed_year.
+      consumed = Provision.where(status: [Provision::CLAIMED, Provision::SUBMITTED, Provision::USED])
+      consumed = consumed.where(consumed_year: year).or(consumed.where(consumed_year: nil).where_year(:updated_at, year))
+
+      ApplicationRecord.transaction do
+        [reset.call(claimed, AccessDocument::QUALIFIED), reset.call(consumed, Provision::AVAILABLE)]
+      end
+    end
+
+    puts "Claimed in #{year}: #{documents} access #{'document'.pluralize(documents)} put back to qualified " \
+         "(LSD items to claimed, where they start), #{provisions} #{'provision'.pluralize(provisions)} to available."
+  end
 end
 
 # Shared pieces for the tasks that copy the database about.
