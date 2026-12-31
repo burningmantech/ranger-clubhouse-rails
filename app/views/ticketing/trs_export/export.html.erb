@@ -17,15 +17,18 @@
   <% end %>
 <% end %>
 
+<%# Items are documents: a row of a combined or per-person filter holds several,
+    and Left Out counts documents too. %>
+<% exported = TrsExport.item_count(@result[:rows]) %>
 <%= ui_stat_row do %>
-  <%= ui_stat_box @result[:rows].size, "Exported" %>
+  <%= ui_stat_box exported, "Exported" %>
   <% if @result[:skipped].any? %>
     <%= ui_stat_box @result[:skipped].size, "Left Out", variant: :warning %>
   <% end %>
 <% end %>
 
 <%= ui_callout_box :success do %>
-  <strong><%= pluralize(@result[:rows].size, "item") %> stamped with an export comment.</strong>
+  <strong><%= pluralize(exported, "item") %> stamped with an export comment.</strong>
   This page cannot be revisited &mdash; download the CSV before leaving.
 <% end %>
 

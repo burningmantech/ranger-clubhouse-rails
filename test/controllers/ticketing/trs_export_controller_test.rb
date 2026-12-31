@@ -135,6 +135,43 @@ class Ticketing::TrsExportControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='ids[]'][value=?]", "#{sc.id},#{vp.id}"
   end
 
+  test "the ranger plus significant other filter posts a person's passes in one checkbox" do
+    sap = document(@holder, AccessDocument::SAP, access_any_time: true)
+    so = document(@holder, AccessDocument::SAPSO, access_any_time: true, name: "Plus One")
+    dateless = document(@holder, AccessDocument::SAPSO, name: "Plus Two")
+
+    get ticketing_trs_export_path(filter: "sap_ranger_plus_so")
+
+    assert_response :success
+    assert_select "input[name='ids[]']", 2
+    assert_select "input[name='ids[]'][value=?]:not([data-skip-select-all])", "#{sap.id},#{so.id}"
+    assert_select "input[name='ids[]'][value=?][data-skip-select-all]", dateless.id.to_s
+    # Items are documents, not rows: three passes on two rows.
+    assert_match "Showing 3 items", response.body
+    assert_match(/1\s*<.*?Skipped by Select All/m, response.body)
+    assert_unique_dom_ids
+
+    post ticketing_trs_export_export_path, params: { filter: "sap_ranger_plus_so", ids: ["#{sap.id},#{so.id}"] }
+
+    assert_response :unprocessable_entity
+    assert_match "2 items stamped with an export comment", response.body
+    assert_bulk_select_count_matches_ticked
+  end
+
+  test "a row posted in part is left out and says why" do
+    sap = document(@holder, AccessDocument::SAP, access_any_time: true)
+    document(@holder, AccessDocument::SAPSO, access_any_time: true, name: "Plus One")
+    other = document(@admin, AccessDocument::SAP, access_any_time: true)
+
+    post ticketing_trs_export_export_path,
+         params: { filter: "sap_ranger_plus_so", ids: [sap.id.to_s, other.id.to_s] }
+
+    assert_response :unprocessable_entity
+    assert_match "RAD-#{sap.id} &mdash; its row now holds another item: select the row again", response.body
+    assert_match "1 item stamped with an export comment", response.body
+    assert_no_match(/exported with filter/, sap.reload.comments.to_s)
+  end
+
   test "export stamps the comment and embeds the CSV download" do
     sc = document(@holder, AccessDocument::STAFF_CREDENTIAL, access_date: Time.zone.local(YEAR, 8, 14, 12, 0, 0))
     banked = document(@holder, AccessDocument::GIFT, status: AccessDocument::BANKED)
@@ -214,6 +251,7 @@ class Ticketing::TrsExportControllerTest < ActionDispatch::IntegrationTest
     post ticketing_trs_export_export_path, params: { filter: "gift_ticket", ids: [banked.id.to_s] }
 
     assert_redirected_to ticketing_trs_export_path(filter: "gift_ticket")
-    assert_equal "None of the selected items are still exportable. Nothing was written.", flash[:alert]
+    assert_equal "None of the selected items could be exported because the list has changed. " \
+                 "Nothing was written. Select them again.", flash[:alert]
   end
 end
