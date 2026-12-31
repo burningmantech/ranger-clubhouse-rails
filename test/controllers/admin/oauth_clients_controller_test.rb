@@ -139,10 +139,9 @@ class Admin::OauthClientsControllerTest < ActionDispatch::IntegrationTest
 
   # --------------------------------------------------------------- create
 
-  # Not the return address either: the form stopped offering it. The column is
-  # still there, still permitted by the strong params, and still what
-  # accepts_redirect_uri? compares -- it just has no box on this page any more.
-  test "the new form asks for an id and a description but not a secret or a return address" do
+  # The return address is back on the form (2026-12-31): recording one is what
+  # holds a client to it.
+  test "the new form asks for an id, a description and a return address but not a secret" do
     sign_in_as(@tech_ninja)
 
     get new_admin_oauth_client_path
@@ -150,7 +149,7 @@ class Admin::OauthClientsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "input[name=?]", "oauth_client[client_id]"
     assert_select "input[name=?]", "oauth_client[description]"
-    assert_select "input[name=?]", "oauth_client[redirect_uri]", count: 0
+    assert_select "input[name=?]", "oauth_client[redirect_uri]"
     assert_select "input[name=?]", "oauth_client[secret]", count: 0
     assert_select "body", text: /Clubhouse makes one of #{OauthClient::SECRET_LENGTH} characters/
     assert_unique_dom_ids
@@ -215,17 +214,17 @@ class Admin::OauthClientsControllerTest < ActionDispatch::IntegrationTest
   # Each case pins the message it should produce, not just that something went
   # wrong -- otherwise a refusal for an unrelated reason reads as a pass.
   #
-  # The two return-address cases that used to live here are gone with the
-  # validation behind them. A blank or malformed one is now created without
-  # complaint; what it cannot do is receive a code, which
-  # OauthClientTest covers on accepts_redirect_uri?.
+  # A blank return address is created without complaint: the client then
+  # accepts any web address (OauthClientTest, accepts_redirect_uri?).
   {
     "a missing client id" => [{ client_id: "" }, "Enter the Client ID the website sends."],
     "a missing description" => [{ description: "" }, "Describe which website this is."],
     "an id another client already has" =>
       [{ client_id: "ranger-moodle" }, "Another client already uses that Client ID."],
     "an id another client has in different letters" =>
-      [{ client_id: "Ranger-Moodle" }, "Another client already uses that Client ID."]
+      [{ client_id: "Ranger-Moodle" }, "Another client already uses that Client ID."],
+    "a return address that is not a web address" =>
+      [{ redirect_uri: "new.example.org/callback" }, "The Redirect URI must be a full web address starting with http:// or https://"]
   }.each do |description, (overrides, message)|
     test "creating with #{description} is refused" do
       sign_in_as(@tech_ninja)
@@ -242,6 +241,16 @@ class Admin::OauthClientsControllerTest < ActionDispatch::IntegrationTest
   end
 
   # --------------------------------------------------------------- update
+
+  # Recording it is what holds the client to it (OauthClient#accepts_redirect_uri?).
+  test "saving a return address records it" do
+    sign_in_as(@tech_ninja)
+
+    patch admin_oauth_client_path(@client), params: { oauth_client: { redirect_uri: "https://learn.example.org/new" } }
+
+    assert_redirected_to admin_oauth_clients_path
+    assert_equal "https://learn.example.org/new", @client.reload.redirect_uri
+  end
 
   test "the edit form offers the secret, both saves, and delete" do
     sign_in_as(@tech_ninja)

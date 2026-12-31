@@ -618,6 +618,16 @@ class ShiftManageTest < ActiveSupport::TestCase
     assert_not_nil entry.reload.off_duty
   end
 
+  test "resignin refuses a shift that ended before the resume window" do
+    entry = start_shift!
+    travel 2.hours
+    ShiftManage.sign_off(entry, user: @operator)
+    travel ShiftManage::RESIGNIN_WINDOW + 1.minute
+
+    assert_equal :resume_window_closed, ShiftManage.resignin(entry.reload).status
+    assert_not_nil entry.reload.off_duty
+  end
+
   test "resignin refuses an entry that has not ended" do
     entry = start_shift!
 

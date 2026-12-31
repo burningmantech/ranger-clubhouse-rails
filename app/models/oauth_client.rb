@@ -51,10 +51,10 @@ class OauthClient < ApplicationRecord
 
   # Where the website is sent back to with a sign-in code: a full web address,
   # compared as written. Nothing after a # -- the browser keeps that part to
-  # itself, so a code could never follow it.
-  # REDIRECT_URI_FORMAT = %r{\Ahttps?://[^\s#]+\z}
-  # validates :redirect_uri, presence: true, length: { maximum: TEXT_COLUMN_LIMIT },
-  #                         format: { with: REDIRECT_URI_FORMAT, allow_blank: true }
+  # itself, so a code could never follow it. Blank is allowed (the owner's
+  # rule, 2026-12-31): a client is held to its address once one is recorded.
+  REDIRECT_URI_FORMAT = %r{\Ahttps?://[^\s#]+\z}
+  validates :redirect_uri, format: { with: REDIRECT_URI_FORMAT, allow_blank: true }
 
   # Callbacks
   # A brand new client always gets a secret the Clubhouse made, and anything
@@ -93,7 +93,10 @@ class OauthClient < ApplicationRecord
   # @return [Boolean]
   #
   def accepts_redirect_uri?(uri)
-    redirect_uri.present? ?  uri == redirect_uri : true
+    return uri == redirect_uri if redirect_uri.present?
+
+    # Nothing recorded: any web address, and only a web address. The hand-back page puts it in a link.
+    uri.is_a?(String) && uri.match?(REDIRECT_URI_FORMAT)
   end
 
   private

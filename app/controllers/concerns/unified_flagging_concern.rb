@@ -78,8 +78,13 @@ module UnifiedFlaggingConcern
     render "common/unified_flagging/index"
   end
 
+  # The id is the reader's to choose, so it is held to the people these pages
+  # are about. Intake notes on anyone else belong to Person > Unified Flagging,
+  # which asks for more.
   def detail
-    @person = Person.find(params[:person_id])
+    @person = Intake.ever_in_pipeline.find_by(id: params[:person_id])
+    return head :not_found unless @person
+
     @history = Intake.history_for_person(@person, @year)
 
     render "common/unified_flagging/detail", layout: false

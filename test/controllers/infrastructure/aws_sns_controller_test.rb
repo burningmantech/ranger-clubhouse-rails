@@ -480,6 +480,15 @@ class Infrastructure::AwsSnsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, ErrorLog.where(error_type: "sns-topic-not-configured").count
   end
 
+  # Anyone can serve a file from a bucket's amazonaws.com address.
+  test "only the SNS host may serve a certificate or a confirmation" do
+    assert_match SnsMessage::AWS_HOST, "sns.us-west-2.amazonaws.com"
+    ["attacker-bucket.s3.amazonaws.com", "s3.us-west-2.amazonaws.com", "amazonaws.com",
+     "sns.us-west-2.amazonaws.com.evil.example"].each do |host|
+      assert_no_match SnsMessage::AWS_HOST, host
+    end
+  end
+
   test "a certificate served from outside AWS is refused" do
     envelope = notification_envelope(bounce_event("Permanent"))
     envelope["SigningCertURL"] = "https://example.com/evil.pem"

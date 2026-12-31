@@ -212,7 +212,30 @@ class Person::ProfilesControllerTest < ActionDispatch::IntegrationTest
           params: { person: { emergency_contact: "Updated EC by VC" } }
     assert_redirected_to person_profile_path(@target)
     @target.reload
-    assert_equal "Updated EC by VC", @target.emergency_contact
+  assert_equal "Updated EC by VC", @target.emergency_contact
+  end
+
+  # A password link goes to the email on file, so this is how an account is taken.
+  test "vc can change a Ranger's email but not an Admin's" do
+    sign_in_as(@vc)
+
+    patch person_profile_section_path(@target, "identity-info"), params: { person: { email: "moved@example.com" } }
+    assert_equal "moved@example.com", @target.reload.email
+
+    patch person_profile_section_path(@admin, "identity-info"), params: { person: { email: "taken@example.com" } }
+    assert_redirected_to person_profile_path(@admin)
+    assert_equal "Only an Admin can change the email address of an Admin or Tech Ninja.", flash[:error]
+    assert_not_equal "taken@example.com", @admin.reload.email
+  end
+
+  test "a section's save takes only that section's fields" do
+    sign_in_as(@vc)
+
+    patch person_profile_section_path(@target, "camp"),
+          params: { person: { camp_location: "Camp Moved", email: "moved@example.com" } }
+
+    assert_equal "Camp Moved", @target.reload.camp_location
+    assert_equal "target@example.com", @target.email
   end
 
   test "vc can turn voucher sharing off and on for another person" do

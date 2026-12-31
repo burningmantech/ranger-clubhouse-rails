@@ -4,15 +4,20 @@ module ProfileSubjectConcern
   extend ActiveSupport::Concern
   include ProfilePolicyConcern
 
-  PERMITTED_FIELDS = %i[
-    first_name mi last_name preferred_name gender_identity gender_custom
-    pronouns pronouns_custom home_phone alt_phone email camp_location
-    emergency_contact callsign_pronounce street1 apt street2 country city
-    state zip tshirt_swag_id tshirt_secondary_swag_id long_sleeve_swag_id
-    prevent_voucher_sharing
-  ].freeze
+  # What each section's form may change. A section is gated on its own (#require_section_visible,
+  # #check_section_edit_for_eligible), so its save takes only its own fields.
+  SECTION_FIELDS = {
+    "identity-info" => %i[
+      first_name mi last_name preferred_name callsign_pronounce gender_identity gender_custom
+      pronouns pronouns_custom email home_phone alt_phone prevent_voucher_sharing
+    ],
+    "mailing-address" => %i[street1 apt street2 country city state zip],
+    "camp" => %i[camp_location],
+    "emergency-contact" => %i[emergency_contact],
+    "clothing" => %i[tshirt_swag_id tshirt_secondary_swag_id long_sleeve_swag_id]
+  }.freeze
 
-  SECTION_IDS = %w[identity-info mailing-address camp emergency-contact clothing].freeze
+  SECTION_IDS = SECTION_FIELDS.keys.freeze
   EDIT_NOT_ELIGIBLE_SECTIONS = %w[camp emergency_contact clothing].freeze
 
   included do
@@ -50,7 +55,13 @@ module ProfileSubjectConcern
   end
 
   def update
-    if subject_person.update(profile_params)
+    subject_person.assign_attributes(profile_params)
+    if subject_person.email_changed? && protected_account?(subject_person)
+      return redirect_to profile_index_path,
+                         error: "Only an Admin can change the email address of an Admin or Tech Ninja."
+    end
+
+    if subject_person.save
       ui_flash_successful "Profile", "updated"
       after_successful_update
       redirect_to profile_index_path
@@ -124,7 +135,7 @@ module ProfileSubjectConcern
   end
 
   def profile_params
-    params.expect(person: [*PERMITTED_FIELDS])
+    params.expect(person: [*SECTION_FIELDS.fetch(@section_id)])
   end
 
   def validate_section

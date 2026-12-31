@@ -21,6 +21,9 @@
     <%= f.text_field :description, label: "Description", required: true, width: "w-full sm:w-96",
                      maxlength: OauthClient::TEXT_COLUMN_LIMIT,
                      help_text: "What the website is, for the Tech Team's reference." %>
+    <%= f.text_field :redirect_uri, label: "Redirect URI", width: "w-full sm:w-96",
+                     help_text: "Where the website receives its sign-in code, exactly as the website sends it. " \
+                       "Leave blank to accept any web address; once recorded, a code goes to this address only." %>
     <% if persisted %>
       <%# Never prefilled: only a fingerprint of the secret is kept, and a secret
           made for a refused save must not sit on the form as if it were live.

@@ -272,6 +272,8 @@ module ShiftManageConcern
         SHIFT_CHANGED
       when :not_signed_off
         "The shift has not ended — there is nothing to resume."
+      when :resume_window_closed
+        "That shift is no longer available to resume."
       when :same_position
         "#{shift_person.callsign} is already on shift with that position."
       # No page reachable from here passes a start_time today, but sign_in is

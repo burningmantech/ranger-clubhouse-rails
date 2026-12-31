@@ -317,6 +317,7 @@ class Person < ApplicationRecord
   after_save :log_status_change
   after_save :log_email_change
   after_save :log_password_change
+  after_save :end_other_sign_ins
   after_save :log_on_site_change
   after_commit :enqueue_geocoding, on: [:create, :update]
   after_rollback :clear_geocoding_job_owed, on: [:create, :update]
@@ -942,6 +943,14 @@ class Person < ApplicationRecord
     return unless saved_change_to_password?
 
     ActionLog.record(Current.person_id, "auth-password-change", "Password changed", nil, id)
+  end
+
+  # A new password ends every sign-in but the one that set it: whoever held
+  # the old password, or a browser left signed in, is out.
+  def end_other_sign_ins
+    return if previously_new_record? || !saved_change_to_password?
+
+    sessions.where.not(id: Current.session&.id).destroy_all
   end
 
   # Every on-site or off-site change, for the person's site log, in the same

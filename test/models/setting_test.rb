@@ -170,6 +170,13 @@ class SettingTest < ActiveSupport::TestCase
     assert_predicate Setting.find!(name).description, :present?
   end
 
+  # Each decides where a secret goes or whose reports are believed, so only a Tech Ninja sets it.
+  test "the Moodle domain and the SNS topic are credentials" do
+    [Setting::MOODLE_DOMAIN, Setting::SES_SNS_TOPIC_ARN].each do |name|
+      assert Setting::DESCRIPTIONS[name][:is_credential], "#{name} should be a credential"
+    end
+  end
+
   test "GoogleGeocodingAPI is a known credential setting" do
     name = Setting::GOOGLE_GEOCODING_API
     Setting.where(name:).delete_all

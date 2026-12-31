@@ -321,6 +321,8 @@ class Setting < ApplicationRecord
     MOODLE_DOMAIN => {
       description: "The LMS domain name",
       type: TYPE_STRING,
+      # The Moodle token is sent to whatever host this names.
+      is_credential: true,
       group: :online_course
     },
     MOODLE_TOKEN => {
@@ -427,6 +429,8 @@ class Setting < ApplicationRecord
     SES_SNS_TOPIC_ARN => {
       description: "ARN of the SNS topic SES publishes delivery, bounce and complaint reports to. Until this is set the /infrastructure/aws-sns endpoint refuses every message.",
       type: TYPE_STRING,
+      # The one check on who may post bounce reports, besides the signature.
+      is_credential: true,
       group: :broadcasts
     },
     SALESFORCE_ENABLE_WRITEBACKS => {

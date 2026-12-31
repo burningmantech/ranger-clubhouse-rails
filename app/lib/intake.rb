@@ -61,6 +61,13 @@ class Intake
       summaries_for(Person.where(id: roster_ids_for_year(year)), year, only_flagged: only_flagged)
     end
 
+    # Everyone the intake pages are about, in any year: whoever is, or was ever
+    # made, a Prospective or an Alpha.
+    def ever_in_pipeline
+      Person.where(status: PNV_STATUSES)
+            .or(Person.where(id: PersonStatus.where(new_status: PNV_STATUSES).select(:person_id)))
+    end
+
     # The same summaries for whoever is a Prospective or Alpha *right now*,
     # backing /mentoring/potential-alphas. Deliberately not the year roster
     # above: that one answers "who was in the `year` pipeline", read from the
