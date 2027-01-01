@@ -25,7 +25,9 @@ module BulkUploadPage
   extend ActiveSupport::Concern
 
   included do
-    class_attribute :bulk_page_config, default: {}.freeze
+    # No instance accessor: public, it would be an action method. Views read
+    # it through the private reader below.
+    class_attribute :bulk_page_config, default: {}.freeze, instance_accessor: false
 
     helper_method :bulk_page_config, :bulk_actions, :bulk_path
   end
@@ -79,6 +81,8 @@ module BulkUploadPage
 
   private
 
+  def bulk_page_config = self.class.bulk_page_config
+
   # The actions this page offers, in select order. Pages override.
   #
   # @return [Array<BulkUpload::Action>]
@@ -96,6 +100,9 @@ module BulkUploadPage
   def build_batch
     action = bulk_actions.find { |candidate| candidate.id == params[:bulk_action].to_s }
     return refuse("Choose an action from the list.") unless action
+    if params[:reason].to_s.length > BulkUpload::Batch::REASON_LIMIT
+      return refuse("The reason is too long. Use #{BulkUpload::Batch::REASON_LIMIT} characters or fewer.")
+    end
 
     batch = BulkUpload::Batch.new(action:, records: params[:records],
                                   reason: params[:reason], context: batch_context)

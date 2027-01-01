@@ -50,8 +50,11 @@ class Ticketing::ExpiringController < ApplicationController
     @index_params = UiComponents::FilterBarHelper.active_filters(@filter_params)
     @rows = apply_filters(all_rows)
     @filtered_count = @rows.size
-    # Upstream's <EmailList>: one address per person, in the order shown.
-    @emails = @rows.filter_map { |row| row.person.email.presence }.uniq
+    # Upstream's <EmailList>: one address per person, in the order shown. Only
+    # for a reader who may see email: this report carries no such permission
+    # (ruled 2026-12-31).
+    @show_email = Current.can_view_email?
+    @emails = @show_email ? @rows.filter_map { |row| row.person.email.presence }.uniq : []
   end
 
   # An unknown value falls back to "all" rather than filtering everything out,
@@ -84,14 +87,14 @@ class Ticketing::ExpiringController < ApplicationController
   end
 
   def csv_rows
-    rows = [CSV_HEADER]
+    rows = [@show_email ? CSV_HEADER : CSV_HEADER - ["Email"]]
 
     @rows.each do |row|
       document = row.document
       rows << [
         row.person.callsign,
         row.person.status,
-        row.person.email,
+        *([row.person.email] if @show_email),
         document.display_ref,
         document.type_label,
         document.status,

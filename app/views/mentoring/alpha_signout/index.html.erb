@@ -186,7 +186,7 @@
         <%= t.body do %>
           <% @roster.signed_out.each do |entry| %>
             <%= t.row do %>
-              <%= t.row_header do %><%= callsign_link entry.person %><% end %>
+              <%= t.row_header do %><%= person_display_link entry.person, entry.person.id %><% end %>
               <%= t.cell datetime_format(entry.on_duty) %>
               <%= t.cell datetime_format(entry.off_duty) %>
               <%= t.cell hour_minute_format(entry.duration), right: true %>

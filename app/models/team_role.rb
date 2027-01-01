@@ -13,27 +13,22 @@ class TeamRole < ApplicationRecord
       where(team_id:)
     end
 
-    # Find all the teams with granted roles for a person
-    def find_roles_for_person(person_id)
-      PersonTeam
-        .select("team.id", "team.title", "team_role.role_id")
-        .where(person_id:)
-        .joins(team: :team_roles)
-    end
-
     # Add a role association to a team
     def add(team_id, role_id, reason = nil)
       return if exists?(team_id:, role_id:)
 
       create!(team_id:, role_id:)
-      Rails.cache.clear
+      RoleManager.purge_all
       ActionLog.record(Current.person, "team-role-add", reason, { team_id:, role_id: })
+    rescue ActiveRecord::RecordNotUnique
+      # Another request granted the same role after the check: already done.
+      nil
     end
 
     # Remove a role association from a team
     def remove(team_id, role_id, reason = nil)
       where(team_id:, role_id:).delete_all
-      Rails.cache.clear
+      RoleManager.purge_all
       ActionLog.record(Current.person, "team-role-remove", reason, { team_id:, role_id: })
     end
   end

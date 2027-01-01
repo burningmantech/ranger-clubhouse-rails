@@ -5,7 +5,7 @@
 
 <%= ui_section "Motor Vehicle Record Request Instructions" do %>
   <% if @instructions.present? %>
-    <%= @instructions.html_safe %>
+    <%= rich_text(@instructions, anchors: true) %>
   <% else %>
     <%= ui_callout_box :error, title: "Instructions Not Found", heading_level: :h3 do %>
       <p>The MVR Request instructions are missing. Please contact the Vehicle Administrator for help.</p>

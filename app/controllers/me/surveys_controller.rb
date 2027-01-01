@@ -29,21 +29,9 @@ class Me::SurveysController < ApplicationController
 
     # Read before the old answers are deleted: expect refuses a survey scope
     # that is not a set of answers, so a malformed request cannot clear them.
-    answers = params.expect(survey: {})
+    answers = params.expect(survey: {}).to_h
 
-    # Delete existing answers for this person/survey/slot
-    if @type == Survey::ALPHA
-      SurveyAnswer.delete_all_for_survey(@survey.id, current_user.id)
-    else
-      SurveyAnswer.delete_all_for_person_slot(@survey.id, current_user.id, @slot&.id)
-    end
-
-    is_trainer_survey = (@survey.type == Survey::TRAINER)
-
-    # Process survey answers in a transaction
-    ActiveRecord::Base.transaction do
-      process_survey_answers(@survey, is_trainer_survey, @slot&.id, answers)
-    end
+    SurveyBuilder.record_answers(@survey, current_user, @slot&.id, @trainers.map(&:id), answers)
 
     redirect_to me_root_path, success: "Survey responses saved."
   rescue ArgumentError => e
@@ -126,102 +114,6 @@ class Me::SurveysController < ApplicationController
     else
       "Trainer"
     end
-  end
-
-  def process_survey_answers(survey, is_trainer_survey, slot_id, survey_params)
-    survey.survey_groups.each do |group|
-      # Validate the group belongs to this survey
-      unless group.survey_id == survey.id
-        raise ArgumentError, "Survey group [#{group.id}] is not part of the survey"
-      end
-
-      if is_trainer_survey
-        # Process each trainer for trainer surveys
-        process_trainer_survey_group(group, survey, slot_id, survey_params)
-      elsif group.type == SurveyGroup::TYPE_TRAINER
-        # Process trainer-specific groups in student surveys
-        process_student_trainer_group(group, survey, slot_id, survey_params)
-      else
-        # Process normal groups
-        process_normal_group(group, survey, slot_id, survey_params)
-      end
-    end
-  end
-
-  def process_trainer_survey_group(group, survey, slot_id, survey_params)
-    @trainers.each do |trainer|
-      can_share_name = survey_params["share_name_#{trainer.id}"] == "1"
-
-      group.survey_questions.each do |question|
-        form_name = "question_#{question.id}_#{trainer.id}"
-        response = survey_params[form_name]
-
-        next if response.blank? && !question.is_required
-
-        create_survey_answer(
-          survey: survey,
-          group: group,
-          question: question,
-          response: response,
-          trainer_id: trainer.id,
-          slot_id: slot_id,
-          can_share_name: can_share_name
-        )
-      end
-    end
-  end
-
-  def process_student_trainer_group(group, survey, slot_id, survey_params)
-    @trainers.each do |trainer|
-      group.survey_questions.each do |question|
-        form_name = "question_#{question.id}_#{trainer.id}"
-        response = survey_params[form_name]
-
-        next if response.blank? && !question.is_required
-
-        create_survey_answer(
-          survey: survey,
-          group: group,
-          question: question,
-          response: response,
-          trainer_id: trainer.id,
-          slot_id: slot_id,
-          can_share_name: true
-        )
-      end
-    end
-  end
-
-  def process_normal_group(group, survey, slot_id, survey_params)
-    group.survey_questions.each do |question|
-      form_name = "question_#{question.id}"
-      response = survey_params[form_name]
-
-      next if response.blank? && !question.is_required
-
-      create_survey_answer(
-        survey: survey,
-        group: group,
-        question: question,
-        response: response,
-        trainer_id: nil,
-        slot_id: slot_id,
-        can_share_name: true
-      )
-    end
-  end
-
-  def create_survey_answer(survey:, group:, question:, response:, trainer_id:, slot_id:, can_share_name:)
-    SurveyAnswer.create!(
-      person_id: current_user.id,
-      survey_id: survey.id,
-      survey_group_id: group.id,
-      survey_question_id: question.id,
-      response: response,
-      trainer_id: trainer_id,
-      slot_id: slot_id,
-      can_share_name: can_share_name
-    )
   end
 
   # Each message names its question, and its trainer where the question is

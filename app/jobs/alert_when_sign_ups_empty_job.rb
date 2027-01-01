@@ -6,6 +6,9 @@
 # straight back up is common, and the counts are read again here so that pair of
 # actions stays quiet instead of sending an alert no one needed.
 class AlertWhenSignUpsEmptyJob < ApplicationJob
+  # A shift deleted during the wait makes the alert moot: drop the job, not a failed task.
+  discard_on ActiveJob::DeserializationError, ActiveRecord::RecordNotFound
+
   def perform(position, slot, person_id, trainee_slot = nil)
     return if position.contact_email.blank?
 

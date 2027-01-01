@@ -30,7 +30,7 @@ class Training::TrainerAttendanceController < Training::BaseController
     @report.trainers.each do |trainer|
       trainer.rows.each do |row|
         rows << [trainer.callsign,
-                 row.slot.begins.strftime(DateTimeHelper::CSV_TIME),
+                 csv_time(row.slot.begins),
                  row.slot.timezone_abbr,
                  row.position_title,
                  row.slot.description,

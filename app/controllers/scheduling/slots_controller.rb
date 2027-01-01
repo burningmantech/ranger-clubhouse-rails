@@ -45,7 +45,9 @@ class Scheduling::SlotsController < ApplicationController
              .load
     # Only scroll to a slot on the rendered page; to_s first so ?slot_id[]=1 does not raise.
     @focus_slot_id = @slots.map(&:id).find { |id| id == params[:slot_id].to_s.to_i }
-    PositionCredit.warm_year_cache(@year, [@position.id])
+    # Priced against one read of the position's rates: Slot#credits reads the year's whole credit cache per row.
+    rates = PositionCredit.for_year(@year).where(position_id: @position.id).to_a
+    @slot_credits = @slots.to_h { |slot| [slot.id, PositionCredit.credits_for(rates, slot.begins_time, slot.ends_time)] }
   end
 
   def new
@@ -72,34 +74,18 @@ class Scheduling::SlotsController < ApplicationController
   def update
     if params[:save_as_new]
       save_as_new
+    elsif Scheduling::SlotChanges.update(@slot, slot_params)
+      redirect_to slot_position_path(@slot), success: "Slot updated."
     else
-      updated = Slot.transaction do
-        next false unless @slot.update(slot_params)
-
-        if @slot.saved_change_to_active? || @slot.saved_change_to_position_id? || @slot.saved_change_to_begins_year?
-          VehicleEligibility.sync_slots([@slot.id], authorized_by_id: Current.person&.id)
-        end
-        true
-      end
-
-      if updated
-        redirect_to slot_position_path(@slot), success: "Slot updated."
-      else
-        load_form_collections
-        render :edit, status: :unprocessable_entity
-      end
+      load_form_collections
+      render :edit, status: :unprocessable_entity
     end
   end
 
   def destroy
-    position_id = @slot.position_id
-    slot_id = @slot.id
-    Slot.transaction do
-      @slot.destroy!
-      VehicleEligibility.sync_slots([slot_id], authorized_by_id: Current.person&.id)
-    end
+    Scheduling::SlotChanges.destroy([@slot])
 
-    redirect_to scheduling_slots_position_path(position_id, year: @year),
+    redirect_to scheduling_slots_position_path(@slot.position_id, year: @year),
                 success: "Slot deleted."
   end
 
@@ -128,11 +114,7 @@ class Scheduling::SlotsController < ApplicationController
                          error: "Select at least one slot to delete."
     end
 
-    slot_ids = slots.map(&:id)
-    Slot.transaction do
-      slots.each(&:destroy!)
-      VehicleEligibility.sync_slots(slot_ids, authorized_by_id: Current.person&.id)
-    end
+    Scheduling::SlotChanges.destroy(slots)
 
     redirect_to scheduling_slots_position_path(@position.id, year: @year),
                 success: "#{slots.size} #{"slot".pluralize(slots.size)} deleted."
@@ -141,13 +123,7 @@ class Scheduling::SlotsController < ApplicationController
   def set_active_all
     active = params[:active] == "1"
     slot_ids = Slot.for_year(@year).for_position(@position.id).where.not(active:).ids
-    count = Slot.transaction do
-      updated = Slot.where(id: slot_ids).update_all(active:)
-      VehicleEligibility.sync_slots(slot_ids, authorized_by_id: Current.person&.id)
-      updated
-    end
-    # update_all skips Slot's callbacks, and an active trainer's slot is what counts as teaching.
-    Slot.purge_training_role_caches(slot_ids)
+    count = Scheduling::SlotChanges.set_active(slot_ids, active)
 
     redirect_to scheduling_slots_position_path(@position.id, year: @year),
                 success: "#{count} #{"slot".pluralize(count)} #{active ? "activated" : "deactivated"}."

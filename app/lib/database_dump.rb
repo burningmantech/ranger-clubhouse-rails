@@ -18,6 +18,9 @@ class DatabaseDump
 
   CHUNK_SIZE = 64 * 1024
 
+  # The certificate bundle an RDS server is checked against (config/database.yml).
+  RDS_BUNDLE = Rails.root.join("config/rds-global-bundle.pem").to_s
+
   # Everything a copy leaves out is a log or a message archive: they are the
   # largest tables by far, and a copy has no use for them. The sign-up history is
   # kept, because the schedule pages are built from it.
@@ -199,6 +202,13 @@ class DatabaseDump
       ActiveRecord::Base.establish_connection(previous)
     end
 
+    # The bundle a host's certificate is checked against, or nil for none: the
+    # one RANGER_DB_SSL_CA names, else the RDS bundle for an RDS host. The same
+    # rule as config/database.yml's production entry: change the two together.
+    def ssl_ca_for(host)
+      ENV["RANGER_DB_SSL_CA"].presence || (RDS_BUNDLE if host.to_s.downcase.end_with?(".rds.amazonaws.com"))
+    end
+
     private
 
     # The connection is encrypted and checked the way the application's own is:
@@ -212,11 +222,11 @@ class DatabaseDump
       args
     end
 
-    # The clone source is another RDS server, reached the way production.yml's
-    # own entry reaches its database.
+    # The clone source is reached the way config/database.yml reaches this
+    # server's own database.
     def clone_source_tls
-      ca = ENV["RANGER_DB_SSL_CA"]
-      ca.present? ? { ssl: true, sslca: ca } : {}
+      ca = ssl_ca_for(ENV.fetch("RANGER_DB_CLONE_FROM_HOST_NAME", "localhost"))
+      ca ? { ssl: true, sslca: ca } : {}
     end
 
     # A copy taken before MergePersonMessageArchives ran still keeps messages in a

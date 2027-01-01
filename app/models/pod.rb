@@ -104,7 +104,6 @@ class Pod < ApplicationRecord
 
   def mentor? = type == TYPE_MENTOR
   def alpha? = type == TYPE_ALPHA
-  def mitten? = type == TYPE_MITTEN
   def shift? = type == TYPE_SHIFT
   def disbanded? = disbanded_at.present?
 

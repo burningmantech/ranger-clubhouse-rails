@@ -151,6 +151,14 @@ class Me::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to root_path
   end
 
+  test "a signed-out fetch of the suggestion lists answers 401" do
+    sign_out
+    get suggest_me_messages_path(q: "ran"), as: :json
+    assert_response :unauthorized
+    get suggest_callsigns_me_messages_path(q: "ran"), as: :json
+    assert_response :unauthorized
+  end
+
   test "should display inbox folder by default" do
     get me_messages_path
     assert_response :success

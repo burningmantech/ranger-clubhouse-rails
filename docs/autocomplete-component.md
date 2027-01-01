@@ -355,16 +355,15 @@ Metadata writeback allows automatic population of hidden form fields based on th
 
 The caller provides a mapping hash when initializing the autocomplete:
 
-```ruby
-autocomplete_field(
-  :person_id,
+```erb
+<%= render "shared/autocomplete",
+  url: autocomplete_search_path,
   mode: "person_manage",
   meta_mapping: {
     "id" => "person_id_hidden",
     "status" => "person_status_hidden",
     "callsign" => "person_callsign_hidden"
-  }
-)
+  } %>
 ```
 
 ### Behavior
@@ -448,7 +447,7 @@ The autocomplete Stimulus controller accepts the following data values:
 |-------|------|---------|-------------|
 | `url` | String | required | API endpoint URL for fetching results |
 | `mode` | String | "" | Search mode identifier (e.g., "person_manage") |
-| `responseType` | String | "html" | "json" for the unified JSON response (every caller of `shared/_autocomplete` and `autocomplete_field`) |
+| `responseType` | String | "html" | "json" for the unified JSON response (every caller of `shared/_autocomplete`) |
 | `minLength` | Number | 2 | Minimum query length before searching |
 | `delay` | Number | 300 | Debounce delay in milliseconds |
 | `queryParam` | String | "q" | Query parameter name for the search string |
@@ -555,55 +554,10 @@ line, the `ac-results` list and an optional keyboard-help footer. Its locals are
 | `input_data:` | nil | `data-` attributes for the input (a host's target) |
 | `autofocus:`, `keyboard_help:` | false | Focus on load; show the keyboard footer |
 
-### Form Builder Method
+### Usage
 
-The `autocomplete_field` method extends `AppFormBuilder`:
-
-```ruby
-# Usage in a form
-ui_form(@schedule, schedule_path(@schedule)) do |f|
-  f.autocomplete_field(
-    :person_id,
-    label: "Select Person",
-    mode: "person_manage",
-    url: autocomplete_search_path,
-    meta_mapping: {
-      "id" => "person_id",
-      "status" => "person_status",
-      "callsign" => "person_callsign"
-    },
-    limit: 10,
-    help_text: "Start typing to search by callsign or name"
-  )
-end
-```
-
-### Method Signature
-
-```ruby
-def autocomplete_field(attribute, options = {})
-  # Options:
-  #   label: "Label text" (default: humanized attribute)
-  #   mode: "search_mode" (required)
-  #   url: "/path/to/endpoint" (required)
-  #   meta_mapping: { "meta_key" => "field_id" } (optional)
-  #   min_length: 2 (default: 2)
-  #   limit: 5 (default: 5)
-  #   submit_on_select: false (default: false)
-  #   recents_key: "key" (optional)
-  #   display_attribute: :callsign (optional: the text shown for the record's current value)
-  #   placeholder: "Search..." (optional)
-  #   help_text: "Help text" (optional)
-  #   wrapper_class: "custom-class" (optional)
-  #   width: "w-full" (optional)
-  #   required: true (optional)
-  #   hidden: false (optional)
-end
-```
-
-### Standalone Usage (Outside Form Builder)
-
-For views that need autocomplete without a form builder:
+There is no form builder method: every autocomplete renders the partial. Several callsigns as removable chips
+is `f.callsign_chips_field`, which renders it too.
 
 ```erb
 <%= render "shared/autocomplete",
@@ -622,47 +576,35 @@ The locals are in the table above (Shared Partial).
 
 ### Example 1: Basic Person Search
 
-```ruby
-# In a view/form
-f.autocomplete_field(
-  :person_id,
-  label: "Select Ranger",
-  mode: "person_manage",
+```erb
+<%= render "shared/autocomplete",
   url: autocomplete_search_path,
-  required: true
-)
+  mode: "person_manage",
+  hidden_field_name: "person_id" %>
 ```
 
 ### Example 2: With Metadata Writeback
 
-```ruby
-f.autocomplete_field(
-  :person_id,
-  label: "Select Ranger",
-  mode: "person_manage",
+```erb
+<%= render "shared/autocomplete",
   url: autocomplete_search_path,
+  mode: "person_manage",
+  hidden_field_name: "schedule[person_id]",
   meta_mapping: {
-    "id" => "schedule_person_id",
     "status" => "schedule_person_status",
     "callsign" => "schedule_person_callsign"
-  },
-  help_text: "Start typing to search by callsign or name"
-)
+  } %>
 ```
 
 ### Example 3: Auto-Submit Form on Selection
 
-```ruby
-# Useful for search/filter forms
-ui_form(nil, search_path, method: :get) do |f|
-  f.autocomplete_field(
-    :person_id,
-    label: "Quick Search",
-    mode: "person_manage",
-    url: autocomplete_search_path,
-    submit_on_select: true
-  )
-end
+```erb
+<%# Useful for search/filter forms %>
+<%= render "shared/autocomplete",
+  url: autocomplete_search_path,
+  mode: "person_manage",
+  hidden_field_name: "person_id",
+  submit_on_select: true %>
 ```
 
 ## Related Documentation

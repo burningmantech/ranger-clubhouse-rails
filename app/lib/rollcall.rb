@@ -69,12 +69,8 @@ module Rollcall
     end
 
     # Everyone signed up for one shift, alphabetically, each with their open
-    # entry if they have one.
-    #
-    # Deliberately not Slot.retrieve_sign_ups: its include_photo branch calls
-    # PersonPhoto.retrieve_profile_url_for_person, which does not exist in this
-    # codebase, and its on-duty branch answers a Hash through a singleton
-    # method rather than the Timesheet the tap actions need.
+    # entry if they have one: the Timesheet the tap actions need, which
+    # Slot.retrieve_sign_ups (the schedule's sign-up list) does not read.
     def sign_in_roster(slot)
       people = signed_up_scope(slot.id).includes(:avatar_photo_attachment).order(:callsign).to_a
       entries = open_entries_for(people.map(&:id))

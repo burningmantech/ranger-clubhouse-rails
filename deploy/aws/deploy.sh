@@ -4,16 +4,18 @@
 #
 #   [AWS_PROFILE=name] deploy/aws/deploy.sh [--no-cache]
 #
-# Needs Docker Desktop and an aws CLI profile on account 407444941814: mburg
-# unless AWS_PROFILE names another. Arguments go to
+# Needs Docker Desktop and deploy/aws/env (gitignored; copy env.example), which names the
+# account, its aws CLI profile (used unless AWS_PROFILE names another) and the values
+# render.sh puts into task-definition.json. Arguments go to
 # docker build: --no-cache rebuilds every layer, which is how the apt-get upgrade
 # in the Dockerfile picks up new Debian fixes. A failed migration leaves the
 # service on its current revision.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-ACCOUNT=407444941814
-export AWS_PROFILE=${AWS_PROFILE:-mburg} AWS_REGION=us-west-2 AWS_PAGER=""
+[ -f deploy/aws/env ] || { echo "deploy/aws/env is missing: copy deploy/aws/env.example and fill it in." >&2; exit 1; }
+. deploy/aws/env
+export AWS_PROFILE=${AWS_PROFILE:-${DEFAULT_AWS_PROFILE:?}} AWS_REGION=us-west-2 AWS_PAGER=""
 CLUSTER=clubhouse3
 SERVICE=clubhouse3-web
 LOG_GROUP=/ecs/clubhouse3
@@ -35,6 +37,9 @@ fi
 TAG=$(git rev-parse --short HEAD)
 [ -z "$(git status --porcelain)" ] || TAG="$TAG-uncommitted-$(date +%Y%m%d%H%M)"
 
+# Rendered before the push, so a value missing from deploy/aws/env stops the deploy before ECR changes.
+RENDERED=$(deploy/aws/render.sh deploy/aws/task-definition.json | jq --arg image "$REPO:$TAG" '.containerDefinitions[0].image = $image')
+
 echo "== Building $REPO:$TAG"
 $D build --pull --platform linux/arm64 "$@" -t "$REPO:$TAG" -t "$REPO:latest" .
 aws ecr get-login-password | $D login --username AWS --password-stdin "${REPO%%/*}"
@@ -45,7 +50,7 @@ $D push "$REPO:latest"
 # the previous revision.
 echo "== Registering task-definition.json with $TAG"
 TASK_DEF=$(aws ecs register-task-definition \
-  --cli-input-json "$(jq --arg image "$REPO:$TAG" '.containerDefinitions[0].image = $image' deploy/aws/task-definition.json)" \
+  --cli-input-json "$RENDERED" \
   --query 'taskDefinition.taskDefinitionArn' --output text)
 echo "${TASK_DEF##*/}"
 

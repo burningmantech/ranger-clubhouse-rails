@@ -38,7 +38,7 @@
 </p>
 
 <%= button_row class: "my-4" do %>
-  <%= export_csv_link(rails_blob_path(@export.csv_file, disposition: "attachment"),
+  <%= export_csv_link(bmid_export_download_path(@export, format: :csv),
                       "Download #{@export.filename}", variant: :primary) %>
   <%= button_link "Back to BMID Export", :secondary,
                   bmid_export_path(year: @year, filter: @category_filter) %>
@@ -59,7 +59,7 @@
       <% @exported.each do |badge| %>
         <%= t.row do %>
           <%= t.row_header do %>
-            <%= callsign_link badge.person %>
+            <%= person_display_link badge.person, badge.person.id %>
           <% end %>
           <%= t.cell value_or_dash(badge.title1) %>
           <%= t.cell badge.showers_granted ? "Yes" : "—" %>

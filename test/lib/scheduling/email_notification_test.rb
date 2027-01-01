@@ -76,6 +76,24 @@ class Scheduling::EmailNotificationTest < ActiveSupport::TestCase
     end
   end
 
+  test "the last trainer leaving alerts once for each trainee slot that has sign-ups" do
+    @trainer_slot.position.update_columns(alert_when_no_trainers: true)
+    @trainer_slot.update_columns(signed_up: 0)
+    empty = create_slot(@dirt, begins: Time.zone.local(YEAR, 8, 9, 9, 0, 0), description: "Empty")
+    full = create_slot(@dirt, begins: Time.zone.local(YEAR, 8, 10, 9, 0, 0), description: "Full")
+    second = create_slot(@dirt, begins: Time.zone.local(YEAR, 8, 11, 9, 0, 0), description: "Second")
+    empty.update_columns(trainer_slot_id: @trainer_slot.id, signed_up: 0)
+    full.update_columns(trainer_slot_id: @trainer_slot.id, signed_up: 3)
+    second.update_columns(trainer_slot_id: @trainer_slot.id, signed_up: 1)
+
+    assert_enqueued_jobs(2, only: AlertWhenSignUpsEmptyJob) do
+      Scheduling::EmailNotification.handle_empty_signups_alerts(@trainer_slot.reload, @lead.id)
+    end
+    trainee_slots = enqueued_jobs.select { |job| job[:job] == AlertWhenSignUpsEmptyJob }
+                                 .map { |job| ActiveJob::Arguments.deserialize(job[:args]).last }
+    assert_equal [full, second].map(&:id).sort, trainee_slots.map(&:id).sort
+  end
+
   test "a trainer removed through Scheduling::Signup queues the email" do
     sign_up(@trainer, @trainer_slot)
     @trainer_slot.update!(signed_up: 2)

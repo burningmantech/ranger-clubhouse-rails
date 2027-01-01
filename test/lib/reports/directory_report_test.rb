@@ -142,4 +142,35 @@ class DirectoryReportTest < ActiveSupport::TestCase
     # Note: Not all members will have overseer positions, this test validates
     # that when they exist, they belong to the correct team
   end
+  # One overseer query for the whole directory: before, each listed team ran
+  # its own, so listing one more team cost one more query.
+  test "overseer positions are read once however many teams are listed" do
+    ranger = person(:active_ranger)
+    PersonTeam.find_or_create_by!(team: teams(:council_cadre), person: ranger)
+    baseline = count_queries { DirectoryReport.execute }
+
+    extra = teams(:dirt_team)
+    extra.update!(type: Team::TYPE_TEAM, active: true, include_in_directory: true)
+    PersonTeam.create!(team: extra, person: ranger)
+
+    directory = nil
+    assert_equal baseline, count_queries { directory = DirectoryReport.execute }
+    council = directory.find { |team| team.id == teams(:council_cadre).id }
+    member = council.members.find { |entry| entry.person.id == ranger.id }
+    assert_equal ["Council Manager"], member.overseer_positions.map(&:title)
+    assert_nil directory.find { |team| team.id == extra.id }.members.find { |entry| entry.person.id == ranger.id }.overseer_positions
+  end
+
+  private
+
+  def count_queries(&)
+    count = 0
+    callback = lambda do |*, payload|
+      next if payload[:name].in?(%w[SCHEMA TRANSACTION]) || payload[:cached]
+
+      count += 1
+    end
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record", &)
+    count
+  end
 end

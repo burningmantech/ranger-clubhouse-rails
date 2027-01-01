@@ -19,7 +19,7 @@ module WorkHistoryConcern
   end
 
   def position_summary
-    position_id, year = params.expect!(:position_id, :year)
+    position_id, year = params.expect(:position_id, :year)
     @year = year.to_i
     unless (@position = @history.positions.find { |p| p.id == position_id.to_i })
       return head :unprocessable_entity
@@ -29,24 +29,27 @@ module WorkHistoryConcern
       return head :unprocessable_entity
     end
 
+    @credits = TimesheetCredits.credits_by_id(@entries)
     render "common/work_history/position_summary"
   end
 
   def position_all
-    position_id = params.expect!(:position_id).to_i
+    position_id = params.expect(:position_id).to_i
     unless (@position = @history.positions.find { |p| p.id == position_id })
       return head :unprocessable_entity
     end
 
+    @credits = TimesheetCredits.credits_by_id(@position.entries)
     render "common/work_history/position_all"
   end
 
   def entire_year
-    @year = params.expect!(:year).to_i
+    @year = params.expect(:year).to_i
     unless (@entries = @history.year_totals[@year]&.entries)
       return head :unprocessable_entity
     end
 
+    @credits = TimesheetCredits.credits_by_id(@entries)
     render "common/work_history/entire_year"
   end
 

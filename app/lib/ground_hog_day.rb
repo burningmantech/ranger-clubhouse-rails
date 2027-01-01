@@ -45,7 +45,7 @@ class GroundHogDay
     "hqleadtest@nomail.none" => [Position::HQ_FULL_TRAINING, Position::HQ_LEADS_SHORTS_TRAINING]
   }.freeze
 
-  HQ_POSITIONS = [Position::HQ_WINDOW, Position::HQ_SHORT, Position::HQ_LEAD].freeze
+  HQ_POSITIONS = Position::HQ_POSITIONS
 
   HQ_SLOT_POSITIONS = [Position::HQ_LEAD, Position::HQ_SHORT,
                        Position::HQ_WINDOW, Position::HQ_WINDOW_PRE_EVENT].freeze

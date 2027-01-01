@@ -11,6 +11,9 @@
 <% session_when = training_session_time(slot) %>
 <% doc_label = "#{@training.title} · Sign-Up Sheet" %>
 <% trainees = @training_session.trainees %>
+<%# The Name column is the legal name, which needs the permission to see one
+    (SEC-AUTHZ-2-03); without it the sheet is callsign and signature. %>
+<% show_pii = Current.can_view_pii? %>
 
 <%# Page numbers come from CSS counters in a margin box (Chrome renders these
     -- verified in 151); a PHYSICAL page count cannot be computed server-side,
@@ -52,12 +55,12 @@
     <table>
       <thead>
       <tr class="signup-running-head">
-        <th colspan="4"><%= session_title %> &middot; Sign-Up Sheet</th>
+        <th colspan="<%= show_pii ? 4 : 3 %>"><%= session_title %> &middot; Sign-Up Sheet</th>
       </tr>
       <tr>
         <th><span class="sr-only">Row</span></th>
         <th>Callsign</th>
-        <th>Name</th>
+        <% if show_pii %><th>Name</th><% end %>
         <th>Signature</th>
       </tr>
       </thead>
@@ -66,11 +69,11 @@
         <tr class="signup-id-row">
           <td class="signup-num" rowspan="2"><%= index + 1 %></td>
           <td class="signup-callsign"><%= trainee.person.callsign %></td>
-          <td class="signup-name"><%= trainee.person.first_name %> <%= trainee.person.last_name %></td>
+          <% if show_pii %><td class="signup-name"><%= trainee.person.first_name %> <%= trainee.person.last_name %></td><% end %>
           <td class="signup-sig"></td>
         </tr>
         <tr>
-          <td colspan="3" class="signup-notes-cell"><span class="signup-fill">Notes</span></td>
+          <td colspan="<%= show_pii ? 3 : 2 %>" class="signup-notes-cell"><span class="signup-fill">Notes</span></td>
         </tr>
         </tbody>
       <% end %>

@@ -73,22 +73,6 @@ module Person::TimesheetsHelper
     detail.present? ? "#{label} — #{detail}" : label
   end
 
-  def timesheet_status_icon(entry)
-    if entry.off_duty.nil?
-      fa_icon "person-walking", :solid
-    elsif entry.status_verified?
-      fa_icon "check", :solid, class: "icon-success"
-    elsif entry.status_approved?
-      fa_icon "thumbs-up", :regular
-    elsif entry.status_pending?
-      fa_icon "arrow-right", :solid, class: "icon-error"
-    elsif entry.status_rejected?
-      fa_icon "xmark", :solid
-    else
-      fa_icon "question", :solid
-    end
-  end
-
   def timesheet_status_badges(entry)
     if entry.off_duty.nil?
       ui_badge "Still On Duty", :warning
@@ -103,16 +87,6 @@ module Person::TimesheetsHelper
       ui_badge "Correction Rejected", :warning
     else
       ui_badge "Unverified", :secondary
-    end
-  end
-
-  def missing_request_status_icon(request)
-    if request.status_pending?
-      fa_icon "arrow-right", :solid, class: "icon-error"
-    elsif request.status_approved?
-      fa_icon "check", :solid, class: "icon-success"
-    else
-      fa_icon "xmark", :solid
     end
   end
 

@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require "argon2"
 
 class Person < ApplicationRecord
@@ -6,6 +8,8 @@ class Person < ApplicationRecord
   include Pronouns
 
   self.table_name = "person"
+  # Unused, dropped by a later release's migration (OPT-DEAD-14).
+  self.ignored_columns += %w[date_verified shirt_size shirt_style]
   self.audit_model = true
 
   # Never copied into the action log: the secrets, the sign-in timestamps, and
@@ -20,8 +24,12 @@ class Person < ApplicationRecord
     sms_code
   ].freeze
 
-  # memory cost is a power of 2
-  ARGON2_MEMORY_COST = 13
+  # Argon2's memory cost, a power of 2 in KiB: 2^16 is 64 MiB, the gem's own
+  # default. Tests keep 2^13 (8 MiB) so the many passwords they set stay quick.
+  # A hash records the cost it was made with, so older hashes keep verifying.
+  ARGON2_MEMORY_COST = Rails.env.test? ? 13 : 16
+  # The cost every hash stored before the move to 2^16 was made at.
+  ARGON2_FORMER_MEMORY_COST = 13
 
   normalizes :email, with: ->(e) { e.strip.downcase }
 
@@ -62,10 +70,6 @@ class Person < ApplicationRecord
     ACTIVE, INACTIVE, INACTIVE_EXTENSION, RETIRED
   ].freeze
 
-  TRAINING_STATUSES = [
-    ACTIVE, INACTIVE, INACTIVE_EXTENSION, RETIRED, PROSPECTIVE, ALPHA
-  ].freeze
-
   LOCKED_STATUSES = [
     DECEASED, DISMISSED, RESIGNED, SUSPENDED, UBERBONKED
   ].freeze
@@ -87,13 +91,6 @@ class Person < ApplicationRecord
   NO_MAILBOX_STATUSES = [*NO_MESSAGES_STATUSES, *APPLICANT_STATUSES].freeze
 
   CALLSIGN_MAX_LENGTH = 64
-
-  # Status not allowed to be found for contact searches -- but exclusion
-  # from this list does not mean the person is allowed to be messaged
-  # (see NO_MESSAGE_STATUS).
-  NO_SEARCH_FOR_CONTACT_STATUSES = [
-    AUDITOR, BONKED, DISMISSED, PAST_PROSPECTIVE, UBERBONKED
-  ].freeze
 
   ONLY_BASIC_PII_REQUIRED_STATUSES = [
     DECEASED, DISMISSED, RESIGNED, RETIRED
@@ -146,12 +143,6 @@ class Person < ApplicationRecord
     SUSPENDED
   ].freeze
 
-  # SMS column names (unified single-number schema)
-  SMS_NUMBER = "sms_number"
-  SMS_CODE = "sms_code"
-  SMS_VERIFIED = "sms_verified"
-  SMS_STOPPED = "sms_stopped"
-
   # Mailing-address geocoding statuses (not an enum: "none" collides with Person.none)
   GEOCODING_NONE = "none"
   GEOCODING_PENDING = "pending"
@@ -203,9 +194,7 @@ class Person < ApplicationRecord
   has_one :avatar_photo_attachment, -> { current_first.with_attached_avatar }, class_name: "PersonPhoto"
   has_one :submitted_photo, -> { submitted }, class_name: "PersonPhoto"
 
-  has_many :certification, through: :person_certification
   has_many :email_history, dependent: :destroy
-  has_many :motd, through: :person_motd
   has_many :person_banner, dependent: :delete_all
   has_many :person_certification, dependent: :delete_all
   has_many :person_fka, -> { order(:fka_normalized) }, dependent: :destroy
@@ -318,8 +307,10 @@ class Person < ApplicationRecord
   after_save :log_email_change
   after_save :log_password_change
   after_save :end_other_sign_ins
+  after_save :end_sign_ins_when_locked
   after_save :log_on_site_change
   after_commit :enqueue_geocoding, on: [:create, :update]
+  after_commit :tell_old_address_of_email_change, on: :update, if: :saved_email_change_beyond_case?
   after_rollback :clear_geocoding_job_owed, on: [:create, :update]
 
   # Scopes
@@ -408,17 +399,6 @@ class Person < ApplicationRecord
       Person.where(callsign_normalized: WordUtils.normalize_word(callsign)).pluck(:id).first
     end
 
-    # Bulk lookup by callsigns
-    def find_all_by_callsigns(callsigns)
-      where(callsign_normalized: callsigns.map { |c| WordUtils.normalize_word(c) })
-        .index_by { |person| person.callsign_normalized.downcase }
-    end
-
-    # Check if email exists
-    def email_exists?(email)
-      exists?(email: email)
-    end
-
     # Search with pagination
     def find_for_query(params = {})
       query = order(:callsign)
@@ -462,11 +442,12 @@ class Person < ApplicationRecord
   # The links that set a password: the reset email's and the welcome email's.
   # Signed and dated like the one above, and kept nowhere, so nothing in the
   # database is a sign-in. Each carries the tail of the password hash it was
-  # made against: once the password changes, every link made before stops
-  # opening, used or not.
+  # made against and the email it was sent to: once either changes, every link
+  # made before stops opening, used or not -- so a link sent to an address the
+  # account has since left is dead.
   PASSWORD_LINKS = { password_reset: RESET_PASSWORD_EXPIRE, invitation: PNV_INVITATION_EXPIRE }.freeze
   PASSWORD_LINKS.each do |purpose, lifetime|
-    generates_token_for(purpose, expires_in: lifetime.seconds) { password&.last(10) }
+    generates_token_for(purpose, expires_in: lifetime.seconds) { [password&.last(10), email] }
   end
 
   # Whoever a password link is for, or nil for a link that is spent, expired,
@@ -496,16 +477,51 @@ class Person < ApplicationRecord
   # Only an Argon2 hash verifies. A blank password is an account whose
   # salted-SHA1 hash was retired (RetireSha1Passwords); its holder sets a new
   # one through Forgot.
+  #
+  # Every check costs one verify at today's cost and one at the former cost,
+  # whatever the stored hash is, so how long a sign-in takes says nothing about
+  # the account: the stored hash is one of the two, a placeholder the other.
   def authenticate(password)
-    return false if self.password.blank?
+    return self.class.authenticate_nobody(password) if self.password.blank?
 
+    at_today_cost = self.password.include?("$m=#{2**ARGON2_MEMORY_COST},")
+    # First, so a malformed stored hash still pays for it.
+    self.class.verify_placeholder(password, at_today_cost ? ARGON2_FORMER_MEMORY_COST : ARGON2_MEMORY_COST)
     Argon2::Password.verify_password(password, self.password)
   rescue Argon2::ArgonHashFail
     false
   end
 
+  # Stripped here, the one place every password is set, because sign-in strips
+  # what is typed: a password stored with its trailing space could never sign in.
   def password=(new_password)
-    write_attribute(:password, Argon2::Password.new(m_cost: ARGON2_MEMORY_COST).create(new_password))
+    write_attribute(:password, Argon2::Password.new(m_cost: ARGON2_MEMORY_COST).create(new_password.strip))
+  end
+
+  # Makes the stored hash again at today's cost when it was made at another,
+  # with the password a sign-in has just proven. update_column: the password is
+  # the same, so no other sign-in ends and nothing is logged. The links that
+  # set a password carry the hash's tail, so any still out for this person stop
+  # opening.
+  def upgrade_password_hash(proven_password)
+    return if password.to_s.include?("$m=#{2**ARGON2_MEMORY_COST},")
+
+    update_column(:password, Argon2::Password.new(m_cost: ARGON2_MEMORY_COST).create(proven_password))
+  end
+
+  # Checks a password against two hashes no password opens, one at each cost,
+  # and answers false, so a sign-in for an address with no account costs what
+  # one with an account does (#authenticate).
+  def self.authenticate_nobody(password)
+    verify_placeholder(password, ARGON2_MEMORY_COST)
+    verify_placeholder(password, ARGON2_FORMER_MEMORY_COST)
+    false
+  end
+
+  def self.verify_placeholder(password, cost)
+    @placeholder_hashes ||= {}
+    @placeholder_hashes[cost] ||= Argon2::Password.new(m_cost: cost).create(SecureRandom.hex(16))
+    Argon2::Password.verify_password(password, @placeholder_hashes[cost])
   end
 
   def is_applicant?
@@ -622,6 +638,18 @@ class Person < ApplicationRecord
     @role_manager.has_role_base?(base)
   end
 
+  # An admin's edit of a few fields, held only to the rules on those fields: a
+  # record missing an address or phone number must still have its status,
+  # callsign or flags corrected (BulkUpload::StatusHandler#apply skips validation
+  # for the same reason). Answers false with only those fields' errors kept.
+  def update_fields(attributes)
+    assign_attributes(attributes)
+    valid?
+    written = attributes.keys.map(&:to_sym)
+    (errors.attribute_names - written).each { |name| errors.delete(name) }
+    errors.empty? && save(validate: false)
+  end
+
   # Callsign management
   #
   # taken: extra callsigns to treat as unavailable. A preview generates a whole
@@ -667,18 +695,6 @@ class Person < ApplicationRecord
     WordUtils.split_commas(known_rangers)
   end
 
-  def add_year_to_field(field_name, year)
-    years = send(field_name)
-    years << year unless years.include?(year)
-    send("#{field_name}=", years.sort)
-  end
-
-  def remove_year_from_field(field_name, year)
-    years = self[field_name]
-    years.delete(year)
-    send("#{field_name}=", years)
-  end
-
   def has_custom_gender?
     gender_identity == GENDER_CUSTOM
   end
@@ -689,12 +705,6 @@ class Person < ApplicationRecord
 
   def has_custom_pronouns?
     pronouns == PRONOUNS_CUSTOM
-  end
-
-  def needs_profile_review?
-    return false if ONLY_BASIC_PII_REQUIRED_STATUSES.include?(status)
-
-    !has_reviewed_pi? && LIVE_STATUSES.include?(status)
   end
 
   def callsign=(callsign)
@@ -771,9 +781,9 @@ class Person < ApplicationRecord
     update_columns(sms_stopped: stopped)
   end
 
-  # Generate and store a 4-digit verification code
+  # Generate and store a 6-digit verification code
   def generate_sms_code!
-    code = 4.times.map { rand(10) }.join
+    code = SecureRandom.random_number(1_000_000).to_s.rjust(6, "0")
     self.sms_code = code
     code
   end
@@ -785,10 +795,6 @@ class Person < ApplicationRecord
 
   def home_phone_formatted
     PhoneFormatter.format(home_phone)
-  end
-
-  def alt_phone_formatted
-    PhoneFormatter.format(alt_phone)
   end
 
   # Whether a full mailing address has to be given. People who have left the
@@ -816,7 +822,21 @@ class Person < ApplicationRecord
       .join(", ")
   end
 
+  # normalizes :email applies on assignment, never to a value read from the
+  # database, and Clubhouse 2 stored addresses as typed. The identity form sends
+  # the address back on every save, so a stored "Name@GmailCom" sent back as it
+  # was reads as changed to email_changed? -- but is the same address.
+  def email_changed_beyond_case?
+    email_changed? && email != Person.normalize_value_for(:email, email_was)
+  end
+
   private
+
+  # The same test of a saved change, for the email history and the notice to
+  # the old address.
+  def saved_email_change_beyond_case?
+    saved_change_to_email? && email != Person.normalize_value_for(:email, email_before_last_save)
+  end
 
   def only_basic_pii_required?
     ONLY_BASIC_PII_REQUIRED_STATUSES.include?(status) &&
@@ -841,14 +861,6 @@ class Person < ApplicationRecord
     return unless URI::MailTo::EMAIL_REGEXP.match?(email)
 
     errors.add(:email, EMAIL_MESSAGE) unless EmailAddresses.sendable?(email)
-  end
-
-  # normalizes :email applies on assignment, never to a value read from the
-  # database, and Clubhouse 2 stored addresses as typed. The identity form sends
-  # the address back on every save, so a stored "Name@GmailCom" sent back as it
-  # was reads as changed to email_changed? -- but is the same address.
-  def email_changed_beyond_case?
-    email_changed? && email != Person.normalize_value_for(:email, email_was)
   end
 
   # Read against the mailing address, so "0121 496 0497" from someone in
@@ -929,9 +941,20 @@ class Person < ApplicationRecord
   def log_email_change
     return if previously_new_record?
 
-    if saved_change_to_email?
+    if saved_email_change_beyond_case?
       EmailHistory.record(id, saved_changes["email"][0], Current.person_id)
     end
+  end
+
+  # The address an account leaves hears of it, so a change made from a
+  # borrowed session, or by someone else, reaches the one who can undo it.
+  # After the commit, so a change rolled back tells no one.
+  def tell_old_address_of_email_change
+    old_email = saved_change_to_email.first
+    return if old_email.blank?
+
+    AccountNoticeMailer.with(sender_id: Current.person_id)
+                       .email_changed(person: self, old_email:, by_you: Current.person_id == id).deliver_later
   end
 
   # A password change is recorded on its own, because the password itself is
@@ -951,6 +974,12 @@ class Person < ApplicationRecord
     return if previously_new_record? || !saved_change_to_password?
 
     sessions.where.not(id: Current.session&.id).destroy_all
+  end
+
+  # Locking an account ends its sign-ins at once, and with them their sockets
+  # (Session#close_cable_connections), rather than at its next page request.
+  def end_sign_ins_when_locked
+    sessions.destroy_all if saved_change_to_status? && locked?
   end
 
   # Every on-site or off-site change, for the person's site log, in the same

@@ -7,6 +7,27 @@ module Alerts::EditingConcern
 
   PREFERENCES_INTENT = "save_preferences"
   SMS_STATE_INTENT = "save_sms_state"
+  # Intents that text a new code to the number: each is billed and reaches a phone.
+  CODE_SENDING_INTENTS = %w[save_number send_code].freeze
+
+  included do
+    # Counted per person, and only on the code intents, so preference saves are never held.
+    # Five guesses each ten minutes at a 6-digit code keeps a guessing script at it for years.
+    rate_limit to: 5, within: 10.minutes, only: :update, name: "sms-confirm",
+               if: -> { params[:intent] == "confirm_code" },
+               by: -> { Current.person.id }, store: CurrentCacheStore,
+               with: -> {
+                 flash[:error] = "Too many wrong codes. Wait 10 minutes, then try again."
+                 redirect_to action: :edit
+               }
+    rate_limit to: 5, within: 1.hour, only: :update, name: "sms-send",
+               if: -> { CODE_SENDING_INTENTS.include?(params[:intent]) },
+               by: -> { Current.person.id }, store: CurrentCacheStore,
+               with: -> {
+                 flash[:error] = "Too many phone number changes and codes sent. Wait an hour, then try again."
+                 redirect_to action: :edit
+               }
+  end
 
   def edit
     render template: "alerts/edit", locals: edit_locals
@@ -135,6 +156,8 @@ module Alerts::EditingConcern
         flash[:info] = "Phone number is already verified."
       when "no-number"
         flash[:error] = "No phone number on file. Please add one first."
+      else
+        flash[:error] = sms_error_message(result)
       end
     end
 

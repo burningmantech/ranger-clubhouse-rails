@@ -200,30 +200,6 @@ class Provision < ApplicationRecord
       end
     end
 
-    # Find provisions (available, claimed, banked, submitted) for the given person & type
-    #
-    # @param person_id [Integer]
-    # @param type [String]
-    # @param is_allocated [Boolean, nil]
-    # @return [Provision, nil]
-    def find_available_type_for_person(person_id, type, is_allocated: nil)
-      scope = where(person_id:).where(type:).where(status: CURRENT_STATUSES)
-      scope = scope.where(is_allocated:) unless is_allocated.nil?
-      scope.first
-    end
-
-    # Find available meals provision for a person with specific meal periods
-    def find_available_meals_for_person(person_id, is_allocated:, pre_meals:, event_meals:, post_meals:)
-      where(person_id:)
-        .where(type: MEALS)
-        .where(status: CURRENT_STATUSES)
-        .where(is_allocated:)
-        .where(pre_event_meals: pre_meals)
-        .where(event_week_meals: event_meals)
-        .where(post_event_meals: post_meals)
-        .first
-    end
-
     # Retrieve all active records for a given type and list of people
     def retrieve_type_for_person_ids(type, person_ids)
       where(person_id: person_ids)
@@ -404,11 +380,6 @@ class Provision < ApplicationRecord
 
   def bankable?
     !event_only?
-  end
-
-  # Is this a shower/wet spot type provision?
-  def shower_type?
-    type == WET_SPOT
   end
 
   # Display reference shown to admins and ticketing staff (e.g. "RP-1234")

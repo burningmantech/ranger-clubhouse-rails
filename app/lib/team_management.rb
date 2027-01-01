@@ -103,18 +103,13 @@ module TeamManagement
   end
 
   # Release the team's positions and remove its membership records, then delete
-  # it. Upstream NULLs position.team_id and audit-deletes the rest; one model
-  # association makes a bare team.destroy the wrong way to get there: Team
-  # has_many :position, dependent: :destroy would destroy the positions -- and
-  # their slots and sign-ups -- instead of releasing them. A model bug: when
-  # Team reopens, make positions :nullify, and this method can shrink to the
-  # award/log cleanup plus the audit entry.
+  # it. team.destroy! releases the positions itself (Team has_many :position,
+  # dependent: :nullify); the rest is cleaned up here.
   def destroy(team)
     team_id = team.id
     title = team.title
 
     ApplicationRecord.transaction do
-      Position.where(team_id:).update_all(team_id: nil)
       # The foreign key would otherwise refuse the delete, and the ledger is
       # history that outlives the team.
       LeadershipMember.where(team_id:).update_all(team_id: nil, team_name: title)
@@ -144,7 +139,7 @@ module TeamManagement
     # The team's members lose whatever roles it granted, and their cached role
     # sets are keyed per person. Membership.update_team_roles above already
     # cleared for any revoked grant; this covers a team that granted none.
-    Rails.cache.clear
+    RoleManager.purge_all
     true
   end
 

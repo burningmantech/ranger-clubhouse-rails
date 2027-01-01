@@ -15,7 +15,7 @@ not to be consulted (see Code Standards > Clubhouse 2).
 - ruby 4.0, Rails 8.1
 - MariaDB 12.3 (singular table names, not plural)
 - Stimulus.js + Turbo Frames/Streams (Hotwire)
-- Tailwind CSS 4 + SASS
+- Tailwind CSS 4
 - DaisyUI 5 component library (check class names against the installed `node_modules/daisyui`; the `daisyui-blueprint` MCP tools, when the session has them, are a second opinion)
 - FontAwesome v7.1 free icons
 
@@ -156,7 +156,6 @@ See `docs/UI-COMPONENTS.md` for complete API reference and `docs/DESIGN-GUIDE.md
 `bin/rubocop` enforces **layout only** — `.rubocop.yml` disables every department and re-enables ~30 `Layout/*` cops (plus three `Lint/*`) by hand. String quoting, hash syntax, and `frozen_string_literal` are **not machine-checked**; match them by hand.
 
 - `.erb` is excluded from RuboCop — never pass `.erb` paths as explicit CLI args, RuboCop lints explicit args past `Exclude` and dies parsing ERB tags. The `herb` gem is the only ERB parser: `bundle exec herb analyze app/views` parses every template, and nothing in CI runs it (`herb actionview check` needs a `.herb.yml` with `framework: actionview`)
-- `standard` is in the Gemfile but unused — no `.standard.yml`, and `bin/rubocop` runs RuboCop
 
 ### Clubhouse 2 (Historical Reference Only)
 - Clubhouse 2 (`burningmantech/ranger-clubhouse-api`, Laravel/PHP, and `ranger-clubhouse-web`, EmberJS) is the
@@ -189,7 +188,7 @@ See `docs/UI-COMPONENTS.md` for complete API reference and `docs/DESIGN-GUIDE.md
   workflows
 - The script of the "Add the migrate container" step appears three times across the two workflows and must stay
   identical: `test/lib/deploy_workflows_test.rb` runs it and checks how each use is wired. Change every copy together
-- Never change the AWS services, task definitions or databases from a session: the task definition in AWS holds the environment, and a deploy swaps only the image and rebuilds the `migrate` container from the web container.
+- Never change the AWS services, task definitions or databases from a session: the task definition in AWS holds the environment, and a deploy swaps only the image and rebuilds the `migrate` container from the web container, moving the training clone source's login (host, user, password) to `migrate` alone.
   Read-only `aws` inventory is fine
 
 ## Skills Reference

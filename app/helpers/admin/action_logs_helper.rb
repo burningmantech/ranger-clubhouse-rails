@@ -3,7 +3,6 @@
 module Admin::ActionLogsHelper
   ACTION_LOG_MESSAGE_TRUNCATE_LENGTH = 40
   ACTION_LOG_EVENT_MAX_WIDTH = "max-w-[30ch]"
-  ACTION_LOG_METADATA_LABEL_WIDTH = "12rem"
 
   ACTION_LOG_FILTER_CHIP_LABELS = {
     person_callsign: "User",
@@ -53,11 +52,6 @@ module Admin::ActionLogsHelper
   def action_log_headings = ACTION_LOG_HEADINGS
 
   def action_log_live_cap = ACTION_LOG_LIVE_CAP
-
-  # The callsign as every admin log draws it (LinkHelper#person_display_link):
-  # a table link for readers who can open person pages, plain text for the
-  # rest, "Deleted #id" for a person removed since, and "—" for none.
-  def action_log_person_label(person, person_id) = person_display_link(person, person_id)
 
   def action_log_ip(row)
     row.ip.presence || "server"

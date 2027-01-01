@@ -8,7 +8,6 @@ class Alert < ApplicationRecord
   SHIFT_CHANGE = 1
   SHIFT_MUSTER = 2
   EMERGENCY_BROADCAST = 3
-  RANGER_SOCIALS = 4
   TICKETING = 5
   ON_SHIFT = 6
   TRAINING = 7
@@ -55,7 +54,7 @@ class Alert < ApplicationRecord
 
   class << self
     def find_all
-      order(on_playa: :desc, title: :asc)
+      order(on_playa: :desc, title: :asc, id: :asc)
     end
   end
 

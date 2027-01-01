@@ -157,6 +157,21 @@ module Me
       assert PersonPageVisit.exists?(person_id: ranger.id, path: "/me/announcements")
     end
 
+    test "a page visit waits for the reply when the server offers to" do
+      ranger = person(:active_ranger)
+      sign_in_as(ranger)
+      callbacks = []
+      RequestLogger.defer_writes = true
+
+      get me_announcements_url, env: { "rack.after_reply" => callbacks }
+
+      assert_not PersonPageVisit.exists?(person_id: ranger.id, path: "/me/announcements")
+      callbacks.each(&:call)
+      assert PersonPageVisit.exists?(person_id: ranger.id, path: "/me/announcements")
+    ensure
+      RequestLogger.defer_writes = false
+    end
+
     test "unknown active param falls back to the default panel" do
       sign_in_as(person(:active_ranger))
 

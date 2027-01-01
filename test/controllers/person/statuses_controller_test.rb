@@ -26,6 +26,28 @@ class Person::StatusesControllerTest < ActionDispatch::IntegrationTest
     assert_equal Person::INACTIVE, @target.reload.status
   end
 
+  # Like Bulk Change Status: an unrelated gap in the record does not block the change.
+  test "the status changes on a record missing its phone number and address" do
+    @target.update_columns(home_phone: "", street1: "", city: "")
+
+    patch person_status_path(@target), params: { person: { status: Person::INACTIVE } }
+
+    assert_redirected_to person_path(@target)
+    assert_equal Person::INACTIVE, @target.reload.status
+  end
+
+  test "a status outside the list is still refused" do
+    patch person_status_path(@target), params: { person: { status: "emperor" } }
+
+    assert_response :unprocessable_entity
+    assert_equal Person::ACTIVE, @target.reload.status
+    assert_includes response.body, "Error updating the status."
+
+    # Rendered, not redirected: the message is not carried to the next page.
+    get edit_person_status_path(@target)
+    assert_not_includes response.body, "Error updating the status."
+  end
+
   # A status such as resigned strips every permission the person holds.
   test "only an Admin changes the status of an Admin" do
     status = @admin.status

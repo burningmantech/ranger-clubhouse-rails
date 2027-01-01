@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 class PersonOnlineCourse < ApplicationRecord
   self.table_name = "person_online_course"
   self.inheritance_column = nil # Disable STI as 'type' is used for course type
@@ -11,7 +13,9 @@ class PersonOnlineCourse < ApplicationRecord
 
   # Relationships
   belongs_to :person
-  belongs_to :online_course
+  # Optional: a new record starts at online_course_id 0, and deleting a course
+  # leaves the rows that named it.
+  belongs_to :online_course, optional: true
   belongs_to :position, optional: true
 
   # Validations
@@ -54,17 +58,6 @@ class PersonOnlineCourse < ApplicationRecord
     # @return [Boolean]
     def did_complete_for_year?(person_id, year, position_id)
       where(person_id: person_id, year: year, position_id: position_id)
-        .where.not(completed_at: nil)
-        .exists?
-    end
-
-    # Did the given person complete a specific course?
-    #
-    # @param person_id [Integer]
-    # @param course [OnlineCourse]
-    # @return [Boolean]
-    def did_complete_course?(person_id, course)
-      where(person_id: person_id, online_course_id: course.id, year: course.year)
         .where.not(completed_at: nil)
         .exists?
     end

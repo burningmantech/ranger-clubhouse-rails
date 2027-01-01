@@ -1,8 +1,10 @@
 <%# Trainee or trainer roster for one session. The email column and the copy
     button only appear for people who may see addresses; upstream showed the
-    same list behind its canViewEmail gate.
+    same list behind its canViewEmail gate. The name column (a legal last name)
+    needs View PII, as on the other reports.
     Locals: people (Array<Person>), list_name (String, for the copy label). %>
 <% show_email = Current.can_view_email? %>
+<% show_pii = Current.can_view_pii? %>
 <% emails = show_email ? people.filter_map { |person| person.email.presence } : [] %>
 
 <% if emails.any? %>
@@ -16,7 +18,9 @@
 <%= ui_table full_width: true, striped: true do |t| %>
   <%= t.header do %>
     <%= t.heading "Callsign" %>
-    <%= t.heading "Name" %>
+    <% if show_pii %>
+      <%= t.heading "Name" %>
+    <% end %>
     <% if show_email %>
       <%= t.heading "Email" %>
     <% end %>
@@ -25,7 +29,9 @@
     <% people.each do |person| %>
       <%= t.row do %>
         <%= t.row_header do %><%= person_display_link person, person.id %><% end %>
-        <%= t.cell person.desired_full_name %>
+        <% if show_pii %>
+          <%= t.cell person.desired_full_name %>
+        <% end %>
         <% if show_email %>
           <%= t.cell email_link_or_dash(person.email) %>
         <% end %>

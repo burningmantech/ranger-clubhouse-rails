@@ -48,8 +48,6 @@ class LanguagesKnownReport
 
     def on_site_count = speakers.count(&:on_site?)
 
-    def off_site_count = speaker_count - on_site_count
-
     def on_duty_count = speakers.count(&:on_duty?)
 
     def radio_count = speakers.count(&:radio?)

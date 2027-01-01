@@ -133,9 +133,7 @@
         <% end %>
         <% if group.any? %>
           <ul class="divide-y divide-base-300">
-            <% group.each do |ranger| %>
-              <%= render "scheduling/shift_lead/phone_ranger", ranger:, grouped: %>
-            <% end %>
+            <%= render partial: "scheduling/shift_lead/phone_ranger", collection: group, as: :ranger, locals: { grouped: } %>
           </ul>
         <% end %>
       <% end %>

@@ -203,6 +203,37 @@ class Mentoring::AlphaAcceptanceSheetsControllerTest < ActionDispatch::Integrati
     assert_no_match(/No training sign-ups/, row, "the earlier session is still a sign-up")
   end
 
+  # --- escaping ---
+
+  # Anyone who edits shifts writes a slot's description, so it prints as text
+  # in the table, the filter chip and the printed sheets.
+  test "a shift description is printed as text, never as markup" do
+    @day_slot.update_column(:description, "<img src=x onerror=alert(1)>")
+    sign_in_as(@admin)
+
+    get mentoring_alpha_acceptance_sheets_path(shift: @day_slot.id)
+
+    assert_response :success
+    assert_select "img[onerror]", count: 0
+    assert_includes response.body, "&lt;img src=x onerror=alert(1)&gt;"
+  end
+
+  test "the shift filter chip prints the shift as plain text, escaped once" do
+    description = "Bob's & Co <img src=x>"
+    @day_slot.update_column(:description, description)
+    sign_in_as(@admin)
+
+    get mentoring_alpha_acceptance_sheets_path(shift: @day_slot.id)
+
+    assert_response :success
+    expected = "Mentor Shift: #{@day_slot.begins.strftime(DateTimeHelper::MONTH_DAY_TIME)} #{description}"
+    chip = css_select("a[aria-label^='Remove filter: Mentor Shift'] span").sole
+    assert_equal expected, chip.text
+    assert_empty chip.css("br, img")
+    assert_select "img[src=x]", count: 0
+    %w[&amp;amp; &amp;#39; &amp;lt;br].each { |double| assert_not_includes response.body, double }
+  end
+
   # --- filters ---
 
   test "the shift filter narrows to one Alpha shift" do

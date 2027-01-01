@@ -4,6 +4,7 @@ require "test_helper"
 
 class Vc::ApplicationsControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
   include ReportCardTestHelper # assert_report_card
   include ActionMailer::TestHelper
   include ActiveSupport::Testing::TimeHelpers
@@ -249,6 +250,40 @@ class Vc::ApplicationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [2019, 2024], @application.reload.all_events
   end
 
+  test "details save clears every event year on the blank marker and keeps them when the field is absent" do
+    sign_in_as(@vc)
+    get edit_details_vc_application_path(@application)
+    assert_select "input[type=hidden][name='prospective_application[event_years][]'][value='']", count: 1
+
+    patch vc_application_path(@application),
+          params: { section: "details", prospective_application: { is_over_18: "1" } }
+    assert_not_empty @application.reload.all_events
+
+    patch vc_application_path(@application),
+          params: { section: "details", prospective_application: { event_years: [""], is_over_18: "1" } }
+    assert_redirected_to vc_application_path(@application)
+    assert_empty @application.reload.all_events
+  end
+
+  test "details save stores Experience Type and Regional Callsign, and refuses an unknown experience" do
+    sign_in_as(@vc)
+
+    patch vc_application_path(@application),
+          params: { section: "details",
+                    prospective_application: { experience: ProspectiveApplication::EXPERIENCE_BRC1R1,
+                                               regional_callsign: "Dusty" } }
+    assert_redirected_to vc_application_path(@application)
+    @application.reload
+    assert_equal ProspectiveApplication::EXPERIENCE_BRC1R1, @application.experience
+    assert_equal "Dusty", @application.regional_callsign
+
+    patch vc_application_path(@application),
+          params: { section: "details", prospective_application: { experience: "forged" } }
+    assert_response :unprocessable_entity
+    assert_select "body", text: /Experience Type must be one of the listed choices\./
+    assert_equal ProspectiveApplication::EXPERIENCE_BRC1R1, @application.reload.experience
+  end
+
   test "personal info edit enforces required fields" do
     sign_in_as(@vc)
 
@@ -376,6 +411,7 @@ class Vc::ApplicationsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_includes response.body, "under 18 years old"
+    assert_equal "sandbox", response.headers["Content-Security-Policy"]
   end
 
   test "send_email delivers a raw email and logs it" do
@@ -426,6 +462,46 @@ class Vc::ApplicationsControllerTest < ActionDispatch::IntegrationTest
     assert_difference -> { @application.notes.count }, -1 do
       delete vc_application_note_path(@application, note)
     end
+  end
+
+  # SEC-AUTHZ-1-11: any VC may change any note, so the audit log says who did.
+  test "another VC's edit and delete of a note are in the application's audit log" do
+    note = @application.notes.create!(person: @vc, note: "First words", type: ProspectiveApplicationNote::TYPE_VC_COMMENT)
+    grant_role(@plain, Role::VC_INTERFACE)
+    sign_in_as(@plain)
+
+    patch vc_application_note_path(@application, note), params: { note: "Other words" }
+    edited = @application.audit_logs.where(action: ProspectiveApplicationLog::ACTION_NOTE_UPDATED).sole
+    assert_equal @plain.id, edited.person_id
+    assert_equal({ "written_by" => @vc.callsign, "note" => ["First words", "Other words"] }, edited.data)
+
+    # Saving the same words is no edit.
+    assert_no_difference -> { @application.audit_logs.count } do
+      patch vc_application_note_path(@application, note), params: { note: "Other words" }
+    end
+
+    delete vc_application_note_path(@application, note)
+    deleted = @application.audit_logs.where(action: ProspectiveApplicationLog::ACTION_NOTE_DELETED).sole
+    assert_equal @plain.id, deleted.person_id
+    assert_equal({ "written_by" => @vc.callsign, "note" => ["Other words", nil] }, deleted.data)
+
+    get vc_application_path(@application)
+    assert_select "strong", text: "Note edited"
+    assert_select "strong", text: "Note deleted"
+    assert_select "s", text: "Other words"
+  end
+
+  test "a note too long for one audit entry is still edited, and logged cut short" do
+    long = "x" * 40_000
+    note = @application.notes.create!(note: long, type: ProspectiveApplicationNote::TYPE_VC)
+    sign_in_as(@vc)
+
+    patch vc_application_note_path(@application, note), params: { note: "#{long}y" }
+
+    assert_equal "#{long}y", note.reload.note
+    logged = @application.audit_logs.where(action: ProspectiveApplicationLog::ACTION_NOTE_UPDATED).sole.data
+    assert_nil logged["written_by"]
+    assert_equal [ProspectiveApplicationNote::LOGGED_NOTE_BYTES] * 2, logged["note"].map(&:bytesize)
   end
 
   test "destroy removes the application and its dependents" do
@@ -1118,17 +1194,6 @@ class Vc::ApplicationsControllerTest < ActionDispatch::IntegrationTest
     yield
   ensure
     AiHandlesExtract.define_singleton_method(:execute, original)
-  end
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id: id)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id: role_id)
-    RoleManager.purge_person(person.id.to_s)
   end
 
   test "show prints the audit log as a timeline in the reader's words" do

@@ -333,6 +333,14 @@ class Me::TicketsControllerTest < ActionDispatch::IntegrationTest
     assert_equal AccessDocument::CANCELLED, access_document(:ar_sapso).reload.status
   end
 
+  test "update_sap_so drops a row that is not a name and id pair" do
+    assert_no_difference -> { AccessDocument.so_sap_count(person(:active_ranger).id) } do
+      patch me_tickets_sap_so_url, params: "names[]=x"
+    end
+
+    assert_redirected_to me_tickets_path
+  end
+
   test "update_sap_so ignores blank new slots" do
     assert_no_difference -> { AccessDocument.so_sap_count(person(:active_ranger).id) } do
       patch me_tickets_sap_so_url, params: { names: [{ id: "new", name: "" }] }

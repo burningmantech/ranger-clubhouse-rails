@@ -29,25 +29,22 @@ class RegisterController < ApplicationController
   # address and is easy to mistype.
   STEPS = %w[intent volunteer acknowledge form success].freeze
 
-  # What the finished account's page needs to name, carried across the redirect
-  # that follows a successful sign-up.
+  # That a form was just finished, carried across the redirect to its page.
   #
   # Held in the session rather than the flash: a flash lasts exactly one more
   # request, so anything else the browser asked for in the meantime -- another
-  # tab, a prefetch -- would spend it, and the reader would never be told the
-  # callsign they were given.
-  CALLSIGN_KEY = :registered_callsign
+  # tab, a prefetch -- would spend it, and the reader would never see the page.
+  # The page names no callsign: it reads the same whether an account was opened
+  # or the address already had one (RegisterForm#save).
+  REGISTERED_KEY = :registered
 
   def show
     @step = STEPS.include?(params[:step]) ? params[:step] : STEPS.first
 
-    # Taken once and put down again, so the page reads as a one-off
-    # congratulation rather than a record anyone can come back to.
-    @callsign = session.delete(CALLSIGN_KEY) if @step == "success"
-
-    # Nothing to congratulate anyone about once the account has been named, so
-    # a later visit starts the reader over.
-    return redirect_to register_path if @step == "success" && @callsign.blank?
+    # Taken once and put down again, so the page reads as a one-off answer to
+    # the form rather than a record anyone can come back to. A later visit
+    # starts the reader over.
+    return redirect_to register_path if @step == "success" && !session.delete(REGISTERED_KEY)
 
     # The address fields start on the country most accounts are opened from.
     @form = RegisterForm.new(country: "US") if @step == "form"
@@ -66,7 +63,7 @@ class RegisterController < ApplicationController
     if @form.save
       # Sent on to a page of its own so the congratulations can be reloaded,
       # shared, and stepped back to without offering to open a second account.
-      session[CALLSIGN_KEY] = @form.person.callsign
+      session[REGISTERED_KEY] = true
       return redirect_to register_path(step: "success"), status: :see_other
     end
 
@@ -108,6 +105,6 @@ class RegisterController < ApplicationController
   # between the form and this page would otherwise tell someone holding a new
   # account that accounts cannot be opened.
   def finished_account?
-    request.get? && params[:step] == "success" && session[CALLSIGN_KEY].present?
+    request.get? && params[:step] == "success" && session[REGISTERED_KEY].present?
   end
 end

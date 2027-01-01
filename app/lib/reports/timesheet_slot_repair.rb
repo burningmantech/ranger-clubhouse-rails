@@ -213,9 +213,6 @@ class TimesheetSlotRepair
       ids = proposals.flat_map { |p| [p.old_slot_id, p.new_slot_id] }.compact.uniq
       return {} if ids.empty?
 
-      # left_joins, not joins: the schema carries no foreign keys, so a shift
-      # whose position row is gone would drop out of an inner join entirely --
-      # and a change that lost its old end would read as an addition.
       Slot.where(id: ids).left_joins(:position)
           .pluck("slot.id", "position.title", "slot.begins", "slot.timezone", "slot.description")
           .to_h { |id, title, begins, timezone, description|

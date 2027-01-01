@@ -129,6 +129,15 @@ class Timesheets::TimesheetsByCallsignControllerTest < ActionDispatch::Integrati
     assert_select "a", text: /#{@event_manager.callsign}/, count: 0
   end
 
+  test "a status the roster does not hold is ignored rather than applied" do
+    create_timesheet(@admin, @unowned_position, on_duty: august(25))
+
+    get timesheets_timesheets_by_callsign_path(year: YEAR, status: "notastatus")
+    assert_response :success
+    assert_select "a", text: /#{@admin.callsign}/
+    assert_select "body", text: /Status: notastatus/, count: 0
+  end
+
   test "a year with no timesheets says so" do
     get timesheets_timesheets_by_callsign_path(year: YEAR)
     assert_response :success

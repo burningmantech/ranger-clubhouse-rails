@@ -175,6 +175,27 @@ class Quartermaster::PotentialShirtsControllerTest < ActionDispatch::Integration
     assert_equal 2, response.body.split("\n").size, "the roster export follows the filters"
   end
 
+  # SEC-AUTHZ-2-03: Quartermaster carries no permission to see legal names.
+  test "a reader who may not see legal names gets callsigns only, on the page and in the file" do
+    name_cells = [@earner, @partial, @pending].map { |person| ",#{person.desired_first_name},#{person.last_name}," }
+    get quartermaster_potential_shirts_path(year: YEAR)
+    assert_select "th", text: "Name"
+    get quartermaster_potential_shirts_path(year: YEAR, format: :csv)
+    name_cells.each { |cells| assert_includes response.body, cells }
+
+    sign_in_as(@quartermaster)
+    get quartermaster_potential_shirts_path(year: YEAR)
+    assert_response :success
+    assert_select "th", text: "Name", count: 0
+
+    get quartermaster_potential_shirts_path(year: YEAR, format: :csv)
+    rows = response.body.split("\n")
+    assert_equal "Callsign,Estimated Hours in 2019,Hours in 2019," \
+                 "T-Shirt (18 hrs),T-Shirt Backup,Long Sleeve (40 hrs)", rows.first
+    assert_equal 4, rows.size, "header plus the three candidates"
+    name_cells.each { |cells| assert_not_includes response.body, cells }
+  end
+
   test "counts CSV is the whole report with kind, earned, and pending per row" do
     get quartermaster_potential_shirts_counts_path(year: YEAR)
     assert_response :success

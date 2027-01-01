@@ -129,7 +129,7 @@ module DashboardFactsFactory
     Survey::UnansweredResult.new(
       sessions: [
         Survey::SurveySession.new(
-          id: 101,
+          slot_id: 101,
           type: Survey::TRAINING,
           begins: "2026-04-12 09:00:00",
           description: "Morning Session",

@@ -14,13 +14,12 @@ require "test_helper"
 # characterization tests) and the Permission collaborators are stubbed with the same
 # define_singleton_method pattern the controller test uses.
 #
-# Mgmt is the single seam under test. After the refactor this constant is repointed at
-# Scheduling::Signup and the file must pass UNCHANGED.
+# Mgmt is the single seam under test, now Scheduling::Signup (the Management shim is gone).
 class Scheduling::SignupCharacterizationTest < ActiveSupport::TestCase
   include ActiveSupport::Testing::TimeHelpers
   include ActionMailer::TestHelper
 
-  Mgmt = Scheduling::Management
+  Mgmt = Scheduling::Signup
 
   setup do
     travel_to Time.zone.local(2026, 4, 16, 12, 0, 0)
@@ -75,8 +74,8 @@ class Scheduling::SignupCharacterizationTest < ActiveSupport::TestCase
     s.reload
   end
 
-  def add(slot, force = false) = Mgmt.add_to_schedule(@person, slot, force)
-  def remove(slot, force = false) = Mgmt.remove_from_schedule(@person, slot, force)
+  def add(slot, force = false) = Mgmt.add(@person, slot, force)
+  def remove(slot, force = false) = Mgmt.remove(@person, slot, force)
 
   # ===== add: gate ordering =====
 

@@ -83,9 +83,7 @@
           <% end %>
         <% end %>
         <%= t.body do %>
-          <% @people.each do |mentee| %>
-            <%= render "row", t:, mentee:, revoked: false, can_revoke: can_graduate? %>
-          <% end %>
+          <%= render partial: "row", collection: @people, as: :mentee, locals: { t:, revoked: false, can_revoke: can_graduate? } %>
         <% end %>
       <% end %>
     <% end %>

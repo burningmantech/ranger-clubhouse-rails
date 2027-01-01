@@ -42,6 +42,18 @@ class DailyReportMailerTest < ActionMailer::TestCase
     assert_not_includes report.body.to_s, "Signups without OT"
   end
 
+  # Admin::SettingsController writes data["value"] as [old, new].
+  test "a setting change is listed with its old and new values" do
+    log = ActionLog.create!(event: "setting-update", person: person(:auditor_ranger), message: "",
+                            data: { "name" => Setting::TICKETING_PERIOD, "value" => %w[offseason closed] })
+
+    body = report(setting_logs: [log]).body.to_s
+
+    assert_includes body, Setting::TICKETING_PERIOD
+    assert_match(/offseason -(&gt;|>) closed/, body)
+    assert_not_includes body, "No settings were changed"
+  end
+
   private
 
   def report(**overrides)

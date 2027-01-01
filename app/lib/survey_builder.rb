@@ -238,6 +238,11 @@ class SurveyBuilder
   def self.retrieve_mentoring_survey(type, slot_id, person)
     slot = Slot.find(slot_id)
     survey = Survey.find_for_type_position_year(type, slot.position_id, slot.begins.year)
+    # The rule the dashboard offers the survey by (SurveyUnansweredFinder#find_mentoring_sessions).
+    unless Timesheet.where(person_id: person.id, slot_id: slot.id, position_id: survey.position_id).exists?
+      raise ArgumentError, "You are not marked as having worked the mentoring session."
+    end
+
     targets = Timesheet.where(position_id: survey.mentoring_position_id)
                        .where(on_duty: (slot.begins - 1.hour)..(slot.begins + 1.hour))
                        .includes(:person, :position)
@@ -254,6 +259,51 @@ class SurveyBuilder
     end.sort_by(&:callsign)
 
     SurveyTargets.new(survey:, slot:, targets:)
+  end
+
+  # Replace a person's answers to a survey with a submitted set, in one
+  # transaction so a failed write keeps the old ones. A group is asked once per
+  # trainer in a trainer-on-trainer survey (the name shared only when ticked) and
+  # in a trainer group (always shared); any other group is asked once.
+  #
+  # @param survey [Survey]
+  # @param person [Person]
+  # @param slot_id [Integer, nil]
+  # @param trainer_ids [Array<Integer>] the targets retrieve_* returned
+  # @param answers [Hash] "question_<id>", "question_<id>_<trainer id>" and "share_name_<trainer id>" values
+  # @raise [ArgumentError] when a group is not part of the survey
+  def self.record_answers(survey, person, slot_id, trainer_ids, answers)
+    is_trainer_survey = survey.type == Survey::TRAINER
+
+    ActiveRecord::Base.transaction do
+      if survey.type == Survey::ALPHA
+        SurveyAnswer.delete_all_for_survey(survey.id, person.id)
+      else
+        # Only what this submission answers again: the trainers it names and
+        # the shared (no trainer) groups. Answers an earlier submission gave
+        # about another trainer at the slot stay.
+        SurveyAnswer.where(survey_id: survey.id, person_id: person.id, slot_id:, trainer_id: [*trainer_ids, nil])
+                    .delete_all
+      end
+
+      survey.survey_groups.each do |group|
+        raise ArgumentError, "Survey group [#{group.id}] is not part of the survey" unless group.survey_id == survey.id
+
+        per_trainer = is_trainer_survey || group.type == SurveyGroup::TYPE_TRAINER
+        (per_trainer ? trainer_ids : [nil]).each do |trainer_id|
+          can_share_name = !is_trainer_survey || answers["share_name_#{trainer_id}"] == "1"
+
+          group.survey_questions.each do |question|
+            response = answers[trainer_id ? "question_#{question.id}_#{trainer_id}" : "question_#{question.id}"]
+            next if response.blank? && !question.is_required
+
+            SurveyAnswer.create!(person_id: person.id, survey_id: survey.id, survey_group_id: group.id,
+                                 survey_question_id: question.id, response:, trainer_id:, slot_id:,
+                                 can_share_name:)
+          end
+        end
+      end
+    end
   end
 
   # Build up a survey response. The response is broken up into two parts:
@@ -384,14 +434,7 @@ class SurveyBuilder
       overall_ratings = []
 
       if is_alpha
-        alpha_responses = []
-        answers_for_question.each do |answer|
-          if is_rating
-            overall_ratings << answer.response.to_i
-          elsif !question.summarize_rating
-            alpha_responses << build_answer(answer, include_person)
-          end
-        end
+        overall_ratings, alpha_responses = classify_answers(answers_for_question, is_rating, include_person)
       else
         answers_group_by_slot = answers_for_question.group_by(&:slot_id)
 
@@ -402,17 +445,8 @@ class SurveyBuilder
             next
           end
 
-          responses = []
-          ratings = []
-          answers_for_slot&.each do |answer|
-            if is_rating
-              rating = answer.response.to_i
-              overall_ratings << rating
-              ratings << rating
-            elsif !question.summarize_rating
-              responses << build_answer(answer, include_person)
-            end
-          end
+          ratings, responses = classify_answers(answers_for_slot || [], is_rating, include_person)
+          overall_ratings.concat(ratings)
 
           slot_response = build_slot_response(slot)
 
@@ -489,38 +523,15 @@ class SurveyBuilder
         next unless answers_for_question
 
         if is_alpha
-          alpha_responses = []
-          ratings = []
-          answers_for_question.each do |answer|
-            if is_rating
-              rating = answer.response.to_i
-              overall_ratings << rating
-              ratings << rating
-            elsif question.summarize_rating
-              next
-            else
-              alpha_responses << build_answer(answer, include_person)
-            end
-          end
+          overall_ratings, alpha_responses = classify_answers(answers_for_question, is_rating, include_person)
         else
           answers_group_by_slot = answers_for_question.group_by(&:slot_id)
           slots.each do |slot|
             answers_for_slot = answers_group_by_slot[slot.id]
             next unless answers_for_slot
 
-            responses = []
-            ratings = []
-            answers_for_slot.each do |answer|
-              if is_rating
-                rating = answer.response.to_i
-                overall_ratings << rating
-                ratings << rating
-              elsif question.summarize_rating
-                next
-              else
-                responses << build_answer(answer, include_person)
-              end
-            end
+            ratings, responses = classify_answers(answers_for_slot, is_rating, include_person)
+            overall_ratings.concat(ratings)
 
             slot_response = build_slot_response(slot)
 
@@ -613,6 +624,15 @@ class SurveyBuilder
     end
 
     report.questions = question_responses
+  end
+
+  # Split a question's answers into [ratings, responses]: every answer is a
+  # rating when the question is rated (summarize_rating counts as rated),
+  # otherwise a built response.
+  def self.classify_answers(answers, is_rating, include_person)
+    return [answers.map { |answer| answer.response.to_i }, []] if is_rating
+
+    [[], answers.map { |answer| build_answer(answer, include_person) }]
   end
 
   # Build a basic slot response object
@@ -715,7 +735,7 @@ class SurveyBuilder
   # @return [Array<TrainerFeedback>]
   def self.all_trainers_report(survey)
     # Find all the trainers with feedback for a given survey
-    found_trainers = SurveyAnswer.joins("JOIN person ON survey_answer.trainer_id = person.id")
+    found_trainers = SurveyAnswer.joins(:trainer)
                                  .select("survey_answer.trainer_id", "person.callsign")
                                  .where(survey_id: survey.id)
                                  .group("survey_answer.trainer_id", "person.callsign")

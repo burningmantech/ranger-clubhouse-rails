@@ -2,6 +2,8 @@
 
 class Slot < ApplicationRecord
   self.table_name = "slot"
+  # Unused, dropped by a later release's migration (OPT-DEAD-14).
+  self.ignored_columns += %w[trainee_slot_id did_notify]
 
   # Related tables to be loaded with row
   WITH_POSITION_TRAINER = [
@@ -58,7 +60,11 @@ class Slot < ApplicationRecord
     keyword_init: true
   )
 
-  SignUpsInPeriodResult = Struct.new(:people, keyword_init: true)
+  # A shift's creation, edits and deletion write slot-* action log rows (owner's ruling 2026-12-31).
+  # Left out: signed_up, which every sign-up saves and whose person-slot-* row already records it,
+  # and the fields before_save computes from begins, ends and timezone.
+  self.audit_model = true
+  self.audit_exclude = %w[signed_up begins_year begins_time ends_time duration timezone_abbr].freeze
 
   # Associations
   belongs_to :position
@@ -97,7 +103,7 @@ class Slot < ApplicationRecord
   scope :active, -> { where(active: true) }
   scope :for_year, ->(year) { where(begins_year: year) }
   scope :for_position, ->(position_id) { where(position_id: position_id) }
-  scope :ordered_by_begins, -> { order(:begins) }
+  scope :ordered_by_begins, -> { order(:begins, :id) }
 
   # Callbacks
   before_save :compute_time_fields
@@ -152,38 +158,13 @@ class Slot < ApplicationRecord
   end
 
   #
-  # Find all the slots with sign-ups for a given year.
-  #
-  # @param year [Integer]
-  # @param ctm_only [Boolean] filter by current user's teams
-  # @return [Array<Slot>]
-  #
-  def self.find_with_signups_for_year(year, ctm_only: true)
-    sql = for_year(year)
-            .select("slot.*")
-            .where("signed_up > 0")
-            .includes(:position)
-            .ordered_by_begins
-
-    if ctm_only
-      teams = TeamManager.find_for_person(Current.person&.id)
-      return [] if teams.empty?
-
-      sql = sql.joins(:position).where(position: { team_id: teams.pluck(:team_id) })
-    end
-
-    sql
-  end
-
-  #
-  # Find all the signed up folks for a given slot.
+  # Find all the signed up folks for a given slot, with its parent or child
+  # slot's and its lineup's corresponding shifts.
   #
   # @param slot [Slot]
-  # @param include_on_duty [Boolean]
-  # @param include_photo [Boolean]
   # @return [SignUpResults]
   #
-  def self.retrieve_sign_ups(slot, include_on_duty: false, include_photo: false)
+  def self.retrieve_sign_ups(slot)
     rows = Person.joins(:person_slot)
                  .where(person_slot: { slot_id: slot.id })
                  .select(:id, :callsign)
@@ -194,152 +175,83 @@ class Slot < ApplicationRecord
     signed_up = slot.signed_up
     combined_max = slot.max
 
-    unless include_on_duty
-      slot_with_relations = Slot.includes(
-        :child_signup_slot, :parent_signup_slot,
-        {
-          parent_signup_slot: :position,
-          child_signup_slot: :position
-        }
-      ).find(slot.id)
+    slot_with_relations = Slot.includes(
+      :child_signup_slot, :parent_signup_slot,
+      {
+        parent_signup_slot: :position,
+        child_signup_slot: :position
+      }
+    ).find(slot.id)
 
-      parent_slot = slot_with_relations.parent_signup_slot
-      if parent_slot
-        combined_max = parent_slot.max
-        parent_people = Person.joins(:person_slot)
-                              .where(person_slot: { slot_id: parent_slot.id })
-                              .select(:id, :callsign)
-                              .order(:callsign)
+    parent_slot = slot_with_relations.parent_signup_slot
+    if parent_slot
+      combined_max = parent_slot.max
+      parent_people = Person.joins(:person_slot)
+                            .where(person_slot: { slot_id: parent_slot.id })
+                            .select(:id, :callsign)
+                            .order(:callsign)
 
-        parent_count, signed_up = Scheduling::SlotCapacity.fold(
-          parent_slot.signed_up, slot.signed_up, parent_slot.max, slot.max
-        )
+      parent_count, signed_up = Scheduling::SlotCapacity.fold(
+        parent_slot.signed_up, slot.signed_up, parent_slot.max, slot.max
+      )
 
-        results.parent = ParentChildInfo.new(
-          slot_id: parent_slot.id,
-          position_id: parent_slot.position_id,
-          position_title: parent_slot.position&.title,
-          people: parent_people,
-          signed_up: parent_count,
-          max: parent_slot.max
-        )
-      elsif slot_with_relations.child_signup_slot
-        child_slot = slot_with_relations.child_signup_slot
-        child_people = Person.joins(:person_slot)
-                             .where(person_slot: { slot_id: child_slot.id })
-                             .select(:id, :callsign)
-                             .order(:callsign)
+      results.parent = ParentChildInfo.new(
+        slot_id: parent_slot.id,
+        position_id: parent_slot.position_id,
+        position_title: parent_slot.position&.title,
+        people: parent_people,
+        signed_up: parent_count,
+        max: parent_slot.max
+      )
+    elsif slot_with_relations.child_signup_slot
+      child_slot = slot_with_relations.child_signup_slot
+      child_people = Person.joins(:person_slot)
+                           .where(person_slot: { slot_id: child_slot.id })
+                           .select(:id, :callsign)
+                           .order(:callsign)
 
-        signed_up, child_count = Scheduling::SlotCapacity.fold(
-          signed_up, child_slot.signed_up, slot.max, child_slot.max
-        )
+      signed_up, child_count = Scheduling::SlotCapacity.fold(
+        signed_up, child_slot.signed_up, slot.max, child_slot.max
+      )
 
-        results.child = ParentChildInfo.new(
-          slot_id: child_slot.id,
-          position_id: child_slot.position_id,
-          position_title: child_slot.position&.title,
-          people: child_people,
-          signed_up: child_count,
-          max: child_slot.max
-        )
-      else
-        results.max = Scheduling::SlotCapacity.new(slot).effective_max
-      end
-
-      results.signed_up = signed_up
-      results.combined_max = combined_max
-
-      positions = PositionLineup.retrieve_associated_positions(slot.position_id)
-      return results unless positions
-
-      assoc_signups = positions.map do |position|
-        assoc_slot_id = Slot.where(position_id: position.id)
-                            .where(active: true)
-                            .where(begins: (slot.begins - 1.hour)..(slot.begins + 1.hour))
-                            .pick(:id)
-
-        signups = if assoc_slot_id
-                    Person.joins(:person_slot)
-                          .where(person_slot: { slot_id: assoc_slot_id })
-                          .select(:id, :callsign)
-                          .order(:callsign)
-                  else
-                    []
-                  end
-
-        AssociatedSignUp.new(
-          position_id: position.id,
-          position_title: position.title,
-          people: signups
-        )
-      end
-
-      results.assoc_signups = assoc_signups
-      return results
+      results.child = ParentChildInfo.new(
+        slot_id: child_slot.id,
+        position_id: child_slot.position_id,
+        position_title: child_slot.position&.title,
+        people: child_people,
+        signed_up: child_count,
+        max: child_slot.max
+      )
+    else
+      results.max = Scheduling::SlotCapacity.new(slot).effective_max
     end
 
     results.signed_up = signed_up
+    results.combined_max = combined_max
 
-    return results if rows.empty?
+    positions = PositionLineup.retrieve_associated_positions(slot.position_id)
+    return results unless positions
 
-    ids = rows.pluck(:id)
-    entries = Timesheet.where(person_id: ids)
-                       .where(off_duty: nil)
-                       .includes(:position)
+    # One query for the lineup's slots near this one and one for their rosters, whatever the lineup's size.
+    slot_id_by_position = Slot.where(position_id: positions.map(&:id), active: true)
+                              .where(begins: (slot.begins - 1.hour)..(slot.begins + 1.hour))
+                              .order(:begins, :id)
+                              .pluck(:position_id, :id)
+                              .reverse.to_h
+    people_by_slot = Person.joins(:person_slot)
+                           .where(person_slot: { slot_id: slot_id_by_position.values })
+                           .select(:id, :callsign, PersonSlot.arel_table[:slot_id].as("signup_slot_id"))
+                           .order(:callsign)
+                           .group_by(&:signup_slot_id)
 
-    by_person = rows.index_by(&:id)
-    entries.each do |entry|
-      person = by_person[entry.person_id]
-      next unless person
-
-      person.define_singleton_method(:on_duty) do
-        {
-          id: entry.id,
-          position: { id: entry.position.id, title: entry.position.title },
-          on_duty: entry.on_duty,
-          duration: entry.duration
-        }
-      end
+    results.assoc_signups = positions.map do |position|
+      AssociatedSignUp.new(
+        position_id: position.id,
+        position_title: position.title,
+        people: people_by_slot.fetch(slot_id_by_position[position.id], [])
+      )
     end
-
-    if include_photo
-      rows.each do |row|
-        row.define_singleton_method(:photo_url) do
-          PersonPhoto.retrieve_profile_url_for_person(row.id)
-        end
-      end
-    end
-
     results
-  end
-
-  #
-  # Find all people within a given period and interval.
-  #
-  # @param position_id [Integer]
-  # @param period [String]
-  # @param interval_minutes [Integer]
-  # @return [SignUpsInPeriodResult]
-  #
-  def self.retrieve_sign_ups_in_a_period(position_id, period, interval_minutes)
-    interval_seconds = interval_minutes * 60
-    begins_time = period
-    date = Time.zone.parse(period)
-    ends_time = date + interval_seconds.seconds
-
-    people = Slot.joins(person_slot: :person)
-                 .where(position_id: position_id)
-                 .for_year(date.year)
-                 .where(
-                   # Shift spans the entire period
-                   "(slot.begins <= :begins AND slot.ends >= :ends) OR " +
-                   "(slot.begins >= :begins AND slot.ends <= :ends) OR " +
-                   "(slot.ends > :begins AND slot.ends <= :ends) OR " +
-                   "(slot.begins >= :begins AND slot.begins < :ends)",
-                   begins: begins_time, ends: ends_time)
-                 .select("person.id", "person.callsign", "slot.begins")
-
-    SignUpsInPeriodResult.new(people: people)
   end
 
   #
@@ -407,22 +319,6 @@ class Slot < ApplicationRecord
         has_ended: row.has_ended
       )
     end
-  end
-
-  #
-  # Did the person sign up for an InPerson Training?
-  #
-  # @param person_id [Integer]
-  # @param year [Integer]
-  # @return [Boolean]
-  #
-  def self.have_training_sign_up(person_id, year)
-    joins(:person_slot)
-      .where(person_slot: { person_id: person_id })
-      .active
-      .for_year(year)
-      .for_position(Position::TRAINING)
-      .exists?
   end
 
   #
@@ -559,15 +455,6 @@ class Slot < ApplicationRecord
   end
 
   #
-  # Humanized the ends datetime - for sending emails
-  #
-  # @return [String]
-  #
-  def ends_human_format
-    ends.strftime("%A %b %d %Y @ %H:%M")
-  end
-
-  #
   # Has the shift started?
   #
   # @return [Boolean]
@@ -623,23 +510,6 @@ class Slot < ApplicationRecord
   #
   def ends_adjusted
     adjust_timezone(ends)
-  end
-
-  #
-  # Check to see if the slot begins within the pre-event period and is not a training slot
-  #
-  # @return [Boolean]
-  #
-  def pre_event_restricted?
-    return false if begins.blank? || position_id.blank?
-
-    event_date = EventDate.find_for_year(begins.year)
-    return false unless event_date&.pre_event_slot_start && event_date&.pre_event_slot_end
-
-    # Outside of Pre-Event period?
-    return false if begins < event_date.pre_event_slot_start || begins >= event_date.pre_event_slot_end
-
-    !training?
   end
 
   #

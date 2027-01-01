@@ -129,7 +129,7 @@
       <%= ui_table full_width: true, striped: true do |t| %>
         <%= t.header do %>
           <%= t.heading "Callsign" %>
-          <%= t.heading "Name" %>
+          <%= t.heading "Name" if @show_pii %>
           <%= t.heading "Scheduled Hrs", right: true %>
           <%= t.heading "Rangered Hrs", right: true %>
           <%= t.heading "T-Shirt (#{@threshold_ss} hrs)" %>
@@ -140,7 +140,7 @@
           <% @filtered_rows.each do |row| %>
             <%= t.row do %>
               <%= t.row_header linked ? callsign_link(row.person) : row.person.callsign %>
-              <%= t.cell row.person.desired_full_name %>
+              <%= t.cell row.person.desired_full_name if @show_pii %>
               <%= t.cell number_with_precision(row.estimated_hours, precision: 2), right: true %>
               <%= t.cell number_with_precision(row.actual_hours, precision: 2), right: true %>
               <% @kinds.each do |kind| %>

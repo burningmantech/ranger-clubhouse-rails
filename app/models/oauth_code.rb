@@ -20,11 +20,14 @@ class OauthCode < ApplicationRecord
     self.code_digest = plain && self.class.digest(plain)
   end
 
-  # Hand out a code for the website to redeem within EXPIRE_IN_SECONDS.
+  # Hand out a code for the website to redeem within EXPIRE_IN_SECONDS, bound
+  # to the return address it was sent to: a code carried to any other address
+  # (another site's own callback, say) redeems nothing.
   #
   # @return [OauthCode] with #code holding the plain code
-  def self.issue(client, person, scope)
-    create!(oauth_client: client, person: person, scope: scope, code: SecureRandom.urlsafe_base64(48))
+  def self.issue(client, person, scope, redirect_uri)
+    create!(oauth_client: client, person:, scope:, code: SecureRandom.urlsafe_base64(48),
+            redirect_uri_digest: digest(redirect_uri.to_s))
   end
 
   # A fast hash is the right one here: the code is 64 random characters, so
@@ -35,13 +38,14 @@ class OauthCode < ApplicationRecord
 
   # Take back the code a website presents. A code is good once: the row is
   # removed, and whichever of two redeemers removes it is the one that gets
-  # it back -- and only when it was this website's and still in date.
+  # it back -- and only when it was this website's, presented with the return
+  # address it was handed out for, and still in date.
   #
   # @return [OauthCode, nil]
-  def self.redeem(client, code)
+  def self.redeem(client, code, redirect_uri)
     return nil if code.blank?
 
-    row = find_by(oauth_client_id: client.id, code_digest: digest(code))
+    row = find_by(oauth_client_id: client.id, code_digest: digest(code), redirect_uri_digest: digest(redirect_uri.to_s))
     return nil unless row && where(id: row.id).delete_all == 1
     return nil if row.created_at <= EXPIRE_IN_SECONDS.seconds.ago
 

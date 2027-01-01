@@ -52,48 +52,10 @@ class VehicleDashboard
     mvr_eligible? || pvr_eligible?
   end
 
-  # ADHD-friendly progress tracking
-  def mvr_complete?
-    mvr_approved? || !mvr_eligible?
-  end
-
-  def pvr_complete?
-    return true unless pvr_eligible?
-
-    personal_vehicle_agreement_signed? && vehicles.any?
-  end
-
-  def total_tasks
-    count = 0
-    count += 1 if mvr_eligible?
-    count += 1 if pvr_eligible?
-    count
-  end
-
-  def completed_tasks
-    count = 0
-    count += 1 if mvr_eligible? && mvr_approved?
-    count += 1 if pvr_eligible? && personal_vehicle_agreement_signed?
-    count
-  end
-
-  def pending_tasks
-    total_tasks - completed_tasks
-  end
-
   def days_until_mvr_deadline
     return nil if mvr_deadline.nil?
 
-    (mvr_deadline.to_date - Time.current.to_date).to_i
-  end
-
-  def deadline_urgency
-    days = days_until_mvr_deadline
-    return :passed if days.nil? || days.negative?
-    return :critical if days <= 7
-    return :warning if days <= 30
-
-    :normal
+    (mvr_deadline.to_date - Current.today.to_date).to_i
   end
 
   private

@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 class Vehicle < ApplicationRecord
   self.table_name = "vehicle"
   self.inheritance_column = :none
@@ -140,7 +142,7 @@ class Vehicle < ApplicationRecord
                         org_vehicle_insurance_select,
                         "person_agreement.id IS NOT NULL AS signed_motorpool_agreement")
                 .joins(motorpool_agreement_join)
-                .order(:event_year)
+                .order(:event_year, :id)
                 .includes(:person)
 
     scope = scope.where(person_id:) if person_id.present?
@@ -149,17 +151,18 @@ class Vehicle < ApplicationRecord
 
     if license.present?
       normalized_license = license.gsub(/[\s\-]/, "")
-      scope = scope.where_like("vehicle.license_number", "%#{normalized_license}%")
+      scope = scope.where_like("vehicle.license_number", "%#{sanitize_sql_like(normalized_license)}%")
     end
 
     if sticker.present?
-      scope = scope.where_like("vehicle.sticker_number", "%#{sticker}%")
+      scope = scope.where_like("vehicle.sticker_number", "%#{sanitize_sql_like(sticker)}%")
     end
 
     if number.present?
-      normalized_number = number.gsub(/[\s\-]/, "")
+      normalized_number = sanitize_sql_like(number.gsub(/[\s\-]/, ""))
+      escaped_number = sanitize_sql_like(number)
       scope = scope.where("vehicle.license_number LIKE ? OR vehicle.sticker_number LIKE ? OR vehicle.rental_number LIKE ?",
-                          "%#{normalized_number}%", "%#{number}%", "%#{number}%")
+                          "%#{normalized_number}%", "%#{escaped_number}%", "%#{escaped_number}%")
     end
 
     scope.load
@@ -175,7 +178,7 @@ class Vehicle < ApplicationRecord
                 "person_agreement.id IS NOT NULL AS signed_motorpool_agreement")
         .joins(motorpool_agreement_join)
         .where(person_id: person_id, event_year: year)
-        .order(:license_number)
+        .order(:license_number, :id)
         .load
   end
 
@@ -253,14 +256,14 @@ class Vehicle < ApplicationRecord
     self.rental_number ||= ""
     self.vehicle_year ||= ""
     self.team_assignment ||= ""
-    self.driving_sticker ||= ""
     self.request_comment ||= ""
     self.response ||= ""
 
-    self.amber_light ||= AMBER_LIGHT_NONE
-    self.driving_sticker ||= DRIVING_STICKER_NONE
-    self.fuel_chit ||= FUEL_CHIT_NONE
-    self.ranger_logo ||= LOGO_NONE
+    # A form with no radio checked posts "", which no ENUM here holds.
+    self.amber_light = amber_light.presence || AMBER_LIGHT_NONE
+    self.driving_sticker = driving_sticker.presence || DRIVING_STICKER_NONE
+    self.fuel_chit = fuel_chit.presence || FUEL_CHIT_NONE
+    self.ranger_logo = ranger_logo.presence || LOGO_NONE
     self.status ||= PENDING
     self.type ||= PERSONAL
   end

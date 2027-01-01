@@ -22,10 +22,11 @@ class TicketAndProvisionsPackage
   # Initialize the package for a person
   #
   # @param person_id [Integer] The ID of the person
-  def initialize(person_id)
+  # @param person_event [PersonEvent, nil] the person's row for Current.year, when the caller has it loaded
+  def initialize(person_id, person_event: nil)
     @person_id = person_id
     @year_earned = Current.year - 1
-    person_event = PersonEvent.first_or_new_for_person_year(person_id, Current.year)
+    person_event ||= PersonEvent.first_or_new_for_person_year(person_id, Current.year)
 
     @access_documents = []
     @gift_items = []
@@ -65,6 +66,12 @@ class TicketAndProvisionsPackage
   def shift_radios = radio_grant_package.shift_radios
 
   def radio_groups = radio_grant_package.radio_groups
+
+  # This year's In-Person Training: an applicant's SAP comes with a sign-up.
+  # Read on demand, since only an applicant's closed-period page shows it.
+  def training_education
+    @training_education ||= Training.retrieve_education(@person_id, Position.find(Position::TRAINING), Current.year)
+  end
 
   private
 

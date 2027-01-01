@@ -11,7 +11,6 @@
 #   Day label in another year       Thu Jan 8, 2026           wday_month_day_format(year: true)
 #   In running copy                 January 8                 month_day_format
 #   A day in a tight report column  Jan 8                     SHORT_MONTH_DAY
-#   A month heading                 January                   month_name_format
 #   Long form                       Thursday, January 8, 2026 mdy_format(full: true)
 #   Long form with the time         ... 2026 @ 14:30          full_datetime_format
 #   A chip with no room             Thu 1/8 14:30             short_datetime_format
@@ -29,7 +28,6 @@ module DateTimeHelper
   # A day in a report column with no room for the weekday or year: "Jan 8".
   # The year is DATE's job when a range crosses one.
   SHORT_MONTH_DAY = "%b %-d"
-  MONTH_NAME = "%B"
   LONG_DATE = "%A, %B %-d, %Y"
   HOUR_MINS = "%H:%M"
   HOUR_MIN_DAY = "%a @ %H:%M"
@@ -67,18 +65,20 @@ module DateTimeHelper
 
     end_parsed = parse_time_in_zone(finish, timezone)
     unless end_parsed
-      return "#{format_date(start_parsed, year ? MONTH_DAY_TIME_YEAR : MONTH_DAY_TIME, display_abbr)} to #{finish}".html_safe
+      return safe_join([format_date(start_parsed, year ? MONTH_DAY_TIME_YEAR : MONTH_DAY_TIME, display_abbr), " to ", finish])
     end
 
     if year
-      return "#{format_date(start_parsed, MONTH_DAY_TIME_YEAR, display_abbr)} to #{format_date(end_parsed, MONTH_DAY_TIME_YEAR, display_abbr)}".html_safe
+      return safe_join([format_date(start_parsed, MONTH_DAY_TIME_YEAR, display_abbr), " to ",
+                        format_date(end_parsed, MONTH_DAY_TIME_YEAR, display_abbr)])
     end
 
     if start_parsed.year != end_parsed.year
-      return "#{format_date(start_parsed, MONTH_DAY_TIME_YEAR, display_abbr)} to #{format_date(end_parsed, MONTH_DAY_TIME_YEAR, display_abbr)}".html_safe
+      return safe_join([format_date(start_parsed, MONTH_DAY_TIME_YEAR, display_abbr), " to ",
+                        format_date(end_parsed, MONTH_DAY_TIME_YEAR, display_abbr)])
     end
 
-    end_format = if start_parsed.day == end_parsed.day
+    end_format = if start_parsed.to_date == end_parsed.to_date
                    HOUR_MINS
                  elsif (end_parsed.yday - start_parsed.yday) > 1
                    MONTH_DAY_TIME
@@ -86,7 +86,7 @@ module DateTimeHelper
                    HOUR_MIN_DAY
                  end
 
-    "#{format_date(start_parsed, MONTH_DAY_TIME, display_abbr)} to #{format_date(end_parsed, end_format)}".html_safe
+    safe_join([format_date(start_parsed, MONTH_DAY_TIME, display_abbr), " to ", format_date(end_parsed, end_format)])
   end
 
   # A shift's window in the shift's own timezone. A slot carries one, and
@@ -205,11 +205,6 @@ module DateTimeHelper
     ""
   end
 
-  # "July" — a month on its own, as a heading over that month's entries.
-  def month_name_format(date)
-    date ? date.strftime(MONTH_NAME) : ""
-  end
-
   # "Wed Jul 30" — compact day labels for schedule filters; "Wed Jul 30, 2025"
   # with year: where the page spans years.
   def wday_month_day_format(date, year: false)
@@ -268,7 +263,7 @@ module DateTimeHelper
   def format_date(date, format, abbr = "")
     # The tooltip in the app's zone; the layout's local-time restates it in the browser's.
     local_time = date.in_time_zone(Time.zone).strftime("#{MONTH_DAY_TIME_YEAR} (%Z)")
-    content_tag(:span, "#{date.strftime(format)}#{abbr}".html_safe, class: "inline-block", title: local_time,
+    content_tag(:span, "#{date.strftime(format)}#{abbr}", class: "inline-block", title: local_time,
                 data: { local_time_target: "time", utc: date.utc.iso8601 })
   end
 end

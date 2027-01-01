@@ -40,7 +40,10 @@
         <%= ui_table full_width: true, responsive: false do |t| %>
           <%= t.header do %>
             <%= t.heading "Callsign" %>
-            <%= t.heading "Name" %>
+            <%# The name carries a legal last name, so it needs View PII, as on the reports. %>
+            <% if Current.can_view_pii? %>
+              <%= t.heading "Name" %>
+            <% end %>
             <%= t.heading "Status" %>
             <%= t.heading "Add" %>
           <% end %>
@@ -48,7 +51,9 @@
             <% results.each do |found| %>
               <%= t.row do %>
                 <%= t.row_header found.callsign %>
-                <%= t.cell found.desired_full_name %>
+                <% if Current.can_view_pii? %>
+                  <%= t.cell found.desired_full_name %>
+                <% end %>
                 <%= t.cell found.status %>
                 <%= t.cell do %>
                   <%# _top: a successful add redirects to the session page, and

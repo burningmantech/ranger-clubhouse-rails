@@ -30,7 +30,7 @@
                   <%= echelon_entry_note(entry) %>
                 <% end %>
                 <%= t.cell hour_format(entry.duration), right: true %>
-                <%= t.cell "%.2f" % entry.credits, right: true %>
+                <%= t.cell "%.2f" % @credits[entry.id], right: true %>
               <% end %>
             <% end %>
           <% end %>

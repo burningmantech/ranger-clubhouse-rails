@@ -72,6 +72,28 @@ class Bmid::SanityCheckControllerTest < ActionDispatch::IntegrationTest
     assert_match @badger.callsign, response.body
   end
 
+  test "the legal name needs View PII and the email address View Email" do
+    sign_in_as(@badger)
+    flag_ranger(@admin)
+    legal_name = "#{@admin.first_name} #{@admin.last_name}"
+
+    get bmid_sanity_check_path
+
+    assert_response :success
+    assert_select "#findings-section td", text: /#{Regexp.escape(@admin.callsign)}.*#{Regexp.escape(@admin.status)}/m
+    assert_not_includes response.body, legal_name
+    assert_not_includes response.body, @admin.email
+
+    ensure_role(Role::VIEW_PII, "View PII")
+    ensure_role(Role::VIEW_EMAIL, "View Email")
+    grant_role(@badger, Role::VIEW_PII)
+    grant_role(@badger, Role::VIEW_EMAIL)
+    get bmid_sanity_check_path
+
+    assert_select "#findings-section td", text: /#{Regexp.escape(legal_name)}/
+    assert_select "#findings-section td a[href=?]", "mailto:#{@admin.email}"
+  end
+
   # Whatever year a link carries, the page checks the current one and says so.
   test "a link carrying a past year still checks the current year" do
     flag_ranger(@admin)

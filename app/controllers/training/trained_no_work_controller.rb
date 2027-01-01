@@ -64,7 +64,7 @@ class Training::TrainedNoWorkController < Training::BaseController
         rows << [trainee.callsign,
                  trainee.status,
                  qualification.kind.to_s.capitalize,
-                 qualification.slot.begins.strftime(DateTimeHelper::CSV_TIME),
+                 csv_time(qualification.slot.begins),
                  qualification.slot.timezone_abbr,
                  qualification.slot.description]
       end

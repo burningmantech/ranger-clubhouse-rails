@@ -28,11 +28,6 @@
     @apply bg-base-200 border-base-300 text-base-content/60 hover:bg-base-300;
 }
 
-/* Icon-only check chip variant for the one-row action bar. */
-.vc-check-chip {
-    @apply justify-center min-w-10 px-2;
-}
-
 /* Stage cards on the guided review page (details/summary via ui_accordion).
    Pair with `box box-default` in the markup for the shared card border. */
 .vc-stage {

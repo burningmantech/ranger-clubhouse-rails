@@ -36,7 +36,7 @@
   <%# Training is a read-only note group (TraineeNote, not PersonIntakeNote); it
       sits between VC and Mentors as in the Ember page, and only when not RRN-only. %>
   <% if team_key == "vc" && !@rrn_only %>
-    <%= render "training_notes", person: @person, trainings: @history[:trainings] %>
+    <%= render "training_notes", trainings: @history[:trainings] %>
   <% end %>
 <% end %>
 

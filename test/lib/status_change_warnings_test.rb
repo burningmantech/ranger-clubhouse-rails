@@ -44,7 +44,7 @@ class StatusChangeWarningsTest < ActiveSupport::TestCase
   test "a status that looks like markup is escaped where it is filled in" do
     # Reach past the status list on purpose: the point is what the filling in
     # does with the value, not which values can reach it today.
-    message = StatusChangeWarnings::ACTIVE_WARNINGS[Person::DECEASED][:message]
+    message = StatusChangeWarnings::WARNINGS[Person::DECEASED][:message]
 
     filled = message.html_safe % { old_status: "active", status: "<img src=x onerror=alert(1)>" }
 

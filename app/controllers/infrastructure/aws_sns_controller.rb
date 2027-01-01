@@ -11,7 +11,11 @@ class Infrastructure::AwsSnsController < ApplicationController
   skip_forgery_protection
   allow_unauthenticated_access
   skip_before_action :set_current_user
-  skip_before_action :build_menu_items
+
+  # A ceiling on flooding only. SNS posts from many AWS addresses, and one
+  # mailing's bounces arrive in a burst, so the cap sits far above anything real.
+  rate_limit to: 1_000, within: 1.minute, only: :notification, store: CurrentCacheStore,
+             with: -> { head :too_many_requests }
 
   # A bounce to any of these is somebody else's mail system talking to itself,
   # not a Ranger with a bad address.
@@ -21,6 +25,14 @@ class Infrastructure::AwsSnsController < ApplicationController
     sns = SnsMessage.parse(request.raw_post)
 
     return head :bad_request unless sns
+
+    # A clock that drifts past the window would refuse every real report, so a
+    # stale message is noted rather than dropped in silence.
+    if sns.stale?
+      record_refusal("sns-stale", message_id: sns.envelope["MessageId"], timestamp: sns.envelope["Timestamp"].to_s.first(64))
+      return head :forbidden
+    end
+
     return head :forbidden unless authentic?(sns)
 
     # A new subscription is live only once the URL in it has been fetched.
@@ -56,14 +68,26 @@ class Infrastructure::AwsSnsController < ApplicationController
     end
 
     unless sns.topic_arn == topic
-      ErrorLog.record("sns-wrong-topic", data: { topic_arn: sns.topic_arn })
+      record_refusal("sns-wrong-topic", topic_arn: sns.topic_arn)
       return false
     end
 
     return true if sns.verified?
 
-    ErrorLog.record("sns-signature-invalid", data: { message_id: sns.envelope["MessageId"] })
+    record_refusal("sns-signature-invalid", message_id: sns.envelope["MessageId"])
     false
+  end
+
+  # Anyone can post a refused message, so each kind is noted at most once a
+  # minute: a flood of them would otherwise push real errors out of the log.
+  # Read first rather than trusting the write's answer: a cache that cannot be
+  # reached answers the write with false, which would lose every note.
+  def record_refusal(error_type, data)
+    key = "sns/refused/#{error_type}"
+    return if Rails.cache.read(key)
+
+    Rails.cache.write(key, true, expires_in: 1.minute)
+    ErrorLog.record(error_type, data:)
   end
 
   def confirm_subscription(sns)

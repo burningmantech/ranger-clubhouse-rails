@@ -29,7 +29,7 @@
             <%= t.row_header do %>
               <% if export.csv_file.attached? %>
                 <%= link_to safe_join([fa_icon("download", :solid, end: 2), export.filename]),
-                            rails_blob_path(export.csv_file, disposition: "attachment"),
+                            bmid_export_download_path(export, format: :csv),
                             class: LinkHelper::TABLE_LINK_CLASSES %>
               <% else %>
                 <%= export.filename %>

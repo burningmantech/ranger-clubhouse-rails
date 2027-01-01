@@ -14,7 +14,8 @@ class Scheduling::SandmanQualifiedControllerTest < ActionDispatch::IntegrationTe
   # A year the fixtures leave alone.
   YEAR = 2022
   # Five years back, the earliest that still counts as experience.
-  CUTOFF_YEAR = YEAR - Position::SANDMAN_YEAR_CUTOFF
+  CUTOFF_YEARS = 5
+  CUTOFF_YEAR = YEAR - CUTOFF_YEARS
   DENY_MESSAGE = "Admin or Event Management role required " \
                  "to view the sandman qualifications report."
 
@@ -48,7 +49,7 @@ class Scheduling::SandmanQualifiedControllerTest < ActionDispatch::IntegrationTe
     # what it is assuming rather than inheriting whatever the row holds.
     set_setting(Setting::SANDMAN_REQUIRE_AFFIDAVIT, "true")
     set_setting(Setting::SANDMAN_REQUIRE_PERIMETER_EXP_WITHIN_YEARS,
-                Position::SANDMAN_YEAR_CUTOFF.to_s)
+                CUTOFF_YEARS.to_s)
 
     sign_in_as(@admin)
   end

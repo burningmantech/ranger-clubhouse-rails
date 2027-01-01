@@ -128,7 +128,7 @@ class Scheduling::VerdictTest < ActiveSupport::TestCase
       is_full: true, combined_max: 6, linked_slots: [:a],
       linked_slots_became_full: true, signed_up: 4
     )
-    result = Scheduling::Management::SignupResult.from(verdict)
+    result = Scheduling::Signup::SignupResult.from(verdict)
 
     assert_equal verdict, result.verdict
     assert_equal Scheduling::STATUS_SUCCESS, result.status
@@ -141,14 +141,14 @@ class Scheduling::VerdictTest < ActiveSupport::TestCase
       V::NoPosition.new(position_title: "Dirt") => Scheduling::STATUS_NO_POSITION,
       V::Failed.new(status: Scheduling::STATUS_DB_FAILURE) => Scheduling::STATUS_DB_FAILURE
     }.each do |verdict, status|
-      result = Scheduling::Management::SignupResult.from(verdict)
+      result = Scheduling::Signup::SignupResult.from(verdict)
       assert_equal status, result.status
       assert_equal verdict, result.verdict
     end
   end
 
   test "SignupResult.from does not flatten verdict fields onto the carrier" do
-    result = Scheduling::Management::SignupResult.from(V::NoPosition.new(position_title: "Dirt"))
+    result = Scheduling::Signup::SignupResult.from(V::NoPosition.new(position_title: "Dirt"))
     # The carrier no longer carries a wide property bag; outcome fields live on the verdict.
     assert_not_respond_to result, :position_title
     assert_not_respond_to result, :requirements

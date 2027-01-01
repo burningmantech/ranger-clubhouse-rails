@@ -640,6 +640,20 @@ class AppFormBuilderTest < ActionView::TestCase
     assert_select "fieldset > div.space-y-3"
   end
 
+  test "a fieldset legend with an icon escapes its text" do
+    render inline: <<~ERB, locals: { person: @person }
+      <%= ui_form(person, "/people") do |f| %>
+        <%= f.fieldset "<b>Contact</b>", icon: "car", icon_type: :solid do %>
+          <%= f.email_field :email, label: "Email" %>
+        <% end %>
+      <% end %>
+    ERB
+
+    assert_select "fieldset > legend > i.fa-car"
+    assert_select "fieldset > legend b", false
+    assert_select "fieldset > legend", text: "<b>Contact</b>"
+  end
+
   test "collection_radio_buttons default behavior is inline" do
     render inline: <<~ERB, locals: { person: @person }
       <%= ui_form(person, "/people") do |f| %>

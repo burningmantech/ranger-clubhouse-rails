@@ -207,7 +207,7 @@ module SurveyReportingConcern
 
       slot = @slots[slot_response&.slot_id]
       row = (rows[key] ||= {
-        session: slot ? slot.begins.strftime(DateTimeHelper::CSV_TIME) : "",
+        session: slot ? csv_time(slot.begins) : "",
         location: slot_response&.slot_description.presence || slot&.description || "",
         trainer: trainer_callsign,
         respondent: person&.callsign.presence || "Anonymous"
@@ -295,7 +295,7 @@ module SurveyReportingConcern
       slot = @slots[slot_id]
       rows << [description,
                subject,
-               slot ? slot.begins.strftime(DateTimeHelper::CSV_TIME) : "",
+               slot ? csv_time(slot.begins) : "",
                stats.mean,
                survey_std_dev(stats.variance),
                stats.rating_count,

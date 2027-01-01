@@ -37,7 +37,7 @@ class ShiftOperations::PayrollMissingIdController < ApplicationController
       person = row.person
       [person.callsign, person.first_name, person.last_name, person.status,
        person.employee_id, row.positions_text, row.sign_ups.size,
-       row.first_slot.begins.strftime(DateTimeHelper::CSV_TIME)]
+       csv_time(row.first_slot.begins)]
     }
   end
 end

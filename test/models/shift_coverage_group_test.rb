@@ -22,12 +22,24 @@ class ShiftCoverageGroupTest < ActiveSupport::TestCase
   end
 
   # Written past the validations, so it is the index being tested: two admins
-  # saving the same slug at once both pass a check made before either has saved.
-  test "the database refuses a second shift type with the same slug" do
-    twin = ShiftCoverageGroup.new(slug: "command", title: "Command Again",
-                                  base_position_ids: [2], sort_index: 99)
+  # saving the same slug or title at once both pass a check made before either
+  # has saved (TR-MODELS-07).
+  test "the database refuses a slug or title the checks missed, and the save says which" do
+    { slug: "command", title: "Command" }.each do |attribute, taken|
+      twin = build_group(attribute => taken)
 
-    assert_raises(ActiveRecord::RecordNotUnique) { twin.save(validate: false) }
+      assert_no_difference("ShiftCoverageGroup.count") { assert_not twin.save(validate: false), attribute }
+      assert_equal ["Another shift type already uses that #{attribute}."], twin.errors[attribute]
+    end
+  end
+
+  # When validating again cannot see the row that won, the save still says why.
+  test "a refused save that no check can explain names the slug and title" do
+    group = build_group
+    group.define_singleton_method(:_create_record) { |*| raise ActiveRecord::RecordNotUnique, "Duplicate entry" }
+
+    assert_not group.save
+    assert_equal ["Another shift type already uses this slug or title."], group.errors[:base]
   end
 
   # ------------------------------------------------------ period positions

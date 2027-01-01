@@ -59,11 +59,10 @@ class Person::PogsController < ApplicationController
     @person_pog = PersonPog.where(person_id: @person.id).find(params[:id])
   end
 
-  # timesheet_id lets a pog reference the shift entry it was earned on (the HQ
-  # end-shift flow passes the just-ended entry's id); PersonPog validates the
-  # entry exists and belongs to the person.
+  # A pog is tied to its shift entry only by HQ's end-shift flow
+  # (Hq::ShiftManageController#create_pog); this form never sends timesheet_id.
   def person_pog_params
-    params.expect(person_pog: [:pog, :status, :notes, :timesheet_id])
+    params.expect(person_pog: [:pog, :status, :notes])
   end
 
   def pogs_deny_path

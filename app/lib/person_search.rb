@@ -12,7 +12,6 @@
 class PersonSearch
   # Contact is for the me/message page. Search is limited to active/current
   TYPE_CONTACT = :contact
-  TYPE_MESSAGE = :message
 
   # Search field identifiers
   FIELD_CALLSIGN = "callsign"
@@ -318,13 +317,15 @@ class PersonSearch
   # Search by first/last name or preferred name
   def search_name
     sql = base_sql
-    like_name = "%#{query}%"
+    # % and _ in the search text are matched as themselves, not as wildcards.
+    escaped = Person.sanitize_sql_like(query)
+    like_name = "%#{escaped}%"
 
     sql = sql.where(
       "CONCAT(first_name, ' ', last_name) LIKE ? OR " \
         "(preferred_name != '' AND CONCAT(preferred_name, ' ', last_name) LIKE ?) OR " \
         "last_name LIKE ?",
-      like_name, like_name, "#{query}%"
+      like_name, like_name, "#{escaped}%"
     )
 
     # Sort by name match priority.
@@ -336,7 +337,7 @@ class PersonSearch
     order_sql = "CASE"
     order_sql += " WHEN CONCAT(first_name, ' ', last_name) LIKE #{sanitize_sql_value(like_name)} THEN CONCAT('12', first_name, ' ', last_name)"
     order_sql += " WHEN CONCAT(preferred_name, ' ', last_name) LIKE #{sanitize_sql_value(like_name)} THEN CONCAT('12', preferred_name, ' ', last_name)"
-    order_sql += " WHEN last_name LIKE #{sanitize_sql_value("#{query}%")} THEN CONCAT('11', last_name)"
+    order_sql += " WHEN last_name LIKE #{sanitize_sql_value("#{escaped}%")} THEN CONCAT('11', last_name)"
     order_sql += " ELSE CONCAT('99', callsign) END"
 
     sql = sql.order(Arel.sql(order_sql))
@@ -347,7 +348,7 @@ class PersonSearch
   # Search by last name only
   def search_last_name
     sql = base_sql
-    sql = sql.where("last_name LIKE ?", "#{query}%")
+    sql = sql.where("last_name LIKE ?", "#{Person.sanitize_sql_like(query)}%")
     sql = sql.order(:last_name)
 
     add_result(run_sql(sql, FIELD_LAST_NAME))

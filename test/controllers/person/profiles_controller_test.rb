@@ -4,6 +4,7 @@ require "test_helper"
 
 class Person::ProfilesControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
 
   setup do
     Rails.cache.clear
@@ -228,6 +229,57 @@ class Person::ProfilesControllerTest < ActionDispatch::IntegrationTest
     assert_not_equal "taken@example.com", @admin.reload.email
   end
 
+  # Owner's ruling, 2026-12-31: a VC may change the sign-in email only of an
+  # account holding no permission; an Admin, except a Tech Ninja's, which
+  # takes a Tech Ninja.
+  test "a VC cannot change the email of an account holding a permission, and a Tech Ninja's takes a Tech Ninja" do
+    sign_in_as(@vc)
+    patch person_profile_section_path(@view_pii_user, "identity-info"), params: { person: { email: "pii@example.com" } }
+    assert_equal "Only an Admin can change the email address of an account that holds a permission.", flash[:error]
+    assert_not_equal "pii@example.com", @view_pii_user.reload.email
+
+    ensure_role(Role::TECH_NINJA, "Tech Ninja")
+    grant_role(@view_pii_user, Role::TECH_NINJA)
+    sign_in_as(@admin)
+    patch person_profile_section_path(@view_pii_user, "identity-info"), params: { person: { email: "pii@example.com" } }
+    assert_equal "Only a Tech Ninja can change the email address of a Tech Ninja.", flash[:error]
+    assert_not_equal "pii@example.com", @view_pii_user.reload.email
+
+    patch person_profile_section_path(@em, "identity-info"), params: { person: { email: "em@example.com" } }
+    assert_equal "em@example.com", @em.reload.email
+  end
+
+  # A permission that is dormant today (its position needs its holder signed
+  # in) is still one: whoever holds the email can wake it.
+  test "a VC cannot change the email of an account whose only permission is dormant" do
+    ensure_role(Role::VIEW_EMAIL, "View Email")
+    position = Position.create!(title: "Sign-In Position", type: Position::TYPE_FRONTLINE, active: true,
+                                require_signin_for_roles: true)
+    PositionRole.create!(position_id: position.id, role_id: Role::VIEW_EMAIL)
+    PersonPosition.create!(person_id: @target.id, position_id: position.id)
+    sign_in_as(@vc)
+
+    patch person_profile_section_path(@target, "identity-info"), params: { person: { email: "moved@example.com" } }
+
+    assert_equal "Only an Admin can change the email address of an account that holds a permission.", flash[:error]
+    assert_equal "target@example.com", @target.reload.email
+  end
+
+  # The form sends back a stored "Name@Example.com", which the normalizer
+  # lowercases: the same address, not a change a VC is refused.
+  test "a VC saves a phone change for a permission holder whose stored email is in mixed case" do
+    # String form: update_column would run the normalizer.
+    Person.where(id: @view_pii_user.id).update_all("email = 'Mixed.Case@Example.com'")
+    sign_in_as(@vc)
+
+    patch person_profile_section_path(@view_pii_user, "identity-info"),
+          params: { person: { email: "Mixed.Case@Example.com", home_phone: "775 555 0105" } }
+
+    assert_redirected_to person_profile_path(@view_pii_user)
+    assert_nil flash[:error]
+    assert_equal "+17755550105", @view_pii_user.reload.home_phone
+  end
+
   test "a section's save takes only that section's fields" do
     sign_in_as(@vc)
 
@@ -308,18 +360,5 @@ class Person::ProfilesControllerTest < ActionDispatch::IntegrationTest
     assert_raises NoMethodError do
       mark_reviewed_person_profile_path(@target)
     end
-  end
-
-  private
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id:)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id:)
-    RoleManager.purge_person(person.id.to_s)
   end
 end

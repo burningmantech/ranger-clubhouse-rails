@@ -16,14 +16,8 @@ class TraineeNote < ApplicationRecord
   # author eager-loaded.
   def self.find_all_for_person_slot(person_id, slot_id)
     where(person_id: person_id, slot_id: slot_id)
-      .order(:created_at)
+      .order(:created_at, :id)
       .includes(:person_source)
-  end
-
-  # Remove every note for a slot. Used when a slot is deleted. A bulk delete
-  # (no per-row callbacks/audit), matching the PHP mass ->delete().
-  def self.delete_for_slot(slot_id)
-    where(slot_id: slot_id).delete_all
   end
 
   def self.record(person_id:, slot_id:, note:, is_log: false, person_source_id: Current.person_id)

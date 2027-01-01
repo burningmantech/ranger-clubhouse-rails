@@ -166,9 +166,8 @@ class PersonMessage < ApplicationRecord
   # Only broadcasts expire, so the exclusion keeps NULL explicitly: a bare
   # where.not compiles to `column != value`, which is never true for NULL.
   #
-  # This is the single source of truth shared by the Unread folder,
-  # count_unread, and most_recent_unread_message so the badge count can
-  # never disagree with the Unread folder. #thread_read? applies the same
+  # This is the single source of truth shared by the Unread folder and
+  # count_unread so the badge count can never disagree with the Unread folder. #thread_read? applies the same
   # rule to one loaded thread, expiry included: an expired message reads as
   # read (#read?), so its row and card show no New it is not counted for.
   #
@@ -187,10 +186,14 @@ class PersonMessage < ApplicationRecord
   end
 
   def self.unexpired_threads(ids)
-    where(reply_to_id: nil, id: ids)
-      .and(where(expires_at: nil).or(where.not(expires_at: ..Current.time)))
+    unexpired_tops.where(id: ids)
   end
   private_class_method :unexpired_threads
+
+  def self.unexpired_tops
+    where(reply_to_id: nil).and(where(expires_at: nil).or(where.not(expires_at: ..Current.time)))
+  end
+  private_class_method :unexpired_tops
 
   ##
   # Delete the broadcasts past their expiry, the rows #has_expired? already
@@ -238,7 +241,10 @@ class PersonMessage < ApplicationRecord
     in_thread = row[:id].eq(member[:person_message_id]).or(row[:reply_to_id].eq(member[:person_message_id]))
     # Null-safe: as an OR of two tests on the sender, the undelivered count read
     # every message through the sender's index instead of the thread's rows.
-    someone_else = row[:sender_person_id].is_distinct_from(person_id)
+    # A list of people is counted together (#prefill_counts!): each member row's
+    # own person is the one reading.
+    reader = person_id.is_a?(Array) ? member[:person_id] : person_id
+    someone_else = row[:sender_person_id].is_distinct_from(reader)
     scope = PersonMessageMember.where(person_id:).joins(member.join(row).on(in_thread).join_sources)
     yield(scope, row, member, someone_else).select(:person_message_id)
   end
@@ -551,13 +557,31 @@ class PersonMessage < ApplicationRecord
     Hash.new { |counts, person_id| counts[person_id] = count_unread(person_id) }
   end
 
+  # The same for the undelivered count.
+  def self.undelivered_counts
+    Hash.new { |counts, person_id| counts[person_id] = count_undelivered(person_id) }
+  end
+
   ##
-  # Get the most recent unread message for a person
+  # Count the people named who are not in +counts+ yet, in one grouped query:
+  # unread (FOLDER_UNREAD) or undelivered (FOLDER_UNDELIVERED), the rule
+  # count_unread and count_undelivered apply one person at a time. Nothing is
+  # stored unless the query answers, so after an error each person is still
+  # counted alone by the hash when asked (#announce_to_recipient).
   #
-  def self.most_recent_unread_message(person_id)
-    unread_for_person(person_id)
-      .order(created_at: :desc)
-      .first
+  def self.prefill_counts!(counts, person_ids, folder)
+    ids = person_ids.uniq - counts.keys
+    return counts if ids.empty?
+
+    threads = (folder == FOLDER_UNREAD) ? unread_member_threads(ids) : undelivered_member_threads(ids)
+    found = threads.unscope(:select)
+                   .joins(:person_message)
+                   .merge(unexpired_tops)
+                   .group(:person_id)
+                   .distinct
+                   .count(:person_message_id)
+    ids.each { |id| counts[id] = found.fetch(id, 0) }
+    counts
   end
 
   # Instance Methods / Virtual Attributes
@@ -597,24 +621,6 @@ class PersonMessage < ApplicationRecord
 
   def recipient_avatar
     person&.avatar_photo
-  end
-
-  ##
-  # UI Helper to decide how to display the sent date
-  #
-  def sent_before_today?
-    return false if created_at.blank?
-
-    !created_at.today?
-  end
-
-  ##
-  # Was the message sent yesterday?
-  #
-  def sent_yesterday?
-    return false if created_at.blank?
-
-    created_at.to_date == Date.yesterday
   end
 
   ##
@@ -772,6 +778,25 @@ class PersonMessage < ApplicationRecord
   # The author's callsign, whatever name the row was written under.
   def author_callsign
     sender_person&.callsign || self.class.deleted_name(sender_person_id)
+  end
+
+  # Written by someone other than its sender: a relay from the HQ window or the
+  # Person mailbox, or a walk-up. A broadcast's creator is its operator, not a
+  # stand-in, so it is left out, and so is a Clubhouse 2 team message, whose
+  # author the card never names. A row with no real creator (none, or 0) has
+  # no one to name.
+  def entered_by_someone_else?
+    creator_person_id.to_i.positive? && creator_person_id != sender_person_id && !from_rbs? && !(from_team? && !group?)
+  end
+
+  # Entered while its creator was on duty in an HQ position: the row keeps the
+  # position, not the page it was typed on.
+  def entered_at_hq?
+    Position::HQ_POSITIONS.include?(creator_position_id)
+  end
+
+  def creator_callsign
+    creator_person&.callsign || self.class.deleted_name(creator_person_id)
   end
 
   ##
@@ -967,7 +992,8 @@ class PersonMessage < ApplicationRecord
   # the card's arrival makes (thread_live_controller) answers after them. A new
   # thread top is open and listed nowhere yet, so it sends neither, which also
   # keeps an RBS broadcast to thousands from rendering a card for each.
-  # +counts+ is PersonMessage.unread_counts, shared with the envelopes.
+  # +counts+ is PersonMessage.unread_counts, shared with the envelopes. Both
+  # counts are taken for every participant at once (PersonMessage.prefill_counts!).
   #
   def announce_reply(counts)
     return unless reply_to_id
@@ -977,11 +1003,14 @@ class PersonMessage < ApplicationRecord
     # (MessagesConcern#set_message).
     top = PersonMessage.includes(replies: {}, sender_team: {}, recipient_team: {}, person: :avatar_photo_attachment,
                                  sender_person: :avatar_photo_attachment, members: :person).find(reply_to_id)
+    participant_ids = top.participants.map(&:id)
+    undelivered = PersonMessage.undelivered_counts
+    announcing { PersonMessage.prefill_counts!(counts, participant_ids, FOLDER_UNREAD) }
+    announcing { PersonMessage.prefill_counts!(undelivered, participant_ids, FOLDER_UNDELIVERED) }
     top.participants.each do |participant|
       announcing(participant) do
-        undelivered = PersonMessage.count_undelivered(participant.id)
         MAILBOX_NAMESPACES.each do |namespace|
-          count = (namespace == "me") ? counts[participant.id] : undelivered
+          count = (namespace == "me") ? counts[participant.id] : undelivered[participant.id]
           Turbo::StreamsChannel.broadcast_render_to(
             participant, :messages, namespace,
             partial: "common/messages/list_reply",
@@ -1057,6 +1086,8 @@ class PersonMessage < ApplicationRecord
     counts = PersonMessage.unread_counts
     announcing do
       recipients = group? ? other_members(sender_person_id) : [person]
+      # Counted together; should that fail, each is counted alone below.
+      announcing { PersonMessage.prefill_counts!(counts, recipients.map(&:id), FOLDER_UNREAD) } if recipients.many?
       recipients.each do |recipient|
         next if sender?(recipient.id) || !recipient.mailbox_user? || recipient.messages_barred?
 

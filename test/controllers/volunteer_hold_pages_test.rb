@@ -9,6 +9,7 @@ class VolunteerHoldPagesTest < ActionDispatch::IntegrationTest
   include ActionMailer::TestHelper
   include ActiveSupport::Testing::TimeHelpers
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
 
   setup do
     travel_to Time.zone.local(2026, 5, 15, 12, 0, 0)
@@ -466,17 +467,6 @@ class VolunteerHoldPagesTest < ActionDispatch::IntegrationTest
   end
 
   private
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id:)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id:)
-    RoleManager.purge_person(person.id.to_s)
-  end
 
   def create_held_application(**overrides)
     ProspectiveApplication.create!(

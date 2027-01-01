@@ -11,7 +11,8 @@
     <% end %>
   <% else %>
     <% announcement = sms_lookup_announcement(problem, answer) %>
-    <%= turbo_stream.update("live-region", announcement) if announcement %>
+    <%# turbo_stream.update marks a plain String html_safe: the sentence holds what was typed. %>
+    <%= turbo_stream.update("live-region", ERB::Util.html_escape(announcement)) if announcement %>
     <% if problem %>
       <%= ui_callout_box :error do %><%= sms_mask_sids(problem) %><% end %>
     <% end %>

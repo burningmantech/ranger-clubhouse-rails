@@ -242,7 +242,7 @@ class ProspectiveApplication < ApplicationRecord
 
   has_many :notes, class_name: "ProspectiveApplicationNote", dependent: :delete_all
   has_many :audit_logs, class_name: "ProspectiveApplicationLog", dependent: :delete_all
-  has_many :mail_logs, -> { order(:created_at) }
+  has_many :mail_logs, -> { order(:created_at, :id) }
 
   BASIC_INCLUDES = [:person, :bpguid_person, :assigned_person, :updated_by_person, :review_person,
                     :prospective_questionnaire].freeze
@@ -271,6 +271,9 @@ class ProspectiveApplication < ApplicationRecord
   validates :uuid, presence: true, if: -> { new_record? || will_save_change_to_uuid? }
   validates :bpguid, presence: true, if: -> { salesforce_id.present? }
   validates :status, inclusion: { in: ALL_STATUSES }
+  # Only on a change, so a row holding a legacy code still saves its other fields.
+  validates :experience, inclusion: { in: EXPERIENCE_LABELS.keys, message: "Experience Type must be one of the listed choices." },
+                         if: :will_save_change_to_experience?
 
   # Enforced only when a VC edits the personal-info section; imported
   # applications legitimately arrive with blank fields (the PII-issue flow).
@@ -332,10 +335,6 @@ class ProspectiveApplication < ApplicationRecord
         .first
     end
 
-    def find_by_application_id!(application_id)
-      find(application_id.to_s.sub(/\A[Aa]-/, ""))
-    end
-
     # Applications approved for this year and awaiting account creation.
     def retrieve_approved
       where(status: STATUS_APPROVED, year: Current.year).order(:id)
@@ -365,14 +364,14 @@ class ProspectiveApplication < ApplicationRecord
       when /\A[Aa]-/
         where(id: query.sub(/\A[Aa]-/, "")).to_a
       when /\A[Rr]-/
-        where(salesforce_name: query).order(year: :desc).to_a
+        where(salesforce_name: query).order(year: :desc, id: :desc).to_a
       when /@/
-        where(email: query).order(year: :desc).to_a
+        where(email: query).order(year: :desc, id: :desc).to_a
       when /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/i
-        where(bpguid: query).or(where(uuid: query)).order(year: :desc).to_a
+        where(bpguid: query).or(where(uuid: query)).order(year: :desc, id: :desc).to_a
       else
         where("CONCAT(first_name, ' ', last_name) LIKE ?", "%#{sanitize_sql_like(query)}%")
-          .order(year: :desc, last_name: :asc)
+          .order(year: :desc, last_name: :asc, id: :asc)
           .to_a
       end
     end
@@ -484,10 +483,6 @@ class ProspectiveApplication < ApplicationRecord
     STATUS_LABELS[status] || "Bug [#{status}]"
   end
 
-  def status_color
-    STATUS_COLORS[status] || "neutral"
-  end
-
   def stop_status?
     STOP_STATUSES.include?(status)
   end
@@ -571,6 +566,47 @@ class ProspectiveApplication < ApplicationRecord
 
     minutes = ((last_sent + EMAIL_RESEND_COOLDOWN - now) / 60).ceil
     minutes if minutes.positive?
+  end
+
+  # -- Applicant email transitions (VolunteerApplication sends the mail) ---
+
+  # Moves an email-verify application to complete-application and logs the
+  # link send. False when it has already left email-verify.
+  def confirm_email!
+    self.class.transaction do
+      lock!
+      return false unless status_hold_email_verify?
+
+      update!(status: STATUS_HOLD_COMPLETE_APPLICATION)
+      ProspectiveApplicationLog.record(id, ProspectiveApplicationLog::ACTION_APPLICATION_LINK_SENT, { "email" => email })
+      true
+    end
+  end
+
+  # Restarts the verification cooldown and logs the send.
+  # @return [Symbol] :sent, :cooldown inside the hour, or :status_changed
+  def resend_email_verification!
+    self.class.transaction do
+      lock!
+      return :status_changed unless status_hold_email_verify?
+      return :cooldown unless can_resend_email_verification?
+
+      update!(email_verification_sent_at: Current.time)
+      ProspectiveApplicationLog.record(id, ProspectiveApplicationLog::ACTION_EMAIL_VERIFICATION_SENT, { "email" => email })
+      :sent
+    end
+  end
+
+  # Logs an application-link send unless one was logged within the hour.
+  # @return [Boolean] whether the link may be sent now
+  def record_application_link_sent!
+    self.class.transaction do
+      lock!
+      next false unless can_resend_application_link?
+
+      ProspectiveApplicationLog.record(id, ProspectiveApplicationLog::ACTION_APPLICATION_LINK_SENT, { "email" => email })
+      true
+    end
   end
 
   # -- Associated accounts -------------------------------------------------

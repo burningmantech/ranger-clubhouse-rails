@@ -23,6 +23,11 @@ class LeadershipMemberTest < ActiveSupport::TestCase
     travel_back
   end
 
+  test "a year's event cycle runs from november 1 of the year before through october 31" do
+    assert_equal Date.new(2025, 11, 1), LeadershipMember.cycle_start(2026)
+    assert_equal Date.new(2026, 10, 31), LeadershipMember.cycle_end(2026)
+  end
+
   # ==========================================================================
   # Normalization
   # ==========================================================================

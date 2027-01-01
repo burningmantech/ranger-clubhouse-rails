@@ -9,6 +9,9 @@ class ProspectiveApplicationLog < ApplicationRecord
   ACTION_EMAIL_VERIFICATION_SENT = "email-verification-sent"
   ACTION_EMAILED = "emailed"
   ACTION_IMPORTED = "imported"
+  # A VC edited or deleted a note (ProspectiveApplicationNote).
+  ACTION_NOTE_DELETED = "note-deleted"
+  ACTION_NOTE_UPDATED = "note-updated"
   ACTION_UPDATED = "updated"
 
   serialize :data, coder: JSON

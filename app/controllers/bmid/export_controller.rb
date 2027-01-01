@@ -76,6 +76,19 @@ class Bmid::ExportController < ApplicationController
     render :unsubmit, status: :unprocessable_entity
   end
 
+  # A batch's stored CSV, sent from here so only the page's roles can fetch
+  # it: a blob link is a permanent URL anyone holding it can open.
+  def download
+    export = BmidExport.find(params[:id])
+    unless export.csv_file.attached?
+      redirect_to bmid_export_path, alert: "That batch has no stored file to download."
+      return
+    end
+
+    send_data export.csv_file.download, filename: export.filename,
+                                        type: "text/csv; charset=utf-8", disposition: "attachment"
+  end
+
   private
 
   def load_review

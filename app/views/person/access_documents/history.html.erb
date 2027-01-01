@@ -18,7 +18,7 @@
         <% @changes.each do |change| %>
           <%= t.row do %>
             <%= t.cell datetime_format(change.created_at, year: true) %>
-            <%= t.cell action_log_person_label(change.changer_person, change.changer_person_id) %>
+            <%= t.cell person_display_link(change.changer_person, change.changer_person_id) %>
             <%= t.cell do %>
               <strong><%= change.operation.titleize %></strong>
               <% access_document_change_rows(change).each do |row| %>

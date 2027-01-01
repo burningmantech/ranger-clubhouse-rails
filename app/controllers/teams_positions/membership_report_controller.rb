@@ -86,7 +86,7 @@ class TeamsPositions::MembershipReportController < ApplicationController
       type: UiComponents::FilterBarHelper.known_filter(params[:type], TeamManagement::TYPES),
       managers: UiComponents::FilterBarHelper.known_filter(params[:managers], TeamsPositions::MembershipReportHelper::MANAGER_LABELS.keys),
       sort: UiComponents::FilterBarHelper.known_filter(params[:sort], TeamsPositions::MembershipReportHelper::SORT_LABELS.keys),
-      title: params[:title].is_a?(String) ? params[:title].strip.presence : nil
+      title: string_param(:title)
     }
   end
 

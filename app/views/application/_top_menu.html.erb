@@ -93,7 +93,7 @@
                                      tag.span("Switch to Light Theme", class: "hidden dark:inline")]),
                           data: { action: "click->theme#toggle" } %>
       <%= dropdown_divider %>
-      <%= navbar_render_menu(Menus::USER, @menu_context) %>
+      <%= navbar_render_menu(Menus::USER, menu_context) %>
     <% end %>
 
     <%# Desktop user menu. data-active-ignore, here and on the phone trigger: the

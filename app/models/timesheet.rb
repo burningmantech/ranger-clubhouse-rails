@@ -60,7 +60,6 @@ class Timesheet < ApplicationRecord
 
   has_many :timesheet_notes, dependent: :destroy
   has_many :timesheet_logs, dependent: :destroy
-  has_one :created_log, -> { where(action: TimesheetLog::CREATED) }, class_name: "TimesheetLog"
 
   has_many :notes, -> { where.not(type: TimesheetNote::TYPE_ADMIN) }, class_name: "TimesheetNote"
   has_many :admin_notes, -> { where(type: TimesheetNote::TYPE_ADMIN) }, class_name: "TimesheetNote"
@@ -131,7 +130,7 @@ class Timesheet < ApplicationRecord
   }
   scope :for_person, ->(person_id) { where(person_id: person_id) }
   scope :for_position, ->(position_id) { where(position_id: position_id) }
-  scope :ordered_by_on_duty, -> { order(:on_duty) }
+  scope :ordered_by_on_duty, -> { order(:on_duty, :id) }
   scope :with_off_duty, -> { where.not(off_duty: nil) }
 
   class << self
@@ -196,17 +195,9 @@ class Timesheet < ApplicationRecord
       for_year(year)
         .for_person(person_id)
         .on_duty_now
-        .order(on_duty: :desc)
+        .order(on_duty: :desc, id: :desc)
         .includes(:position)
         .first
-    end
-
-    # Check to see if a person is signed in to position(s)
-    def person_signed_in?(person_id, position_ids)
-      for_person(person_id)
-        .on_duty_now
-        .where(position_id: position_ids)
-        .exists?
     end
 
     # Find everyone signed in to a given position
@@ -304,18 +295,8 @@ class Timesheet < ApplicationRecord
       for_person(person_id)
         .for_position(position_id)
         .for_year(year)
-        .order(on_duty: :desc)
+        .order(on_duty: :desc, id: :desc)
         .first
-    end
-
-    # Find out how many years list of people have rangered
-    def years_rangered_count_for_ids(person_ids)
-      valid_ids = person_ids.select { |id| id.to_i.positive? }
-      return {} if valid_ids.empty?
-
-      Person.where(id: valid_ids)
-            .pluck(:id, :years_as_ranger)
-            .to_h { |id, years| [id, years.is_a?(Array) ? years.count : 0] }
     end
 
     # Does the given person have an Alpha entry for the given or current year?
@@ -360,7 +341,7 @@ class Timesheet < ApplicationRecord
               .select("position_id, YEAR(on_duty) as year, position.title")
               .for_person(person_id)
               .where(position_id: position_ids)
-              .order(on_duty: :desc)
+              .order(on_duty: :desc, id: :desc)
               .first
 
       return nil unless row
@@ -436,35 +417,12 @@ class Timesheet < ApplicationRecord
     TimesheetLog.record(action, person_id, Current.person_id, id, data, on_duty.year)
   end
 
-  # Build on duty info hash
-  def build_on_duty_info
-    {
-      id: position_id,
-      title: position.title,
-      type: position.type,
-      subtype: position.subtype
-    }
-  end
-
-  # Get the created via information from the log
-  def created_via
-    created_log&.data&.dig("via")
-  end
-
   def status_verified?
     review_status == STATUS_VERIFIED
   end
 
-  def not_verified?
-    review_status != STATUS_VERIFIED
-  end
-
   def verification_required?
     [STATUS_UNVERIFIED, STATUS_APPROVED, STATUS_REJECTED].include?(review_status)
-  end
-
-  def corrections?
-    review_status == STATUS_PENDING || review_status == STATUS_REJECTED
   end
 
   def status_rejected?

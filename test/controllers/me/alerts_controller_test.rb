@@ -5,6 +5,7 @@ require "test_helper"
 class Me::AlertsControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
   include DomIdTestHelper # assert_unique_dom_ids
+  include CacheTestHelper
 
   setup do
     @person = person(:active_ranger)
@@ -236,6 +237,28 @@ class Me::AlertsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/does not match/, flash[:error])
   end
 
+  # The cache is a null store in tests, so the limits count only in a real one.
+  test "wrong codes and code sends are limited per person, and preference saves are not" do
+    @person.update_columns(sms_number: "+15551234567", sms_code: "123456", sms_verified: false)
+
+    with_cache_store do
+      5.times { patch me_alerts_url, params: { intent: "confirm_code", person: { verification_code: "000000" } } }
+      patch me_alerts_url, params: { intent: "confirm_code", person: { verification_code: "123456" } }
+      assert_redirected_to edit_me_alerts_path
+      assert_match(/Too many wrong codes/, flash[:error])
+      assert_not @person.reload.sms_verified?
+
+      @person.update_columns(sms_verified: true)
+      5.times { patch me_alerts_url, params: { intent: "send_code" } }
+      patch me_alerts_url, params: { intent: "save_number", person: { sms_number: "+12025551234" } }
+      assert_match(/Wait an hour/, flash[:error])
+      assert_equal "+15551234567", @person.reload.sms_number
+
+      patch me_alerts_url, params: { intent: "save_preferences" }
+      assert_equal "Alert preferences updated.", flash[:success]
+    end
+  end
+
   test "confirm_code with a non-hash person param is refused like a wrong code rather than raising" do
     @person.update_columns(sms_number: "+15551234567", sms_code: "1234", sms_verified: false)
 
@@ -286,7 +309,7 @@ class Me::AlertsControllerTest < ActionDispatch::IntegrationTest
 
   test "save_sms_state is forbidden for self-service and changes no columns" do
     @person.update_columns(sms_number: "+15551234567", sms_stopped: false, sms_verified: false)
-    # Every signed-in request stamps last_seen_at (ApplicationController#set_current_user).
+    # A signed-in request may stamp last_seen_at (ApplicationController#stamp_last_seen).
     before = @person.reload.attributes.except("last_seen_at")
 
     patch me_alerts_url, params: {

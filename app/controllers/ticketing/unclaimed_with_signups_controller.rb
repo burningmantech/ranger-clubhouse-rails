@@ -35,6 +35,7 @@ class Ticketing::UnclaimedWithSignupsController < ApplicationController
   # One read feeds the counts, the table, and the CSV, so an export can never
   # disagree with the table it was taken from.
   def load_rows
+    @show_email = Current.can_view_email?
     @cutoff = UnclaimedTicketsWithSignupsReport.signup_cutoff(Current.year)
     all_rows = UnclaimedTicketsWithSignupsReport.execute(Current.year)
 
@@ -75,15 +76,16 @@ class Ticketing::UnclaimedWithSignupsController < ApplicationController
     rows
   end
 
+  # Email needs can_view_email?, as on the page (ruled 2026-12-31).
   def csv_rows
-    rows = [CSV_HEADER]
+    rows = [@show_email ? CSV_HEADER : CSV_HEADER - ["Email"]]
 
     @rows.each do |row|
       document = row.document
       rows << [
         row.person.callsign,
         row.person.status,
-        row.person.email,
+        *([row.person.email] if @show_email),
         document.type_label,
         document.display_ref,
         document.expiry_date&.iso8601,

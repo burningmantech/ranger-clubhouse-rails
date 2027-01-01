@@ -114,7 +114,7 @@ class ProspectiveApplicationTest < ActiveSupport::TestCase
 
   test "screen_handles detects existing people and reservations" do
     application = prospective_application(:handle_check)
-    HandleReservation.create!(handle: "Moonbeam", reservation_type: HandleReservation::TYPE_RADIO_JARGON)
+    HandleReservation.create!(handle: "Moonbeam", reservation_type: HandleReservation::RESERVATION_TYPE_RADIO_JARGON)
 
     application.screen_handles
     screened = application.screened_handles
@@ -279,11 +279,6 @@ class ProspectiveApplicationTest < ActiveSupport::TestCase
     assert_includes ProspectiveApplication.search_for_applications("Alice Applicant"), @application
   end
 
-  test "find_by_application_id strips the A- prefix" do
-    assert_equal @application, ProspectiveApplication.find_by_application_id!("A-#{@application.id}")
-    assert_equal @application, ProspectiveApplication.find_by_application_id!(@application.id.to_s)
-  end
-
   test "related_applications finds other records for the same bpguid" do
     other = @application.dup
     other.year = 2025
@@ -334,7 +329,6 @@ class ProspectiveApplicationTest < ActiveSupport::TestCase
     assert_not @application.held_status?
     assert_not @application.stop_status?
     assert_equal "Email Verification", @application.status_label
-    assert_equal "neutral", @application.status_color
 
     @application.status = ProspectiveApplication::STATUS_HOLD_COMPLETE_APPLICATION
     assert @application.status_hold_complete_application?
@@ -342,7 +336,6 @@ class ProspectiveApplicationTest < ActiveSupport::TestCase
     assert_not @application.held_status?
     assert_not @application.stop_status?
     assert_equal "Completing Application", @application.status_label
-    assert_equal "neutral", @application.status_color
 
     @application.status = ProspectiveApplication::STATUS_QUEUED
     assert @application.status_queued?
@@ -350,7 +343,6 @@ class ProspectiveApplicationTest < ActiveSupport::TestCase
     assert_not @application.held_status?
     assert_not @application.stop_status?
     assert_equal "Queued", @application.status_label
-    assert_equal "neutral", @application.status_color
 
     incomplete_group = ProspectiveApplication::STATUS_OPTIONS.assoc("Incomplete")
     assert_not_nil incomplete_group
@@ -442,5 +434,74 @@ class ProspectiveApplicationTest < ActiveSupport::TestCase
     assert_nil update_log.person_id
     assert_equal %w[email-verify complete-application], update_log.data["status"]
     assert_not update_log.data.key?("uuid")
+  end
+
+  test "confirm_email! moves email-verify to complete-application with one link log row, and refuses once it has left" do
+    application = ProspectiveApplication.create!(email: "confirm.me@example.com", year: 2026,
+                                                 status: ProspectiveApplication::STATUS_HOLD_EMAIL_VERIFY)
+
+    assert_difference "link_logs(application).count", 1 do
+      assert application.confirm_email!
+    end
+    assert_equal ProspectiveApplication::STATUS_HOLD_COMPLETE_APPLICATION, application.reload.status
+    log = link_logs(application).sole
+    assert_equal({ "email" => "confirm.me@example.com" }, log.data)
+
+    assert_no_difference "ProspectiveApplicationLog.count" do
+      assert_equal false, application.confirm_email!
+    end
+    assert_equal ProspectiveApplication::STATUS_HOLD_COMPLETE_APPLICATION, application.reload.status
+  end
+
+  test "resend_email_verification! waits out the hour, then restarts it with a log row, and refuses once the status moved" do
+    application = ProspectiveApplication.create!(email: "resend.me@example.com", year: 2026,
+                                                 status: ProspectiveApplication::STATUS_HOLD_EMAIL_VERIFY,
+                                                 email_verification_sent_at: 10.minutes.ago)
+
+    assert_no_difference "ProspectiveApplicationLog.count" do
+      assert_equal :cooldown, application.resend_email_verification!
+    end
+
+    application.update_column(:email_verification_sent_at, 2.hours.ago)
+    assert_difference "verification_logs(application).count", 1 do
+      assert_equal :sent, application.resend_email_verification!
+    end
+    assert_equal Current.time.to_i, application.reload.email_verification_sent_at.to_i
+    log = verification_logs(application).sole
+    assert_equal({ "email" => "resend.me@example.com" }, log.data)
+
+    application.update!(status: ProspectiveApplication::STATUS_HOLD_COMPLETE_APPLICATION)
+    assert_no_difference "ProspectiveApplicationLog.count" do
+      assert_equal :status_changed, application.resend_email_verification!
+    end
+  end
+
+  test "record_application_link_sent! logs a send once an hour" do
+    application = ProspectiveApplication.create!(email: "link.me@example.com", year: 2026,
+                                                 status: ProspectiveApplication::STATUS_PENDING)
+
+    assert_difference "link_logs(application).count", 1 do
+      assert application.record_application_link_sent!
+    end
+    log = link_logs(application).sole
+    assert_equal({ "email" => "link.me@example.com" }, log.data)
+
+    assert_no_difference "ProspectiveApplicationLog.count" do
+      assert_equal false, application.record_application_link_sent!
+    end
+
+    travel 61.minutes
+    Current.reset
+    assert application.record_application_link_sent!
+  end
+
+  private
+
+  def link_logs(application)
+    application.audit_logs.where(action: ProspectiveApplicationLog::ACTION_APPLICATION_LINK_SENT)
+  end
+
+  def verification_logs(application)
+    application.audit_logs.where(action: ProspectiveApplicationLog::ACTION_EMAIL_VERIFICATION_SENT)
   end
 end

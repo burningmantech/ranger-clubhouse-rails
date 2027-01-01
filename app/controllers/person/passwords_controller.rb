@@ -28,8 +28,9 @@ class Person::PasswordsController < ApplicationController
   end
 
   def require_admin
-    return if is_admin?
+    return if is_admin? && !tech_ninja_account?(@person)
 
-    redirect_to person_path(@person), error: "You are not authorized to manage passwords."
+    message = is_admin? ? "Only a Tech Ninja can set a Tech Ninja's password." : "You are not authorized to manage passwords."
+    redirect_to person_path(@person), error: message
   end
 end

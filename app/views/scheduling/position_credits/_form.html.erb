@@ -30,7 +30,7 @@
   <%= f.fieldset "Credit Rate", icon: "coins", icon_type: :solid do %>
     <%= form_row do %>
       <%= f.number_field :credits_per_hour, label: "Credits per Hour", required: true,
-                         step: 0.01, width: "w-32" %>
+                         step: 0.01, min: 0, max: 99.99, width: "w-32" %>
       <%= f.text_field :description, label: "Description", required: true,
                        maxlength: 25, show_counter: true, width: "w-full sm:w-64" %>
     <% end %>

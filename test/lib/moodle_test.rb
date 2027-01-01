@@ -56,34 +56,15 @@ class MoodleTest < ActiveSupport::TestCase
 
   # ---- generate_password ----
 
-  test "generate_password has the LastName + initial + ! + 6 digits shape" do
-    person = PersonDouble.new(last_name: "Smith", desired_first_name: "John")
-    50.times do
-      password = Moodle.generate_password(person)
-      assert_match(/\ASmithJ!\d{6}[a-k]*\z/, password, "unexpected password: #{password}")
-      assert_operator password.length, :>=, 10
-      assert_match(/[a-z]/, password)
+  test "generate_password is random, 16 characters, and meets Moodle's policy" do
+    passwords = Array.new(50) { Moodle.generate_password }
+    passwords.each do |password|
+      assert_equal 16, password.length
+      [/[A-Z]/, /[a-z]/, /\d/, /[#{Regexp.escape(Moodle::PASSWORD_SYMBOLS)}]/].each do |rule|
+        assert_match rule, password
+      end
     end
-  end
-
-  test "generate_password pads short names out to at least ten characters" do
-    person = PersonDouble.new(last_name: "O", desired_first_name: "A")
-    50.times do
-      password = Moodle.generate_password(person)
-      assert_operator password.length, :>=, 10
-      assert_match(/\AOA!\d{6}[a-k]+\z/, password, "unexpected password: #{password}")
-      assert_match(/[a-z]/, password)
-    end
-  end
-
-  test "generate_password title-cases the last name after the first letter" do
-    person = PersonDouble.new(last_name: "MCKENNA", desired_first_name: "Bea")
-    assert Moodle.generate_password(person).start_with?("MckennaB!")
-  end
-
-  test "generate_password transliterates diacritics in the name" do
-    person = PersonDouble.new(last_name: "Åström", desired_first_name: "Éowyn")
-    assert Moodle.generate_password(person).start_with?("AstromE!")
+    assert_equal 50, passwords.uniq.size
   end
 
   # ---- decode_response ----
@@ -191,6 +172,35 @@ class MoodleTest < ActiveSupport::TestCase
     assert_equal "[REDACTED]", redacted["password"]
     assert_equal "core_user_get_users", redacted["wsfunction"]
     assert_equal "secret", data["wstoken"], "original hash must not be mutated"
+  end
+
+  test "redact_sensitive_data reaches a password nested in a users list" do
+    data = { "wstoken" => "secret", "users" => [{ "id" => 7, "password" => "hunter2" }] }
+    redacted = Moodle.redact_sensitive_data(data)
+
+    assert_equal [{ "id" => 7, "password" => "[REDACTED]" }], redacted["users"]
+    assert_equal "hunter2", data["users"][0]["password"], "original hash must not be mutated"
+  end
+
+  # ---- request_web_service ----
+
+  test "a write sends the token and password in the body, with only wsfunction in the URL" do
+    create_moodle_settings
+    sent = nil
+    original = Net::HTTP.instance_method(:request)
+    Net::HTTP.send(:define_method, :request) do |req, *|
+      sent = req
+      ResponseDouble.new(code: "200", body: "null")
+    end
+    begin
+      Moodle.new.request_web_service("POST", Moodle::WS_UPDATE_USERS, { "users" => [{ "id" => 7, "password" => "Secret1!" }] })
+    ensure
+      Net::HTTP.send(:define_method, :request, original)
+    end
+
+    assert_equal "#{Moodle::WEB_SERVICE_URL}?wsfunction=#{Moodle::WS_UPDATE_USERS}", sent.path
+    assert_includes sent.body, "wstoken=token-never-shown"
+    assert_includes sent.body, "users%5B0%5D%5Bpassword%5D=Secret1%21"
   end
 
   # ---- build_query ----

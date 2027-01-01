@@ -20,6 +20,10 @@ class Quartermaster::EventsRangeredController < ApplicationController
                  message: "Admin, Quartermaster, or Timesheet Management role required " \
                           "to view years of service."
 
+  # A legal name needs the permission to see one (SEC-AUTHZ-2-03): without it
+  # the page and its file keep to callsigns.
+  before_action { @show_pii = Current.can_view_pii? }
+
   ALL = UiComponents::FilterBarHelper::ALL_FILTER
 
   # Upstream's columns, plus Status -- upstream had no status filter, this page
@@ -111,12 +115,14 @@ class Quartermaster::EventsRangeredController < ApplicationController
   # Shirts order sheet, this one is a call list -- the point of narrowing to
   # "ten years, not signed up" is to act on those people.
   #
-  # The last-name sort is upstream's; see .csv_header for the columns.
+  # The last-name sort is upstream's; see .csv_header for the columns. A reader
+  # who may not see legal names gets neither the columns nor their order.
   def csv_rows
-    sorted = @filtered.sort_by { |row| [row.last_name.downcase, row.first_name.downcase] }
+    sorted = @filtered.sort_by { |row| @show_pii ? [row.last_name.downcase, row.first_name.downcase] : [row.callsign.downcase] }
+    header = self.class.csv_header(Current.year) - [*(["Last Name", "First Name"] unless @show_pii)]
 
-    sorted.each_with_object([self.class.csv_header(Current.year)]) do |row, rows|
-      rows << [row.callsign, row.last_name, row.first_name, row.status, row.years,
+    sorted.each_with_object([header]) do |row, rows|
+      rows << [row.callsign, *([row.last_name, row.first_name] if @show_pii), row.status, row.years,
                row.first_year, row.last_year, row.signed_up ? "Y" : "N"]
     end
   end

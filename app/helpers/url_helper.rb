@@ -5,7 +5,7 @@ module UrlHelper
     options[:rel] = "noopener noreferrer"
     options[:target] = "_blank"
     options[:class] = "inline-block hover:underline #{options[:class]}".squish
-    link_to "#{title}#{fa_icon "arrow-up-right-from-square".html_safe, :solid, start: 2 }".html_safe, url, options
+    link_to safe_join([title, fa_icon("arrow-up-right-from-square", :solid, start: 2)]), url, options
   end
 
   # A browser link to a Salesforce record. This is Burning Man's Salesforce org

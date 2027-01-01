@@ -78,6 +78,8 @@ class Membership
       delete_ids = delete_ids + revoke_ids
     end
 
+    refuse_guarded_removal!(PositionRole.where(position_id: delete_ids), "revoke a position")
+
     # Mass revoke the old positions
     PersonPosition.remove_ids_from_person(person_id, delete_ids, reason) if delete_ids.present?
 
@@ -150,6 +152,8 @@ class Membership
       delete_ids = delete_ids + revoke_ids
     end
 
+    refuse_guarded_removal!(TeamRole.where(team_id: delete_ids), "remove someone from a team")
+
     delete_ids.each do |id|
       PersonTeam.remove_person(id, person_id, reason)
     end
@@ -193,6 +197,23 @@ class Membership
     end
 
     PersonRole.clear_cache(person_id)
+  end
+
+  # No one may take away a guarded role they do not hold themselves, Admins
+  # included: the grant side is guarded in PersonTeam.add_person and
+  # PersonPosition, and Roster Management refuses the same removal. Here rather
+  # than in the model removers, which PersonStatusManagement also calls.
+  #
+  # @param role_rows [ActiveRecord::Relation] the team_role or position_role rows the removal takes away
+  # @raise [AuthorizationError]
+  def self.refuse_guarded_removal!(role_rows, what)
+    blocked = Role.where(id: role_rows.pluck(:role_id) & TeamManagement::GUARDED_ROLE_IDS)
+                  .reject { |role| Current.person&.has_role?(role.id) }
+    return if blocked.empty?
+
+    raise AuthorizationError,
+          "You cannot #{what} that carries the #{blocked.map(&:title).to_sentence} permission, " \
+          "because you do not hold it yourself."
   end
 
   # Can the person manage teams?

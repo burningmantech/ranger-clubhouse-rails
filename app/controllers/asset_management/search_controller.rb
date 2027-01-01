@@ -16,7 +16,7 @@ class AssetManagement::SearchController < ApplicationController
   # Upstream: ADMIN or EDIT_ASSETS or EVENT_MANAGEMENT, the same set allowed to
   # check an asset back in, so one gate covers both actions.
   authorize_ability :read_assets,
-                    roles: [Role::EDIT_ASSETS, Role::EVENT_MANAGEMENT],
+                    roles: Role::ASSET_READ_ROLES,
                     deny_to: :me_root_path,
                     message: "You are not authorized to view assets."
 
@@ -26,8 +26,7 @@ class AssetManagement::SearchController < ApplicationController
     # Only a plain string is a barcode. ?barcode[]= and ?barcode[a]= arrive as an
     # Array or a Hash, and printing one of those back at the reader in the
     # not-found message shows them the inside of the request.
-    barcode = params[:barcode]
-    @barcode = barcode.is_a?(String) ? barcode.strip.presence : nil
+    @barcode = string_param(:barcode)
 
     return if @barcode.nil? || @year.nil?
 

@@ -9,8 +9,6 @@ module Scheduling
   STATUS_FULL = "full"
   # The same position, usually the In-Person Training, is already signed up for
   STATUS_MULTIPLE_ENROLLMENT = "multiple-enrollment"
-  # The slot has not been activated
-  STATUS_NOT_ACTIVE = "not-active"
   # The person does not hold the position
   STATUS_NO_POSITION = "no-position"
   # The shift has ended
@@ -23,10 +21,6 @@ module Scheduling
   STATUS_MISSING_SIGNUP = "missing-signup"
   # The person has not met the requirements to signup for a shift (see the requirements sections below)
   STATUS_MISSING_REQUIREMENTS = "missing-requirements"
-  # The shift is a paid position, and the person does not have an employee id on file
-  STATUS_NO_EMPLOYEE_ID = "no-employee-id"
-  # Attempted to sign up for non-existing shift
-  STATUS_SLOT_NOT_FOUND = "slot-not-found"
 
   # Something bad happened with the database
   STATUS_DB_FAILURE = "db-failure"

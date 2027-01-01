@@ -13,7 +13,7 @@ class Sso::ApiControllerTest < ActionDispatch::IntegrationTest
     ErrorLog.delete_all
     @client = oauth_client(:moodle)
     @person = person(:active_ranger)
-    @code = OauthCode.issue(@client, @person, Sso::SCOPE)
+    @code = OauthCode.issue(@client, @person, Sso::SCOPE, @client.redirect_uri)
   end
 
   def token_params(**overrides)
@@ -167,6 +167,21 @@ class Sso::ApiControllerTest < ActionDispatch::IntegrationTest
     assert_equal "invalid_grant", response.parsed_body["error"]
   end
 
+  # A client with no recorded address accepts any, so the code itself has to
+  # remember where it went: presented at another address, it is refused.
+  test "a code is refused at any address but the one it was handed out for" do
+    blank = oauth_client(:osticket)
+    blank.update_column(:redirect_uri, "")
+    @client = blank
+    @code = OauthCode.issue(blank, @person, Sso::SCOPE, "https://attacker.example.org/cb")
+
+    post sso_token_path, params: token_params(redirect_uri: "https://help.example.org/callback")
+
+    assert_response :bad_request
+    assert_equal "invalid_grant", response.parsed_body["error"]
+    assert OauthCode.exists?(@code.id)
+  end
+
   test "only the authorization code grant is offered" do
     post sso_token_path, params: token_params(grant_type: "password")
 
@@ -188,6 +203,15 @@ class Sso::ApiControllerTest < ActionDispatch::IntegrationTest
     assert_equal 'Bearer error="invalid_token"', response.headers["WWW-Authenticate"]
 
     get sso_userinfo_path, headers: { "Authorization" => "Bearer made-up" }
+    assert_response :unauthorized
+  end
+
+  # SEC-AUTHN-06: the token is not bound to the status, so userinfo checks it.
+  test "a locked account's token is refused" do
+    token = @person.generate_token_for(:sso_access)
+    @person.update_columns(status: Person::SUSPENDED)
+
+    get sso_userinfo_path, headers: { "Authorization" => "Bearer #{token}" }
     assert_response :unauthorized
   end
 
@@ -216,7 +240,7 @@ class Sso::ApiControllerTest < ActionDispatch::IntegrationTest
   test "everything here answers whatever the variable says" do
     [nil, Sso::CLIENT].each do |mode|
       set_sso_mode(mode)
-      @code = OauthCode.issue(@client, @person, Sso::SCOPE)
+      @code = OauthCode.issue(@client, @person, Sso::SCOPE, @client.redirect_uri)
 
       get sso_discovery_path
       assert_response :success

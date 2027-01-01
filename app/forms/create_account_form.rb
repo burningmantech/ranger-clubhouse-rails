@@ -27,6 +27,15 @@ class CreateAccountForm
   validates :password_confirmation, presence: true
   validate :person_is_valid
 
+  # Stripped as Person#password= stores it, so the length rule judges what is kept.
+  def password=(value)
+    super(value&.strip)
+  end
+
+  def password_confirmation=(value)
+    super(value&.strip)
+  end
+
   # The account as it would be saved. Built once, so the view can ask it
   # which fields it will insist on.
   #

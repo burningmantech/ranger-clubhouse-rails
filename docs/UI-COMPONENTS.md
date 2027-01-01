@@ -241,19 +241,6 @@ A bordered, tinted, padded box for a block of text (a message preview, a prologu
 is a keyboard stop (`tabindex="0"`, `role="region"`, `aria-label` from `label:`) with the focus ring;
 `max_height:` without `label:` raises.
 
-### page_title
-
-**File:** `app/helpers/page_layout_helper.rb`
-
-```ruby
-page_title(title, &block)
-```
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `title` | String | required | Page title text |
-| Block | - | `nil` | Optional back link content |
-
 ### year_selector
 
 **File:** `app/helpers/page_layout_helper.rb`
@@ -1028,39 +1015,10 @@ A form that replaces the whole list on save must draw every option, wherever it 
 last card for what nothing files. In use on the Position Records and Team Records forms
 (`app/views/teams_positions/_role_grants.html.erb`, filed by `Role.grant_groups`).
 
-## Autocomplete Field (`autocomplete_field`)
+## Autocomplete (`shared/_autocomplete`)
 
-Renders a JSON-powered autocomplete search field with grouped results, filter chips, keyboard navigation, and metadata writeback.
-
-### Form Builder Usage
-
-```ruby
-f.autocomplete_field :person_id,
-  url: autocomplete_search_path,
-  mode: "person_manage",
-  label: "Search Person",
-  limit: 10,
-  meta_mapping: { "id" => "person_id", "status" => "person_status" },
-  help_text: "Type to search by callsign or name"
-```
-
-### Options
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `url` | String | required | Autocomplete endpoint URL |
-| `mode` | String | nil | Search mode identifier |
-| `limit` | Integer | 5 | Max results |
-| `min_length` | Integer | 2 | Min chars before search |
-| `meta_mapping` | Hash | nil | Maps `item.meta` keys to hidden field IDs |
-| `submit_on_select` | Boolean | false | Auto-submit form on selection |
-| `recents_key` | String | nil | LocalStorage key for recent selections |
-| `display_attribute` | Symbol | nil | Model attribute for display value |
-| `label` | String | nil | Field label text |
-| `help_text` | String | nil | Help text below field |
-| `placeholder` | String | "Search…" | Input placeholder |
-
-### Standalone Partial
+A JSON-powered autocomplete search field with grouped results, filter chips, keyboard navigation, and metadata
+writeback. Every autocomplete renders this partial; several callsigns as chips is `f.callsign_chips_field`.
 
 ```erb
 <%= render "shared/autocomplete",
@@ -1694,7 +1652,7 @@ sidebar_menu(theme = "me", id: "sidebar-drawer", width: "w-65 lg:w-50", &block)
 | `id:` | String | `"sidebar-drawer"` | Drawer ID |
 | `width:` | String | `"w-65 lg:w-50"` | Drawer width classes |
 
-Every layout fills it with `sidebar_render_menu(Menus::…, @menu_context)`, which builds the three helpers below
+Every layout fills it with `sidebar_render_menu(Menus::…, menu_context)`, which builds the three helpers below
 from the menu definition; no view calls them directly.
 
 ### sidebar_section
@@ -1956,21 +1914,6 @@ place, so pass `:solid` for an icon not on the list. In development and test `fa
 list is generated from the font, never edited: after a Font Awesome upgrade, rerun
 `node bin/fontawesome_regular_icons.js`.
 
-### nav_link_to
-
-**File:** `app/helpers/link_helper.rb`
-
-```ruby
-nav_link_to(name, path, options = {}, is_root = false)
-```
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `name` | String | required | Link text |
-| `path` | String | required | Link URL |
-| `options` | Hash | `{}` | HTML options |
-| `is_root` | Boolean | `false` | Exact match for root path |
-
 ### turbo_empty_frame
 
 **File:** `app/helpers/turbo_helper.rb`
@@ -1982,18 +1925,6 @@ turbo_empty_frame(target_id)
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `target_id` | String | required | Turbo frame ID to empty |
-
-### turbo_response
-
-**File:** `app/helpers/turbo_helper.rb`
-
-```ruby
-turbo_response(streams)
-```
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `streams` | Array | required | Array of Turbo Stream actions |
 
 ### Mentoring roster card (`common/mentoring/_walk_card`, `common/mentoring/_result_field`)
 

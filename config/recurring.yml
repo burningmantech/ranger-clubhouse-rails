@@ -71,6 +71,11 @@ production:
   photo_pending:
     class: PhotoPendingJob
     schedule: "0 9,21 * * *"
+  # Rejected photos, and uploads nobody submitted, once their time is up.
+  # Hourly, because an abandoned upload is kept for only three hours.
+  photo_cleanup:
+    class: PhotoCleanupJob
+    schedule: every hour at minute 20
   vehicle_pending:
     class: VehiclePendingJob
     schedule: at 7pm every day

@@ -54,7 +54,7 @@
       <div class="mb-2">
         <span class="font-medium">Callsign Approval:</span>
         <div class="text-stone-muted mt-1">
-          <%= ui_badge (@person.callsign_approved ? "approved" : "not approved"), (@person.callsign_approved ? :success : :secondary), end: 2 %>
+          <%= ui_badge (@person.callsign_approved ? "approved" : "not approved"), (@person.callsign_approved ? :success : :secondary) %>
           Only the Volunteer Coordinators may approve a callsign.
         </div>
       </div>
@@ -81,7 +81,7 @@
           <%= ui_badge "vintage", :success %>
         <% else %>
           <div class="text-stone-muted mt-1">
-            <%= ui_badge "not vintage", :secondary, end: 2 %>
+            <%= ui_badge "not vintage", :secondary %>
             Only the Council is allowed to designate a vintage callsign.
           </div>
         <% end %>

@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 module DashboardHelper
   # Badge configuration by status (text, variant, and accessible label)
   STEP_BADGES = {
@@ -22,18 +24,6 @@ module DashboardHelper
     DashboardTask::STATUS_NOTE => { name: "hand-point-right", style: :regular }
   }.freeze
 
-  def dashboard_step_status_class(result)
-    case result
-    when DashboardTask::STATUS_COMPLETED then "text-success"
-    when DashboardTask::STATUS_URGENT then "text-error"
-    when DashboardTask::STATUS_ACTION_NEEDED then "text-primary"
-    when DashboardTask::STATUS_WAITING, DashboardTask::STATUS_NOT_AVAILABLE then "text-stone-muted"
-    when DashboardTask::STATUS_OPTIONAL then "text-secondary"
-    when DashboardTask::STATUS_BLOCKED then "text-error"
-    else ""
-    end
-  end
-
   def dashboard_step_badge(result)
     config = STEP_BADGES[result]
     return "" unless config
@@ -41,21 +31,6 @@ module DashboardHelper
     # The guide's approved motion pulses the urgent badge only.
     extra_class = (result == DashboardTask::STATUS_URGENT) ? "animate-pulse" : ""
     ui_badge(config[:text], config[:variant], size: "sm", class: extra_class, "aria-label": config[:aria_label])
-  end
-
-  def dashboard_step_icon(result)
-    config = STEP_ICONS[result]
-    return "bug #{result}" unless config
-
-    icon_class = case result
-                 when DashboardTask::STATUS_COMPLETED then "icon-success"
-                 when DashboardTask::STATUS_ACTION_NEEDED then "icon-warning"
-                 when DashboardTask::STATUS_URGENT then "icon-error"
-                 when DashboardTask::STATUS_BLOCKED then "icon-error"
-                 else "text-stone-muted"
-                 end
-
-    fa_icon(config[:name], config[:style], { end: 2, class: icon_class })
   end
 
   # Get icon name for accent card helper
@@ -68,16 +43,6 @@ module DashboardHelper
   def dashboard_step_icon_type(result)
     config = STEP_ICONS[result]
     config ? config[:style] : :solid
-  end
-
-  def dashboard_resolve_path(route_path)
-    return "#" if route_path.blank?
-
-    if respond_to?(route_path)
-      send(route_path)
-    else
-      route_path
-    end
   end
 
   # Determine icon for section based on title

@@ -125,6 +125,89 @@ class PersonTest < ActiveSupport::TestCase
     end
   end
 
+  # SEC-AUTHN-06: locking ends every sign-in at once, not at the next request.
+  test "locking an account ends its sign-ins, and another status change does not" do
+    subject = person(:active_ranger)
+    subject.sessions.create!(session_id: SecureRandom.hex(32))
+
+    subject.status = Person::INACTIVE
+    subject.save!(validate: false)
+    assert_equal 1, subject.sessions.count
+
+    subject.status = Person::SUSPENDED
+    subject.save!(validate: false)
+    assert_equal 0, subject.sessions.count
+  end
+
+  # SEC-AUTHN-09: sign-in strips what is typed, so the stored password is
+  # stripped too, or a trailing space could never sign in.
+  test "a password is stored without its surrounding spaces" do
+    subject = person(:active_ranger)
+    subject.password = " secret123 "
+    assert subject.authenticate("secret123")
+  end
+
+  # SEC-AUTHN-10: new hashes are made at the configured cost (64 MiB outside
+  # tests), and a hash made at another cost still verifies.
+  test "a hash carries its own cost, so an older, cheaper one still verifies" do
+    subject = person(:active_ranger)
+    subject.password = "password"
+    assert_match(/\$m=#{2**Person::ARGON2_MEMORY_COST},/, subject.password)
+
+    subject.write_attribute(:password, Argon2::Password.new(m_cost: 12).create("older"))
+    assert subject.authenticate("older")
+    assert_not Person.authenticate_nobody("older")
+  end
+
+  # Every check is one verify at today's cost and one at the former cost, so
+  # how long it takes says nothing about the account.
+  test "every password check costs the same two verifies" do
+    subject = person(:active_ranger)
+    subject.password = "right"
+    assert subject.authenticate("right")
+    assert_not subject.authenticate("wrong")
+
+    assert_equal 2, count_verifies { Person.authenticate_nobody("x") }.size, "no account"
+    assert_equal 2, count_verifies { subject.authenticate("x") }.size, "a hash at today's cost"
+
+    subject.write_attribute(:password, "")
+    assert_equal 2, count_verifies { subject.authenticate("x") }.size, "a blank password"
+
+    subject.write_attribute(:password, "not a hash")
+    assert_equal 2, count_verifies { assert_not subject.authenticate("x") }.size, "a malformed hash"
+
+    subject.update_column(:password, Argon2::Password.new(m_cost: 12).create("older"))
+    hashes = count_verifies { assert subject.authenticate("older") }
+    assert_equal 2, hashes.size, "a hash at another cost"
+    assert_match(/\$m=#{2**Person::ARGON2_MEMORY_COST},/, hashes.first, "the placeholder is at today's cost")
+  end
+
+  test "a sign-in makes an older hash again at today's cost and ends no other sign-in" do
+    subject = person(:active_ranger)
+    subject.update_column(:password, Argon2::Password.new(m_cost: 12).create("older"))
+    subject.sessions.create!(session_id: SecureRandom.hex(32))
+
+    assert_no_difference -> { subject.sessions.count } do
+      subject.upgrade_password_hash("older")
+    end
+
+    assert_match(/\$m=#{2**Person::ARGON2_MEMORY_COST},/, subject.reload.password)
+    assert subject.authenticate("older")
+    assert_no_changes -> { subject.reload.password } do
+      subject.upgrade_password_hash("older")
+    end
+  end
+
+  # SEC-AUTHN-04: a link sent to an address the account has left is dead.
+  test "a password link stops opening once the email changes" do
+    subject = person(:active_ranger)
+    token = subject.generate_token_for(:password_reset)
+    assert_equal subject, Person.find_by_password_link(token)
+
+    subject.update_columns(email: "moved@example.com")
+    assert_nil Person.find_by_password_link(token)
+  end
+
   test "only an Argon2 hash signs in" do
     subject = person(:active_ranger)
     subject.password = "password"
@@ -367,5 +450,21 @@ class PersonTest < ActiveSupport::TestCase
     assert_empty Person.callsign_starting_with("d%")
     assert_empty Person.callsign_starting_with("__")
     assert_empty Person.callsign_starting_with("d_st")
+  end
+
+  private
+
+  # The hashes Argon2 was asked to verify against while the block ran.
+  def count_verifies
+    hashes = []
+    original = Argon2::Password.method(:verify_password)
+    Argon2::Password.define_singleton_method(:verify_password) do |password, hash, *rest|
+      hashes << hash
+      original.call(password, hash, *rest)
+    end
+    yield
+    hashes
+  ensure
+    Argon2::Password.define_singleton_method(:verify_password, original)
   end
 end

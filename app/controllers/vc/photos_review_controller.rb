@@ -52,6 +52,9 @@ class Vc::PhotosReviewController < ApplicationController
     mail = PhotoRejectedMailer.notify(person: @person_photo.person,
                                       reject_reasons: permitted_reasons,
                                       reject_message: reject_params[:reject_message].presence).message
+    # The template holds HTML a VC typed: a sandboxed page runs no script and
+    # has no access to this origin (SEC-INJECT-01).
+    response.headers["Content-Security-Policy"] = "sandbox"
     render html: MailLog.html_body(mail).html_safe, layout: false
   end
 
@@ -61,14 +64,14 @@ class Vc::PhotosReviewController < ApplicationController
     render layout: false
   end
 
+  private
+
   # PhotoUploadConcern route/subject overrides — the crop flow returns to the queue.
   def profile_index_path = vc_photos_review_path
   def profile_index_label = "Photo Review"
   def profile_photo_crop_save_path(photo) = vc_photos_review_crop_save_path(photo)
   def profile_photo_path(photo) = vc_photos_review_photo_path(photo)
   def crop_cancel_deletes? = false
-
-  private
 
   def subject_person = @person_photo.person
 

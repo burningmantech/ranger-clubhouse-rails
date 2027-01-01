@@ -42,8 +42,10 @@ module Scheduling
         end
 
         created = []
+        copying = nil
         PositionCredit.transaction do
           sources.each do |source|
+            copying = source
             credit = PositionCredit.new(source.attributes.slice(*COPY_ATTRS))
             credit.start_time = SlotCopier.adjust_time(source.start_time, delta)
             credit.end_time = SlotCopier.adjust_time(source.end_time, delta)
@@ -55,9 +57,10 @@ module Scheduling
 
         Result.new(credits: created, errors: [])
       rescue ActiveRecord::RecordInvalid => e
-        record = e.record
-        label = record.description.presence || "credit"
-        Result.new(credits: [], errors: ["Could not copy #{label}: #{record.errors.full_messages.join(" ")}"])
+        # Name the source row, so the admin can find it among credits that share a description.
+        times = [copying.start_time, copying.end_time].map { |time| time&.strftime(DateTimeHelper::MONTH_DAY_TIME_YEAR) }
+        label = "#{copying.description.presence || "credit"} (#{copying.position.title}, #{times.join(" to ")})"
+        Result.new(credits: [], errors: ["Could not copy #{label}: #{e.record.errors.full_messages.join(" ")}"])
       end
     end
   end

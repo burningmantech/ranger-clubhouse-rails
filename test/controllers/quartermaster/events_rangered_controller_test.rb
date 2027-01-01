@@ -220,6 +220,24 @@ class Quartermaster::EventsRangeredControllerTest < ActionDispatch::IntegrationT
                   "3", "2015", "2017", "Y"], long_row.split(",")
   end
 
+  # SEC-AUTHZ-2-03: Quartermaster carries no permission to see legal names.
+  test "a reader who may not see legal names gets callsigns only, on the page and in the file" do
+    get quartermaster_events_rangered_path
+    assert_select "th", text: "Name"
+
+    sign_in_as(@quartermaster)
+    get quartermaster_events_rangered_path
+    assert_response :success
+    assert_select "th", text: "Name", count: 0
+
+    get quartermaster_events_rangered_path(format: :csv)
+    rows = response.body.split("\n")
+    assert_equal "Callsign,Status,Years,First Year,Last Year,Signed Up In #{Current.year}", rows.first
+    assert_includes rows, [@long.callsign, @long.status, 3, 2015, 2017, "Y"].join(",")
+    callsigns = rows.drop(1).map { |row| row.split(",").first }
+    assert_equal callsigns.sort_by(&:downcase), callsigns
+  end
+
   test "the CSV export honours the filters, unlike the Alpha Shirts order sheet" do
     get quartermaster_events_rangered_path(format: :csv, signed_up: "yes")
 

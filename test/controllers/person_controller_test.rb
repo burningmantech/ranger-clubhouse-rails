@@ -5,6 +5,7 @@ require "test_helper"
 class PersonControllerTest < ActionDispatch::IntegrationTest
   include ActiveSupport::Testing::TimeHelpers
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
   include DomIdTestHelper
   include EmailSuppressionTestHelper
   include PersonTestFactory
@@ -301,7 +302,7 @@ class PersonControllerTest < ActionDispatch::IntegrationTest
     assert_select "[role='heading']", text: /Permissions/, count: 1
   end
 
-  test "offers the teams and positions history to every viewer and the editor to team managers" do
+  test "offers the teams and positions history to every viewer and the editor to roster managers" do
     sign_in_as(@limited_viewer)
 
     get person_path(@target)
@@ -310,7 +311,14 @@ class PersonControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", person_membership_history_path(@target), text: /View History/, count: 1
     assert_select "a[href=?]", edit_person_membership_path(@target), count: 0
 
+    # A team manager without Event Management is not offered the editor.
     TeamManager.create!(person_id: @limited_viewer.id, team_id: teams(:council_cadre).id)
+    get person_path(@target)
+
+    assert_select "a[href=?]", edit_person_membership_path(@target), count: 0
+
+    ensure_role(Role::EVENT_MANAGEMENT, "Event Management")
+    grant_role(@limited_viewer, Role::EVENT_MANAGEMENT)
     get person_path(@target)
 
     assert_response :success
@@ -628,16 +636,5 @@ class PersonControllerTest < ActionDispatch::IntegrationTest
     vc = create_person("Coordinator")
     grant_role(vc, Role::VC_INTERFACE)
     vc
-  end
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id:)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id:)
-    RoleManager.purge_person(person.id.to_s)
   end
 end

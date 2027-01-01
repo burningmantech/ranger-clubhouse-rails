@@ -1,7 +1,7 @@
 # AWS deployment
 
 Clubhouse 3 at <https://amazon.clubhouse3.dev>, running alongside the beta at clubhouse3.dev with a
-database of its own. ECS Fargate (arm64) in us-west-2, account 407444941814, behind an Application
+database of its own. ECS Fargate (arm64) in us-west-2, on the account `deploy/aws/env` names, behind an Application
 Load Balancer that only Cloudflare can reach; RDS MariaDB 12.3 over TLS; S3 for Active Storage; SES
 for mail.
 
@@ -14,11 +14,13 @@ security group admits 80 from the load balancer, and still 3000 for a rollback t
 | File | What it is |
 |---|---|
 | `deploy.sh` | Builds and pushes the image, registers `task-definition.json` with it, runs `db:migrate` as a one-off task, then rolls the `clubhouse3-web` service. |
+| `env` | Gitignored, and kept by whoever deploys: the account id, its aws CLI profile, the RDS host, the bucket, the two role names and the test inbox. Copy `env.example` to start one. |
+| `render.sh` | Prints a task definition with the values in `env` in place of its `@NAME@` placeholders. A missing value stops it. |
 | `task-definition.json` | The app. Its environment lives here: edit it and deploy. `image` is replaced at deploy with the build's own tag. Secrets are SSM parameters under `/clubhouse3/`. |
-| `dbshell-task-definition.json` | A `mariadb` container that sleeps for an hour, for port-forwarding to RDS. Register it by hand after a change: `aws ecs register-task-definition --cli-input-json file://deploy/aws/dbshell-task-definition.json`. |
+| `dbshell-task-definition.json` | A `mariadb` container that sleeps for an hour, for port-forwarding to RDS. Register it by hand after a change: `aws ecs register-task-definition --cli-input-json "$(deploy/aws/render.sh deploy/aws/dbshell-task-definition.json)"`. |
 
-Needs Docker Desktop, `jq`, the AWS Session Manager plugin (for the database), and the aws CLI on
-account 407444941814 with the `clubhouse3-cli` policy.
+Needs Docker Desktop, `jq`, the AWS Session Manager plugin (for the database), `deploy/aws/env`, and
+the aws CLI on that account with the `clubhouse3-cli` policy.
 
 **Deploy:** `deploy/aws/deploy.sh`. Add `--no-cache` now and then so the image picks up new Debian
 fixes. The deploy refuses a Docker context that isn't local, so it can never reach the beta server.
@@ -30,12 +32,13 @@ fixes. The deploy refuses a Docker context that isn't local, so it can never rea
 through it:
 
 ```bash
+. deploy/aws/env   # DB_HOST
 NET=$(aws ecs describe-services --cluster clubhouse3 --services clubhouse3-web --query 'services[0].networkConfiguration' --output json)
 TASK=$(aws ecs run-task --cluster clubhouse3 --launch-type FARGATE --task-definition clubhouse3-dbshell --enable-execute-command --network-configuration "$NET" --query 'tasks[0].taskArn' --output text)
 aws ecs wait tasks-running --cluster clubhouse3 --tasks $TASK   # then about 20 s more for the exec agent
 RUNTIME=$(aws ecs describe-tasks --cluster clubhouse3 --tasks $TASK --query 'tasks[0].containers[0].runtimeId' --output text)
 aws ssm start-session --target "ecs:clubhouse3_${TASK##*/}_$RUNTIME" --document-name AWS-StartPortForwardingSessionToRemoteHost \
-  --parameters '{"host":["clubhouse3.cit7gvsupthj.us-west-2.rds.amazonaws.com"],"portNumber":["3306"],"localPortNumber":["13306"]}'
+  --parameters '{"host":["'"$DB_HOST"'"],"portNumber":["3306"],"localPortNumber":["13306"]}'
 ```
 
 Then, in another shell, connect as the app's user. Its password is the `/clubhouse3/RANGER_DB_PASSWORD`

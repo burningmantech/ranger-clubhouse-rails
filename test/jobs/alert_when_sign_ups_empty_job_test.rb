@@ -4,6 +4,7 @@ require "test_helper"
 
 class AlertWhenSignUpsEmptyJobTest < ActiveSupport::TestCase
   include ActionMailer::TestHelper
+  include ActiveJob::TestHelper
 
   YEAR = 2024
 
@@ -58,6 +59,17 @@ class AlertWhenSignUpsEmptyJobTest < ActiveSupport::TestCase
     end
 
     assert_includes ActionMailer::Base.deliveries.last.body.to_s, "Unknown"
+  end
+
+  # TR-LIB-2-04: a shift deleted during the wait drops the job instead of leaving a failed task.
+  test "a job whose shift was deleted while it waited is discarded" do
+    AlertWhenSignUpsEmptyJob.perform_later(@position, @slot, @person.id)
+    @slot.destroy!
+
+    assert_emails 0 do
+      perform_enqueued_jobs
+    end
+    assert_no_enqueued_jobs
   end
 
   private

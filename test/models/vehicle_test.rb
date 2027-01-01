@@ -88,6 +88,9 @@ class VehicleTest < ActiveSupport::TestCase
   # it stopped the reviewers' nightly mail from being built at all.
   test "find_all_pending skips a request whose owner is gone" do
     kept = vehicle(:pending_vehicle)
+    # The list is the current year's: read it in the year the fixture is filed under.
+    travel_to Time.zone.local(kept.event_year, 7, 1, 12)
+    Current.reset
     owner = create_person("Ghost")
     orphan = Vehicle.create!(person: owner, type: Vehicle::PERSONAL,
                              status: Vehicle::PENDING, event_year: kept.event_year,
@@ -127,6 +130,14 @@ class VehicleTest < ActiveSupport::TestCase
     unsigned_vehicle.load_relationships
     assert_equal true, signed_vehicle.signed_motorpool_agreement
     assert_equal false, unsigned_vehicle.signed_motorpool_agreement
+  end
+
+  test "find_for_query matches % and _ in a plate or sticker as themselves" do
+    assert_not_empty Vehicle.find_for_query(license_number: "RANGER")
+    %i[license_number sticker_number number].each do |field|
+      assert_empty Vehicle.find_for_query(field => "%"), "#{field}: % must not match every vehicle"
+      assert_empty Vehicle.find_for_query(field => "_"), "#{field}: _ must not match every vehicle"
+    end
   end
 
   test "a person with both a manual and an automatic insurance row has each vehicle listed once" do

@@ -20,6 +20,9 @@ class MoodleCompletionJobTest < ActiveSupport::TestCase
   end
 
   setup do
+    # The fixtures these tests read are filed under 2026: run in that year.
+    travel_to Time.zone.local(2026, 7, 1, 12)
+    Current.reset
     ErrorLog.delete_all
     enable_online_course(true)
   end

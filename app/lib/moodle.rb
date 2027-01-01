@@ -29,8 +29,9 @@ class Moodle
     end
   end
 
-  LOGIN_URL = "/login/token.php"
   WEB_SERVICE_URL = "/webservice/rest/server.php"
+  # The symbols a generated password draws one of (Moodle requires a symbol).
+  PASSWORD_SYMBOLS = "!#%*+-=?@"
 
   WS_COURSE_AVAILABLE = "core_course_get_courses"
   WS_COURSE_COMPLETION = "core_completion_get_course_completion_status"
@@ -271,7 +272,7 @@ class Moodle
   # @param person [Person]
   # @return [String] the generated password
   def create_user(person)
-    password = self.class.generate_password(person)
+    password = self.class.generate_password
     username = self.class.build_moodle_username(person)
 
     result = request_web_service("POST", WS_CREATE_USERS, {
@@ -357,53 +358,6 @@ class Moodle
     enroll_person(person, poc, course)
   end
 
-  # Scan a course enrollment and link/repair Clubhouse <-> Moodle associations.
-  #
-  # @param course_id [Integer]
-  # @return [Array(Array<OpenStruct>, Array<OpenStruct>)] [updated, not_found]
-  def link_users_in_course(course_id)
-    students = retrieve_course_enrollment(course_id)
-
-    ids = []
-    emails = []
-    students.each do |student|
-      ids << student.idnumber.to_i if student.idnumber.present?
-      emails << student.email
-    end
-
-    people_by_id = Person.where(id: ids).index_by(&:id)
-    people_by_email = Person.where(email: emails).index_by(&:email)
-
-    not_found = []
-    updated = []
-
-    students.each do |student|
-      if student.idnumber.present?
-        person = people_by_id[student.idnumber.to_i]
-        # Looks good!
-        next if person && person.lms_id == student.id && person.lms_username == student.username
-      end
-
-      person = people_by_email[student.email]
-      if person.nil?
-        not_found << student
-        next
-      end
-
-      person.lms_id = student.id
-      person.lms_username = student.username
-      person.audit_reason = "moodle user id association"
-      person.save(validate: false)
-
-      clubhouse_id = person.id
-      update_user({ "id" => student.id, "idnumber" => clubhouse_id })
-      student.idnumber = clubhouse_id
-      updated << student
-    end
-
-    [updated, not_found]
-  end
-
   # Sync the user's Moodle info (including username) with the Clubhouse info,
   # and keep the username it sent, as find_person and create_user keep theirs.
   #
@@ -430,7 +384,7 @@ class Moodle
   # @param person [Person]
   # @return [String] the generated password
   def reset_password(person)
-    password = self.class.generate_password(person)
+    password = self.class.generate_password
     update_user({ "id" => person.lms_id, "password" => password })
     password
   end
@@ -453,7 +407,9 @@ class Moodle
     }.merge(data)
 
     request_path = "https://#{domain}#{WEB_SERVICE_URL}"
-    uri = URI.parse("#{request_path}?#{self.class.build_query(query)}")
+    # A write carries the token and any password in its body, out of the LMS's URL logs.
+    url_query = method == "POST" ? { "wsfunction" => service } : query
+    uri = URI.parse("#{request_path}?#{self.class.build_query(url_query)}")
 
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = (uri.scheme == "https")
@@ -466,7 +422,8 @@ class Moodle
         Net::HTTP::Get.new(uri)
       when "POST"
         post = Net::HTTP::Post.new(uri)
-        post.set_form_data({})
+        post.content_type = "application/x-www-form-urlencoded"
+        post.body = self.class.build_query(query)
         post
       else
         raise "Unknown method [#{method}]"
@@ -538,17 +495,20 @@ class Moodle
     end
 
     # Redact sensitive keys (wstoken, password) from a request payload before it
-    # is written to the error log. Only the top-level keys are redacted, matching
-    # the source.
+    # is written to the error log, at any depth: a new password sits at
+    # users[0][password].
     #
-    # @param data [Hash]
-    # @return [Hash] a redacted copy
+    # @param data [Hash, Array, Object]
+    # @return [Hash, Array, Object] a redacted copy
     def redact_sensitive_data(data)
-      redacted = data.dup
-      %w[wstoken password].each do |key|
-        redacted[key] = "[REDACTED]" if redacted.key?(key)
+      case data
+      when Hash
+        data.to_h { |key, value| [key, %w[wstoken password].include?(key.to_s) ? "[REDACTED]" : redact_sensitive_data(value)] }
+      when Array
+        data.map { |value| redact_sensitive_data(value) }
+      else
+        data
       end
-      redacted
     end
 
     # Strip any plus-alias out of an email address, e.g. convert
@@ -572,30 +532,14 @@ class Moodle
       convert_diacritics(username).gsub(/[^\w]/, "")
     end
 
-    # Generate a password based on the person's real name:
-    # <LastName><First Initial>!<6 random digits>, padded to 10 characters with
-    # random letters, and guaranteed at least one lowercase letter.
+    # Generate a random 16-character password from SecureRandom alone, holding
+    # at least one upper case letter, lower case letter, digit and symbol for
+    # Moodle's password policy. Nothing in it comes from the person.
     #
-    # The random portions use a cryptographically secure source
-    # (SecureRandom.random_number) since this password is used for real Moodle
-    # account creation and password resets.
-    #
-    # @param person [Person]
     # @return [String]
-    def generate_password(person)
-      letters = "abcdefghijk"
-      last_name = ucfirst(convert_diacritics(person.last_name).downcase)
-      first_name = convert_diacritics(person.desired_first_name)
-      password = ucfirst(last_name.gsub(/[^\w]/, "") + ucfirst(first_name[0, 1].to_s)) + "!"
-
-      6.times { password << SecureRandom.random_number(10).to_s }
-
-      password << letters[SecureRandom.random_number(letters.length)] while password.length < 10
-
-      # Ensure at least one lower case letter appears.
-      password << letters[SecureRandom.random_number(letters.length)] unless password.match?(/[a-z]/)
-
-      password
+    def generate_password
+      required = [("A".."Z"), ("a".."z"), ("0".."9"), PASSWORD_SYMBOLS.chars].map { |set| set.to_a.sample(random: SecureRandom) }
+      (required + SecureRandom.alphanumeric(12).chars).shuffle(random: SecureRandom).join
     end
 
     # Find the latest (max) timecompleted timestamp among a completion status's
@@ -623,11 +567,6 @@ class Moodle
     # without touching the Person model.
     def convert_diacritics(value)
       ActiveSupport::Inflector.transliterate(value.to_s)
-    end
-
-    # Uppercase the first character only, leaving the rest untouched (PHP ucfirst).
-    def ucfirst(value)
-      value.upcase_first
     end
 
     # Recursively flatten a nested hash/array into [key, scalar] pairs using

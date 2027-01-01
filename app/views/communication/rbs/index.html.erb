@@ -29,8 +29,7 @@
     <% end %>
   <% end %>
   <% if anytime.any? %>
-    <%= ui_section "Any Time", icon: "calendar-days", icon_type: :solid,
-                   column: playa.any? ? :next : :start do %>
+    <%= ui_section "Any Time", icon: "calendar-days", icon_type: :solid do %>
       <%= render partial: "type_card", collection: anytime, as: :type %>
     <% end %>
   <% end %>

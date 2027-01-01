@@ -139,4 +139,38 @@ class TrainingSession::GraduationTest < ActiveSupport::TestCase
     assert_includes granted, @sanctuary.id
     assert_empty PersonPosition.where(person_id: auditor.id)
   end
+
+  test "a grant that fails reports failed and grants none of the positions" do
+    ready = person(:active_ranger)
+    sign_up(ready)
+    pass(ready)
+    meet_requirements(ready)
+    # The second position confers Admin, which the grader does not hold.
+    Role.find_or_create_by!(id: Role::ADMIN) { |role| role.title = "Admin" }
+    PositionRole.create!(position_id: @sanctuary.id, role_id: Role::ADMIN)
+
+    result = @graduation.graduate!([ready.id]).first
+
+    assert_equal TrainingSession::Graduation::FAILED, result.status
+    assert_equal "Cannot grant position with Admin permission.", result.message
+    assert_empty PersonPosition.where(person_id: ready.id, position_id: [@mentee.id, @sanctuary.id])
+  end
+
+  test "an unexpected grant error is logged and reported without its internals" do
+    ready = person(:active_ranger)
+    sign_up(ready)
+    pass(ready)
+    meet_requirements(ready)
+    original = PersonPosition.method(:add_ids_to_person)
+    PersonPosition.define_singleton_method(:add_ids_to_person) { |*| raise "internal detail" }
+
+    result = assert_difference -> { ErrorLog.where(error_type: "art-graduation-failed").count }, 1 do
+      @graduation.graduate!([ready.id]).first
+    end
+
+    assert_equal TrainingSession::Graduation::FAILED, result.status
+    assert_equal "The positions could not be granted. The error has been logged.", result.message
+  ensure
+    PersonPosition.define_singleton_method(:add_ids_to_person, original)
+  end
 end

@@ -28,5 +28,5 @@
 <%# lexxy-content carries the spacing and list markers a saved document needs;
     without it the links would run together in one block. %>
 <div class="lexxy-content px-3 py-4">
-  <%= document.body.html_safe %>
+  <%= rich_text(document.body, anchors: true) %>
 </div>

@@ -40,7 +40,7 @@ class Timesheets::TimesheetsByCallsignController < ApplicationController
         # as the callsign filter changes; the labels count only the people a
         # choice would actually deliver, since the select navigates with the
         # callsign filter still applied.
-        @status_counts = count_by_status(@report.people)
+        @status_counts = status_counts
         @matching_status_counts =
           count_by_status(filtered_people(@report.people, @filter_params.except(:status)))
         @people = filtered_people(@report.people, @filter_params)
@@ -78,6 +78,9 @@ class Timesheets::TimesheetsByCallsignController < ApplicationController
   # for one who does not exist, and the URL cannot be told apart from the
   # outside.
   def person_not_found_path = timesheets_timesheets_by_callsign_path(year: @year)
+
+  # CallsignStatusFilterConcern reads the status vocabulary off this.
+  def filter_roster = @report.people
 
   # A reader scoped to their own teams' positions gets the same answer for a
   # person they may not see as for one who does not exist. Rendering the page

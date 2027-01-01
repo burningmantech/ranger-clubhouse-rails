@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 class Current < ActiveSupport::CurrentAttributes
   attr_accessor :session, :person, :roles_manager, :groundhog_day_time, :ip_address, :user_agent
 
@@ -48,11 +50,20 @@ class Current < ActiveSupport::CurrentAttributes
     @groundhog_day_time.present? || ENV["RANGER_CLUBHOUSE_GROUNDHOG_DAY_TIME"].present?
   end
 
+  # Staging, and any production-mode server not labelled Production: a label
+  # lost or misspelled fails closed. Training is let off only in Groundhog Day
+  # mode, which marks its redacted, wound-back database and holds it instead;
+  # a Training label without it is real data. Every staging hold (mail,
+  # broadcast mail, texts, Salesforce and Moodle writes) asks this.
+  def held_like_staging?
+    is_staging? || (Rails.env.production? && !is_production? && !(is_training? && is_ghd_server?))
+  end
+
   # Whether this server runs on a copy of the real accounts -- the training
   # server, and staging -- so nothing it does may change another service's
   # records or reach a member.
   def copy_of_real_accounts?
-    is_ghd_server? || is_staging?
+    is_ghd_server? || held_like_staging?
   end
 
   def has_role?(role)
@@ -137,10 +148,6 @@ class Current < ActiveSupport::CurrentAttributes
 
   def event_management?
     has_role? Role::EVENT_MANAGEMENT
-  end
-
-  def event_management_on_playa?
-    has_role? Role::EVENT_MANAGEMENT_ON_PLAYA
   end
 
   def time

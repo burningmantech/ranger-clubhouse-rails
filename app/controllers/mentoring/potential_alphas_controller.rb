@@ -25,10 +25,14 @@ class Mentoring::PotentialAlphasController < ApplicationController
 
   layout "mentoring"
 
+  # Pinned, not read from params: the roster is current standing, so honouring
+  # ?year= would clip the ranks and notes to a past year while still listing
+  # today's Prospectives.
+  self.current_year_only = true
   before_action :setup_year
 
   # Upstream Gate isMentor.
-  authorize_role [Role::ADMIN, Role::MENTOR_INTERFACE, Role::MENTOR_INTERFACE_EVENT],
+  authorize_role Role::MENTORING_ROLES,
                  message: "Admin or Mentor role required to view potential Alphas."
 
   # Cohort first, then the severity groups within each. group_by preserves
@@ -51,13 +55,6 @@ class Mentoring::PotentialAlphasController < ApplicationController
   end
 
   private
-
-  # Pinned, not read from params: the roster is current standing, so honouring
-  # ?year= would clip the ranks and notes to a past year while still listing
-  # today's Prospectives.
-  def setup_year
-    @year = Current.year
-  end
 
   # Memoized because #index reads it twice -- once through the concern, which
   # filters it, and once directly for the unfiltered roster figures.

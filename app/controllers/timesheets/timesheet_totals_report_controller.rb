@@ -27,7 +27,7 @@ class Timesheets::TimesheetTotalsReportController < ApplicationController
     respond_to do |format|
       format.html do
         @filter_params = filter_params
-        @status_counts = count_by_status(@people)
+        @status_counts = status_counts
         @matching_status_counts =
           count_by_status(filtered_people(@people, @filter_params.except(:status)))
         @filtered_people = filtered_people(@people, @filter_params)
@@ -46,6 +46,9 @@ class Timesheets::TimesheetTotalsReportController < ApplicationController
   private
 
   def person_not_found_path = timesheets_timesheet_totals_report_path(year: @year)
+
+  # CallsignStatusFilterConcern reads the status vocabulary off this.
+  def filter_roster = @people
 
   # One row per person-position pair, matching the roster's own grouping --
   # the total column on screen is the sum of exactly these rows.

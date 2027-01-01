@@ -60,7 +60,7 @@
         <% @result[:reverted].each do |badge| %>
           <%= t.row do %>
             <%= t.row_header do %>
-              <%= callsign_link badge.person %>
+              <%= person_display_link badge.person, badge.person.id %>
             <% end %>
             <%= t.cell (@result[:provisions_by_person][badge.person_id] || []).size, right: true %>
           <% end %>

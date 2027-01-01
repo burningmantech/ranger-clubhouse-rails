@@ -37,9 +37,12 @@
                                    skip_select_all: !preselected %>
         <% end %>
         <%= t.row_header do %>
-          <%= callsign_link badge.person %>
+          <%= person_display_link badge.person, badge.person.id %>
           <%= bmid_flag_icons(badge) %>
-          <div class="text-stone-muted"><%= badge.person.first_name %> <%= badge.person.last_name %></div>
+          <%# The legal name needs View PII, as on the reports. %>
+          <% if Current.can_view_pii? %>
+            <div class="text-stone-muted"><%= badge.person.first_name %> <%= badge.person.last_name %></div>
+          <% end %>
         <% end %>
         <%= t.cell bmid_status_badge(badge) %>
         <%= t.cell value_or_dash(badge.title1) %>

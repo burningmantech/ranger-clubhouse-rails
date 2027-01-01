@@ -53,7 +53,7 @@
                   <% end %>
                 <% end %>
                 <%= t.row_header do %>
-                  <%= callsign_link person %>
+                  <%= person_display_link person, person.id %>
                 <% end %>
                 <%= t.cell person.desired_full_name if mentoring_personal_details? %>
                 <%= t.cell person.status %>

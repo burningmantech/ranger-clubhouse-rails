@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # The Clubhouse 1 audit log converted to Action Log form (LegacyLog).
-# Read-only: the conversion task fills the table, and the page shows it.
+# Read-only: a conversion, since finished and removed, filled the table, and the page shows it.
 class Admin::LegacyLogController < ApplicationController
   layout "admin"
 

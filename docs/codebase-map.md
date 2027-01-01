@@ -7,7 +7,7 @@ This note is a fast orientation guide for future sessions. It points to the file
 - Rails 8.1 on ruby 4.0
 - MariaDB via `mysql2`
 - Importmap, Turbo, Stimulus
-- Tailwind 4, Sass, DaisyUI
+- Tailwind 4, DaisyUI
 - Minitest, Capybara, Selenium
 - RuboCop, Brakeman
 
@@ -81,7 +81,6 @@ Start here:
 - [config/routes.rb](../config/routes.rb)
 - [app/controllers/me](../app/controllers/me)
 - [app/views/me](../app/views/me)
-- [app/controllers/me_controller.rb](../app/controllers/me_controller.rb)
 - [app/controllers/me/dashboard_controller.rb](../app/controllers/me/dashboard_controller.rb)
 
 Typical end-to-end path:

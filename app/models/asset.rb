@@ -33,7 +33,7 @@ class Asset < ApplicationRecord
   belongs_to :asset_group, optional: true
   delegate :title, to: :asset_group, prefix: :group, allow_nil: true
 
-  has_many :asset_history, -> { order(:checked_out) },
+  has_many :asset_history, -> { order(:checked_out, :id) },
            class_name: "PersonAsset",
            foreign_key: :asset_id,
            inverse_of: :asset,
@@ -85,9 +85,6 @@ class Asset < ApplicationRecord
     def find_by_barcode_year(barcode, year)
       find_by(barcode:, year:)
     end
-
-    alias_method :findForQuery, :find_for_query
-    alias_method :findByBarcodeYear, :find_by_barcode_year
 
     # Whether typed text is an expiry the form may store: blank, or the
     # calendar's shape naming a real date and time in years the column holds.

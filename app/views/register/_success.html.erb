@@ -1,16 +1,19 @@
-<%# The account exists. Everything a new auditor needs to sign in for the first
-    time, including the callsign the Clubhouse chose for them. %>
+<%# The form is done. The page reads the same whether an account was opened or
+    the address already had one, so it names no callsign: a stranger must not
+    learn from it which addresses hold accounts (RegisterForm#save). %>
 <%= ui_section "Your Account Is Ready", icon: "circle-check", icon_type: :solid do %>
   <%= ui_callout_box :success do %>
-    <strong>Welcome, <%= @callsign %>.</strong>
+    <strong>Thank you.</strong>
     Your Clubhouse account has been created.
   <% end %>
 
   <dl class="instruction-list mb-4">
     <dt>How do I sign in?</dt>
     <dd>With the email address and password you just chose.</dd>
-    <dt>Where did my callsign come from?</dt>
-    <dd>The Clubhouse builds one for every auditor from their name. It appears beside your name everywhere in the Clubhouse.</dd>
+    <dt>What if that address already had an account?</dt>
+    <dd>Then no second account was opened. We emailed that address to say so: sign in with its existing password, or reset it from the sign-in page.</dd>
+    <dt>What is my callsign?</dt>
+    <dd>The Clubhouse builds one for every auditor from their name. You will see it beside your name once you sign in.</dd>
     <dt>What happens next?</dt>
     <dd>Sign in, then sign up for the training session you would like to audit.</dd>
   </dl>

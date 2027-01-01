@@ -24,10 +24,10 @@
             person pages, so they get the callsign without a link that would
             bounce them to /me. %>
         <%= t.cell class: log_text_class("align-middle") do %>
-          <%= action_log_person_label(row.person, row.person_id) %>
+          <%= person_display_link(row.person, row.person_id) %>
         <% end %>
         <%= t.cell class: log_text_class("align-middle") do %>
-          <%= action_log_person_label(row.target_person, row.target_person_id) %>
+          <%= person_display_link(row.target_person, row.target_person_id) %>
         <% end %>
         <%= t.cell class: log_text_class("align-middle", Admin::ActionLogsHelper::ACTION_LOG_EVENT_MAX_WIDTH) do %>
           <%= log_truncated(row.event) %>

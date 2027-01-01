@@ -9,6 +9,10 @@ module Alerts
     # All regions on the +44 numbering plan: United Kingdom, Guernsey, Isle of Man, Jersey
     UNSUPPORTED_COUNTRY_CODES = %w[GB GG IM JE].freeze
 
+    # A refused save (an audit row refused, a callback aborting) stops before any
+    # code is texted: a code that was never stored could never be confirmed.
+    SAVE_FAILED = Result.new(success: false, status: "save-failed", errors: {})
+
     class << self
       # Save a new SMS number for a person. Normalizes, validates uniqueness,
       # checks country support, resets verification state when changed,
@@ -24,7 +28,8 @@ module Alerts
         if raw_number.blank?
           person.sms_number = nil
           person.reset_sms_verification!
-          person.save(validate: false)
+          return SAVE_FAILED unless person.save(validate: false)
+
           return Result.new(success: true, status: "cleared", errors: {})
         end
 
@@ -52,6 +57,10 @@ module Alerts
           )
         end
 
+        # Stored and texted as E.164: digits typed without "+" that Phonelib read
+        # as another country come back from normalize_phone without it.
+        normalized = parsed.e164
+
         # Check uniqueness - number must not belong to another person
         existing = Person.where.not(id: person.id).where(sms_number: normalized).exists?
         if existing
@@ -73,7 +82,7 @@ module Alerts
 
         # Generate code and attempt to send
         code = person.generate_sms_code!
-        person.save(validate: false)
+        return SAVE_FAILED unless person.save(validate: false)
 
         send_status = deliver_verification_code(person, normalized, code)
 
@@ -94,7 +103,7 @@ module Alerts
         end
 
         code = person.generate_sms_code!
-        person.save(validate: false)
+        return SAVE_FAILED unless person.save(validate: false)
 
         send_status = deliver_verification_code(person, person.sms_number, code)
 

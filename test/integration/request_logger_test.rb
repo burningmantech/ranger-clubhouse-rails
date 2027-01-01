@@ -133,6 +133,17 @@ class RequestLoggerTest < ActionDispatch::IntegrationTest
     assert_equal "<p>Try again</p>", log.response_payload
   end
 
+  # SEC-AUTHN-01: the reset form re-renders its live token at 422, and the
+  # OAuth client list shows a new secret at 422.
+  test "keeps no rejected page that shows a live secret" do
+    run_request("/update-password", method: "POST", status: 422,
+                body: %(<input type="hidden" name="token" value="live-reset-token">))
+    run_request("/admin/oauth-client/7", method: "PATCH", status: 422, body: "<code>new-client-secret</code>")
+    run_request("/admin/oauth-client", method: "POST", status: 422, body: "<code>new-client-secret</code>")
+
+    assert_equal [nil, nil, nil], RequestLog.order(:id).pluck(:response_payload)
+  end
+
   test "keeps no payloads for a request that succeeded" do
     run_request("/me/profile", method: "POST", status: 200,
                 params: { "callsign" => "Bumblebee" })
@@ -402,6 +413,15 @@ class RequestLoggerTest < ActionDispatch::IntegrationTest
     assert_equal 0, RequestLog.count
   end
 
+  test "skips the policy reports a browser sends, and the refusals they draw" do
+    assert_no_difference -> { ActionLog.count } do
+      run_request("/csp-report", method: "POST", status: 204)
+      run_request("/csp-report", method: "POST", status: 429)
+    end
+
+    assert_equal 0, RequestLog.count
+  end
+
   test "skips a preflight request" do
     run_request("/me/dashboard", method: "OPTIONS")
 
@@ -433,6 +453,47 @@ class RequestLoggerTest < ActionDispatch::IntegrationTest
     assert_equal 0, RequestLog.count
   end
 
+  # OPT-PERF-WEB-02: under Puma the rows wait until the reply has gone, by
+  # which time Current has been reset, so every value is taken beforehand.
+  test "writes its rows after the reply when the server offers to" do
+    RequestLogger.defer_writes = true
+    callbacks = []
+    Current.person = @person
+    Current.ip_address = "203.0.113.9"
+    Current.user_agent = "Probe/1.0"
+
+    status, = run_request("/person/#{@person.id}", "rack.after_reply" => callbacks)
+    Current.clear_all # what the executor does once the request ends
+
+    assert_equal 200, status
+    assert_equal 0, RequestLog.count
+    assert_equal 1, callbacks.size
+
+    callbacks.each(&:call)
+
+    log = RequestLog.last
+    assert_equal ["person/#{@person.id}", @person.id], [log.url, log.person_id]
+    visit = ActionLog.where(event: "page-visit").last
+    assert_equal [@person.id, @person.id, "203.0.113.9", "Probe/1.0"],
+                 [visit.person_id, visit.target_person_id, visit.ip, visit.user_agent]
+    assert_nil Current.ip_address
+  ensure
+    RequestLogger.defer_writes = false
+  end
+
+  test "a write after the reply that fails is logged, never raised into the server" do
+    RequestLogger.defer_writes = true
+    callbacks = []
+    run_request("/me/dashboard", "rack.after_reply" => callbacks)
+
+    with_failing_record { callbacks.each(&:call) }
+
+    assert_equal 0, RequestLog.count
+    assert_equal "page-request", ErrorLog.last.error_type
+  ensure
+    RequestLogger.defer_writes = false
+  end
+
   test "records the page as an action of the signed-in person" do
     Current.person = @person
 
@@ -460,13 +521,19 @@ class RequestLoggerTest < ActionDispatch::IntegrationTest
     assert_nil ActionLog.last.target_person_id
   end
 
-  # An Active Storage redirect is a page's images arriving, not a second visit
-  # to the page. It is still a request the Clubhouse answered, so the request
-  # log keeps it.
-  test "does not count Rails' own paths as pages visited" do
+  # An Active Storage path is a page's images arriving, and its signed blob id
+  # is a permanent link to the file (SEC-INFRA-06): neither log keeps it.
+  test "records nothing for Active Storage paths" do
     run_request("/rails/active_storage/blobs/redirect/abcd1234/headshot.jpg")
 
-    assert_equal "rails/active_storage/blobs/redirect/abcd1234/headshot.jpg", RequestLog.last.url
+    assert_equal 0, RequestLog.count
+    assert_equal 0, ActionLog.where(event: "page-visit").count
+  end
+
+  test "does not count Rails' own paths as pages visited" do
+    run_request("/rails/mailers")
+
+    assert_equal "rails/mailers", RequestLog.last.url
     assert_equal 0, ActionLog.where(event: "page-visit").count
   end
 

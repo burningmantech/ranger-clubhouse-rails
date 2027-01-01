@@ -97,6 +97,15 @@ class RegisterForm
   validate :person_is_valid
   validate :callsign_is_available
 
+  # Stripped as Person#password= stores it, so the length rule judges what is kept.
+  def password=(value)
+    super(value&.strip)
+  end
+
+  def password_confirmation=(value)
+    super(value&.strip)
+  end
+
   # The account as it would be saved. Built once, so the view can ask it which
   # fields it will insist on.
   #
@@ -115,8 +124,14 @@ class RegisterForm
   # Starting the status is what opens the status history and hands out the
   # positions and roles that come with it, the same as any later status change.
   # Without it an account made here would arrive with none of them.
+  #
+  # An address that already has an account opens nothing, and the form still
+  # answers as if it had: the note goes to that address instead, so the page
+  # never tells a stranger which addresses hold accounts (owner's ruling,
+  # 2026-12-31).
   def save
     return false unless valid?
+    return tell_existing_account if email_taken?
 
     return false unless store_account
 
@@ -140,7 +155,7 @@ class RegisterForm
   def store_account
     # Hashing the password is slow, and it needs nothing from the database, so
     # it happens before the transaction opens rather than inside it.
-    person.password = password.strip
+    person.password = password
 
     Person.transaction do
       person.save!
@@ -174,11 +189,14 @@ class RegisterForm
   end
 
   # Copies the account's own complaints onto this form, so each one shows beside
-  # the field that caused it, naming the field by this form's label.
+  # the field that caused it, naming the field by this form's label. An address
+  # already in use is left off: save answers for it, by email.
   def person_is_valid
     return if person.valid?
 
     person.errors.each do |error|
+      next if error.attribute == :email && error.type == :taken
+
       name = FIELD_NAMES[error.attribute]
       errors.add(error.attribute, name ? ValidationMessage.naming(error, name) : error.message)
     end
@@ -210,6 +228,17 @@ class RegisterForm
     return if answer.match?(/\A\d+\z/) && answer.to_i == HUMAN_ANSWER
 
     errors.add(:human_answer, "That is not the right answer. Please try the sum again.")
+  end
+
+  def email_taken?
+    person.errors.of_kind?(:email, :taken)
+  end
+
+  def tell_existing_account
+    # Hashed and thrown away, so this answer takes as long as opening an account.
+    person.password = password
+    AccountNoticeMailer.deliver_attempt_notice(:register_attempt, Person.find_by(email: person.email))
+    true
   end
 
   # Lets the Volunteer Coordinators know an account was opened, and why. Sent

@@ -67,6 +67,15 @@ class AssetManagement::Records::CreateFormTest < ActiveSupport::TestCase
     assert_equal ["DUP100"], Asset.order(:barcode).pluck(:barcode)
   end
 
+  test "more copies than one submit may create are refused before any is built" do
+    form = AssetManagement::Records::CreateForm.new(barcode: "RAD-100", copies: "1001")
+
+    assert_no_difference "Asset.count" do
+      assert_not form.save
+    end
+    assert_equal ["Copies must be 1,000 or fewer."], form.errors[:copies]
+  end
+
   test "an unreadable expiry is reported with the form's own errors" do
     form = AssetManagement::Records::CreateForm.new(barcode: "RAD-100", copies: "0", expires_at: "soon")
 

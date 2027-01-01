@@ -4,6 +4,9 @@ require "test_helper"
 
 class Autocomplete::VehicleAdapterTest < ActiveSupport::TestCase
   setup do
+    # The fixtures these tests read are filed under 2026: run in that year.
+    travel_to Time.zone.local(2026, 7, 1, 12)
+    Current.reset
     @person = person(:active_ranger)
     Current.person = @person
     Current.roles_manager = RoleManager.retrieve(@person)

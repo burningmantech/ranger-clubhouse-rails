@@ -2,9 +2,9 @@
 
 require "test_helper"
 
-# The form restates a year's verdict with update_all, which writes no audit row,
-# so its Alpha-only scope is the one thing keeping another mentee position's
-# walk for the same year out of the overwrite.
+# The form restates a year's verdict on every Alpha row, auditing each one; its
+# Alpha-only scope keeps another mentee position's walk for the same year out of
+# the overwrite.
 class PersonMentorStatusFormTest < ActiveSupport::TestCase
   include AlphaPositionTestHelper
 
@@ -29,8 +29,24 @@ class PersonMentorStatusFormTest < ActiveSupport::TestCase
     assert_equal PersonMentor::STATUS_PASS, cub.reload.status
   end
 
-  # update_all skips PersonMentor's validations, so the form's own list is the
-  # only thing keeping an ART-only verdict off an Alpha walk.
+  test "a status change writes an audit row naming the actor" do
+    mentee = person(:alpha_ranger)
+    mentor = person(:active_ranger)
+    alpha = PersonMentor.create!(person: mentee, mentor:, mentor_year: YEAR, status: PersonMentor::STATUS_PASS)
+
+    form = PersonMentorStatusForm.new(person: mentee, mentor_year: YEAR, status: PersonMentor::STATUS_BONK)
+
+    assert_difference -> { ActionLog.where(event: "person-mentor-update").count }, 1 do
+      assert form.save(actor: mentor)
+    end
+    log = ActionLog.where(event: "person-mentor-update").order(:id).last
+    assert_equal mentor.id, log.person_id
+    assert_equal mentee.id, log.target_person_id
+    assert_equal [PersonMentor::STATUS_PASS, PersonMentor::STATUS_BONK], log.data["status"]
+    assert_equal alpha.id, log.data["id"]
+  end
+
+  # The form's own list refuses an ART-only verdict before any Alpha row is touched.
   test "an ART-only verdict is refused, and the Alpha walk keeps its status" do
     mentee = person(:alpha_ranger)
     mentor = person(:active_ranger)

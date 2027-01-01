@@ -79,6 +79,13 @@ class Salesforce
     end
 
     uri = URI.parse("#{settings[Setting::SALESFORCE_AUTH_URL].chomp('/')}#{TOKEN_PATH}")
+    # The password and client secret go in this request (SEC-INFRA-19).
+    unless uri.is_a?(URI::HTTPS) || Rails.env.local?
+      @error_message = "The Salesforce authentication URL must start with https://. " \
+                       "Correct it on the Admin > Settings page."
+      return false
+    end
+
     request = Net::HTTP::Post.new(uri)
     request.set_form_data(
       "grant_type" => "password",

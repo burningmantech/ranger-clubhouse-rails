@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 class Team < ApplicationRecord
   self.table_name = "team"
   self.inheritance_column = "none"
@@ -27,7 +29,8 @@ class Team < ApplicationRecord
   # Associations
   has_many :person_team, dependent: :destroy
   has_many :members, through: :person_team, source: :person
-  has_many :position, dependent: :destroy
+  # Deleting a team releases its positions (team_id NULL), never their slots and sign-ups
+  has_many :position, dependent: :nullify
   has_many :team_roles, dependent: :delete_all
 
   # pseudo-select columns

@@ -8,6 +8,9 @@ class PogFilterForm
 
   PARAM_SCOPE = "filter"
 
+  # Far past any real page: see MailLogFilterForm.
+  MAX_PAGE = 100_000
+
   # The Status filter's values. Not the stored statuses: "issued" means handed
   # over, a redeemed pog included -- what the Pog Dashboard counts as issued, so
   # a top-ten name there opens exactly the pogs it counts.
@@ -40,7 +43,7 @@ class PogFilterForm
     self.day = known_filter(day, days.map(&:iso8601))
     self.pog = known_filter(pog, pogs)
     self.status = known_filter(status, statuses)
-    self.page = 1 unless page.to_i.positive?
+    self.page = page.to_i.clamp(1, MAX_PAGE)
   end
 
   def apply(scope)

@@ -58,7 +58,8 @@ module SidebarHelper
                           class: class_names(width, "h-full bg-chrome flex flex-col relative"),
                           "aria-label": "Sidebar navigation",
                           "aria-labelledby": "#{id}-label",
-                          data: { controller: "sidebar stream-nav", sidebar_target: "drawer", sidebar_theme_value: theme }) do
+                          # No Stimulus value reads the theme: hq-window.css keys the HQ sidebar's zoom on it
+                          data: { controller: "sidebar", sidebar_theme_value: theme }) do
           # Phone and tablet drawer header. The title names the landmark: the aside's
           # aria-labelledby already points at this id, which nothing rendered before.
           # Close is the mega menu's phone close (me/menu/_content). The row is the
@@ -119,7 +120,7 @@ module SidebarHelper
     html_options[:class] = class_names(SIDEBAR_NAV_ITEM, item_classes, html_options[:class])
     item_is_active = active.nil? ? menu_item_active?(url, root:, active_prefix:) : active
 
-    # active_links_controller re-derives active state after a stream-nav render
+    # active_links_controller re-derives active state when the page connects,
     # from the exact path. Hand it the prefix so descendant pages keep the
     # `active` class / aria-current the server gave them -- the same prefix
     # menu_item_active? matched, so an item naming a narrower one (a training's
@@ -131,8 +132,8 @@ module SidebarHelper
     end
 
     # The marker itself is in sidebar.css, keyed on the `active` class added
-    # below, because active_links_controller toggles that class after a
-    # stream-nav render and cannot toggle utilities. This only says which item
+    # below, because active_links_controller toggles that class
+    # and cannot toggle utilities. This only says which item
     # it is, for assistive technology and for that controller.
     html_options["aria-current"] ||= "true" if item_is_active
 
@@ -191,6 +192,7 @@ module SidebarHelper
   def sidebar_render_item(item, theme, use_person:)
     url = menu_resolve_path(item[:path], use_person:, year_scoped: item[:year_scoped])
     options = menu_item_options(item)
+    options[:data] = (options[:data] || {}).merge(menu_item_confirm_data(item)) if item[:confirm]
     sidebar_item(item[:title], url, **options.merge(theme: theme, active_prefix: menu_item_active_prefix?(item)))
   end
 

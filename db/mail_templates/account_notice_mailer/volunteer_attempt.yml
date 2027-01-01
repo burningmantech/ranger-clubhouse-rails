@@ -1,0 +1,46 @@
+description: "Tells an account holder their address was given on the Volunteer Form"
+
+subject: "About your Black Rock Ranger application"
+
+body: |
+  <p>
+    {{ greeting }},
+  </p>
+  <p>
+    Someone gave this email address on the Black Rock Ranger Volunteer Form. This address already
+    has a Ranger Secret Clubhouse account, so no new application was started.
+  </p>
+  {%- if kind == "ranger" %}
+    <p>
+      <b>You are already a Black Rock Ranger</b> and do not need to reapply. Sign in to the Clubhouse
+      with your existing account.
+    </p>
+  {%- elsif kind == "applicant" %}
+    <p>
+      <b>You are already a Black Rock Ranger applicant</b> and do not need to submit another
+      application. Sign in to the Clubhouse to check your next steps and sign up for training.
+    </p>
+  {%- else %}
+    <p>
+      Sign in to the Clubhouse with your existing account, or write to the Ranger Volunteer
+      Coordinators at <a href="mailto:{{ vc_email }}">{{ vc_email }}</a> for help.
+    </p>
+  {%- endif %}
+  <p>
+    If you have forgotten your password, choose Forgot Password on the sign-in page. If you did not
+    fill in the form, there is nothing to do.
+  </p>
+  <p>
+    Your Friendly Black Rock Ranger Volunteer Coordinators
+  </p>
+
+text_body: |
+  {{ greeting }},
+
+  Someone gave this email address on the Black Rock Ranger Volunteer Form. This address already has a Ranger Secret Clubhouse account, so no new application was started.
+
+  {% if kind == "ranger" %}You are already a Black Rock Ranger and do not need to reapply. Sign in to the Clubhouse with your existing account.{% elsif kind == "applicant" %}You are already a Black Rock Ranger applicant and do not need to submit another application. Sign in to the Clubhouse to check your next steps and sign up for training.{% else %}Sign in to the Clubhouse with your existing account, or write to the Ranger Volunteer Coordinators at {{ vc_email }} for help.{% endif %}
+
+  If you have forgotten your password, choose Forgot Password on the sign-in page. If you did not fill in the form, there is nothing to do.
+
+  Your Friendly Black Rock Ranger Volunteer Coordinators

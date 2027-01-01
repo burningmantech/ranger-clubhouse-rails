@@ -4,6 +4,7 @@ require "test_helper"
 
 class AssetManagement::RecordsControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
   include ActiveSupport::Testing::TimeHelpers
 
   setup do
@@ -295,16 +296,6 @@ class AssetManagement::RecordsControllerTest < ActionDispatch::IntegrationTest
     assert_equal Time.zone.local(2026, 9, 16, 8, 0), asset.reload.expires_at
   end
 
-  test "a form loaded before the expires_at rename still sets the expiry" do
-    asset = create_asset(barcode: "RAD-100")
-    sign_in_as(@editor)
-
-    patch asset_management_record_path(asset), params: { asset: { expires_on: "2026-09-20" } }
-
-    assert_redirected_to asset_management_record_path(asset, year: asset.year)
-    assert_equal Time.zone.local(2026, 9, 20), asset.reload.expires_at
-  end
-
   test "the expiry shows with its time, filters by its day and exports to csv" do
     create_asset(barcode: "RAD-100", expires_at: Time.zone.local(2026, 9, 15, 14, 30))
     create_asset(barcode: "RAD-101")
@@ -390,16 +381,14 @@ class AssetManagement::RecordsControllerTest < ActionDispatch::IntegrationTest
     assert_select "body", text: /Asset groupSITE/
   end
 
-  test "a form loaded before the shift_only rename still sets the duration, inverted" do
-    asset = create_asset(barcode: "RAD-100")
+  # The pre-rename names are no longer read, so a post of one alone has nothing to save.
+  test "the retired perm_assign name is not read" do
+    asset = create_asset(barcode: "RAD-100", shift_only: true)
     sign_in_as(@editor)
 
     patch asset_management_record_path(asset), params: { asset: { perm_assign: "true" } }
 
-    assert_not asset.reload.shift_only?
-
-    patch asset_management_record_path(asset), params: { asset: { perm_assign: "false" } }
-
+    assert_response :bad_request
     assert asset.reload.shift_only?
   end
 
@@ -458,17 +447,6 @@ class AssetManagement::RecordsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id: id)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id: role_id)
-    RoleManager.purge_person(person.id.to_s)
-  end
 
   def create_asset(**attributes)
     Asset.create!(

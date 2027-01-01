@@ -91,7 +91,7 @@ class PersonAssetTest < ActiveSupport::TestCase
       checked_out: Current.time.change(year: 2025)
     )
 
-    rows = PersonAsset.findForQuery(person_id: person(:active_ranger).id, year: 2026).to_a
+    rows = PersonAsset.find_for_query(person_id: person(:active_ranger).id, year: 2026).to_a
 
     assert_equal [current_row.id], rows.map(&:id)
     row = rows.first
@@ -121,7 +121,7 @@ class PersonAssetTest < ActiveSupport::TestCase
       checked_out: 1.day.ago
     )
 
-    rows = PersonAsset.retrieveHistory(asset.id).to_a
+    rows = PersonAsset.retrieve_history(asset.id).to_a
 
     assert_equal [first_row.id, second_row.id], rows.map(&:id)
     assert rows.first.association(:person).loaded?
@@ -130,7 +130,7 @@ class PersonAssetTest < ActiveSupport::TestCase
     assert rows.first.association(:check_in_person).loaded?
   end
 
-  test "find_checked_out_person returns the current checkout row and alias" do
+  test "find_checked_out_person returns the current checkout row" do
     asset = create_asset
     checked_in_row = PersonAsset.create!(
       asset: asset,
@@ -145,10 +145,8 @@ class PersonAssetTest < ActiveSupport::TestCase
     )
 
     result = PersonAsset.find_checked_out_person(asset.id)
-    alias_result = PersonAsset.findCheckedOutPerson(asset.id)
 
     assert_equal open_row.id, result.id
-    assert_equal open_row.id, alias_result.id
     assert_not_equal checked_in_row.id, result.id
     assert result.association(:person).loaded?
   end
@@ -175,14 +173,14 @@ class PersonAssetTest < ActiveSupport::TestCase
       checked_out: Current.time
     )
 
-    grouped = PersonAsset.retrieveTypeForPersonIds(Asset::TYPE_RADIO, [person(:active_ranger).id, person(:ranger_with_custom_gender).id])
+    grouped = PersonAsset.retrieve_type_for_person_ids(Asset::TYPE_RADIO, [person(:active_ranger).id, person(:ranger_with_custom_gender).id])
 
     assert_equal [person(:active_ranger).id], grouped.keys
     assert_equal [matching_row.id], grouped.fetch(person(:active_ranger).id).map(&:id)
     assert grouped.fetch(person(:active_ranger).id).first.association(:asset).loaded?
   end
 
-  test "load_relationships preloads the configured associations and alias" do
+  test "load_relationships preloads the configured associations" do
     asset = create_asset
     attachment = create_attachment
     row = PersonAsset.create!(
@@ -200,7 +198,7 @@ class PersonAssetTest < ActiveSupport::TestCase
     refute reloaded_row.association(:attachment).loaded?
     refute reloaded_row.association(:person).loaded?
 
-    reloaded_row.loadRelationships
+    reloaded_row.load_relationships
 
     assert reloaded_row.association(:asset).loaded?
     assert reloaded_row.association(:attachment).loaded?

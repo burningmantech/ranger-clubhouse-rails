@@ -121,6 +121,37 @@ class ApplicationRecordLengthTest < ActiveSupport::TestCase
     assert_empty too_generous.uniq
   end
 
+  # Strict SQL mode refuses a value an ENUM does not list; the legacy "other"
+  # sticker is still one of its values.
+  test "an ENUM column takes only the values it lists" do
+    vehicle = vehicle(:approved_owner_vehicle)
+
+    vehicle.driving_sticker = "other"
+    assert_empty errors_on(vehicle, :driving_sticker)
+
+    vehicle.driving_sticker = "parking"
+    assert_equal ["Driving sticker is not included in the list."], errors_on(vehicle, :driving_sticker)
+  end
+
+  test "a blank vehicle sticker becomes none rather than a value its ENUM refuses" do
+    vehicle = vehicle(:approved_owner_vehicle)
+    vehicle.driving_sticker = ""
+
+    assert_empty errors_on(vehicle, :driving_sticker)
+    assert_equal Vehicle::DRIVING_STICKER_NONE, vehicle.driving_sticker
+  end
+
+  # ActiveModel raises RangeError past an INT's range rather than refusing it.
+  test "an INT column takes only the numbers it can store" do
+    position = positions(:training_lead)
+
+    position.max = 2_147_483_647
+    assert_empty errors_on(position, :max)
+
+    position.max = 2_147_483_648
+    assert_equal ["Maximum must be less than or equal to 2147483647."], errors_on(position, :max)
+  end
+
   private
 
   def errors_on(record, attribute)

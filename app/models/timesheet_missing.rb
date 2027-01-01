@@ -34,6 +34,10 @@ class TimesheetMissing < ApplicationRecord
 
   validate :is_reason_provided?
 
+  # The column is NOT NULL with no database default, so a request posted without
+  # the field is stored as an empty partner instead of raising.
+  attribute :partner, :string, default: ""
+
   # Virtual attributes
 
   attribute :additional_notes, :string
@@ -53,7 +57,7 @@ class TimesheetMissing < ApplicationRecord
   scope :for_year, ->(year) { where_year("on_duty", year) }
   scope :for_person, ->(person_id) { where(person_id: person_id) }
   scope :pending, -> { where(review_status: STATUS_PENDING) }
-  scope :ordered_by_on_duty, -> { order(:on_duty) }
+  scope :ordered_by_on_duty, -> { order(:on_duty, :id) }
 
   class << self
     # Find timesheet missing requests based on criteria

@@ -8,14 +8,6 @@ class PersonRole < ApplicationRecord
   belongs_to :role
 
   class << self
-    # Find all held roles for the given person
-    def find_roles_for_person(person_id)
-      Role.select(:id, :title)
-          .joins(:person_roles)
-          .where(person_role: { person_id: })
-          .order(:title)
-    end
-
     # Find all the role ids for the given person
     def find_role_ids_for_person(person_id)
       where(person_id: person_id).pluck(:role_id)

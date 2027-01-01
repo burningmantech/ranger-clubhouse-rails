@@ -78,6 +78,17 @@ class Hq::MissingRequestsControllerTest < ActionDispatch::IntegrationTest
     assert_equal TimesheetMissing::STATUS_PENDING, request.review_status
   end
 
+  test "a request posted without a partner stores an empty partner" do
+    assert_difference -> { TimesheetMissing.count } do
+      post hq_missing_requests_path(@subject), params: {
+        timesheet_missing: { position_id: @position.id, on_duty: "2026-08-28T10:00", off_duty: "2026-08-28T16:00",
+                             additional_notes: "Shift never made it into the timesheet." }
+      }
+    end
+
+    assert_equal "", TimesheetMissing.order(:id).last.partner
+  end
+
   test "a request belonging to someone else is not editable" do
     other = TimesheetMissing.new(person_id: @viewer.id, create_person_id: @viewer.id,
                                  position_id: @position.id,

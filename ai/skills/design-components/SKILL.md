@@ -634,8 +634,6 @@ inside the form (multi-submit footers keep an explicit `button_row`).
   <% tabs.pane "Second Tab", :second_tab do %>
     Content for second tab.
   <% end %>
-  <%# Remote tab (loads via Turbo) %>
-  <% tabs.pane "Remote Tab", :remote_tab, href: remote_content_path %>
 <% end %>
 ```
 
@@ -727,7 +725,7 @@ gives its count elsewhere. A shared partial may leave the empty state to its cal
 ```erb
 <%# Every layout: a menu definition from app/lib/menus.rb (docs/MENUS.md) %>
 <% sidebar_menu :me do %>
-  <%= sidebar_render_menu(Menus::ME, @menu_context) %>
+  <%= sidebar_render_menu(Menus::ME, menu_context) %>
 <% end %>
 ```
 
@@ -770,8 +768,6 @@ that scrolls away. In use on the mailbox's pane (`common/messages/_messages_pane
   <%= dropdown_divider %>
   <%= dropdown_item "Logout", logout_path, data: { turbo_method: :delete } %>
 <% end %>
-
-<%= dropdown_item_disabled "Coming Soon" %>
 
 <%# A row that acts on the page instead of going somewhere %>
 <%= dropdown_button "Label", data: { action: "controller#method" } %>

@@ -181,6 +181,25 @@ class Training::CompletedTrainingControllerTest < ActionDispatch::IntegrationTes
     assert_select "th", text: "Email"
   end
 
+  test "the name column appears only for people who may see PII" do
+    slot = create_slot(@dirt, begins: Time.zone.local(YEAR, 6, 1, 9, 0, 0))
+    trainee = person(:active_ranger)
+    TraineeStatus.create!(person_id: trainee.id, slot_id: slot.id, status: TraineeStatus::STATUS_PASSED)
+
+    sign_in_as(@trainer)
+    get training_completed_training_session_path("in-person", slot.id)
+    assert_select "th", text: "Name", count: 0
+    assert_no_match trainee.desired_full_name, response.body
+
+    grant_role(@trainer, Role::ADMIN)
+    Rails.cache.clear
+    sign_in_as(@trainer)
+
+    get training_completed_training_session_path("in-person", slot.id)
+    assert_select "th", text: "Name"
+    assert_select "td", text: trainee.desired_full_name
+  end
+
   test "a year with no ended sessions says so" do
     sign_in_as(@trainer)
 

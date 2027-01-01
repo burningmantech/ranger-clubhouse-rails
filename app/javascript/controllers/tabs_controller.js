@@ -1,5 +1,4 @@
 import {Controller} from "@hotwired/stimulus"
-import {get} from "@rails/request.js"
 
 // Connects to data-controller="tabs"
 // Hybrid DaisyUI/Stimulus tabs implementation
@@ -48,15 +47,10 @@ export default class extends Controller {
         return this.inactiveClassesValue.split(" ").filter(c => c.length > 0)
     }
 
-    async show(event) {
+    show(event) {
         const clickedTab = event.currentTarget
-        // Support DaisyUI convention: data-tabs-target="#panel-id"
-        const tabsTarget = clickedTab.dataset.tabsTarget
-        // Strip leading # if present (DaisyUI convention)
-        const panelId = tabsTarget?.startsWith("#") ? tabsTarget.slice(1) : tabsTarget
-
-        // Find the target panel
-        const targetPanel = document.getElementById(panelId)
+        // data-tabs-panel names the panel's id (TabsHelper)
+        const targetPanel = document.getElementById(clickedTab.dataset.tabsPanel)
         if (!targetPanel) return
 
         // Update all tabs and panels
@@ -67,16 +61,7 @@ export default class extends Controller {
         // Update ARIA states
         this.updateARIA()
 
-        // The controller owns the click: a static tab has nothing to fetch,
-        // and a remote one must not also be followed as a link.
         event.preventDefault()
-        if (!clickedTab.dataset.remoteTab) return
-
-        // A remote tab answers with a turbo stream, which renders itself.
-        const response = await get(clickedTab.getAttribute("href"), {responseKind: "turbo-stream"})
-        if (!response.ok) {
-            console.error("Request failed")
-        }
     }
 
     deactivateAll() {

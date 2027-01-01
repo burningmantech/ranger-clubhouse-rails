@@ -1,4 +1,4 @@
-<%# locals: (entry:) %>
+<%# locals: (entry:, credits:) %>
 
 <%= ui_card class: "my-2 overflow-hidden" do %>
   <% if entry.status_approved? %>
@@ -31,7 +31,7 @@
     <div class="lg:flex lg:gap-2">
       <div class="lg:w-50"><%= entry.position.title %></div>
       <div><%= hour_minute_words entry.duration %></div>
-      <div><%= credit_format entry.credits %></div>
+      <div><%= credit_format credits %></div>
     </div>
     <%= datetime_format entry.on_duty, entry.off_duty %>
     <% if entry.notes.any? %>

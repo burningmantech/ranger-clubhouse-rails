@@ -6,6 +6,7 @@ require "test_helper"
 
 class Person::MembershipsControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
 
   setup do
     Rails.cache.clear
@@ -17,9 +18,11 @@ class Person::MembershipsControllerTest < ActionDispatch::IntegrationTest
     ensure_role(Role::ADMIN, "Admin")
     ensure_role(Role::TRAINING_INTERFACE, "Trainer")
     ensure_role(Role::TECH_NINJA, "Tech Ninja")
+    ensure_role(Role::EVENT_MANAGEMENT, "Event Management")
 
     grant_role(@admin, Role::ADMIN)
     grant_role(@manager, Role::TRAINING_INTERFACE)
+    grant_role(@manager, Role::EVENT_MANAGEMENT)
 
     TeamManager.find_or_create_by!(person_id: @manager.id, team_id: teams(:mentor_cadre).id)
     TeamManager.find_or_create_by!(person_id: @manager.id, team_id: teams(:green_dot_cadre).id)
@@ -78,6 +81,36 @@ class Person::MembershipsControllerTest < ActionDispatch::IntegrationTest
     assert_select "article#team-box-#{teams(:khaki_team).id}", count: 0
   end
 
+  # Roster Management's rule: a Tech Ninja manages every team, Admin or not.
+  # Event Management is what opens a person's pages to them at all.
+  test "a Tech Ninja who is not an Admin sees and saves every team and position" do
+    ninja = person(:retired_ranger)
+    PersonRole.where(person_id: ninja.id, role_id: Role::ADMIN).delete_all
+    TeamManager.where(person_id: ninja.id).delete_all
+    grant_role(ninja, Role::TECH_NINJA)
+    grant_role(ninja, Role::EVENT_MANAGEMENT)
+    sign_in_as(ninja)
+    assert_not ninja.has_role?(Role::ADMIN), "the Tech Ninja must not hold Admin for this test"
+
+    get edit_person_membership_path(@target)
+
+    assert_response :success
+    assert_select "h2", text: /General Positions/i, count: 1
+    assert_select "article#team-box-#{teams(:council_cadre).id}", text: /Council Cadre/
+    assert_select "article#team-box-#{teams(:mentor_cadre).id}", text: /Mentor Cadre/
+    assert_no_match "You do not currently manage any teams or positions", response.body
+
+    patch person_membership_path(@target), params: {
+      person_membership_form: { team_ids: ["", *PersonTeam.where(person_id: @target.id).pluck(:team_id), teams(:green_dot_cadre).id],
+                                manager_ids: [""],
+                                position_ids: ["", *PersonPosition.where(person_id: @target.id).pluck(:position_id), @general_position.id] }
+    }
+
+    assert_redirected_to person_path(@target)
+    assert PersonTeam.have_team(teams(:green_dot_cadre).id, @target.id)
+    assert PersonPosition.have_position?(@target.id, @general_position.id)
+  end
+
   test "update only changes memberships and positions the user can manage" do
     sign_in_as(@manager)
 
@@ -95,7 +128,7 @@ class Person::MembershipsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to person_path(@target)
     assert PersonTeam.have_team(teams(:green_dot_cadre).id, @target.id)
-    assert TeamManager.manager?(teams(:green_dot_cadre).id, @target.id)
+    assert TeamManager.exists?(team_id: teams(:green_dot_cadre).id, person_id: @target.id)
     assert PersonPosition.have_position?(@target.id, @green_dot_optional.id)
     assert_not PersonPosition.have_position?(@target.id, @general_position.id)
 
@@ -141,7 +174,7 @@ class Person::MembershipsControllerTest < ActionDispatch::IntegrationTest
     patch person_membership_path(@target), params: { person_membership_form: { team_ids: ["", *team_ids] } }
 
     assert_redirected_to person_path(@target)
-    assert TeamManager.manager?(teams(:mentor_cadre).id, @target.id)
+    assert TeamManager.exists?(team_id: teams(:mentor_cadre).id, person_id: @target.id)
     assert_equal position_ids, PersonPosition.where(person_id: @target.id).pluck(:position_id).sort
   end
 
@@ -154,7 +187,7 @@ class Person::MembershipsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :bad_request, params.inspect
     end
-    assert TeamManager.manager?(teams(:mentor_cadre).id, @target.id)
+    assert TeamManager.exists?(team_id: teams(:mentor_cadre).id, person_id: @target.id)
   end
 
   # Dropped, the junk would read as "fewer ids" and clear what it stood in for.
@@ -167,6 +200,51 @@ class Person::MembershipsControllerTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
     assert PersonTeam.have_team(teams(:mentor_cadre).id, @target.id)
     assert PersonPosition.have_position?(@target.id, positions(:mentor_manager).id)
+  end
+
+  test "a team manager without Event Management is refused the page and the save" do
+    PersonRole.where(person_id: @manager.id, role_id: Role::EVENT_MANAGEMENT).delete_all
+    RoleManager.purge_person(@manager.id.to_s)
+    sign_in_as(@manager)
+
+    get edit_person_membership_path(@target)
+
+    assert_redirected_to person_path(@target)
+
+    patch person_membership_path(@target), params: EVERYTHING_UNCHECKED
+
+    assert_redirected_to person_path(@target)
+    assert PersonTeam.have_team(teams(:mentor_cadre).id, @target.id)
+    assert PersonPosition.have_position?(@target.id, positions(:mentor_manager).id)
+  end
+
+  test "a removal that would take away a guarded role the actor lacks is refused, an Admin's included" do
+    TeamRole.create!(team_id: teams(:mentor_cadre).id, role_id: Role::TECH_NINJA)
+    PositionRole.create!(position_id: positions(:mentor_manager).id, role_id: Role::ADMIN)
+
+    # A team manager with Event Management holds neither role.
+    sign_in_as(@manager)
+    patch person_membership_path(@target),
+          params: { person_membership_form: { position_ids: ["", *(PersonPosition.where(person_id: @target.id).pluck(:position_id) - [positions(:mentor_manager).id])] } }
+
+    assert_response :unprocessable_entity
+    assert PersonPosition.have_position?(@target.id, positions(:mentor_manager).id)
+
+    # An Admin holds Admin but not Tech Ninja.
+    sign_in_as(@admin)
+    patch person_membership_path(@target),
+          params: { person_membership_form: { team_ids: ["", *(PersonTeam.where(person_id: @target.id).pluck(:team_id) - [teams(:mentor_cadre).id])] } }
+
+    assert_response :unprocessable_entity
+    assert PersonTeam.have_team(teams(:mentor_cadre).id, @target.id)
+
+    # Holding the role lets the same removal through.
+    grant_role(@admin, Role::TECH_NINJA)
+    patch person_membership_path(@target),
+          params: { person_membership_form: { team_ids: ["", *(PersonTeam.where(person_id: @target.id).pluck(:team_id) - [teams(:mentor_cadre).id])] } }
+
+    assert_redirected_to person_path(@target)
+    assert_not PersonTeam.have_team(teams(:mentor_cadre).id, @target.id)
   end
 
   private
@@ -182,17 +260,6 @@ class Person::MembershipsControllerTest < ActionDispatch::IntegrationTest
         count_hours: true
       }.merge(attributes)
     )
-  end
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id: id)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id: role_id)
-    RoleManager.purge_person(person.id.to_s)
   end
 end
 

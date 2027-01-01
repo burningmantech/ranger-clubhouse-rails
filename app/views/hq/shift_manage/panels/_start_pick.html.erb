@@ -30,7 +30,7 @@
         <p class="mb-2">Other scheduled shifts starting soon:</p>
         <%= button_row do %>
           <% other_slots.each do |slot| %>
-            <%= button_link "Start #{slot.position_title} (#{desk.slot_clock_time_for(slot)})",
+            <%= button_link "Start #{slot.position_title} (#{desk.slot_clock_time(slot)})",
                             :secondary,
                             shift_start_path(position_id: slot.position_id, slot_id: slot.slot_id),
                             method: :post %>

@@ -52,7 +52,7 @@ class Communication::PersonBannersController < ApplicationController
   end
 
   def callsign_filter
-    params[:callsign].is_a?(String) ? params[:callsign].strip : ""
+    string_param(:callsign).to_s
   end
 
   # The years to offer in the filter, taken from the whole list rather than the

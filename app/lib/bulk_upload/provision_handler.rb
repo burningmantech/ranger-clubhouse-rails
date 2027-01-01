@@ -92,9 +92,8 @@ class BulkUpload::ProvisionHandler < BulkUpload::Handler
 
   # One query for what every line would land on top of.
   #
-  # Provision.find_available_type_for_person and .find_available_meals_for_person
-  # ask exactly this question, but one person at a time; a 300-callsign paste
-  # would run 300 of them for the preview and 300 more for the apply.
+  # Asked for every person at once: one query per person would run 300 for a
+  # 300-callsign paste's preview and 300 more for the apply.
   #
   # Ordered where upstream's keyBy takes whichever row the database happened to
   # return last. Two matching current provisions is a state that exists in the

@@ -28,6 +28,10 @@ module HqTimesheetConcern
   include TimesheetConcern
 
   included do
+    # Locked to the current year, deliberately ignoring params[:year], like
+    # Hq::SchedulingController.
+    self.current_year_only = true
+
     before_action :require_subject_can_use_timesheets
   end
 
@@ -58,13 +62,6 @@ module HqTimesheetConcern
   def timesheet_edit_missing_request_path(entry) = edit_hq_missing_request_path(@person, entry)
 
   def timesheet_missing_request_path(entry) = hq_missing_request_path(@person, entry)
-
-  # Locked to the current year, deliberately ignoring params[:year] — same
-  # override as Hq::SchedulingController. Overrides ApplicationController#setup_year.
-  def setup_year
-    @year = Current.year
-    @is_current_year = true
-  end
 
   # Mirror of the /me status gate (TimesheetDashboardConcern's authorize_status),
   # applied to the person at the window rather than to the operator.

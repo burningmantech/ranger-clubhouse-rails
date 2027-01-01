@@ -4,6 +4,7 @@ require "test_helper"
 
 class AssetManagement::RadioCheckoutControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
   include ActiveSupport::Testing::TimeHelpers
   include DomIdTestHelper
 
@@ -491,17 +492,6 @@ class AssetManagement::RadioCheckoutControllerTest < ActionDispatch::Integration
   end
 
   private
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id: id)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id: role_id)
-    RoleManager.purge_person(person.id.to_s)
-  end
 
   def create_radio(**attributes)
     Asset.create!(

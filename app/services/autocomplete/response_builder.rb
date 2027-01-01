@@ -15,8 +15,6 @@ module Autocomplete
         query:,
         mode:,
         empty_text:,
-        # banner text for the status-group disambiguation flow (nil when N/A)
-        banner: adapter_result[:banner],
         filters: adapter_result[:filters] || [],
         groups: adapter_result[:groups] || [],
         flat_item_ids: adapter_result[:flat_item_ids] || [],

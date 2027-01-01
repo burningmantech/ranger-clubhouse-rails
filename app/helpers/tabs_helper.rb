@@ -6,8 +6,8 @@
 module TabsHelper
   include ActionView::Helpers::CaptureHelper
 
-  def tab_navigation(id, active_tab = nil, options = {}, &block)
-    tabs = TabsComponent.new(self, id, active_tab, options)
+  def tab_navigation(id, active_tab = nil, &block)
+    tabs = TabsComponent.new(self, id, active_tab)
     # Ignore any content that is not rendered within a pane, yet building up the panes.
     capture(tabs, &block)
     tabs.build
@@ -17,25 +17,21 @@ module TabsHelper
     include ActionView::Helpers::TagHelper
     include ActionView::Context
 
-    attr_reader :panels, :active_tab, :tabs_id
-
     # daisyUI tab classes. An idle tab carries no class of its own.
     TABS_LIST = "tabs tabs-border"
     TAB_BASE = "tab"
     TAB_ACTIVE = "tab-active"
 
-    def initialize(view_context, tabs_id, active_tab, options = {})
+    def initialize(view_context, tabs_id, active_tab)
       @view_context = view_context
       @tabs_id = tabs_id
       @active_tab = active_tab
-      @remote = options[:remote]
       @panes = []
     end
 
     def build
       controller_data = {
         controller: "tabs",
-        tabs_toggle: "##{@tabs_id}",
         tabs_active_classes_value: TAB_ACTIVE
       }
 
@@ -44,21 +40,15 @@ module TabsHelper
       end
     end
 
-    def pane(title, target_id, options = {}, &block)
+    def pane(title, target_id, &block)
       @panes << {
         title:,
         target_id:,
         tab_id: "#{target_id}-tab",
         is_active: active_pane?(target_id),
-        href: options[:href],
         content: block_given? ? @view_context.capture(&block) : nil
       }
       nil
-    end
-
-    def initial_content(target_id, &block)
-      target = @panes.find { |pane| pane[:target_id] == target_id }
-      target[:content] = @view_context.capture(&block) if target
     end
 
     private
@@ -83,45 +73,21 @@ module TabsHelper
       safe_join(@panes.map { |panel| build_panel(panel) })
     end
 
+    # A button per daisyUI convention; tabs_controller finds its panel by data-tabs-panel.
     def build_tab_item(panel)
-      if panel[:href]
-        # Remote tab - use anchor for Turbo compatibility
-        content_tag(:a, panel[:title], tab_link_options(panel))
-      else
-        # Static tab - use button per DaisyUI convention
-        content_tag(:button, panel[:title], tab_button_options(panel))
-      end
-    end
-
-    def tab_base_options(panel)
-      {
-        id: panel[:tab_id],
-        class: tab_classes(panel[:is_active]),
-        role: "tab",
-        "aria-controls": panel[:target_id],
-        "aria-selected": panel[:is_active].to_s,
-        tabindex: panel[:is_active] ? "0" : "-1",
-        data: {
-          action: "click->tabs#show",
-          tabs_target: "##{panel[:target_id]}"
-        }
-      }
-    end
-
-    def tab_button_options(panel)
-      tab_base_options(panel).merge(type: "button")
-    end
-
-    def tab_link_options(panel)
-      options = tab_base_options(panel)
-      options[:href] = panel[:href]
-      options["data-remote-tab"] = true
-      options
+      content_tag(:button, panel[:title],
+                  id: panel[:tab_id],
+                  type: "button",
+                  class: tab_classes(panel[:is_active]),
+                  role: "tab",
+                  "aria-controls": panel[:target_id],
+                  "aria-selected": panel[:is_active].to_s,
+                  tabindex: panel[:is_active] ? "0" : "-1",
+                  data: { action: "click->tabs#show", tabs_panel: panel[:target_id] })
     end
 
     def build_panel(panel)
-      tag_type = panel[:href] ? "turbo-frame" : :div
-      content_tag(tag_type, panel[:content], panel_attributes(panel))
+      content_tag(:div, panel[:content], panel_attributes(panel))
     end
 
     def panel_attributes(panel)

@@ -13,7 +13,7 @@
     <%= ui_section "Pending and Rejected Requests" do %>
       Showing <%= pluralize @unapproved_requests.length, "request" %>
       <% @unapproved_requests.each do |entry| %>
-        <%= render partial: "common/missing_requests/entry", locals: { entry: } %>
+        <%= render partial: "common/missing_requests/entry", locals: { entry:, credits: missing_request_credits[entry.id] } %>
       <% end %>
     <% end %>
   <% end %>
@@ -22,7 +22,7 @@
     <%= ui_section "Approved Requests" do %>
       Showing <%= pluralize @approved_requests.length, "request" %>
       <% @approved_requests.each do |entry| %>
-        <%= render partial: "common/missing_requests/entry", locals: { entry: } %>
+        <%= render partial: "common/missing_requests/entry", locals: { entry:, credits: missing_request_credits[entry.id] } %>
       <% end %>
     <% end %>
   <% end %>

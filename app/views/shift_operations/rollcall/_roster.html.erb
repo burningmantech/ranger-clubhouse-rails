@@ -25,11 +25,8 @@
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-2">
-    <% rows.each do |row| %>
-      <%= render "shift_operations/rollcall/row",
-                 row: row, mode: mode, position_id: position_id,
-                 slot_id: slot_id, start_time: start_time %>
-    <% end %>
+    <%= render partial: "shift_operations/rollcall/row", collection: rows, as: :row,
+               locals: { mode:, position_id:, slot_id:, start_time: } %>
   </div>
 
   <%# Shown by the filter controller when nothing matches, so a mistyped

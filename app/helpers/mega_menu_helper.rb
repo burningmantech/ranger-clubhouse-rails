@@ -14,8 +14,8 @@
 #   @recent_paths       - recently visited paths, newest first (already filtered)
 #   @active_panel       - key of the panel to show
 #
-# mega_menu_offered? is the exception: it needs only @menu_context, which
-# every page has (ApplicationController#build_menu_items).
+# mega_menu_offered? is the exception: it needs only menu_context, which
+# every page can build (ApplicationController#menu_context).
 #
 # Documentation: docs/MENUS.md
 module MegaMenuHelper
@@ -27,7 +27,7 @@ module MegaMenuHelper
   def mega_menu_offered?
     return @mega_menu_offered if defined?(@mega_menu_offered)
 
-    @mega_menu_offered = MegaMenu.offered?(@menu_context)
+    @mega_menu_offered = MegaMenu.offered?(menu_context)
   end
 
   # Recently visited items, newest first

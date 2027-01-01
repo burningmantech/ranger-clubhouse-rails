@@ -4,6 +4,7 @@ require "test_helper"
 
 class Person::IntakeNotesControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
   include ActiveSupport::Testing::TimeHelpers
 
   NOT_AUTHORIZED = "Not authorized"
@@ -464,16 +465,5 @@ class Person::IntakeNotesControllerTest < ActionDispatch::IntegrationTest
     grant_role(holder, Role::MENTOR_INTERFACE_EVENT)
     Setting.find_or_initialize_by(name: Setting::EVENT_MANAGEMENT_ON_PLAYA_ENABLED).update!(value: "true")
     holder
-  end
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id: id)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id: role_id)
-    RoleManager.purge_person(person.id.to_s)
   end
 end

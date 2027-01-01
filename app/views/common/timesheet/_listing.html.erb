@@ -5,7 +5,7 @@
       <%= render layout: "common/entry_card_grid", locals: {
             title: entry.position.title,
             duration: entry.duration,
-            credits: entry.credits,
+            credits: timesheet_credits[entry.id],
             title_id: "entry-#{entry.id}-title",
             description: nil
           } do %>

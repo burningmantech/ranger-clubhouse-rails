@@ -51,7 +51,7 @@
             <%= t.cell do %>
               <% if document.person %>
                 <%# Same treatment as the callsign link on the summary page. %>
-                <%= callsign_link document.person %>
+                <%= person_display_link document.person, document.person.id %>
               <% else %>
                 <%= value_or_dash(nil) %>
               <% end %>

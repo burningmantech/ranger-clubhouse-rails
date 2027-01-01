@@ -52,24 +52,13 @@ class MealInfo
     type = determine_type(periods)
     meal_info = MEALS[type]
 
-    @is_banked = false
     if meal_info
       @title = meal_info[:title]
       @description = meal_info[:description].html_safe
-      @is_meal_pass = type == "all" || type == "event"
     else
       @title = "Unknown"
       @description = "Unknown meal type #{type}. This is a bug."
-      @is_meal_pass = false
     end
-  end
-
-  def banked?
-    @is_banked
-  end
-
-  def meal_pass?
-    @is_meal_pass
   end
 
   private

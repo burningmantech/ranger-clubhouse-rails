@@ -20,7 +20,7 @@ class Person::UnifiedFlaggingController < ApplicationController
   end
 
   def update_known_folks
-    if @person.update(known_folks_params)
+    if @person.update_fields(known_folks_params)
       redirect_to person_unified_flagging_path(@person), success: "Known Rangers/PNVs updated."
     else
       redirect_to person_unified_flagging_path(@person), error: "Unable to update Known Rangers/PNVs."

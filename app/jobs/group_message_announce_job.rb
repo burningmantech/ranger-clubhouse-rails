@@ -31,7 +31,9 @@ class GroupMessageAnnounceJob < ApplicationJob
   include ActiveJob::Continuable
 
   def perform(message_id, through_member_id = nil)
-    message = PersonMessage.includes(:sender_person, :sender_team, members: :person, reply_to: { members: :person }).find(message_id)
+    message = PersonMessage.includes(:sender_person, :sender_team, members: :person, reply_to: { members: :person }).find_by(id: message_id)
+    return unless message # deleted before its job ran: no one to tell
+
     from = message.sender_name
 
     step :members, start: 0 do |step|

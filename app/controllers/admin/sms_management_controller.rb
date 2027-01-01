@@ -12,8 +12,6 @@ class Admin::SmsManagementController < ApplicationController
 
   authorize_role [Role::TECH_NINJA], message: "Tech Ninja role required to manage SMS."
 
-  # The panels are frames inside a page that has already built the menus.
-  skip_before_action :build_menu_items, only: [:twilio, :messages, :update_incoming, :lookup]
   before_action :set_form, only: [:index, :messages]
   # The training server holds the same live credentials as the real one.
   before_action -> { prevent_if_ghd_server("Changing where Twilio sends incoming texts") }, only: :update_incoming
@@ -183,7 +181,7 @@ class Admin::SmsManagementController < ApplicationController
   # The newest texts the filters match, as Twilio lists them, newest first.
   def csv_rows(export)
     rows = export[:texts].map do |text|
-      [text.sent_at.in_time_zone.strftime(DateTimeHelper::CSV_TIME), helpers.rbs_direction_word(text.direction),
+      [csv_time(text.sent_at.in_time_zone), helpers.rbs_direction_word(text.direction),
        text.status, text.error_code, export[:people][text.number]&.callsign, csv_phone(text.number), text.body]
     end
     [CSV_HEADERS, *rows]

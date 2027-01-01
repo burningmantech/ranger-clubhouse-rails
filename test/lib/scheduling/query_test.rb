@@ -103,6 +103,19 @@ class Scheduling::QueryTest < ActiveSupport::TestCase
     assert_not entry_a3.is_overlapping, "slot_a3 should not overlap"
   end
 
+  # The person's sign-ups in their other positions are read once, not once per
+  # slot of the selected position: more slots cost no more queries.
+  test "position_id mode reads cross-position sign-ups once however many slots" do
+    create_slot(@position_a, hour: 8, duration: 2)
+    PersonSlot.create!(person: @person, slot: create_slot(@position_b, hour: 14, duration: 4))
+    count = -> { count_queries { Scheduling::Query.find_for_query(@person.id, @year, position_id: @position_a.id) } }
+
+    with_one_slot = count.call
+    [10, 12, 20].each { |hour| create_slot(@position_a, hour:, duration: 2) }
+
+    assert_equal with_one_slot, count.call
+  end
+
   test "position_id mode sets sign_ups count from signups in selected position" do
     slot_a = create_slot(@position_a, hour: 10, duration: 6)
     PersonSlot.create!(person: @person, slot: slot_a)
@@ -270,6 +283,10 @@ class Scheduling::QueryTest < ActiveSupport::TestCase
   # Regression: build_shift_info lives on Scheduling::Summaries; the unqualified
   # call here raised NoMethodError the first time a sign-up was within range.
   test "retrieve_starting_slots_for_person builds imminent and upcoming shift info" do
+    # Pinned mid-year: the query reads one year of shifts, and on the real
+    # clock "three hours from now" is next year late on December 31.
+    travel_to Time.zone.local(2026, 6, 15, 12, 0, 0)
+    Current.reset
     now = Current.time
     imminent_slot = Slot.create!(position: @position_a, begins: now + 10.minutes,
                                  ends: now + 6.hours, max: 10, active: true,
@@ -289,9 +306,23 @@ class Scheduling::QueryTest < ActiveSupport::TestCase
 
     assert result.upcoming.any? { |shift| shift.slot_id == upcoming_slot.id },
            "the later shift should be listed as upcoming"
+  ensure
+    travel_back
+    Current.reset
   end
 
   private
+
+  def count_queries(&)
+    count = 0
+    callback = lambda do |*, payload|
+      next if payload[:name].in?(%w[SCHEMA TRANSACTION]) || payload[:cached]
+
+      count += 1
+    end
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record", &)
+    count
+  end
 
   def create_slot(position, hour:, duration:)
     base = Time.zone.local(@year, 8, 25, hour, 0, 0)

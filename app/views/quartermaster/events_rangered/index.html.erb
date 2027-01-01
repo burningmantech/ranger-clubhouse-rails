@@ -109,7 +109,7 @@
       <%= ui_table full_width: true, striped: true, id: "events-rangered-roster" do |t| %>
         <%= t.header do %>
           <%= t.heading "Callsign" %>
-          <%= t.heading "Name" %>
+          <%= t.heading "Name" if @show_pii %>
           <%= t.heading "Status" %>
           <%= t.heading "Years", right: true %>
           <%= t.heading "First Year", right: true %>
@@ -126,7 +126,7 @@
               <%# The report returns value rows, not Person records, so
                   callsign_link cannot route from the object itself. %>
               <%= t.row_header linked ? callsign_link(row, person_path(row.id)) : row.callsign %>
-              <%= t.cell row.name %>
+              <%= t.cell row.name if @show_pii %>
               <%= t.cell row.status %>
               <%= t.cell row.years, right: true %>
               <%= t.cell row.first_year, right: true %>

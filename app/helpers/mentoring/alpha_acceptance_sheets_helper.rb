@@ -20,7 +20,7 @@ module Mentoring::AlphaAcceptanceSheetsHelper
   def alpha_acceptance_shift_options(slots)
     [UiComponents::FilterBarHelper::ALL_FILTER_OPTION,
      ["No mentor shift", AlphaAcceptanceSheets::NO_SHIFT]] +
-      slots.map { |slot| [alpha_acceptance_slot_label(slot), slot.id.to_s] }
+      slots.map { |slot| [strip_tags(alpha_acceptance_slot_label(slot)), slot.id.to_s] }
   end
 
   def alpha_acceptance_issues_options
@@ -39,11 +39,11 @@ module Mentoring::AlphaAcceptanceSheetsHelper
 
   # A shift's own label. slot.begins is already local wall-clock, so it is
   # formatted directly -- passing it through a timezone-aware formatter would
-  # shift the hour a mentor reads off the page.
+  # shift the hour a mentor reads off the page. The description is escaped:
+  # anyone who edits shifts writes it.
   def alpha_acceptance_slot_label(slot)
-    label = slot.begins.strftime(DateTimeHelper::MONTH_DAY_TIME)
-    label += "<br>#{slot.description}" if slot.description.present?
-    label.html_safe
+    safe_join([slot.begins.strftime(DateTimeHelper::MONTH_DAY_TIME), (tag.br if slot.description.present?),
+               slot.description.presence].compact)
   end
 
   # A training sign-up as the picker table lists it: when, then where.
@@ -63,6 +63,11 @@ module Mentoring::AlphaAcceptanceSheetsHelper
     return "None" if value == AlphaAcceptanceSheets::NO_SHIFT
 
     slot = slots.find { |candidate| candidate.id.to_s == value.to_s }
-    slot ? alpha_acceptance_slot_label(slot) : value
+    slot ? alpha_acceptance_chip_slot_label(slot) : value
+  end
+
+  # Plain text: the chip escapes its label once, so markup here would print.
+  def alpha_acceptance_chip_slot_label(slot)
+    [slot.begins.strftime(DateTimeHelper::MONTH_DAY_TIME), slot.description.presence].compact.join(" ")
   end
 end

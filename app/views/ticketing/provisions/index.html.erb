@@ -56,7 +56,7 @@
             <%= t.cell do %>
               <% if provision.person %>
                 <%# Same treatment as the callsign link on the access documents page. %>
-                <%= callsign_link provision.person %>
+                <%= person_display_link provision.person, provision.person.id %>
               <% else %>
                 <%= value_or_dash(nil) %>
               <% end %>

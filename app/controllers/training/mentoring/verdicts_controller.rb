@@ -47,7 +47,7 @@ class Training::Mentoring::VerdictsController < Training::Mentoring::BaseControl
       rows << [helpers.person_display_name(walk.person, walk.person_id),
                helpers.mentor_result_label(walk.status),
                helpers.person_display_name(walk.mentor, walk.mentor_id, blank: nil),
-               entry ? entry.on_duty.strftime(DateTimeHelper::CSV_TIME) : Training::MentoringHelper::SHIFT_DELETED,
+               entry ? csv_time(entry.on_duty) : Training::MentoringHelper::SHIFT_DELETED,
                entry ? helpers.hour_minute_format(entry.duration) : "",
                walk.notes.to_s]
     end

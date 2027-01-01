@@ -78,6 +78,29 @@ class BookmarksControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  # The page is public, so the body goes through the same sanitizer as every
+  # other saved document rather than being trusted as written.
+  test "a script in the document body is not rendered" do
+    create_document(association_key: "scripted", description: "Scripted",
+                    body: "#{BODY}<script>alert(1)</script><a href=\"javascript:alert(2)\">Bad</a>")
+
+    get bookmark_path("scripted")
+
+    assert_response :success
+    assert_select "a[href='https://example.com/']", text: "A place to go"
+    assert_no_match(/<script>alert|javascript:alert/, response.body)
+  end
+
+  test "the document keeps its in-page anchors and new-tab links" do
+    create_document(association_key: "anchored", description: "Anchored",
+                    body: %(<h2 id="camp">Camp</h2><a href="#camp">Up</a><a href="https://example.com/" target="_blank">Out</a>))
+
+    get bookmark_path("anchored")
+
+    assert_select "h2#camp", text: "Camp"
+    assert_select "a[href='https://example.com/'][target=_blank][rel='noopener noreferrer']", text: "Out"
+  end
+
   # -------------------------------------------------------------- document
 
   test "the refresh answers with the document in a frame and no page around it" do

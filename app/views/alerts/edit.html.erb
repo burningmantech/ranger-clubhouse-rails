@@ -120,7 +120,7 @@
   <% if person.sms_number.present? && !person.sms_verified? && !person.sms_stopped? %>
     <%= ui_callout_box :info, title: "Step 2: Verify Your Number" do %>
       <p class="mb-3">
-        We sent a 4-digit code to <strong><%= person.sms_number %></strong>. Enter it below.
+        We sent a 6-digit code to <strong><%= person.sms_number %></strong>. Enter it below.
       </p>
 
       <%= ui_form person, alerts_form_path, method: :patch do |f| %>
@@ -128,10 +128,10 @@
 
         <%= form_row do %>
           <%= f.text_field :verification_code,
-                           label: "Enter 4-Digit Verification Code",
+                           label: "Enter 6-Digit Verification Code",
                            inputmode: "numeric",
                            pattern: "[0-9]*",
-                           maxlength: 4,
+                           maxlength: 6,
                            autocomplete: "one-time-code",
                            placeholder: "Code",
                            width: "w-24",

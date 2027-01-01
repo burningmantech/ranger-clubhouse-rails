@@ -65,7 +65,7 @@ class ArtMentoring::PersonHistoryTest < ActiveSupport::TestCase
   end
 
   test "a walk follows its entry onto another ART's mentee position" do
-    sanctuary = Position.create!(id: Position::SANCTUARY, title: "Sanctuary Training", type: Position::TYPE_TRAINING,
+    sanctuary = Position.create!(id: 54, title: "Sanctuary Training", type: Position::TYPE_TRAINING,
                                  active: true, team: teams(:dirt_team), has_art_mentoring: true)
     Position.create!(id: Position::SANCTUARY_MENTEE, title: "Sanctuary Mentee", type: Position::TYPE_FRONTLINE,
                      active: true, team: teams(:dirt_team), is_art_mentee: true)

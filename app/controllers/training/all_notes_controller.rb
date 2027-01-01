@@ -82,7 +82,7 @@ class Training::AllNotesController < Training::BaseController
         rows << [trainee.callsign,
                  trainee.status,
                  trainee.standing,
-                 entry.slot.begins.strftime(DateTimeHelper::CSV_TIME),
+                 csv_time(entry.slot.begins),
                  entry.slot.timezone_abbr,
                  entry.slot.description,
                  entry.rank,

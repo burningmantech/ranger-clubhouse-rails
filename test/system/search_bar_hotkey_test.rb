@@ -6,6 +6,9 @@ class SearchBarHotkeyTest < ApplicationSystemTestCase
   include TimesheetAdminTestHelper
 
   setup do
+    # The vehicle and asset fixtures these tests search for are filed under 2026: run in that year.
+    travel_to Time.zone.local(2026, 7, 1, 12)
+    Current.reset
     @person = person(:active_ranger)
     ensure_role(Role::EVENT_MANAGEMENT, "Event Management")
     grant_role(@person, Role::EVENT_MANAGEMENT)

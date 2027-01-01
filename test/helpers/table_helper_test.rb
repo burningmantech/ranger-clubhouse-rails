@@ -346,35 +346,6 @@ class TableHelperTest < ActionView::TestCase
     assert_match(/requires a block/, error.message)
   end
 
-  test "rejects unknown positional arguments" do
-    error = assert_raises(ArgumentError) do
-      ui_table("oops") { |_| }
-    end
-    assert_match(/options hash/, error.message)
-  end
-
-  test "keeps legacy options hash and block-argument usage working for responsive tables" do
-    render inline: <<~ERB
-      <%= ui_table({ caption: "Legacy", striped: true, responsive: true }) do |t| %>
-        <%= t.header do |h| %>
-          <%= h.heading "Name" %>
-        <% end %>
-        <%= t.body do |b| %>
-          <%= b.row do |r| %>
-            <%= r.cell "Ada" %>
-          <% end %>
-        <% end %>
-      <% end %>
-    ERB
-
-    assert_select "table.responsive-table" do
-      assert_select "caption", text: "Legacy"
-      assert_select "tr.table-row-striped" do
-        assert_select "td[data-label=Name]", text: /Ada/
-      end
-    end
-  end
-
   test "detail_row_toggle left lines the label up with the column's text" do
     render inline: <<~ERB
       <%= ui_table do |b| %>

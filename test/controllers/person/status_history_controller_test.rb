@@ -4,6 +4,7 @@ require "test_helper"
 
 class Person::StatusHistoryControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
 
   setup do
     Rails.cache.clear
@@ -73,18 +74,5 @@ class Person::StatusHistoryControllerTest < ActionDispatch::IntegrationTest
     # With no card to open, the empty state carries the caveat: a gap may be the
     # whole reason nothing is listed.
     assert_select "body", text: /No status changes are recorded for this person\. The history may be inaccurate/
-  end
-
-  private
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id:)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id:)
-    RoleManager.purge_person(person.id.to_s)
   end
 end

@@ -243,6 +243,37 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
     assert_equal Timesheet::STATUS_VERIFIED, ended.reload.review_status
   end
 
+  test "last year's timesheet entries and pogs are not found" do
+    old_entry = create_timesheet!(review_status: Timesheet::STATUS_APPROVED,
+                                  on_duty: Time.zone.local(2025, 8, 28, 10), off_duty: Time.zone.local(2025, 8, 28, 16))
+    old_pog = PersonPog.create!(person_id: @subject.id, issued_by_id: @viewer.id, pog: PersonPog::POG_MEAL,
+                                created_at: Time.zone.local(2025, 8, 28, 12))
+
+    patch hq_shift_manage_unverify_timesheet_path(@subject, old_entry.id)
+
+    assert_equal "That timesheet entry no longer exists. Reload the page and try again.", flash[:error]
+    assert_equal Timesheet::STATUS_APPROVED, old_entry.reload.review_status
+
+    patch hq_shift_manage_update_pog_path(@subject, old_pog.id),
+          params: { pog_op: "cancel", person_pog: { notes: "Old" } }
+
+    assert_equal "That pog record no longer exists. Reload the page and try again.", flash[:error]
+    assert_equal PersonPog::STATUS_ISSUED, old_pog.reload.status
+  end
+
+  test "redirecting actions skip the HQ shell, which index loads" do
+    entry = create_timesheet!(review_status: Timesheet::STATUS_UNVERIFIED)
+
+    patch hq_shift_manage_verify_timesheet_path(@subject, entry.id)
+
+    assert_redirected_to hq_shift_manage_path(@subject, from: "review")
+    assert_nil session[:hq_warned_person_id]
+
+    get hq_shift_manage_path(@subject)
+
+    assert_equal @subject.id, session[:hq_warned_person_id]
+  end
+
   test "back-to-back shifts land on Radios & Gear and Meals & Showers before Start Shift" do
     Bmid.where(person_id: @subject.id).delete_all
     Provision.where(person_id: @subject.id).delete_all
@@ -1305,6 +1336,17 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
     assert_equal entry.id, pog.timesheet_id
   end
 
+  test "pog history names a deleted issuer instead of failing" do
+    missing_id = Person.maximum(:id) + 1000
+    PersonPog.new(person_id: @subject.id, issued_by_id: missing_id, pog: PersonPog::POG_MEAL,
+                  issued_at: 1.hour.ago, created_at: 1.hour.ago).save!(validate: false)
+
+    get hq_shift_manage_path(@subject, task: :pogs, form: "pogs")
+
+    assert_response :success
+    assert_select "#hq-stage", text: /by Deleted ##{missing_id}/
+  end
+
   test "cancelling a pog requires a reason and redirects to the pog history on success" do
     pog = PersonPog.create!(person_id: @subject.id, issued_by_id: @viewer.id,
                             pog: PersonPog::POG_MEAL)
@@ -1954,7 +1996,7 @@ class Hq::ShiftManageControllerTest < ActionDispatch::IntegrationTest
 
     group = AssetGroup.create!(type: Asset::TYPE_RADIO, title: "Ranger Radios", active: true)
     attachment = AssetAttachment.create!(id: (AssetAttachment.maximum(:id) || 0) + 1,
-                                         parent_type: AssetAttachment::PARENT_TYPE_RADIO,
+                                         parent_type: AssetAttachment::RADIO,
                                          description: "Speaker Mic")
     radio = Asset.create!(barcode: "1142", type: Asset::TYPE_RADIO, year: Current.year,
                           shift_only: true, description: "Motorola XPR", asset_group_id: group.id)

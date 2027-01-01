@@ -3,6 +3,10 @@
 class Me::PersonalVehiclesController < ApplicationController
   layout "me"
 
+  # The Vehicle Dashboard's own gate, which links here.
+  authorize_status Person::WORKING_STATUSES
+  before_action :require_eligible
+  before_action :require_pvr_eligible, only: [:new, :create]
   before_action :find_vehicle, only: [:edit, :update, :destroy]
 
   def new
@@ -54,6 +58,21 @@ class Me::PersonalVehiclesController < ApplicationController
       :vehicle_make,
       :vehicle_model,
       :vehicle_year])
+  end
+
+  def require_eligible
+    return if VehicleDashboard.new(current_user, Current.year).any_eligible?
+
+    redirect_to me_root_path, error: "You are not eligible to submit MVR Requests or PVRs."
+  end
+
+  # The dashboard offers a new request only to someone PVR-eligible who has
+  # signed the Personal Vehicle Agreement (_pvr_info); MVR eligibility alone passes require_eligible.
+  def require_pvr_eligible
+    dashboard = VehicleDashboard.new(current_user, Current.year)
+    return if dashboard.pvr_eligible? && dashboard.personal_vehicle_agreement_signed?
+
+    redirect_to me_vehicles_dashboard_path, error: "You are not eligible to submit a Personal Vehicle Request."
   end
 
   def find_vehicle

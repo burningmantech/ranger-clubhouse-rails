@@ -27,7 +27,7 @@
             depends on colour alone. %>
         <%= t.cell bmid_flag_icons(bmid), class: bmid_row_accent_class(bmid) %>
         <%= t.row_header do %>
-          <%= callsign_link bmid.person %>
+          <%= person_display_link bmid.person, bmid.person.id %>
         <% end %>
         <%# The editor is this page's own, so it takes the year with it and
             comes back to this row with the whole view still in place. %>

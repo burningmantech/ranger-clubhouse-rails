@@ -106,6 +106,13 @@ class Me::WorkHistoryControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  # A link with its query string cut off is a bad request, not an error page.
+  test "position_summary without its query answers 400" do
+    get me_work_history_position_summary_url
+
+    assert_response :bad_request
+  end
+
   test "position_summary displays position title and year on page" do
     position = positions(:ood_position)
 
@@ -191,6 +198,24 @@ class Me::WorkHistoryControllerTest < ActionDispatch::IntegrationTest
   test "entire_year renders breakdown page for valid year" do
     get me_work_history_entire_year_url(year: 2023)
     assert_response :success
+  end
+
+  # Timesheet#credits reads the year's credits once per row (a query per row under
+  # the test null_store): before the rows were priced together, 2023's entries
+  # cost one credit read each plus a warm-up.
+  test "entire_year prices its entries with one credit query" do
+    PositionCredit.create!(position: positions(:ood_position), description: "Day", credits_per_hour: 2,
+                           start_time: Time.zone.local(2023, 8, 1), end_time: Time.zone.local(2023, 9, 30))
+    entries = Timesheet.where(person: @person, position: positions(:ood_position)).to_a
+    expected = entries.select { |entry| entry.on_duty.year == 2023 }.sum(&:credits)
+    assert_operator expected, :>, 0
+
+    assert_queries_match(/FROM `position_credit`/, count: 1) do
+      get me_work_history_entire_year_url(year: 2023)
+    end
+
+    assert_response :success
+    assert_includes response.body, "%.2f" % expected
   end
 
   test "entire_year displays year in page title" do

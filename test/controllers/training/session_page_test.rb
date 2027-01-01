@@ -232,6 +232,38 @@ class Training::SessionPageTest < ActionDispatch::IntegrationTest
     assert_select ".signup-running-head th", count: 2
   end
 
+  # SEC-AUTHZ-2-03: a legal name needs View Personal Info and an email address
+  # View Email, on the print views and the roster's email list alike.
+  test "the print views and the email list keep to callsigns without the permissions" do
+    trainee = person(:prospective_ranger)
+    legal_name = "#{trainee.first_name} #{trainee.last_name}"
+    sign_up(trainee, @dirt_slot)
+    sign_in_as(@dirt_trainer)
+
+    get dirt_session_path
+    assert_select "[data-copy-to-clipboard-content-value]", count: 0
+    get dirt_session_path("signup-sheet")
+    assert_match trainee.callsign, response.body
+    assert_select ".signup-name", count: 0
+    assert_select "th", text: "Name", count: 0
+    get dirt_session_path("trainers-report")
+    assert_select ".report-callsign", text: trainee.callsign
+    assert_no_match legal_name, response.body
+    assert_no_match trainee.email, response.body
+
+    ensure_role(Role::VIEW_EMAIL, "View Email")
+    ensure_role(Role::VIEW_PII, "View Personal Info")
+    grant_role(@dirt_trainer, Role::VIEW_EMAIL)
+    grant_role(@dirt_trainer, Role::VIEW_PII)
+
+    get dirt_session_path
+    assert_select "[data-copy-to-clipboard-content-value=?]", trainee.email
+    get dirt_session_path("signup-sheet")
+    assert_select ".signup-name", text: legal_name
+    get dirt_session_path("trainers-report")
+    assert_select ".report-detail-row td", text: /#{legal_name} · #{Regexp.escape(trainee.email)}/
+  end
+
   test "an empty ART sign-up sheet still heads both its sections" do
     sign_in_as(@art_trainer)
 
@@ -310,10 +342,11 @@ class Training::SessionPageTest < ActionDispatch::IntegrationTest
     assert_select ".report-status", count: 1
     assert_select ".report-status", text: "inactive"
 
-    # The callout lists callsigns only; emails stay on the detail lines.
+    # The callout lists callsigns only; email is for a reader permitted to see
+    # it, and on the detail lines (tested below).
     assert_select ".report-callout", text: /InactiveRanger/
     assert_select ".report-callout", text: /@/, count: 0
-    assert_match "inactive@example.com", body
+    assert_no_match "inactive@example.com", body
 
     # Stat tiles agree with the bands.
     assert_select ".report-stat", text: "4/20 Signed Up"

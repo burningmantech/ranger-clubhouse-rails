@@ -40,6 +40,8 @@ class Quartermaster::AlphaShirtsController < ApplicationController
   private
 
   def load_report
+    @show_email = Current.can_view_email?
+    @show_pii = Current.can_view_pii?
     @people = Person.where(status: [Person::ALPHA, Person::PROSPECTIVE])
                     .includes(:tshirt_swag, :tshirt_secondary_swag, :long_sleeve_swag)
                     .order(:callsign)
@@ -77,15 +79,16 @@ class Quartermaster::AlphaShirtsController < ApplicationController
     end
   end
 
+  # Names need can_view_pii? and email can_view_email?: being a Quartermaster
+  # carries neither (ruled 2026-12-31), as on the page.
   def roster_rows
-    rows = [ROSTER_HEADER]
+    rows = [ROSTER_HEADER - [*(["First Name", "Last Name"] unless @show_pii), *("Email" unless @show_email)]]
 
     @people.each do |person|
       rows << [person.callsign,
                person.status,
-               person.desired_first_name,
-               person.last_name,
-               person.email,
+               *([person.desired_first_name, person.last_name] if @show_pii),
+               *([person.email] if @show_email),
                ShirtTotals.title_for(person, :tshirt_swag),
                ShirtTotals.title_for(person, :tshirt_secondary_swag),
                ShirtTotals.title_for(person, :long_sleeve_swag)]

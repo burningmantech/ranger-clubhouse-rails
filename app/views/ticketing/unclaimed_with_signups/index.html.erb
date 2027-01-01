@@ -57,7 +57,7 @@
       <%= t.header do %>
         <%= t.heading "Callsign" %>
         <%= t.heading "Status" %>
-        <%= t.heading "Email" %>
+        <%= t.heading "Email" if @show_email %>
         <%= t.heading "Type" %>
         <%= t.heading "RAD" %>
         <%= t.heading "Expires On" %>
@@ -70,10 +70,10 @@
           <%= t.row do %>
             <%= t.row_header do %>
               <%# Same treatment as the callsign link on the other ticketing pages. %>
-              <%= callsign_link row.person %>
+              <%= person_display_link row.person, row.person.id %>
             <% end %>
             <%= t.cell row.person.status %>
-            <%= t.cell email_link_or_dash(row.person.email) %>
+            <%= t.cell email_link_or_dash(row.person.email) if @show_email %>
             <%= t.cell document.type_label %>
             <%= t.cell document.display_ref %>
             <%= t.cell value_or_dash(document.expiry_date&.iso8601) %>

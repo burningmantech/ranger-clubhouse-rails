@@ -113,7 +113,7 @@ class HandleCheckerTest < ActiveSupport::TestCase
   end
 
   test "a handle of only punctuation never matches" do
-    check = checker(handle("!!!", HandleReservation::TYPE_UNCATEGORIZED, person_id: nil))
+    check = checker(handle("!!!", HandleReservation::RESERVATION_TYPE_UNCATEGORIZED, person_id: nil))
 
     assert_empty check.check("Hubcap", **only("substring"))
   end
@@ -378,7 +378,7 @@ class HandleCheckerTest < ActiveSupport::TestCase
 
   test "the handle pool excludes expired reservations" do
     expired = HandleReservation.create!(handle: "Expiredword",
-                                        reservation_type: HandleReservation::TYPE_UNCATEGORIZED,
+                                        reservation_type: HandleReservation::RESERVATION_TYPE_UNCATEGORIZED,
                                         expires_on: Current.today - 1.day)
 
     assert_not_includes HandleChecker.build_handles.map(&:name), expired.handle

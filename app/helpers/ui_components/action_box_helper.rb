@@ -47,17 +47,17 @@ module UiComponents
     #   ) %>
     #
     def action_box(title:, description:, url:, icon:, icon_type: :solid, button_label: "View", button_variant: :primary, options: {})
-      container_class = "#{ACTION_BOX_BASE} #{options.delete(:class)}".squish
-      container_options = options.merge(class: container_class)
-
       button_options = {
         icon: "arrow-right",
         icon_type: :solid,
         size: "sm",
-        class: "w-full justify-center mt-auto"
+        class: "w-full justify-center mt-auto",
+        data: options.delete(:button_data)
       }
 
-      button_options[:data] = options.delete(:button_data)
+      container_class = "#{ACTION_BOX_BASE} #{options.delete(:class)}".squish
+      container_options = options.merge(class: container_class)
+
       content_tag :div, container_options do
         # Content area (grows to fill space, pushing button to bottom)
         content_tag(:div, class: "flex-1 flex flex-col items-center justify-center mb-4") do

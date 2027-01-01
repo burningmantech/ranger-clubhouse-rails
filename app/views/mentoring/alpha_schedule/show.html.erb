@@ -72,7 +72,7 @@
         <% person = entry.person %>
         <%= t.row do %>
           <%= t.row_header do %>
-            <%= callsign_link person %>
+            <%= person_display_link person, person.id %>
             <%# Flags fold under the callsign rather than taking a column of
                 their own: they belong to the person, and the table has to fit
                 a laptop at HQ. %>

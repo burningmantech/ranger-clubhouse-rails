@@ -1,8 +1,20 @@
 # frozen_string_literal: true
 
 # Takes the personal detail out of a copy of the Clubhouse database, so a copy
-# can be handed to a developer or used for training without carrying anyone's
-# address, phone number, or password with it.
+# can be handed to a developer or used for training.
+#
+# What a redacted copy loses: every address, phone number and email address
+# (PERSON_DETAILS, the email rewrite, team and position addresses); every
+# password, so nobody signs in to a copy with the one they use on the real
+# Clubhouse; the notes and reasons written about people (BLANKED_COLUMNS,
+# trainee and mentor notes); the tables in EMPTIED_TABLES and every message;
+# every log row but the sign-up history, and where each of those was made
+# from; the names and addresses on tickets; every service credential.
+#
+# What it keeps, on purpose: callsigns, legal first and last names, gender
+# identity and pronouns (KEPT_COLUMNS), statuses, positions, schedules,
+# timesheets, awards and certifications, sign-in times, and the photos unless
+# super_redact. A redacted copy is still personal data.
 #
 # Run this against a copy. Run against the real database it would destroy it.
 class RedactDatabase
@@ -39,8 +51,43 @@ class RedactDatabase
     zip: "99999"
   }.freeze
 
-  # Everyone gets this password when the copy is redacted down to the bone.
+  # Everyone gets this password when the copy is redacted down to the bone. Any
+  # other copy gives everyone one nobody holds: only an account given its own
+  # afterwards (the training server's practice accounts) can sign in.
   SUPER_REDACT_PASSWORD = "abcdef"
+
+  # What was written about a person, emptied where the rows themselves stay.
+  BLANKED_COLUMNS = {
+    Bmid => { notes: "" },
+    HandleReservation => { reason: "" },
+    PersonAward => { notes: "" },
+    PersonCertification => { card_number: "", notes: "" },
+    PersonPhoto => { reject_message: nil, reject_reasons: nil },
+    PersonStatus => { reason: "" },
+    PersonSwag => { notes: "" },
+    Provision => { comments: "" },
+    Timesheet => { signin_force_reason: "" },
+    TimesheetLog => { message: nil },
+    TimesheetNote => { note: "" }
+  }.freeze
+
+  # Columns whose names look personal that every copy keeps, and why.
+  # test/lib/redact_database_test.rb fails on a new one that is neither
+  # redacted nor named here.
+  KEPT_COLUMNS = {
+    "action_logs.data" => "the sign-up history's shift and reason, written by the Clubhouse",
+    "action_logs.message" => "the sign-up history's shift and reason, written by the Clubhouse",
+    "asset.notes" => "about the equipment",
+    "asset_group.notes" => "about the equipment",
+    "person.callsign_pronounce" => "how a callsign is said",
+    "person.first_name" => "legal names stay (owner, 2026-12-31)",
+    "person.gender_custom" => "gender identity stays (owner, 2026-12-31)",
+    "person.gender_identity" => "gender identity stays (owner, 2026-12-31)",
+    "person.last_name" => "legal names stay (owner, 2026-12-31)",
+    "person.pronouns" => "pronouns stay (owner, 2026-12-31)",
+    "person.pronouns_custom" => "pronouns stay (owner, 2026-12-31)",
+    "person_on_site.reason" => "manual or automatic, nothing written"
+  }.freeze
 
   # Emptied outright: either no one needs them in a copy, or what they hold is
   # too personal to keep. Names that do not exist here are skipped.
@@ -145,10 +192,13 @@ class RedactDatabase
 
   class << self
     # @param super_redact [Boolean] also clear tickets, provisions, badges and
-    #   photos, and give everybody the same password
+    #   photos, and give everybody the same known password
     def execute(super_redact: false)
       redact_people(super_redact)
       redact_training_notes
+      blank_written_columns
+      redact_timesheet_log_data
+      redact_team_addresses
       empty_tables(super_redact)
       redact_documents(super_redact)
       empty_message_archives
@@ -184,7 +234,8 @@ class RedactDatabase
 
     def redact_people(super_redact)
       Person.update_all(PERSON_DETAILS)
-      Person.update_all(password: Person.new.tap { |p| p.password = SUPER_REDACT_PASSWORD }.password) if super_redact
+      password = super_redact ? SUPER_REDACT_PASSWORD : SecureRandom.base58(32)
+      Person.update_all(password: Person.new.tap { |p| p.password = password }.password)
 
       # An address no one can reach, and one that stays the same each time the
       # copy is rebuilt so a tester can guess it from the callsign. The name is
@@ -211,6 +262,28 @@ class RedactDatabase
       ActionLog.where.not(event: %w[person-slot-add person-slot-remove]).in_batches.delete_all
       # The rows that stay still say where each sign-up was made from.
       ActionLog.in_batches.update_all(ip: nil, user_agent: nil)
+    end
+
+    def blank_written_columns
+      BLANKED_COLUMNS.each { |model, values| model.in_batches.update_all(values) }
+    end
+
+    # Groundhog Day's cleanup and the Forced Shift Starts report read whether a
+    # sign-in was forced and past which blockers: codes, positions and slots,
+    # nothing anybody wrote. The rest of each row's data goes, the force reason
+    # with it.
+    def redact_timesheet_log_data
+      TimesheetLog.where("json_extract(data, '$.forced') is null").in_batches.update_all(data: nil)
+      TimesheetLog.where.not(data: nil).find_each do |log|
+        log.update_columns(data: log.data.slice("forced", "blockers"))
+      end
+    end
+
+    # A copy's mail must not reach a real team, so each address is one no one
+    # can reach that still reads as an address.
+    def redact_team_addresses
+      Team.where.not(email: [nil, ""]).update_all("email = concat('team-', id, '@nomail.none')")
+      Position.where.not(contact_email: [nil, ""]).update_all("contact_email = concat('position-', id, '@nomail.none')")
     end
 
     def empty_tables(super_redact)

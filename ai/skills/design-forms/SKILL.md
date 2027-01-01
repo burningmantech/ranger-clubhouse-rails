@@ -150,10 +150,6 @@ All fields support these common options:
 <%# Rich text editor (Lexxy <lexxy-editor>; no image uploads) %>
 <%= f.rich_text_area :message, label: "Message", required: true %>
 
-<%# JSON-powered autocomplete combobox %>
-<%= f.autocomplete_field :person_id, url: autocomplete_search_path,
-    mode: "person_manage", label: "Search Person" %>
-
 <%# Multi-callsign removable chips (<object>[callsigns][]; pass max: 1 for single sender) %>
 <%= f.callsign_chips_field :callsigns, url: suggest_callsigns_messages_path, label: "To" %>
 ```

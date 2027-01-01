@@ -6,6 +6,7 @@ require "test_helper"
 # (Ember source: app/services/session.js updateOnDuty / onduty_position).
 class CurrentTest < ActiveSupport::TestCase
   include ActiveSupport::Testing::TimeHelpers
+  include EnvTestHelper
 
   setup do
     travel_to Time.zone.local(2026, 8, 30, 12, 0, 0)
@@ -81,7 +82,73 @@ class CurrentTest < ActiveSupport::TestCase
     assert_nil Current.onduty_entry
   end
 
+  # A production-mode server is held like staging unless its label says exactly
+  # Production (or Training in Groundhog Day mode, which holds it instead): a
+  # lost or misspelled label fails closed. Development and test behave as before.
+  {
+    ["production", nil] => true,
+    ["production", "production"] => true,
+    ["production", "Prodution"] => true,
+    ["production", "Development"] => true,
+    ["production", "Staging"] => true,
+    ["production", "Training"] => true,
+    ["production", "Production"] => false,
+    ["development", nil] => false,
+    ["development", "Staging"] => true,
+    ["test", nil] => false
+  }.each do |(rails_env, label), held|
+    test "a #{rails_env} server labelled #{label.inspect} is #{"not " unless held}held like staging" do
+      with_rails_env(rails_env) do
+        with_env("RANGER_CLUBHOUSE_ENVIRONMENT" => label, "RANGER_CLUBHOUSE_GROUNDHOG_DAY_TIME" => nil) do
+          assert_equal held, Current.held_like_staging?
+          assert_equal held, Current.copy_of_real_accounts?
+        end
+      end
+    end
+  end
+
+  test "a production server labelled Training in Groundhog Day mode is a copy but not held like staging" do
+    with_rails_env("production") do
+      with_env("RANGER_CLUBHOUSE_ENVIRONMENT" => "Training",
+               "RANGER_CLUBHOUSE_GROUNDHOG_DAY_TIME" => "2025-08-28 12:00:00") do
+        assert_not Current.held_like_staging?
+        assert Current.copy_of_real_accounts?
+      end
+    end
+  end
+
+  test "an unlabelled production-mode server holds texts and refuses Salesforce and Moodle writes" do
+    with_rails_env("production") do
+      with_env("RANGER_CLUBHOUSE_ENVIRONMENT" => nil) do
+        assert Rbs.sms_held?
+        assert_not SmsManagement.incoming_changes_allowed?
+        assert_raises(SmsException) { SmsService.send(:refuse_on_staging!) }
+      end
+    end
+  end
+
+  test "a production server labelled Production sends" do
+    with_rails_env("production") do
+      with_env("RANGER_CLUBHOUSE_ENVIRONMENT" => "Production") do
+        Setting.find!(Setting::BROADCAST_SMS_SANDBOX).update!(value: "false")
+
+        assert_not Rbs.sms_held?
+        assert SmsManagement.incoming_changes_allowed?
+        assert_nil SmsService.send(:refuse_on_staging!)
+      end
+    end
+  end
+
   private
+
+  # Rails.env is process-wide, and the suite runs one test at a time.
+  def with_rails_env(name)
+    saved = Rails.env
+    Rails.env = name
+    yield
+  ensure
+    Rails.env = saved
+  end
 
   def create_position!(title, **attrs)
     Position.create!({ title: title, active: true, no_training_required: true }.merge(attrs))

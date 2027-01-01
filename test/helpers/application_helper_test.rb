@@ -185,6 +185,28 @@ class ApplicationHelperTest < ActionView::TestCase
     assert_includes result, "styled"
   end
 
+  test "a document's rich_text keeps in-page anchors and new-tab links, and gives each such link rel" do
+    result = rich_text(%(<h2 id="camp">Camp</h2><a href="#camp" style="color: red" onclick="steal()">Up</a>
+      <a href="https://example.com" target="_blank" rel="opener">Out</a><a href="javascript:steal()" target="_blank">Bad</a>
+      <script>steal()</script>), anchors: true)
+    kept = Nokogiri::HTML5.fragment(result)
+
+    assert_equal "camp", kept.at_css("h2")["id"]
+    assert_equal "#camp", kept.at_css("a[href='#camp']")["href"]
+    out = kept.at_css("a[href='https://example.com']")
+    assert_equal "_blank", out["target"]
+    assert_equal "noopener noreferrer", out["rel"]
+    assert_no_match(/script|onclick|javascript:|style=|opener"/, result)
+  end
+
+  # Messages render through rich_text too: a sender may not name an element of the reader's page.
+  test "rich_text keeps no id outside a document, and still guards a new-tab link" do
+    kept = Nokogiri::HTML5.fragment(rich_text(%(<p id="modal">Hi <a href="https://example.com" target="_blank">Out</a></p>)))
+
+    assert_nil kept.at_css("p")["id"]
+    assert_equal "noopener noreferrer", kept.at_css("a")["rel"]
+  end
+
   # Review finding 8: a class from the app's own utilities let a message cover
   # the reader's whole screen with a page of its own.
   test "rich_text keeps only the classes Lexxy writes" do

@@ -52,6 +52,19 @@ class BugReportsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # The Cadre Directory refuses an Alpha or Prospective, so the dialog does not send them there.
+  test "a feature request points only a reader the directory admits at it" do
+    sign_in_as(person(:prospective_ranger))
+
+    get new_bug_report_path(kind: "feature")
+
+    assert_response :success
+    assert_select "dialog#bug-report-dialog", text: /cadre that manages/ do
+      assert_select "a[href=?]", me_directory_path, count: 0
+      assert_select "a[href=?]", "mailto:#{EmailAddresses::TECH_CADRE}"
+    end
+  end
+
   test "an unknown kind asks the question again" do
     sign_in_as(@reporter)
 

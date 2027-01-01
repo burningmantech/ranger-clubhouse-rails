@@ -29,10 +29,14 @@ class Mentoring::AlphaStatusController < ApplicationController
 
   layout "mentoring"
 
+  # Pinned, not read from params. The roster IS year-based, but the page offers
+  # no year selector, so honouring a stray ?year= would clip every row's ranks
+  # and notes to a year the reader never chose.
+  self.current_year_only = true
   before_action :setup_year
 
   # Upstream Gate isMentor.
-  authorize_role [Role::ADMIN, Role::MENTOR_INTERFACE, Role::MENTOR_INTERFACE_EVENT],
+  authorize_role Role::MENTORING_ROLES,
                  message: "Admin or Mentor role required to view Alpha status."
 
   def index
@@ -50,13 +54,6 @@ class Mentoring::AlphaStatusController < ApplicationController
   end
 
   private
-
-  # Pinned, not read from params. The roster IS year-based, but the page offers
-  # no year selector, so honouring a stray ?year= would clip every row's ranks
-  # and notes to a year the reader never chose.
-  def setup_year
-    @year = Current.year
-  end
 
   # Memoized because #index reads it twice -- once through the concern, which
   # filters it, and once directly for the unfiltered figures.

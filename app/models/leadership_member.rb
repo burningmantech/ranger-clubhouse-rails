@@ -10,6 +10,11 @@ class LeadershipMember < ApplicationRecord
   # first day of the oldest season the leadership spreadsheet covers.
   TENURE_FALLBACK_START = Date.new(2015, 11, 1)
 
+  # A year's event cycle runs November 1 of the year before through October 31.
+  def self.cycle_start(year) = Date.new(year - 1, 11, 1)
+
+  def self.cycle_end(year) = Date.new(year, 10, 31)
+
   ROLE_MEMBER = "member"
   ROLE_OPS_REP = "ops-rep"
   ROLE_EMERITUS = "emeritus"
@@ -96,7 +101,7 @@ class LeadershipMember < ApplicationRecord
   def former? = end_date.present?
 
   def left_mid_season?
-    end_date.present? && year.is_a?(Integer) && end_date < Date.new(year, 10, 31)
+    end_date.present? && year.is_a?(Integer) && end_date < self.class.cycle_end(year)
   end
 
   def role_label = former? ? FORMER_MEMBER : ROLE_LABELS.fetch(role, role)
@@ -106,7 +111,7 @@ class LeadershipMember < ApplicationRecord
   # `days`, never displayed.
   def shown_end_date
     finish = end_date || Current.today.to_date
-    year.is_a?(Integer) ? [finish, Date.new(year, 10, 31)].min : finish
+    year.is_a?(Integer) ? [finish, self.class.cycle_end(year)].min : finish
   end
 
   def days
@@ -185,7 +190,7 @@ class LeadershipMember < ApplicationRecord
 
   def start_date_not_after_cycle_end
     return if start_date.blank? || !year.is_a?(Integer) || errors.include?(:start_date) || errors.include?(:year)
-    return unless start_date > Date.new(year, 10, 31)
+    return unless start_date > self.class.cycle_end(year)
 
     errors.add(:start_date,
                "The event cycle start must be on or before October 31, #{year}, the last day of the #{year} event cycle.")

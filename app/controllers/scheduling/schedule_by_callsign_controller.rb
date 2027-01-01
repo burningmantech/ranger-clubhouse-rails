@@ -6,6 +6,7 @@
 # onto one page as accordions.
 class Scheduling::ScheduleByCallsignController < ApplicationController
   include CsvExportConcern
+  include CallsignStatusFilterConcern
 
   layout "scheduling"
 
@@ -94,67 +95,10 @@ class Scheduling::ScheduleByCallsignController < ApplicationController
     true
   end
 
-  # Only the filters actually narrowing the roster, so the chips and the
-  # clear-all link agree about what is applied. The CSV is deliberately not in
-  # that list: it exports the whole roster, which is what its button says.
-  #
-  # The status is checked against the statuses the roster actually holds, the
-  # way the Shift Lead Report checks every one of its filters. The select is
-  # built from those same statuses, so an unrecognised one -- a stale bookmark,
-  # a typo, `?status[]=x` -- would otherwise draw a chip claiming to narrow the
-  # roster to no one while the select beside it still read "All".
-  #
-  # The callsign has no such vocabulary to check against, so it is demanded as
-  # a String: `?callsign[]=x` hands back an Array, which is neither blank nor
-  # the sentinel and would survive into a chip reading `Callsign: ["x"]`.
-  # No argument: the vocabulary is derived in here, off the roster, the way the
-  # Shift Lead Report derives every one of its filters. Taking the allowed set
-  # as a parameter meant the caller had to build @status_counts first and pass
-  # the right one of the two count hashes -- passing @matching_status_counts
-  # would silently reset a valid status to "all" whenever the callsign filter
-  # had narrowed that status away, with the chip and the select agreeing on the
-  # wrong answer.
-  def filter_params
-    UiComponents::FilterBarHelper.active_filters(
-      callsign: string_param(:callsign),
-      # string_param first, so the status is trimmed and type-checked before the
-      # lookup -- known_filter compares with include?, and " active " matches
-      # nothing, which would silently drop a filter the reader can see they set.
-      status: UiComponents::FilterBarHelper.known_filter(string_param(:status),
-                                                         status_counts.keys)
-    )
-  end
-
-  # Memoized: the roster is counted by status for the select's ordering, and
-  # again through filter_params for the vocabulary it validates against.
-  def status_counts
-    @status_counts ||= count_by_status(@report)
-  end
-
-  def string_param(key)
-    value = params[key]
-    value.is_a?(String) ? value.strip.presence : nil
-  end
-
-  def count_by_status(people)
-    people.group_by(&:person_status).transform_values(&:size)
-  end
-
-  # Filtered in Ruby: the roster is already loaded in full to total it, and a
-  # second trip to the database could only disagree with the totals on screen.
-  #
-  # Filters arrive as an argument rather than off the ivar so the caller can ask
-  # for a partial set -- the status counts need the roster narrowed by
-  # everything except status.
-  def filtered_people(people, filters)
-    callsign = filters[:callsign]&.downcase
-    status = filters[:status]
-
-    people.select do |row|
-      (callsign.nil? || row.callsign.downcase.include?(callsign)) &&
-        (status.nil? || row.person_status == status)
-    end
-  end
+  # CallsignStatusFilterConcern reads the status vocabulary off this. The CSV
+  # is deliberately not filtered: it exports the whole roster, which is what
+  # its button says.
+  def filter_roster = @report
 
   # The roster's own columns. Upstream has no export at all; this one carries
   # what the roster shows so a reader can sort by hours, which the page does not.

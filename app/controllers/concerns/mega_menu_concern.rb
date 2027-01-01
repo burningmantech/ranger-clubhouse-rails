@@ -17,7 +17,7 @@ module MegaMenuConcern
   end
 
   def build_mega_menu
-    @mega_categories = MegaMenu.categories(@menu_context)
+    @mega_categories = MegaMenu.categories(menu_context)
     @mega_items = MegaMenu.linkable_items(@mega_categories)
     # Starrable categories by favorite key. Built from the visible categories,
     # so category gates apply.

@@ -5,6 +5,7 @@ require "test_helper"
 # rubocop:disable Metrics/ClassLength
 class Person::TrainingControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
   include ActiveSupport::Testing::TimeHelpers
 
   setup do
@@ -103,9 +104,28 @@ class Person::TrainingControllerTest < ActionDispatch::IntegrationTest
           params: { online_course_id: wrong_course.id }
 
     assert_redirected_to person_training_path(@target, year: Current.year)
-    assert_match(/does not match the training position/i, flash[:error])
+    assert_match(/not an active training course/i, flash[:error])
     poc = PersonOnlineCourse.find_for_person_year(@target.id, Current.year, Position::TRAINING)
     assert_equal original_id, poc.online_course_id
+  end
+
+  test "another year's course is rejected, and a past year cannot be changed" do
+    grant_role(@trainer, Role::TRAINING_INTERFACE)
+    sign_in_as(@trainer)
+    original_id = person_online_course(:active_ranger_training_2026).online_course_id
+
+    patch person_training_online_course_path(@target, year: Current.year),
+          params: { online_course_id: online_course(:training_all_2025).id }
+    assert_match(/not an active training course/i, flash[:error])
+    poc = PersonOnlineCourse.find_for_person_year(@target.id, Current.year, Position::TRAINING)
+    assert_equal original_id, poc.online_course_id
+
+    past = PersonOnlineCourse.find_for_person_year(@target.id, @past_year, Position::TRAINING)
+    patch person_training_online_course_path(@target, year: @past_year),
+          params: { online_course_id: online_course(:training_all_2025).id }
+    assert_redirected_to person_training_path(@target, year: @past_year)
+    assert_match(/only be performed for the current year/i, flash[:error])
+    assert_equal past&.online_course_id, PersonOnlineCourse.find_for_person_year(@target.id, @past_year, Position::TRAINING)&.online_course_id
   end
 
   test "an admin without trainer or tech ninja cannot switch the course" do
@@ -194,6 +214,40 @@ class Person::TrainingControllerTest < ActionDispatch::IntegrationTest
     assert_match(/not set up or linked/i, flash[:error])
   end
 
+  test "a trainer may not reset or sync a Tech Ninja's online course account" do
+    @target.update!(lms_id: 8_675_309)
+    grant_role(@target, Role::TECH_NINJA)
+    grant_role(@trainer, Role::TRAINING_INTERFACE)
+    sign_in_as(@trainer)
+
+    # The stub fails the test loudly (a maintenance flash) if the gate lets a call through.
+    stub_moodle_request_web_service(Moodle::DownForMaintenanceError) do
+      post person_training_reset_password_path(@target, year: Current.year)
+      assert_match(/Only an Admin may change/, flash[:error])
+
+      post person_training_sync_path(@target, year: Current.year)
+      assert_match(/Only an Admin may change/, flash[:error])
+    end
+  end
+
+  test "the sync and password buttons are offered only where they are not refused" do
+    setup_training_position
+    grant_role(@trainer, Role::TRAINING_INTERFACE)
+    sign_in_as(@trainer)
+
+    get person_training_path(@target, year: Current.year)
+    assert_response :success
+    assert_includes response.body, "Sync Account Info with Clubhouse"
+    assert_includes response.body, "Generate New Moodle Password"
+
+    grant_role(@target, Role::TECH_NINJA)
+    get person_training_path(@target, year: Current.year)
+    assert_response :success
+    assert_includes response.body, "Online Course Account Info"
+    assert_not_includes response.body, "Sync Account Info with Clubhouse"
+    assert_not_includes response.body, "Generate New Moodle Password"
+  end
+
   test "a Moodle outage surfaces an error flash" do
     @target.update!(lms_id: 8_675_309)
     grant_role(@trainer, Role::TRAINING_INTERFACE)
@@ -221,17 +275,6 @@ class Person::TrainingControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id: id)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id: role_id)
-    RoleManager.purge_person(person.id.to_s)
-  end
 
   # PersonEventInfo falls back to Position.find(Position::TRAINING) when the person
   # has no training positions, so the row must exist for the index to render.

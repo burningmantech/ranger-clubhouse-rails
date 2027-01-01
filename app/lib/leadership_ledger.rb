@@ -235,7 +235,7 @@ module LeadershipLedger
             team_name: row.team_name,
             role: row.role,
             join_date: row.join_date,
-            start_date: Date.new(year - 1, 11, 1),
+            start_date: LeadershipMember.cycle_start(year),
             end_date: nil,
             year_round_contributor: false,
             notes: row.notes
@@ -272,7 +272,7 @@ module LeadershipLedger
     def year_cycle(year)
       return nil unless year.is_a?(Integer) && year.between?(LeadershipMember::FIRST_YEAR, LeadershipMember.current_season)
 
-      cycle_start = Date.new(year - 1, 11, 1)
+      cycle_start = LeadershipMember.cycle_start(year)
       cycle_end = (EventDate.first_monday_of_september(year) - 8.days).to_date
       [cycle_start, cycle_end]
     end

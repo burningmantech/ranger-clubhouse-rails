@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 
 module BasicCacheHelper
-  SITE_SETTING_PREFIX = "setting-"
-
   def self.included(base)
     base.send :include, CommonMethods
     base.send :extend, CommonMethods

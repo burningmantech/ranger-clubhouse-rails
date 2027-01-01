@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 class Survey < ApplicationRecord
   self.table_name = "survey"
   self.inheritance_column = nil # Disable STI
@@ -15,12 +17,12 @@ class Survey < ApplicationRecord
     end
   end
 
-  # Represents a training or mentoring session
+  # Represents a training or mentoring session: the slot a survey is owed for
   class SurveySession
-    attr_reader :id, :type, :begins, :timezone, :description, :position_id, :position_title, :mentoring
+    attr_reader :slot_id, :type, :begins, :timezone, :description, :position_id, :position_title, :mentoring
 
-    def initialize(id:, type:, begins:, description:, position_id:, position_title:, mentoring: nil, timezone: nil)
-      @id = id
+    def initialize(slot_id:, type:, begins:, description:, position_id:, position_title:, mentoring: nil, timezone: nil)
+      @slot_id = slot_id
       @type = type
       @begins = begins
       @description = description
@@ -408,7 +410,7 @@ class Survey < ApplicationRecord
   end
 
   def self.find_all
-    order(:year)
+    order(:year, :id)
   end
 
   def self.find_for_type_position_year(type, position_id, year)
@@ -423,7 +425,7 @@ class Survey < ApplicationRecord
     include_slots = query[:include_slots] || false
     type = query[:type]
 
-    scope = includes(:position, :survey_groups).order(:year)
+    scope = includes(:position, :survey_groups).order(:year, :id)
     scope = scope.where(year: year) if year
     scope = scope.where(position_id: position_id) if position_id
     scope = scope.where(type: type) if type
@@ -486,42 +488,7 @@ class Survey < ApplicationRecord
     # SELECT-level EXISTS is idiomatic for computed columns in ActiveRecord
     Slot.select("slot.id, slot.begins, slot.ends, slot.timezone, slot.description, slot.signed_up, EXISTS (SELECT 1 FROM survey_answer WHERE slot_id=slot.id LIMIT 1) AS has_responses")
         .where(begins_year: year, position_id: position_id)
-        .order(:begins)
-  end
-
-  def self.retrieve_all_for_trainer(person_id)
-    where(id: SurveyAnswer.where(trainer_id: person_id).select(:survey_id))
-      .includes(:position)
-      .map do |s|
-      {
-        id: s.id,
-        year: s.year,
-        type: s.type,
-        position_id: s.position_id,
-        position_title: s.position&.title,
-        title: s.title
-      }
-    end
-      .sort_by { |s| s[:year] }
-      .group_by { |s| s[:year] }
-  end
-
-  def self.find_all_for_trainer_year(person_id, year, type = nil)
-    scope = where(id: SurveyAnswer.where(trainer_id: person_id).select(:survey_id))
-              .includes(:position)
-              .where(year: year)
-
-    scope = if type.present?
-              scope.where(type: type)
-            else
-              scope.where.not(type: ALPHA)
-            end
-
-    scope
-  end
-
-  def self.has_trainer_survey_for_position?(position_id)
-    where(type: TRAINER, year: Current.year, position_id: position_id).exists?
+        .order(:begins, :id)
   end
 
   def self.retrieve_unanswered_for_person_year(person_id, year, status)

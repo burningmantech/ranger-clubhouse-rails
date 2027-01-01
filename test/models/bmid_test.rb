@@ -204,4 +204,19 @@ class BmidTest < ActiveSupport::TestCase
     refute Bmid.find_for_person_ids(YEAR, [holder.id]).first.has_signups,
            "last year's sign-up is not this year's"
   end
+
+  # TR-MODELS-07: two admins open the same missing badge; the other one saves first.
+  test "saving a synthesized badge another admin created first fails with a message instead of raising" do
+    person_id = person(:active_ranger).id
+    Bmid.where(person_id:, year: YEAR).delete_all
+    badge = Bmid.find_for_person_manage(person_id, YEAR)
+    assert badge.new_record?
+    Bmid.create!(person_id:, year: YEAR)
+
+    badge.notes = "Mine"
+
+    assert_not badge.save
+    assert_equal [Bmid::DUPLICATE_BADGE], badge.errors[:base]
+    assert_equal 1, Bmid.where(person_id:, year: YEAR).count
+  end
 end

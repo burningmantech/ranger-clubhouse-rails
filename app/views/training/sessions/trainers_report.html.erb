@@ -5,6 +5,10 @@
 <% doc_label = "#{@training.title} · Trainer's Report" %>
 <% signed_up = @trainee_bands.sum { |_label, trainees| trainees.size } %>
 <% tile_labels = { "Prospectives" => "Prospective" } %>
+<%# Legal names and email each need their permission (SEC-AUTHZ-2-03); a
+    trainer without them gets the report by callsign. %>
+<% show_pii = Current.can_view_pii? %>
+<% show_email = Current.can_view_email? %>
 
 <%# The report's footer ("doc label — session title" bottom-left, "Page N of
     M" bottom-right) rides a NAMED @page rule emitted into the print layout's
@@ -65,7 +69,7 @@
       <div class="report-trainers">
         <b><%= group.position_title %> (<%= group.trainers.size %>):</b>
         <% if group.trainers.any? %>
-          <%= group.trainers.map { |trainer| "#{trainer.person.callsign} (#{trainer.person.first_name} #{trainer.person.last_name})" }.join(" · ") %>
+          <%= group.trainers.map { |trainer| show_pii ? "#{trainer.person.callsign} (#{trainer.person.first_name} #{trainer.person.last_name})" : trainer.person.callsign }.join(" · ") %>
         <% else %>
           <span class="italic">No trainers signed up.</span>
         <% end %>
@@ -138,15 +142,14 @@
         </tr>
         <tr class="report-detail-row">
           <td colspan="3">
-            <%= trainee.person.first_name %> <%= trainee.person.last_name %> · <%= trainee.person.email %>
-            <% if trainee.fkas.any? %>
-              · <span class="report-fka">fka <%= trainee.fkas.join(", ") %></span>
-            <% end %>
             <%# No status chip when the band label already states it (no
                 PROSPECTIVE chips inside Prospectives, no AUDITOR in Auditors). %>
-            <% unless trainee.is_active || band_label.downcase.include?(trainee.status.downcase) %>
-              · <span class="report-status"><%= trainee.status %></span>
-            <% end %>
+            <%= safe_join([
+                  ("#{trainee.person.first_name} #{trainee.person.last_name}" if show_pii),
+                  (trainee.person.email.presence if show_email),
+                  (tag.span("fka #{trainee.fkas.join(", ")}", class: "report-fka") if trainee.fkas.any?),
+                  (tag.span(trainee.status, class: "report-status") unless trainee.is_active || band_label.downcase.include?(trainee.status.downcase))
+                ].compact, " · ") %>
           </td>
         </tr>
         </tbody>

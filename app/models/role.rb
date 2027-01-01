@@ -69,7 +69,17 @@ class Role < ApplicationRecord
   # grant it back. They may be renamed, never removed.
   PROTECTED = [ADMIN, TECH_NINJA].freeze
 
-  POSITION_MASK = 0x0fff
+  # Role lists shared by a page gate and the menu that links to it, named once
+  # so the two cannot drift.
+  # Every Mentoring controller's authorize_role, and the Mentoring menu.
+  MENTORING_ROLES = [ADMIN, MENTOR_INTERFACE, MENTOR_INTERFACE_EVENT].freeze
+  # The asset pages' :read_assets ability (RoleGate lets Admin in by itself;
+  # the Asset Management menu adds ADMIN).
+  ASSET_READ_ROLES = [EDIT_ASSETS, EVENT_MANAGEMENT].freeze
+  # Person::AgreementsController's :view_agreements ability (Admin implicit),
+  # and the person pages' links to it.
+  AGREEMENT_VIEW_ROLES = [EVENT_MANAGEMENT].freeze
+
   ROLE_BASE_MASK = 0x7f000000
   ART_TRAINER_BASE = 0x1000000
   SURVEY_MANAGEMENT_BASE = 0x2000000
@@ -305,11 +315,6 @@ class Role < ApplicationRecord
   # May this permission be deleted? The two that confer admin access may not.
   def protected_role?
     PROTECTED.include?(id)
-  end
-
-  def art_position_title
-    return nil if (id & ROLE_BASE_MASK) == 0
-    Position.where(id: id & ~ROLE_BASE_MASK).pick(:title)
   end
 
   # What a composed permission is called inside its ART's own card: its type

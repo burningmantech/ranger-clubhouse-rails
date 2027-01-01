@@ -6,11 +6,17 @@ class Infrastructure::AwsSnsControllerTest < ActionDispatch::IntegrationTest
   include ActiveSupport::Testing::TimeHelpers
   include EmailSuppressionTestHelper
   include RbsTestHelper
+  include CacheTestHelper
 
   TOPIC = "arn:aws:sns:us-west-2:123456789012:clubhouse-ses"
   # An id the way SES writes them.
   SES_ID = "0100018f2b6c1a2e-1c7d9a3f-6b2e-4f0a-9a1b-2c3d4e5f6a7b-000000"
   CERT_URL = "https://sns.us-west-2.amazonaws.com/SimpleNotificationService-abc123.pem"
+
+  # A cache that cannot be reached: it reads nothing and refuses every write.
+  class UnreachableStore < ActiveSupport::Cache::NullStore
+    def write_entry(*, **) = false
+  end
 
   # One key pair for the whole file. Generating RSA keys is slow enough that
   # doing it per test is noticeable.
@@ -480,6 +486,69 @@ class Infrastructure::AwsSnsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, ErrorLog.where(error_type: "sns-topic-not-configured").count
   end
 
+  test "a signed message older than SNS would still deliver is refused as a replay" do
+    envelope = travel_to(61.minutes.ago) { notification_envelope(bounce_event("Permanent")) }
+
+    post_json(envelope)
+
+    assert_response :forbidden
+    assert_not EmailSuppression.suppressed?(@person.email)
+
+    # Noted, so a clock gone astray does not drop every real report unseen.
+    refusal = ErrorLog.find_by!(error_type: "sns-stale")
+    assert_equal envelope["MessageId"], refusal.data["message_id"]
+    assert_equal envelope["Timestamp"], refusal.data["timestamp"]
+    assert_not_includes refusal.data.to_json, envelope["Signature"]
+  end
+
+  test "a message signed with version 2 is accepted" do
+    envelope = notification_envelope(bounce_event("Permanent"))
+    envelope["SignatureVersion"] = "2"
+    envelope["Signature"] = sign(envelope, SnsMessage::SIGNED_KEYS["Notification"], OpenSSL::Digest::SHA256)
+
+    post_json(envelope)
+
+    assert_response :success
+    assert EmailSuppression.suppressed?(@person.email)
+  end
+
+  # The cache is a null store in tests, so the limit counts only in a real one.
+  test "refused posts are noted at most once a minute for each kind" do
+    with_cache_store do
+      3.times { post_event(bounce_event("Permanent"), topic: "arn:aws:sns:us-west-2:999999999999:not-ours") }
+      travel 61.seconds
+      post_event(bounce_event("Permanent"), topic: "arn:aws:sns:us-west-2:999999999999:not-ours")
+    end
+
+    assert_response :forbidden
+    assert_equal 2, ErrorLog.where(error_type: "sns-wrong-topic").count
+  end
+
+  # The Redis store answers the same way when Redis is down.
+  test "refused posts are still noted when the cache cannot be written" do
+    with_cache_store(UnreachableStore.new) do
+      2.times { post_event(bounce_event("Permanent"), topic: "arn:aws:sns:us-west-2:999999999999:not-ours") }
+    end
+
+    assert_equal 2, ErrorLog.where(error_type: "sns-wrong-topic").count
+  end
+
+  test "a flood of posts is refused past a thousand a minute, and a real report gets through after" do
+    with_cache_store do
+      1_000.times { post infrastructure_aws_sns_url, params: "not json", headers: { "CONTENT_TYPE" => "application/json" } }
+      assert_response :bad_request
+
+      post_event(bounce_event("Permanent"))
+      assert_response :too_many_requests
+      assert_not EmailSuppression.suppressed?(@person.email)
+
+      travel 61.seconds
+      post_event(bounce_event("Permanent"))
+      assert_response :success
+      assert EmailSuppression.suppressed?(@person.email)
+    end
+  end
+
   # Anyone can serve a file from a bucket's amazonaws.com address.
   test "only the SNS host may serve a certificate or a confirmation" do
     assert_match SnsMessage::AWS_HOST, "sns.us-west-2.amazonaws.com"
@@ -625,9 +694,9 @@ class Infrastructure::AwsSnsControllerTest < ActionDispatch::IntegrationTest
 
   # Sign a message the way SNS does: the covered fields, in order, each as
   # "key\nvalue\n".
-  def sign(envelope, keys)
+  def sign(envelope, keys, digest = OpenSSL::Digest::SHA1)
     canonical = keys.filter_map { |key| "#{key}\n#{envelope[key]}\n" if envelope.key?(key) }.join
-    [KEY.sign(OpenSSL::Digest::SHA1.new, canonical)].pack("m0")
+    [KEY.sign(digest.new, canonical)].pack("m0")
   end
 
   # Stand in for the two things this endpoint fetches -- the signing

@@ -12,7 +12,9 @@
 default: &default
   adapter: mysql2
   encoding: utf8mb4
-  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  # One connection per Puma thread (config/puma.rb, same default) plus 4 for Action Cable's worker pool, whose
+  # socket opens and periodic timers run in the same process on the primary pool.
+  pool: <%= ENV.fetch("RAILS_MAX_THREADS", 8).to_i + 4 %>
   username: rangers
   password: donothing
   host: 127.0.0.1
@@ -72,11 +74,14 @@ production:
     ssl: true
     ssl_mode: :required
     variables: { time_zone: "America/Phoenix" }
-    <% if ENV["RANGER_DB_SSL_CA"].present? %>
-    # RDS refuses unencrypted connections (require_secure_transport). AWS sets RANGER_DB_SSL_CA to the RDS
-    # certificate bundle (config/rds-global-bundle.pem), and the connection checks the server's certificate
-    # and host name against it. Beta's own MariaDB has no TLS, so it leaves the variable unset.
-    sslca: <%= ENV["RANGER_DB_SSL_CA"] %>
+    # RDS refuses unencrypted connections (require_secure_transport). An RDS host is held to the tracked RDS
+    # certificate bundle, server certificate and host name both, whether or not RANGER_DB_SSL_CA is set; the
+    # variable names another bundle, and wins, when it is. Beta's own MariaDB is not on RDS and sets no
+    # variable, so it connects as before. DatabaseDump.ssl_ca_for applies the same rule to the command-line
+    # tools and the clone source: change the two together.
+    <% db_ssl_ca = ENV["RANGER_DB_SSL_CA"].presence || (Rails.root.join("config/rds-global-bundle.pem").to_s if ENV["RANGER_DB_HOST_NAME"].to_s.downcase.end_with?(".rds.amazonaws.com")) %>
+    <% if db_ssl_ca %>
+    sslca: <%= db_ssl_ca %>
     ssl_mode: verify_identity
     <% end %>
   queue:

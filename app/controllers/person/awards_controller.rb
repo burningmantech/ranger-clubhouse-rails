@@ -13,6 +13,9 @@ class Person::AwardsController < ApplicationController
   # the ?type= value new/create are given to pick which entity select to render.
   AWARD_TYPES = %w[team position special].freeze
 
+  REBUILD_OFF_MESSAGE = "Rebuilding awards is turned off, so no awards were changed. " \
+                        "Grant, edit or delete awards by hand on this page."
+
   authorize_ability :manage_awards,
                     roles: [Role::AWARD_MANAGEMENT],
                     only: %i[new create edit update destroy rebuild],
@@ -72,11 +75,10 @@ class Person::AwardsController < ApplicationController
     redirect_to person_awards_path(@person), success: "#{title} award deleted."
   end
 
-  # Regrant the awards the person's team and position history entitles them to. Deliberately
-  # a no-op for now -- see AwardManagement.
+  # Award automation is turned off (AwardManagement's entry points are dormant by the owner's
+  # ruling, docs/FEATURES.md trap), so Rebuild Awards says so instead of claiming it ran.
   def rebuild
-    AwardManagement.rebuild_for_person_id(@person.id)
-    redirect_to person_awards_path(@person), success: "Awards rebuilt."
+    redirect_to person_awards_path(@person), error: REBUILD_OFF_MESSAGE
   end
 
   private

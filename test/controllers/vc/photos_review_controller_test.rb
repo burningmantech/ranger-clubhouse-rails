@@ -259,6 +259,7 @@ class Vc::PhotosReviewControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_match "Retake the photo and make sure things are in focus", response.body
     assert_match "Try again", response.body
+    assert_equal "sandbox", response.headers["Content-Security-Policy"]
   end
 
   # Crop (edit) flow

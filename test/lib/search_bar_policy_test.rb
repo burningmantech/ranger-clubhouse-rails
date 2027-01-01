@@ -9,6 +9,12 @@ class SearchBarPolicyTest < ActiveSupport::TestCase
     Current.roles_manager = rm
   end
 
+  setup do
+    # Mid-year, so a shift that began two hours ago is in the present year.
+    travel_to Time.zone.local(Current.year, 7, 1, 12)
+    Current.reset
+  end
+
   teardown do
     Current.reset
   end

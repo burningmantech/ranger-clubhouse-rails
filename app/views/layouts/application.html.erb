@@ -13,9 +13,6 @@
 
   <%= yield :head %>
 
-  <%# Enable PWA manifest for installable apps (make sure to enable in config/routes.rb too!) %>
-  <%#= tag.link rel: "manifest", href: pwa_manifest_path(format: :json) %>
-
   <%= favicon_link_tag "favicon-light.ico", media: "(prefers-color-scheme: light)" %>
   <%= favicon_link_tag "favicon.ico", media: "(prefers-color-scheme: dark)" %>
   <%= favicon_link_tag "favicon-light16.png", sizes: "16x16", media: "(prefers-color-scheme: dark)" %>
@@ -30,13 +27,15 @@
       italic, latin-ext and monospaced faces are declared in fonts.css and fetched
       only when something actually asks for them. %>
   <link rel="preload" href="<%= asset_path("atkinson-latin.woff2") %>" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="<%= asset_path("fa-solid-900.woff2") %>" as="font" type="font/woff2" crossorigin>
   <%# The theme, before the first paint. The theme controller on the navbar
       makes this same decision when it connects and owns the toggle, but it
       connects only once application.js has loaded, and until then a reader who
       saved the dark theme, or whose OS prefers it with nothing saved, would see
-      a light frame. Light needs nothing: it is the sheet's default. A plain
-      inline script, like the analytics snippet: no policy header forbids it. %>
-  <script>
+      a light frame. Light needs nothing: it is the sheet's default. An inline
+      script, like the analytics snippet, so it carries the policy's nonce
+      (config/initializers/content_security_policy.rb). %>
+  <script nonce="<%= content_security_policy_nonce %>">
       if (localStorage.getItem("theme") === "dark" ||
           (!localStorage.getItem("theme") && matchMedia("(prefers-color-scheme: dark)").matches)) {
           document.documentElement.classList.add("dark")

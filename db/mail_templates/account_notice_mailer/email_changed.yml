@@ -1,0 +1,38 @@
+description: "Tells the old address that an account's sign-in email changed"
+
+subject: "The email address on your Ranger Clubhouse account was changed"
+
+body: |
+  <p>
+    {{ greeting }},
+  </p>
+  <p>
+    The sign-in email address of your Ranger Clubhouse account was changed
+    {% if by_you %}from your own account{% else %}by someone other than you, such as a Volunteer Coordinator{% endif %}.
+    Mail from the Clubhouse no longer comes to this address.
+  </p>
+  <p>
+    <b>If you expected this, there is nothing to do.</b>
+  </p>
+  <hr style="border: none; border-top: 1px solid #eeeeee; margin: 16px 0;">
+  <p style="font-size: 14px; color: #666666;">
+    <b>Not expecting this?</b> Write to
+    <a href="mailto:{{ support_email }}" style="color: #d97706;">{{ support_email }}</a> right away,
+    so the Tech Team can put your address back.
+  </p>
+  <p style="font-size: 14px; color: #999999;">
+    The Black Rock Ranger Tech Team<br>
+    <a href="mailto:{{ support_email }}" style="color: #d97706;">{{ support_email }}</a>
+  </p>
+
+text_body: |
+  {{ greeting }},
+
+  The sign-in email address of your Ranger Clubhouse account was changed {% if by_you %}from your own account{% else %}by someone other than you, such as a Volunteer Coordinator{% endif %}. Mail from the Clubhouse no longer comes to this address.
+
+  If you expected this, there is nothing to do.
+
+  Not expecting this? Write to {{ support_email }} right away, so the Tech Team can put your address back.
+
+  The Black Rock Ranger Tech Team
+  {{ support_email }}

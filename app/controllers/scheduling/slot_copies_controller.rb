@@ -43,9 +43,9 @@ class Scheduling::SlotCopiesController < ApplicationController
     @source_position_id = params[:position_id].presence
     all_slots = Scheduling::SlotCopier.copyable_slots(@year, position_id: @source_position_id).to_a
     @total_count = all_slots.size
-    build_filter_options(all_slots)
+    @description_options, @date_options, @time_options, @datetime_options = Scheduling::SlotFilter.options(all_slots)
     @filter = filter_params
-    filtered = apply_filters(all_slots)
+    filtered = Scheduling::SlotFilter.apply(all_slots, @filter)
     @shown_count = filtered.size
     @filtering = @filter.any?
     @copy_groups = filtered.group_by(&:position)
@@ -71,27 +71,6 @@ class Scheduling::SlotCopiesController < ApplicationController
   # top-level description/max/url override fields on the copy form.
   def filter_params
     scoped_params(:filter, :description, :date, :time, :datetime).to_h.compact_blank
-  end
-
-  # Distinct filter choices drawn from the copyable set so no filter can select
-  # an empty result. Times use the stored wall-clock, matching how the page
-  # renders each slot's begins.
-  def build_filter_options(slots)
-    @description_options = slots.map(&:description).compact_blank.uniq.sort_by(&:downcase)
-    @date_options = slots.map { |slot| slot.begins.to_date }.uniq.sort
-    @time_options = slots.map { |slot| slot.begins.strftime(DateTimeHelper::HOUR_MINS) }.uniq.sort
-    @datetime_options = slots.map(&:begins).uniq.sort
-  end
-
-  # Narrows the copyable slots by the filter[...] params. Done in Ruby (the set
-  # is already loaded to group/render) so time-of-day matching needs no raw SQL.
-  def apply_filters(slots)
-    filters = @filter
-    slots = slots.select { |slot| slot.description == filters[:description] } if filters[:description]
-    slots = slots.select { |slot| slot.begins.to_date.iso8601 == filters[:date] } if filters[:date]
-    slots = slots.select { |slot| slot.begins.strftime(DateTimeHelper::HOUR_MINS) == filters[:time] } if filters[:time]
-    slots = slots.select { |slot| slot.begins.iso8601 == filters[:datetime] } if filters[:datetime]
-    slots
   end
 
   def copy_success_message(result)

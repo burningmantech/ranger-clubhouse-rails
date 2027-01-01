@@ -393,7 +393,6 @@ class LanguagesKnownReportTest < ActiveSupport::TestCase
     everyone = find("French")
     assert_equal 2, everyone.speaker_count
     assert_equal 1, everyone.on_site_count
-    assert_equal 1, everyone.off_site_count
   end
 
   test "a language no one on site speaks is still found by default" do

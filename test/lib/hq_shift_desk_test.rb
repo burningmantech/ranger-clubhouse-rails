@@ -516,12 +516,12 @@ class HqShiftDeskTest < ActiveSupport::TestCase
     assert_nil no_radio_desk.radios_to_give
   end
 
-  test "own_meals covers Mentor, Sandman, and Gerlach Patrol while HQ_WINDOW_SANDMAN still gets a pog" do
+  test "own_meals covers Mentor, Sandman, and Gerlach Patrol while HQ Window Sandman still gets a pog" do
     travel_to Time.zone.local(2026, 8, 31, 0, 12, 0)
 
     sandman = FakePosition.new(id: Position::SANDMAN, title: "Sandman")
     gerlach = FakePosition.new(id: Position::GERLACH_PATROL_LEAD, title: "Gerlach Patrol Lead")
-    hq_sandman = FakePosition.new(id: Position::HQ_WINDOW_SANDMAN, title: "HQ Window Sandman")
+    hq_sandman = FakePosition.new(id: 104, title: "HQ Window Sandman")
 
     [
       [MENTOR, "The Mentors give the pogs", /Mentor shifts get their meal pogs/],
@@ -691,7 +691,7 @@ class HqShiftDeskTest < ActiveSupport::TestCase
     desk = build_desk(slots: Scheduling::Query::StartingSlots.new(imminent: [future_slot]), said: "no_radio")
 
     assert_equal "18:00", desk.shift_slot_clock_time
-    assert_equal "18:00", desk.slot_clock_time_for(future_slot)
+    assert_equal "18:00", desk.slot_clock_time(future_slot)
     assert_equal ["Starts", "In 35 minutes"], desk.shift_slot_timing
     assert_equal :shift, desk.next_task.key
     assert_equal :review, desk.next_key_after(:messages)

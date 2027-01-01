@@ -35,6 +35,9 @@ class Training::Sessions::NotesController < Training::Sessions::BaseController
       deny_note("The note no longer exists.")
     elsif @note.is_log || @note.person_source_id != Current.person.id
       deny_note("Only the trainer who wrote a note may change it.")
+    elsif @training_session.trainee(@note.person_id).nil?
+      # The score dialog reopens on the trainee, so refuse before writing.
+      deny_note("This person is no longer on the session's roster.")
     end
   end
 

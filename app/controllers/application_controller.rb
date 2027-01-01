@@ -1,8 +1,17 @@
+# frozen_string_literal: true
+
 class ApplicationController < ActionController::Base
   include Authentication
   include ApplicationHelper
   include ActiveStorage::SetCurrent
   include AuthorizeHelper
+
+  # Helpers are for views (helper_method and the view context call them
+  # privately); public here, each would be an action method on every controller.
+  # rails_autolink adds auto_link to TextHelper only once Action View loads,
+  # which can be after this class: required here so the list below holds it.
+  require "rails_autolink/helpers"
+  private(*ApplicationHelper.public_instance_methods, *AuthorizeHelper.public_instance_methods)
 
   # Only allow modern browsers supporting webp images, web push, badges, import maps, CSS nesting, and CSS :has.
   allow_browser versions: :modern
@@ -12,7 +21,6 @@ class ApplicationController < ActionController::Base
   before_action :confine_past_prospective
   before_action :authorization_status_gatekeeper
   before_action :authorization_role_gatekeeper
-  before_action :build_menu_items
   before_action :set_cloudflare_header
 
   after_action :track_page_visit
@@ -29,6 +37,13 @@ class ApplicationController < ActionController::Base
   # "All" while setup_year quietly coerced it to the current year.
   class_attribute :allow_all_years, default: false, instance_writer: false
 
+  # Pages that always show the current year and ignore params[:year]: the HQ
+  # shell has no year selector, and the current-standing Mentoring rosters would
+  # otherwise list today's people against a past year's records.
+  class_attribute :current_year_only, default: false, instance_writer: false
+  # Their instance readers would be action methods too; helper_method reaches them privately.
+  private :year_floor, :year_floor?, :allow_all_years, :allow_all_years?, :current_year_only, :current_year_only?
+
   helper_method :current_user
   helper_method :current_year
   helper_method :event_year
@@ -41,17 +56,22 @@ class ApplicationController < ActionController::Base
   helper_method :can_view_messages?
   helper_method :is_admin?
   helper_method :is_team_manager?
+  helper_method :menu_context
   helper_method :year_floor
   helper_method :allow_all_years
   helper_method :google_analytics
 
   add_flash_types :success, :warning, :info, :error
 
-  private
-
-  def require_login
-    redirect_to root_path unless current_user
+  # Signing in or out starts a new session (Authentication), so a form left open
+  # in another tab posts a token that no longer matches. Still refused, but with
+  # a way back instead of a bare error page.
+  rescue_from ActionController::InvalidAuthenticityToken do
+    redirect_back_or_to root_path, status: :see_other,
+                                   error: "This page had expired, so nothing was changed. Try again."
   end
+
+  private
 
   def current_user
     Current.person
@@ -78,8 +98,9 @@ class ApplicationController < ActionController::Base
   #
   # Pages that set allow_all_years also honour the selector's all-years choice,
   # which arrives as PageLayoutHelper::ALL_YEARS and leaves @year nil.
+  # A current_year_only page never reads params[:year].
   def setup_year
-    requested = params[:year].to_s
+    requested = current_year_only ? "" : params[:year].to_s
     @year = if allow_all_years && requested == PageLayoutHelper::ALL_YEARS
               nil
             elsif requested.match?(/\A\d{4}\z/) && requested.to_i.between?(year_floor, year_ceiling)
@@ -105,6 +126,16 @@ class ApplicationController < ActionController::Base
 
     keys = filters.flat_map { |filter| filter.is_a?(Hash) ? filter.keys : filter }
     values.permit(*filters).slice(*keys)
+  end
+
+  # One optional top-level value, trimmed, or nil when blank. Demanded as a
+  # String: `?x[]=y` hands back an Array and `?x[a]=b` an
+  # ActionController::Parameters, neither blank nor a filter's "all" sentinel,
+  # so either would survive as a filter that matches no one (or raise on
+  # #downcase). Never for a form field where an empty value clears data.
+  def string_param(key)
+    value = params[key]
+    value.strip.presence if value.is_a?(String)
   end
 
   def has_role?(roles)
@@ -188,7 +219,7 @@ class ApplicationController < ActionController::Base
     if Current.session&.person_id
       Current.person = Person.find(Current.session.person_id)
       if Current.person
-        Current.person.update_columns(last_seen_at: Current.time)
+        stamp_last_seen(Current.person)
         Current.roles_manager = RoleManager.retrieve(Current.person)
       end
     end
@@ -197,18 +228,34 @@ class ApplicationController < ActionController::Base
     Current.ip_address = request.remote_ip
   end
 
-  def build_menu_items
-    return true unless current_user
-    @me_show_vehicles = VehicleEligibility.is_person_eligible?(current_user.id, Current.year)
+  # Readers of last_seen_at need minutes, not seconds, so a page and its frames
+  # write the row once, not once each. A stamp later than Current.time (a
+  # Groundhog Day clock set behind real time) counts as stale and is rewritten.
+  LAST_SEEN_INTERVAL = 5.minutes
 
-    # Build menu context for hash-based menu abstraction
+  def stamp_last_seen(person)
+    now = Current.time
+    seen = person.last_seen_at
+    return if seen && (now - seen).abs < LAST_SEEN_INTERVAL
+
+    person.update_columns(last_seen_at: now)
+  end
+
+  # What the menus are built against (MenuBuilder): the person and the computed
+  # conditions. Built when a layout, the navbar or the mega menu first asks, so
+  # a frame, stream or fetch that draws no menu never pays for it; nil for a
+  # request with no one signed in.
+  def menu_context
+    return @menu_context if defined?(@menu_context)
+    return @menu_context = nil unless current_user
+
     @menu_context = {
       person: current_user,
       computed: {
-        show_vehicles: @me_show_vehicles,
+        show_vehicles: VehicleEligibility.is_person_eligible?(current_user.id, Current.year),
         is_development: Rails.env.development?,
         # Admins and Tech Ninjas reach every roster; everyone else only the
-        # teams they manage. This runs on every request, so it answers from the
+        # teams they manage. This runs on every page, so it answers from the
         # cached role set for an admin and with a single-table probe otherwise.
         manages_team_roster: Team.manageable_by?(current_user),
         # Wider than the key above on purpose: Bulk Membership History admits
@@ -225,9 +272,6 @@ class ApplicationController < ActionController::Base
         passkeys_enabled: Passkeys.enabled?(request)
       }
     }
-
-    # Keep backward compatibility for any views still using @me_show_vehicles
-    true
   end
 
   # Feed the mega menu's "Recently visited" list. Any successful GET to a
@@ -240,7 +284,9 @@ class ApplicationController < ActionController::Base
     return if turbo_frame_request?
     return unless tracked_page?
 
-    PersonPageVisit.record(current_user.id, request.path)
+    person_id = current_user.id
+    path = request.path
+    RequestLogger.after_reply(request.env) { PersonPageVisit.record(person_id, path) }
   rescue => e
     Rails.logger.error("track_page_visit failed: #{e.class}: #{e.message}")
   end
@@ -277,6 +323,14 @@ class ApplicationController < ActionController::Base
   # the email on file.
   def protected_account?(person)
     !is_admin? && person.id != Current.person_id && RoleManager.retrieve(person).has_raw_role?(Role::PROTECTED)
+  end
+
+  # Someone else's Tech Ninja account, seen by a person who is not a Tech Ninja. Its password, passkeys and
+  # sign-in email are a Tech Ninja's to set: an Admin who set them could sign in as the Tech Ninja and take
+  # its powers (owner's ruling, 2026-12-31).
+  def tech_ninja_account?(person)
+    person.id != Current.person_id && !has_role?(Role::TECH_NINJA) &&
+      RoleManager.retrieve(person).has_raw_role?(Role::TECH_NINJA)
   end
 
   # Memoized for the request: the menu asks this on every page load, and

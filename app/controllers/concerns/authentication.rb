@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 module Authentication
   extend ActiveSupport::Concern
 
@@ -53,7 +55,14 @@ module Authentication
 
   # passkey: the PersonPasskey that signed the person in, when one did. The
   # login line then says which, so a sign-in can be traced to the device.
+  #
+  # The Rack session starts afresh, keeping only where to go next, so nothing
+  # the browser held before (a CSRF token, a stranger's Volunteer answers on a
+  # shared laptop) carries into the sign-in.
   def start_new_session_for(user, passkey: nil)
+    return_to = session[:return_to_after_authenticating]
+    reset_session
+    session[:return_to_after_authenticating] = return_to if return_to
     user.sessions.create!(session_id: SecureRandom.hex(32), user_agent: request.user_agent, ip_address: request.remote_ip).tap do |session|
       Current.session = session
       Current.person = user
@@ -63,9 +72,11 @@ module Authentication
     end
   end
 
+  # The Rack session goes too, so the next person at the browser starts clean.
   def terminate_session
     Current.session.destroy
     cookies.delete(:session_id)
+    reset_session
   end
 
   # A locked account (Person#locked?) is refused at every door, as Clubhouse 2's

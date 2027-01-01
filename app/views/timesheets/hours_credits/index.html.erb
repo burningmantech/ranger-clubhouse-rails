@@ -166,15 +166,16 @@
                        class: "hours-credits-group font-semibold" %>
             <%= t.cell hours_credits_total_credits(row.total_credits), right: true,
                        class: "font-semibold" %>
-            <%= t.cell hours_credits_hours(row.pre_event_duration), right: true,
+            <%# So does each period: a quiet part of the season is a zero, not a rule. %>
+            <%= t.cell hour_format(row.pre_event_duration.to_i), right: true,
                        class: "hours-credits-group" %>
-            <%= t.cell hours_credits_credits(row.pre_event_credits), right: true %>
-            <%= t.cell hours_credits_hours(row.event_duration), right: true,
+            <%= t.cell hours_credits_total_credits(row.pre_event_credits), right: true %>
+            <%= t.cell hour_format(row.event_duration.to_i), right: true,
                        class: "hours-credits-group" %>
-            <%= t.cell hours_credits_credits(row.event_credits), right: true %>
-            <%= t.cell hours_credits_hours(row.post_event_duration), right: true,
+            <%= t.cell hours_credits_total_credits(row.event_credits), right: true %>
+            <%= t.cell hour_format(row.post_event_duration.to_i), right: true,
                        class: "hours-credits-group" %>
-            <%= t.cell hours_credits_credits(row.post_event_credits), right: true %>
+            <%= t.cell hours_credits_total_credits(row.post_event_credits), right: true %>
           <% end %>
         <% end %>
       <% end %>

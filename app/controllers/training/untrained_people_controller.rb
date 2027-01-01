@@ -10,10 +10,11 @@ class Training::UntrainedPeopleController < Training::BaseController
   # The filter-bar convention: "all" means the filter is inactive.
   ALL_FILTER = UiComponents::FilterBarHelper::ALL_FILTER
 
-  CSV_HEADER = ["Callsign", "Blocker", "Email", "Training Session",
-                "Shift", "Timezone", "Description", "Position"].freeze
-
   def index
+    # Reading this report does not carry permission to see email addresses or
+    # legal names (ruled 2026-12-31).
+    @show_email = Current.can_view_email?
+    @show_pii = Current.can_view_pii?
     @report = Training::UntrainedPeopleReport.execute(@training, @year)
     @filter_params = filter_params
     @people = filtered(@report.people)
@@ -50,18 +51,19 @@ class Training::UntrainedPeopleController < Training::BaseController
   # wall-clock time, so it is stamped with its zone rather than converted --
   # same as the trained-no-work export.
   def csv_rows
-    rows = [CSV_HEADER]
+    rows = [["Callsign", "Blocker", *("Email" if @show_email), "Training Session",
+             "Shift", "Timezone", "Description", "Position"]]
 
     @report.people.each do |person_row|
       session = person_row.training_slot
-      session_stamp = session ? "#{session.begins.strftime(DateTimeHelper::CSV_TIME)} #{session.description}" : ""
+      session_stamp = session ? "#{csv_time(session.begins)} #{session.description}" : ""
 
       person_row.shifts.each do |shift|
         rows << [person_row.callsign,
                  Training::UntrainedPeopleReport::BLOCKER_LABELS.fetch(person_row.blocker),
-                 person_row.email,
+                 *([person_row.email] if @show_email),
                  session_stamp,
-                 shift.begins.strftime(DateTimeHelper::CSV_TIME),
+                 csv_time(shift.begins),
                  shift.timezone_abbr,
                  shift.description,
                  shift.position.title]

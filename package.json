@@ -7,18 +7,7 @@
   "browserslist": [
     "defaults"
   ],
-  "dependencies": {
-    "@hotwired/stimulus": "^3.2.2",
-    "autoprefixer": "^10.6.1",
-    "nodemon": "^3.1.14",
-    "postcss": "^8.5.30",
-    "postcss-cli": "^12.0.0",
-    "sass": "^1.105",
-    "vanilla-calendar-pro": "^3.4.0"
-  },
   "devDependencies": {
-    "daisyui": "^5.8.3",
-    "i": "^0.3.7",
-    "npm": "^11.21.3"
+    "daisyui": "^5.8.3"
   }
 }

@@ -222,19 +222,6 @@ class Autocomplete::PersonAdapterTest < ActiveSupport::TestCase
     assert_equal 1, active_options.length, "exactly one default filter option should be active"
   end
 
-  test "single status category sets the showing-results banner" do
-    adapter = Autocomplete::PersonAdapter.new(
-      query: "TestRanger",
-      mode: "person_manage",
-      limit: 25
-    )
-
-    result = adapter.search
-
-    # active_ranger is the only TestRanger and is Active/Current -> one category.
-    assert_match(/\AShowing results for .* status\(es\)\z/, result[:banner])
-  end
-
   test "unfiltered search shows only the first status category and chips for the rest" do
     # Several "*Ranger" fixtures share the last name "Ranger" across distinct statuses:
     #   active_ranger (active) + inactive_ranger (inactive) -> Active/Current
@@ -469,8 +456,6 @@ class Autocomplete::PersonAdapterTest < ActiveSupport::TestCase
     # An email query is status-agnostic: a flat Email list, no chip bar.
     assert_equal [], result[:filters], "an email search must never carry status chips"
     assert result[:items].any?, "a permitted email search must return the matching person"
-    assert_not_equal "Multiple status categories found", result[:banner],
-                     "an email search must not render the multi-category banner"
 
     matched = result[:items].select { |i| i[:meta][:id] == target.id }
     assert_equal 1, matched.size, "the matched person must appear exactly once"
@@ -491,8 +476,6 @@ class Autocomplete::PersonAdapterTest < ActiveSupport::TestCase
 
     assert_equal [], result[:filters], "an old-email search must never carry status chips"
     assert result[:items].any?, "a permitted old-email search must resolve the owner"
-    assert_not_equal "Multiple status categories found", result[:banner],
-                     "an old-email search must not render the multi-category banner"
 
     matched = result[:items].select { |i| i[:meta][:id] == owner.id }
     assert_equal 1, matched.size, "the matched person must appear exactly once"

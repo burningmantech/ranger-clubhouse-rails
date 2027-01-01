@@ -4,6 +4,7 @@ require "test_helper"
 
 class Person::AwardsControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
   include ActiveSupport::Testing::TimeHelpers
 
   # The exact text the role gate denies with -- asserted so a denial can never be
@@ -237,9 +238,9 @@ class Person::AwardsControllerTest < ActionDispatch::IntegrationTest
 
   # --- rebuild ---------------------------------------------------------------
 
-  # AwardManagement.rebuild_for_person_id is a deliberate no-op -- its body is commented
-  # out upstream -- so the button must report success and touch nothing.
-  test "manager rebuilds awards without changing them" do
+  # Award automation is turned off (owner's ruling 2026-12-31), so Rebuild Awards says so as an
+  # error, never a success, and touches nothing.
+  test "rebuild tells the manager that rebuilding is turned off" do
     sign_in_as(@award_manager)
 
     assert_no_difference -> { PersonAward.count } do
@@ -247,7 +248,8 @@ class Person::AwardsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to person_awards_path(@target)
-    assert_equal "Awards rebuilt.", flash[:success]
+    assert_equal Person::AwardsController::REBUILD_OFF_MESSAGE, flash[:error]
+    assert_nil flash[:success]
   end
 
   private
@@ -300,17 +302,6 @@ class Person::AwardsControllerTest < ActionDispatch::IntegrationTest
     end
 
     post rebuild_person_awards_path(@target)
-    assert_equal "Awards rebuilt.", flash[:success]
-  end
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id: id)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id: role_id)
-    RoleManager.purge_person(person.id.to_s)
+    assert_equal Person::AwardsController::REBUILD_OFF_MESSAGE, flash[:error]
   end
 end

@@ -60,7 +60,7 @@ class Training::CompletedTrainingController < Training::BaseController
     @report.sessions.each_with_object([header]) do |session, rows|
       slot = session.slot
       session.trainees.each do |person|
-        row = [slot.begins.strftime(DateTimeHelper::CSV_TIME), slot.description, person.callsign]
+        row = [csv_time(slot.begins), slot.description, person.callsign]
         row << person.email if show_email
         rows << row
       end

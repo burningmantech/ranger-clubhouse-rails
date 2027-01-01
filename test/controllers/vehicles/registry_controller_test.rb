@@ -103,6 +103,18 @@ class Vehicles::RegistryControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  # update_columns skips the length check, so the page makes it.
+  test "a permit number longer than its column is refused" do
+    vehicle = create_fleet_vehicle
+    sign_in_as(@editor)
+
+    patch permit_vehicles_registry_path(vehicle), params: { vehicle: { sticker_number: "x" * 192 } }
+
+    assert_redirected_to permit_vehicles_registry_path(vehicle, year: 2026)
+    assert_equal "The permit number is too long. Use 191 characters or fewer.", flash[:error]
+    assert_not_equal "x" * 192, vehicle.reload.sticker_number
+  end
+
   # ----------------------------------------------------------------- sort ----
 
   test "fleet sorts by team and personal by callsign, interleaved and case-insensitive" do

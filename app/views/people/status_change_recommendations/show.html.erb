@@ -81,9 +81,7 @@
       <%= ui_table striped: false do |t| %>
         <%= render "table_head", t: %>
         <%= t.body do %>
-          <% @rows.each do |row| %>
-            <%= render "table_row", t:, row: %>
-          <% end %>
+          <%= render partial: "table_row", collection: @rows, as: :row, locals: { t: } %>
         <% end %>
       <% end %>
 

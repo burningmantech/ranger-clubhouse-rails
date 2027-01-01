@@ -6,6 +6,7 @@ require "test_helper"
 class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
   include AgreementTestHelper
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
   include AuthorizationTestHelper
   include ActiveSupport::Testing::TimeHelpers
 
@@ -788,17 +789,6 @@ class Person::VehiclesControllerTest < ActionDispatch::IntegrationTest
     end
     ActiveSupport::Notifications.subscribed(callback, "sql.active_record", &)
     count
-  end
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id: id)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id: role_id)
-    RoleManager.purge_person(person.id.to_s)
   end
 end
 # rubocop:enable Metrics/ClassLength

@@ -104,8 +104,10 @@ class Me::AwardsTest < ApplicationSystemTestCase
   end
 
   test "awards index shows no awards message when user has no awards" do
+    # The page is for rangers and Echelon, as its menu item is.
     sign_out
-    person_without_awards = person(:prospective_ranger)
+    person_without_awards = person(:echelon_ranger)
+    PersonAward.where(person_id: person_without_awards.id).delete_all
     sign_in(person_without_awards)
 
     visit me_awards_path

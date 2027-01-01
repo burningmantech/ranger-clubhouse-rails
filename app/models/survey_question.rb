@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 class SurveyQuestion < ApplicationRecord
   include SortIndexLine
 
@@ -52,10 +54,6 @@ class SurveyQuestion < ApplicationRecord
     where(survey_id: survey_id)
       .includes(:survey_group)
       .sort_by { |q| [q.survey_group.sort_index, q.survey_group_id, q.sort_index, q.id] }
-  end
-
-  def self.find_all_for_survey_group(survey_group_id)
-    where(survey_group_id: survey_group_id).ordered
   end
 
   # The choices offered for this question, one per line as they were typed.

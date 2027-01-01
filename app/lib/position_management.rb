@@ -104,10 +104,9 @@ module PositionManagement
       end
     end
 
-    # Positions feed RoleManager's per-person role cache and the position
-    # lookups the dashboard leans on. Upstream flushes on every position save
-    # for the same reason.
-    Rails.cache.clear
+    # Positions feed RoleManager's per-person role cache, the only cached value
+    # that reads them.
+    RoleManager.purge_all
     true
   end
 
@@ -183,7 +182,7 @@ module PositionManagement
 
     # Everyone who held this position loses whatever permissions it granted,
     # and those role sets are cached per person.
-    Rails.cache.clear
+    RoleManager.purge_all
     true
   end
 
@@ -191,22 +190,31 @@ module PositionManagement
   # timesheet.position_id and timesheet_missing.position_id are NOT NULL, so
   # there is nothing to release, and deleting the rows would erase service
   # history that feeds appreciations, awards and payroll. Retiring the position
-  # with the Active flag is the way to take it out of circulation.
+  # with the Active flag is the way to take it out of circulation. Mentor
+  # results are history too, and person_mentor's key to position refuses the
+  # delete outright.
   def deletable?(position)
     return true unless position.persisted?
 
-    count = service_history_count(position.id)
-    return true if count.zero?
+    history = service_history_phrase(timesheet_count: service_history_count(position.id),
+                                     mentor_count: PersonMentor.where(position_id: position.id).count)
+    return true unless history
 
-    position.errors.add(:base,
-                        "This position cannot be deleted: #{count} timesheet #{"entry".pluralize(count)} " \
-                        "#{count == 1 ? "names" : "name"} it. Mark it inactive instead -- " \
-                        "deleting it would erase service history.")
+    position.errors.add(:base, "This position cannot be deleted: it has #{history} against it. " \
+                               "Mark it inactive instead -- deleting it would erase service history.")
     false
   end
 
   def service_history_count(position_id)
     Timesheet.where(position_id:).count + TimesheetMissing.where(position_id:).count
+  end
+
+  # "2 timesheet entries and 1 mentor record", or nil when the counts hold no
+  # service history.
+  def service_history_phrase(counts)
+    { timesheet_count: "timesheet entry", mentor_count: "mentor record" }.filter_map { |key, noun|
+      "#{counts[key]} #{noun.pluralize(counts[key])}" if counts[key].positive?
+    }.to_sentence.presence
   end
 
   # Dropping the training a position points at also has to drop the requirement
@@ -242,14 +250,16 @@ module PositionManagement
       lineup_count: PositionLineupMember.where(position_id: position.id).count,
       shift_coverage_type_count: ShiftCoverageGroup.listing_position(position.id).size,
       shift_coverage_post_count: ShiftCoveragePosition.listing_position(position.id).size,
-      timesheet_count: service_history_count(position.id)
+      timesheet_count: service_history_count(position.id),
+      mentor_count: PersonMentor.where(position_id: position.id).count
     }
   end
 
   EMPTY_COUNTS = {
     slot_count: 0, signup_count: 0, trainee_count: 0, trainer_count: 0,
     grant_count: 0, award_count: 0, child_count: 0, trained_count: 0,
-    lineup_count: 0, shift_coverage_type_count: 0, shift_coverage_post_count: 0, timesheet_count: 0
+    lineup_count: 0, shift_coverage_type_count: 0, shift_coverage_post_count: 0, timesheet_count: 0,
+    mentor_count: 0
   }.freeze
 
   # Position validates title, short_title, min, max, and type already. What is

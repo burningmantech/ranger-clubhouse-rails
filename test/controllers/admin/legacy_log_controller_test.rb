@@ -142,13 +142,13 @@ class Admin::LegacyLogControllerTest < ActionDispatch::IntegrationTest
     assert_match "Deleted #999999", response.body
   end
 
-  test "says the conversion has not run when the table is empty" do
+  test "says the database holds no entries when the table is empty" do
     sign_in_as(@admin)
 
     get admin_legacy_log_path
 
     assert_response :success
-    assert_match "The conversion has not run yet.", response.body
+    assert_match "This database holds no entries from the first Clubhouse", response.body
   end
 
   test "says so when a search matched nothing" do
@@ -160,7 +160,7 @@ class Admin::LegacyLogControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_match "No entries matched the current filters.", response.body
-    assert_no_match "The conversion has not run yet.", response.body
+    assert_no_match "This database holds no entries", response.body
   end
 
   test "a page past the last entry offers one step back to the start" do

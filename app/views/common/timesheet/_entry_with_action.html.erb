@@ -1,4 +1,4 @@
-<%# locals: (entry:) %>
+<%# locals: (entry:, credits: entry.credits) %>
 <%# Shared by /me (self-serve voice) and /hq (third-person voice for the
     window operator) — see the TimesheetConcern contract. %>
 <%
@@ -26,7 +26,7 @@
   <%= render layout: "common/entry_card_grid", locals: {
     title: entry.position.title,
     duration: entry.duration,
-    credits: entry.credits,
+    credits:,
     title_id: "entry-#{entry.id}-title",
     description: nil,
     badges:
@@ -129,8 +129,7 @@
                             data: {
                               toggle_label_value: "Hide Notes",
                               toggle_dom_id_value: "entry-notes-#{entry.id}"
-                            },
-                            aria_hidden: "true" %>
+                            } %>
         <% end %>
       <% end %>
       <% if entry.notes.any? %>

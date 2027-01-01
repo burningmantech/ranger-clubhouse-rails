@@ -54,6 +54,24 @@ class Alerts::SmsPreferencesServiceTest < ActiveSupport::TestCase
     assert_equal "duplicate-number", result.status
   end
 
+  # Twilio wants E.164, and an inbound reply is matched on the stored number exactly.
+  {
+    "4915112345678" => "+4915112345678",
+    "2025551234" => "+12025551234",
+    "+4915112345678" => "+4915112345678"
+  }.each do |typed, stored|
+    test "save_number stores #{typed} as #{stored} and texts the code there" do
+      configure_twilio
+      fake = FakeTwilioClient.new
+
+      result = with_fake_twilio(fake) { Alerts::SmsPreferencesService.save_number(person: @person, raw_number: typed) }
+
+      assert_equal "sent", result.status
+      assert_equal stored, @person.reload.sms_number
+      assert_equal [stored], fake.created_texts.pluck(:to)
+    end
+  end
+
   test "save_number rejects UK numbers" do
     result = Alerts::SmsPreferencesService.save_number(person: @person, raw_number: "+447911123456")
 
@@ -96,6 +114,24 @@ class Alerts::SmsPreferencesServiceTest < ActiveSupport::TestCase
     assert_equal [Broadcast::STATUS_VERIFY, format("SM%032d", 1)], [row.status, row.message_id]
     assert_equal ["https://example.com/infrastructure/sms/status?message=#{row.id}"],
                  fake.created_texts.pluck(:status_callback)
+  end
+
+  test "a code is six random digits" do
+    codes = Array.new(20) { @person.generate_sms_code! }
+    assert codes.all? { |code| code.match?(/\A\d{6}\z/) }
+    assert_operator codes.uniq.size, :>, 1
+  end
+
+  test "a refused save texts no code" do
+    @person.update_columns(sms_number: "+14155550101")
+    configure_twilio
+    fake = FakeTwilioClient.new
+    @person.define_singleton_method(:save) { |**| false }
+
+    result = with_fake_twilio(fake) { Alerts::SmsPreferencesService.send_code(person: @person) }
+
+    assert_equal "save-failed", result.status
+    assert_empty fake.created_texts
   end
 
   # Either way the person is told the code could not be sent: sending again

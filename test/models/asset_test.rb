@@ -58,12 +58,11 @@ class AssetTest < ActiveSupport::TestCase
     assert_not no_expiry_asset.has_expired?
   end
 
-  test "find_by_barcode_year finds the matching row and compatibility alias" do
+  test "find_by_barcode_year finds the matching row" do
     asset = create_asset(barcode: "BAR-42", year: 2026)
     create_asset(barcode: "BAR-42", year: 2025)
 
     assert_equal asset.id, Asset.find_by_barcode_year("BAR-42", 2026)&.id
-    assert_equal asset.id, Asset.findByBarcodeYear("BAR-42", 2026)&.id
     assert_nil Asset.find_by_barcode_year("missing", 2026)
   end
 
@@ -80,7 +79,7 @@ class AssetTest < ActiveSupport::TestCase
     create_asset(barcode: "RAD-CLOSED", type: Asset::TYPE_RADIO, order_number: "PO-1")
     create_asset(barcode: "GEAR-OPEN", type: Asset::TYPE_GEAR, order_number: "PO-1")
 
-    rows = Asset.findForQuery(type: Asset::TYPE_RADIO, checked_out: true, order_number: "PO-1").to_a
+    rows = Asset.find_for_query(type: Asset::TYPE_RADIO, checked_out: true, order_number: "PO-1").to_a
 
     assert_equal [matching_asset.id], rows.map(&:id)
 

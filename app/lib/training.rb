@@ -394,27 +394,6 @@ class Training
       title.gsub(/[-–—\s]*\bTraining\b[-–—\s]*/, " ").squish
     end
 
-    # Get graduation info for a training position
-    # @param position [Position]
-    # @return [Hash, nil]
-    def graduation_info(position)
-      graduate = Position::ART_GRADUATE_TO_POSITIONS[position.id]
-      return nil unless graduate
-
-      result = {
-        positions: graduate[:positions].map { |p| { id: p, title: Position.retrieve_title(p) } }
-      }
-
-      if graduate[:veteran].present?
-        result[:fully_graduated_position] = {
-          id: graduate[:veteran],
-          title: Position.retrieve_title(graduate[:veteran])
-        }
-      end
-
-      result
-    end
-
     # The mentor position an ART mentoring training pairs with its mentees on
     # shift: the position on the training's own team flagged is_art_mentor
     # (Position holds a team to one). Nil unless the training has_art_mentoring.

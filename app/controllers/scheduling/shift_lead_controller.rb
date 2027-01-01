@@ -92,23 +92,22 @@ class Scheduling::ShiftLeadController < ApplicationController
   # claimed to be narrowing something.
   def filter_params
     helper = Scheduling::ShiftLeadHelper
+    bar = UiComponents::FilterBarHelper
     rangers = every_ranger
 
     {
-      years: known(params[:years], helper::YEARS_LABELS.keys),
-      position: known(params[:position], rangers.map(&:position_full_title).uniq),
-      gender: known(params[:gender], rangers.filter_map { |r| r.gender.presence }.uniq),
-      vehicle: known(params[:vehicle], helper::VEHICLE_LABELS.keys),
+      years: bar.known_filter(params[:years], helper::YEARS_LABELS.keys),
+      position: bar.known_filter(params[:position], rangers.map(&:position_full_title).uniq),
+      gender: bar.known_filter(params[:gender], rangers.filter_map { |r| r.gender.presence }.uniq),
+      vehicle: bar.known_filter(params[:vehicle], helper::VEHICLE_LABELS.keys),
       # There is no sign-up to have a start time on the live report, so the
       # filter is forced off there rather than silently emptying every roster.
-      start_time: @on_duty_mode ? ALL : known(params[:start_time], rangers.filter_map { |r| start_time_of(r) }.uniq),
+      start_time: @on_duty_mode ? ALL : bar.known_filter(params[:start_time], rangers.filter_map { |r| start_time_of(r) }.uniq),
       **helper::ROSTER_TITLES.keys.to_h { |section|
         [:"sort_#{section}", known_sort(params[:"sort_#{section}"])]
       }
     }
   end
-
-  def known(value, allowed) = UiComponents::FilterBarHelper.known_filter(value, allowed)
 
   # Sorts do not take the filter bar's "all" sentinel: a roster is always
   # ordered somehow, and an unrecognised value means the report's own order

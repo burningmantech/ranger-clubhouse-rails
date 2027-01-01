@@ -14,8 +14,6 @@ gem "importmap-rails"
 gem "turbo-rails"
 # Hotwire's modest JavaScript framework [https://stimulus.hotwired.dev]
 gem "stimulus-rails"
-# Build JSON APIs with ease [https://github.com/rails/jbuilder]
-gem "jbuilder"
 
 # Use Active Model has_secure_password [https://guides.rubyonrails.org/active_model_basics.html#securepassword]
 gem "bcrypt", "~> 3.1.7"
@@ -52,8 +50,6 @@ gem "webauthn", "~> 3.4"
 gem "activerecord-session_store"
 
 gem "tailwindcss-rails", "~> 4.4"
-
-gem "responders"
 
 gem "strip_attributes"
 
@@ -104,10 +100,8 @@ group :development, :test do
 
   gem "rubocop", require: false
   gem "rubocop-rails", require: false
-
-  gem "binding_of_caller"
-
-  gem "standard", ">= 1.51.1", require: false
+  # A .rubocop.yml plugin; it came in through standard-performance until standard left
+  gem "rubocop-performance", require: false
 end
 
 group :development do

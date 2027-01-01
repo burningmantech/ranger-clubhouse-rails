@@ -1,0 +1,36 @@
+description: "Tells an account holder someone tried to open an auditor account with their address"
+
+subject: "Your email address was used to register for a Ranger Clubhouse account"
+
+body: |
+  <p>
+    {{ greeting }},
+  </p>
+  <p>
+    Someone used this email address on the Ranger Clubhouse's Register page. This address already
+    has a Clubhouse account, so no second account was opened.
+  </p>
+  <p>
+    <b>If that was you</b>, sign in with your existing password. If you have forgotten it, choose
+    Forgot Password on the sign-in page.
+  </p>
+  <p>
+    <b>If it was not you</b>, there is nothing to do: your account has not changed.
+  </p>
+  <hr style="border: none; border-top: 1px solid #eeeeee; margin: 16px 0;">
+  <p style="font-size: 14px; color: #999999;">
+    The Black Rock Ranger Tech Team<br>
+    <a href="mailto:{{ support_email }}" style="color: #d97706;">{{ support_email }}</a>
+  </p>
+
+text_body: |
+  {{ greeting }},
+
+  Someone used this email address on the Ranger Clubhouse's Register page. This address already has a Clubhouse account, so no second account was opened.
+
+  If that was you, sign in with your existing password. If you have forgotten it, choose Forgot Password on the sign-in page.
+
+  If it was not you, there is nothing to do: your account has not changed.
+
+  The Black Rock Ranger Tech Team
+  {{ support_email }}

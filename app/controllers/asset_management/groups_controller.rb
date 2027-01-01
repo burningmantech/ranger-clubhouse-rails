@@ -7,7 +7,7 @@ class AssetManagement::GroupsController < ApplicationController
   layout "asset_management"
 
   authorize_ability :read_assets,
-                    roles: [Role::EDIT_ASSETS, Role::EVENT_MANAGEMENT],
+                    roles: Role::ASSET_READ_ROLES,
                     only: :index,
                     deny_to: :me_root_path,
                     message: "You are not authorized to view assets."

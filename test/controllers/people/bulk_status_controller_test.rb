@@ -43,6 +43,14 @@ class People::BulkStatusControllerTest < ActionDispatch::IntegrationTest
     assert_unique_dom_ids
   end
 
+  test "the Reason field keeps its limit without being drawn that many characters wide" do
+    get people_bulk_status_path
+
+    reason = css_select("input[name=reason]").sole
+    assert_equal BulkUpload::Batch::REASON_LIMIT.to_s, reason["maxlength"]
+    assert_nil reason["size"]
+  end
+
   test "someone without the admin role is turned away" do
     sign_in_as(@outsider)
 
@@ -87,6 +95,18 @@ class People::BulkStatusControllerTest < ActionDispatch::IntegrationTest
     assert_equal Person::AUDITOR, @target.reload.status
     assert_select "tbody tr", 1
     assert_unique_dom_ids
+  end
+
+  # person_status.reason is varchar(191): a longer reason would fail every line.
+  test "a reason longer than the status history keeps is refused before the preview" do
+    assert_equal PersonStatus.length_limit(:reason), BulkUpload::Batch::REASON_LIMIT
+
+    post people_preview_bulk_status_path, params: preview_params(@target.callsign, reason: "x" * 192)
+
+    assert_response :unprocessable_entity
+    assert_equal "The reason is too long. Use 191 characters or fewer.", flash[:error]
+    assert_select "tbody tr", 0
+    assert_select "input[name=reason][maxlength='191']"
   end
 
   test "preview names the move it would make" do

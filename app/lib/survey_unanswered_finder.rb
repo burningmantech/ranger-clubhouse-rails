@@ -38,7 +38,7 @@ class SurveyUnansweredFinder
 
     rows.map do |s|
       Survey::SurveySession.new(
-        id: s.slot_id,
+        slot_id: s.slot_id,
         type: Survey::TRAINING,
         begins: s.slot.begins,
         timezone: s.slot.timezone,
@@ -133,7 +133,7 @@ class SurveyUnansweredFinder
         next if targets.empty?
 
         sessions << Survey::SurveySession.new(
-          id: slot.id,
+          slot_id: slot.id,
           type: m.type,
           begins: slot.begins,
           timezone: slot.timezone,

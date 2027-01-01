@@ -4,6 +4,7 @@ require "test_helper"
 
 class Person::LanguagesControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
 
   setup do
     Rails.cache.clear
@@ -86,18 +87,5 @@ class Person::LanguagesControllerTest < ActionDispatch::IntegrationTest
            params: { person_language: { language_name: "French", proficiency: PersonLanguage::PROFICIENCY_BASIC } }
     end
     assert_redirected_to person_profile_path(@target)
-  end
-
-  private
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id:)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id:)
-    RoleManager.purge_person(person.id.to_s)
   end
 end

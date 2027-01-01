@@ -75,6 +75,36 @@ class Me::PhotosControllerTest < ActionDispatch::IntegrationTest
     assert_equal PhotoUploadConcern::PHOTO_TYPE_ERROR, JSON.parse(response.body)["error"]
   end
 
+  # SEC-INJECT-03: a small PNG whose header declares 20000x20000 is refused
+  # from the header, before anything decodes it.
+  test "create refuses a photo larger than the pixel ceiling" do
+    Tempfile.create(%w[huge .png]) do |file|
+      file.binmode
+      file.write(png_declaring(20_000, 20_000))
+      file.flush
+
+      assert_no_difference -> { PersonPhoto.count } do
+        post me_profile_photos_url, params: { photo: Rack::Test::UploadedFile.new(file.path, "image/png") }
+      end
+    end
+    assert_response :unprocessable_entity
+    assert_equal PhotoUploadConcern::PHOTO_PIXELS_ERROR, JSON.parse(response.body)["error"]
+    assert_match "100 megapixels", PhotoUploadConcern::PHOTO_PIXELS_ERROR
+  end
+
+  # SEC-INJECT-11: the uploader gets a sentence, the Error Log the exception.
+  test "create answers a failure with a fixed sentence and logs the exception" do
+    ErrorLog.delete_all
+    PersonPhoto.define_singleton_method(:new) { |*| raise "vips: /tmp/secret-path unreadable" }
+    post me_profile_photos_url, params: { photo: fixture_file_upload("pixel.png", "image/png") }
+
+    assert_response :unprocessable_entity
+    assert_equal PhotoUploadConcern::UPLOAD_FAILED, JSON.parse(response.body)["error"]
+    assert_equal 1, ErrorLog.where(error_type: "photo-upload-failed").count
+  ensure
+    PersonPhoto.singleton_class.remove_method(:new)
+  end
+
   test "create bakes the EXIF orientation into the stored original" do
     require "vips"
 
@@ -116,6 +146,32 @@ class Me::PhotosControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to root_path
   end
 
+  # TR-DOMAIN-04: submitting, storing the crop and dropping the other pending
+  # photos stand or fall together, so a failure leaves the photo re-croppable.
+  test "crop_save leaves the photo pending when a later step fails" do
+    ErrorLog.delete_all
+    Tempfile.create(%w[photo .jpg]) do |file|
+      Vips::Image.black(400, 500).write_to_file(file.path)
+      post me_profile_photos_url, params: { photo: Rack::Test::UploadedFile.new(file.path, "image/jpeg") }
+    end
+    photo = PersonPhoto.find(JSON.parse(response.body)["id"])
+
+    original = PersonPhoto.method(:delete_pending)
+    PersonPhoto.define_singleton_method(:delete_pending) { |*| raise ActiveRecord::StatementInvalid, "lost" }
+    patch crop_save_me_profile_photo_url(photo), as: :json, params: {
+      cropping: { scale_x: 1, skew_x: 0, skew_y: 0, scale_y: 1, translate_x: 0, translate_y: 0 }
+    }
+
+    assert_response :unprocessable_entity
+    assert_equal PhotoUploadConcern::CROP_FAILED, JSON.parse(response.body)["error"]
+    assert_equal 1, ErrorLog.where(error_type: "photo-crop-failed").count
+    photo.reload
+    assert_equal PersonPhoto::UPLOADED, photo.status
+    assert_not photo.has_cropping_data?
+  ensure
+    PersonPhoto.define_singleton_method(:delete_pending, original) if original
+  end
+
   test "crop redirects when photo is no longer pending" do
     photo = PersonPhoto.create!(
       person: @person,
@@ -131,4 +187,13 @@ class Me::PhotosControllerTest < ActionDispatch::IntegrationTest
 
   # Note: Photo destroy tests are complex because they require proper
   # ActiveStorage attachments. These would need integration test setup.
+
+  private
+
+  # A PNG whose header declares the given size over a few bytes of pixels.
+  def png_declaring(width, height)
+    chunk = ->(type, data) { [data.bytesize].pack("N") + type + data + [Zlib.crc32(type + data)].pack("N") }
+    "\x89PNG\r\n\x1a\n".b + chunk.("IHDR", [width, height, 8, 2, 0, 0, 0].pack("NNCCCCC")) +
+      chunk.("IDAT", Zlib::Deflate.deflate("\0" * 100)) + chunk.("IEND", "")
+  end
 end

@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 class SessionsController < ApplicationController
   layout "sessions"
 
@@ -18,6 +20,22 @@ class SessionsController < ApplicationController
              with: -> { render json: { error: "Too many tries. Wait a minute, then try again." }, status: :too_many_requests }
   rate_limit to: 5, within: 60.seconds, only: :reset_password,
              with: -> { redirect_to forgot_path, alert: "Too many reset requests. Try again later." }
+  # Per address as well as per IP, in two counters. The first counts one IP's
+  # tries at an address and stops them at ten, so a stranger who knows a
+  # Ranger's email cannot lock the Ranger out. The second counts an address's
+  # tries from every IP, so guesses spread over many IPs still meet one counter
+  # for each account; the first halts before the second counts, so one IP uses
+  # at most ten of its fifty. Both count whether or not the address has an
+  # account, so being turned away says nothing about it.
+  rate_limit to: 10, within: 10.minutes, only: :create, name: "sign-in-account-ip",
+             by: -> { "#{submitted_email(:login_form)} #{request.remote_ip}" }, store: CurrentCacheStore,
+             with: -> { redirect_to root_path, alert: "Try again later." }
+  rate_limit to: 50, within: 10.minutes, only: :create, name: "sign-in-account",
+             by: -> { submitted_email(:login_form) }, store: CurrentCacheStore,
+             with: -> { redirect_to root_path, alert: "Try again later." }
+  rate_limit to: 3, within: 15.minutes, only: :reset_password, name: "reset-account",
+             by: -> { submitted_email(:password_reset_form) }, store: CurrentCacheStore,
+             with: -> { redirect_to forgot_path, alert: "Too many reset requests. Try again later." }
 
   def new
     @form = LoginForm.new
@@ -31,9 +49,13 @@ class SessionsController < ApplicationController
     end
 
     person = Person.find_by(email: @form.email.strip)
+    # With no account the password is still checked, against nothing, so an
+    # address with no account answers as slowly as one with an account.
+    Person.authenticate_nobody(@form.password.strip) unless person
     if person&.authenticate(@form.password.strip)
       return refuse_locked(:new) if sign_in_refused?(person)
 
+      person.upgrade_password_hash(@form.password.strip)
       start_new_session_for person
       redirect_to after_authentication_url
       return
@@ -101,17 +123,13 @@ class SessionsController < ApplicationController
     end
 
     person = Person.find_by(email: @form.email)
+    # A locked account is told so on screen (owner's ruling, 2026-12-31).
     return refuse_locked(:forgot) if person && sign_in_refused?(person)
 
-    if person
-        token = person.generate_token_for(:password_reset)
-        PasswordResetMailer.notify(person:, reset_token: token).deliver_now
-        render :reset_password_confirmation, status: :accepted
-        return
-    end
-
-    @form.errors.add(:email, "Email address not found.")
-    render action: :forgot, status: :unprocessable_entity
+    # Sent later, so an address with an account answers as fast as one without,
+    # and both get the same page: it says nothing about which it was.
+    PasswordResetMailer.notify(person:).deliver_later if person
+    render :reset_password_confirmation, status: :accepted
   end
 
   def reset_token
@@ -146,7 +164,7 @@ class SessionsController < ApplicationController
 
     start_new_session_for person
     notice = @form.welcome ? "Your password is set. Welcome to the Clubhouse!" : "Your password has been reset."
-    redirect_to me_root_path, notice:
+    redirect_to me_root_path, notice: [notice, passkeys_left_note(person)].compact.join(" ")
   end
 
   def clear_cache
@@ -166,6 +184,23 @@ class SessionsController < ApplicationController
 
   def passkey_authentication
     Passkeys::Authentication.new(session: session, relying_party: Passkeys.relying_party(request))
+  end
+
+  # The address a sign-in or a reset asked about, for the per-account limit. A
+  # form that is not a set of fields counts under the blank address.
+  def submitted_email(scope)
+    form = params[scope]
+    form.is_a?(ActionController::Parameters) ? form[:email].to_s.strip.downcase : ""
+  end
+
+  # A reset recovers an account; a passkey someone else added still signs in
+  # (SEC-AUTHN-16), so the person is told to look.
+  def passkeys_left_note(person)
+    count = person.passkeys.count
+    return if count.zero?
+
+    "Your account also has #{helpers.pluralize(count, "passkey")}. A passkey signs in without a password: " \
+      "delete any you do not recognize under Account › Passkeys."
   end
 
   def password_reset_form_params

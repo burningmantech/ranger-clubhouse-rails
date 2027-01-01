@@ -361,14 +361,6 @@ module CountryStateHelper
     %w[US CA AU].include?(country_iso)
   end
 
-  def is_canada?(country_iso)
-    country_iso == "CA"
-  end
-
-  def is_usa?(country_iso)
-    country_iso == "US"
-  end
-
   def state_data_json
     {
       states: STATES_BY_COUNTRY.transform_values do |state|

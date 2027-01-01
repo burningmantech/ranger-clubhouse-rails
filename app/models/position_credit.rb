@@ -8,14 +8,14 @@ class PositionCredit < ApplicationRecord
   validates :start_time, presence: true
   validates :end_time, presence: true
   validates :description, presence: true, length: { maximum: 25 }
-  validates :credits_per_hour, presence: true, numericality: true
+  validates :credits_per_hour, presence: true, numericality: { greater_than_or_equal_to: 0, less_than: 100 }
   validate :end_time_after_start_time
 
   attribute :credits_per_hour, :float
 
-  scope :for_year, ->(year) { where(start_year: year).order(:start_time) }
+  scope :for_year, ->(year) { where(start_year: year).order(:start_time, :id) }
   scope :for_year_position, ->(year, position_id) {
-    where(position_id: position_id, start_year: year, end_year: year).order(:start_time)
+    where(position_id:, start_year: year, end_year: year).order(:start_time, :id)
   }
 
   after_commit :flush_year_caches
@@ -74,7 +74,7 @@ class PositionCredit < ApplicationRecord
 
       return if find_ids_by_key.empty?
 
-      rows_by_key = query.order(:start_time).group_by { |row| cache_key_for(row.start_year) }
+      rows_by_key = query.order(:start_time, :id).group_by { |row| cache_key_for(row.start_year) }
 
       find_ids_by_key.each do |cache_key, find_ids|
         year_cache = cache_store.read(cache_key) || {}

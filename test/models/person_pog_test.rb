@@ -104,6 +104,23 @@ class PersonPogTest < ActiveSupport::TestCase
     assert results.first.association(:issued_by).loaded?
   end
 
+  # Time.local: the column holds the machine's wall clock, so these are the
+  # digits YEAR(created_at) reads, whatever zone the test machine is in.
+  test "find_for_query year starts at midnight january 1 on the stored wall clock" do
+    holder = person(:active_ranger)
+    new_year = build_pog(person: holder)
+    new_year.save!
+    new_year.update_column(:created_at, Time.local(2025, 1, 1, 0, 0, 0))
+    old_year = build_pog(person: holder)
+    old_year.save!
+    old_year.update_column(:created_at, Time.local(2024, 12, 31, 23, 59, 59))
+
+    assert_equal [new_year.id], PersonPog.find_for_query(person_id: holder.id, year: 2025).map(&:id)
+    assert_equal [old_year.id], PersonPog.find_for_query(person_id: holder.id, year: 2024).map(&:id)
+    # The year menu offers the same two years the filter finds rows in.
+    assert_equal [2024, 2025], PersonPog.years_for_person(holder.id).sort
+  end
+
   test "create defaults issued_at and created_at to Current.time under groundhog day and orders ties by id desc" do
     groundhog = Time.zone.local(2025, 8, 30, 14, 0, 0)
     Current.groundhog_day_time = groundhog

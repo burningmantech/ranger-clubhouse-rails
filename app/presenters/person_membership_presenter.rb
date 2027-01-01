@@ -64,15 +64,6 @@ class PersonMembershipPresenter
     def type_label
       type.to_s.titleize
     end
-
-    def manager_hint
-      if type == Team::TYPE_TEAM
-        "Allow this person to manage membership and positions for #{title}."
-      else
-        "Allow this person to manage membership and positions for #{title}. " \
-          "Cadre and delegation manager access should be granted sparingly."
-      end
-    end
   end
 
   attr_reader :general_positions,
@@ -100,8 +91,9 @@ class PersonMembershipPresenter
     build_collections
   end
 
+  # Every team and position, as Roster Management shows them: Admin or Tech Ninja.
   def admin_view?
-    @admin_view ||= @viewer.has_role?(Role::ADMIN)
+    @admin_view ||= Team.manages_every_team?(@viewer)
   end
 
   def can_manage_general_positions?

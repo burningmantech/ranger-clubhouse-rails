@@ -98,15 +98,24 @@ class Me::AwardsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "index with no awards shows appropriate message" do
-    # Sign in as a user with no awards
+    # Sign in as a ranger with no awards: the page is for rangers and Echelon.
     sign_out
-    person_without_awards = person(:prospective_ranger)
+    person_without_awards = person(:echelon_ranger)
+    PersonAward.where(person_id: person_without_awards.id).delete_all
     sign_in_as(person_without_awards)
 
     get me_awards_url
     assert_response :success
 
     assert_match /No service recognition awards have been granted yet/, response.body
+  end
+
+  test "the page follows the menu: a prospective is turned away" do
+    sign_out
+    sign_in_as(person(:prospective_ranger))
+
+    get me_awards_url
+    assert_redirected_to me_root_path
   end
 
   test "index requires authentication" do

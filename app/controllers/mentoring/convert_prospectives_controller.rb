@@ -16,10 +16,14 @@ class Mentoring::ConvertProspectivesController < ApplicationController
 
   layout "mentoring"
 
+  # Pinned, not read from params, for the same reason as the sibling page: the
+  # roster is who holds Prospective status right now, so honouring ?year= would
+  # list today's Prospectives against a past year's training and notes.
+  self.current_year_only = true
   before_action :setup_year
 
   # Upstream Gate isMentor.
-  authorize_role [Role::ADMIN, Role::MENTOR_INTERFACE, Role::MENTOR_INTERFACE_EVENT],
+  authorize_role Role::MENTORING_ROLES,
                  message: "Admin or Mentor role required to convert Prospectives."
 
   def index
@@ -48,13 +52,6 @@ class Mentoring::ConvertProspectivesController < ApplicationController
   end
 
   private
-
-  # Pinned, not read from params, for the same reason as the sibling page: the
-  # roster is who holds Prospective status right now, so honouring ?year= would
-  # list today's Prospectives against a past year's training and notes.
-  def setup_year
-    @year = Current.year
-  end
 
   # @converted is already set by the time this runs, so the just-converted
   # people are both held on the page and left out of the two figures, which

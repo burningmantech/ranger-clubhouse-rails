@@ -6,6 +6,7 @@ require "test_helper"
 
 class Person::PermissionsControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
   include PersonTestFactory
 
   setup do
@@ -179,18 +180,5 @@ class Person::PermissionsControllerTest < ActionDispatch::IntegrationTest
           params: { person_permission_form: { role_ids: [Role::TECH_NINJA.to_s, ""] } }
 
     assert_includes PersonRole.find_role_ids_for_person(@target.id), Role::TECH_NINJA
-  end
-
-  private
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id: id)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id: role_id)
-    RoleManager.purge_person(person.id.to_s)
   end
 end

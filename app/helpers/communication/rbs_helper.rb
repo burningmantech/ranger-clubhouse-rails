@@ -117,10 +117,6 @@ module Communication
       TYPES.fetch(type)
     end
 
-    def rbs_type_title(type)
-      rbs_type(type)[:title]
-    end
-
     def rbs_type_on_playa?(type)
       rbs_type(type)[:on_playa]
     end

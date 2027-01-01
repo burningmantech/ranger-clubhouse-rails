@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 class Session < ApplicationRecord
   # The table is shared with the Rack session store (config.session_store
   # :active_record_store), whose rows carry no person and hold only the flash,

@@ -89,7 +89,12 @@ class PersonTeam < ApplicationRecord
       raise AuthorizationError, "No authorization to grant membership for a team with the Admin permission associated."
     end
 
-    create!(team_id: team_id, person_id: person_id)
+    begin
+      create!(team_id:, person_id:)
+    rescue ActiveRecord::RecordNotUnique
+      # Another request added the same member after the caller's check: already done.
+      return
+    end
     PersonTeamLog.add_person(team_id, person_id)
     ActionLog.record(Current.person, "person-team-add", reason, { team_id: team_id }, person_id)
     VehicleEligibility.sync(

@@ -132,7 +132,7 @@
       <%= t.body do %>
         <% @result.rows.each do |row| %>
           <%= t.row do %>
-            <%= t.row_header do %><%= callsign_link row.person %><% end %>
+            <%= t.row_header do %><%= person_display_link row.person, row.person.id %><% end %>
             <%= t.cell row.status %>
             <%= t.cell do %><%= paperwork_flag row.signed_vup, "signed" %><% end %>
             <%= t.cell do %><%= paperwork_flag row.record_approved, "MVR" %><% end %>

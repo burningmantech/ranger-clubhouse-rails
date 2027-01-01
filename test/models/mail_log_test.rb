@@ -18,6 +18,9 @@ class MailLogTest < ActiveSupport::TestCase
   # same names as mail_log. Each filter works alone whether or not the columns
   # are written with their table, so only the combinations catch a bare one.
   test "every filter combination builds valid sql" do
+    # Mid-year, so the row written now is filed under the present year on any machine.
+    travel_to Time.zone.local(Current.year, 7, 1, 12)
+    Current.reset
     create_log(subject: "Training update")
 
     combinations = [

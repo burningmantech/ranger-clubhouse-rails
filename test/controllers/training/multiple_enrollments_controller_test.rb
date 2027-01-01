@@ -211,7 +211,19 @@ class Training::MultipleEnrollmentsControllerTest < ActionDispatch::IntegrationT
   test "the CSV carries one row per sign-up with sortable dates" do
     enroll(person(:active_ranger), "Johnson Valley, CA", "Reno, NV")
 
+    # Training carries no permission to see legal names or email (ruled
+    # 2026-12-31): the page and its file keep to callsigns.
     sign_in_as(@trainer)
+    get training_multiple_enrollments_path("in-person", format: :csv)
+    assert_equal "Position,Callsign,Session,Date,Timezone", response.body.lines.first.chomp
+    assert_equal "Training,TestRanger,\"Johnson Valley, CA\",2026-06-01 09:00,PDT", response.body.lines.second.chomp
+    get training_multiple_enrollments_path("in-person")
+    assert_no_match "testranger@example.com", response.body
+
+    ensure_role(Role::VIEW_EMAIL, "View Email")
+    ensure_role(Role::VIEW_PII, "View Personal Info")
+    grant_role(@trainer, Role::VIEW_EMAIL)
+    grant_role(@trainer, Role::VIEW_PII)
     get training_multiple_enrollments_path("in-person", format: :csv)
 
     assert_response :success

@@ -16,7 +16,7 @@ module TicketingMaintenance
     def self.show_email? = true
 
     def self.scope
-      Provision.bankable.where(status: Provision::ACTIVE_STATUSES, expires_on: ..Date.current)
+      Provision.bankable.where(status: Provision::ACTIVE_STATUSES, expires_on: ..Current.today.to_date)
     end
 
     def execute

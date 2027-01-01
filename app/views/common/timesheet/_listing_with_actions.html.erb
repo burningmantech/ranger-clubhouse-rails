@@ -4,6 +4,6 @@
   <%# The card is inside the partial, so a turbo_stream.update of this frame
       (TimesheetCorrectionsConcern) redraws it whole. %>
   <%= turbo_frame_tag "entry-#{entry.id}" do %>
-    <%= render partial: "common/timesheet/entry_with_action", locals: { entry: } %>
+    <%= render partial: "common/timesheet/entry_with_action", locals: { entry:, credits: timesheet_credits[entry.id] } %>
   <% end %>
 <% end %>

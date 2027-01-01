@@ -6,34 +6,6 @@ module PageLayoutHelper
   # the shared validation coerces anything else to the current year.
   ALL_YEARS = "All"
 
-  def page_title(title, &block)
-    title_div = content_tag :h1, title, class: "text-3xl font-semibold"
-    return content_tag(:div, title_div, class: "mb-4") unless block_given?
-
-    # Back link appears above title in breadcrumb style
-    content_tag :div, class: "mb-4" do
-      concat content_tag(:div, capture(&block), class: "mb-1")
-      concat title_div
-    end
-  end
-
-  def render_for_user(action, locals = {}, status = nil)
-    locals[:person] = current_user
-    options = {
-      locals:
-    }
-    if status
-      options[:status] = status
-    end
-
-    render action, options
-  end
-
-  def render_partial_for_user(partial, locals = {})
-    locals[:person] = current_user
-    render partial: partial.to_s, locals: locals
-  end
-
   def year_selector(year, options = {})
     year = current_year if year.blank?
     year_options = year_options(options)

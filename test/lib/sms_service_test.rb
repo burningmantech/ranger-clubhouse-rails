@@ -22,6 +22,17 @@ class SmsServiceTest < ActiveSupport::TestCase
                              direction: "outbound", status:, message_id: sid, created_at: sent_ago.ago)
   end
 
+  # PhoneFormatter's rule, with anything it cannot read passed through: a
+  # callsign, a number it refuses.
+  test "normalize_phone reads numbers as PhoneFormatter does and passes the rest through" do
+    assert_equal "+14155550101", SmsService.normalize_phone(" (415) 555-0101 ext. 12 ")
+    assert_equal "+14155550101", SmsService.normalize_phone("14155550101")
+    assert_equal "+442079460958", SmsService.normalize_phone("+44 20 7946 0958")
+    assert_equal "4748", SmsService.normalize_phone(" 4748 ")
+    assert_equal "Hubcap", SmsService.normalize_phone("Hubcap")
+    assert_equal "", SmsService.normalize_phone(nil)
+  end
+
   test "shares the numbers out across the Notify services, each in E.164" do
     configure_twilio(service_ids: "ISservice0001,ISservice0002")
     fake = FakeTwilioClient.new(services: TWO_SERVICES)

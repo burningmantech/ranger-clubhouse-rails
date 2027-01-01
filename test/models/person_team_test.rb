@@ -20,4 +20,16 @@ class PersonTeamTest < ActiveSupport::TestCase
       end
     end
   end
+
+  # TR-MODELS-07: every caller checks membership before adding, so the row that
+  # is already there stands for a racing request that inserted it after the check.
+  test "add_person answers a member added by a racing request as already done" do
+    team = teams(:khaki_team)
+    person_id = person(:active_ranger).id
+    PersonTeam.find_or_create_by!(team_id: team.id, person_id:)
+
+    assert_no_difference -> { PersonTeamLog.count } do
+      assert_nil PersonTeam.add_person(team.id, person_id)
+    end
+  end
 end

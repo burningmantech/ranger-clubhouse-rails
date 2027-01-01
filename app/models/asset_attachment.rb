@@ -6,8 +6,6 @@ class AssetAttachment < ApplicationRecord
 
   RADIO = "Radio"
   VEHICLE = "Vehicle"
-  PARENT_TYPE_RADIO = RADIO
-  PARENT_TYPE_VEHICLE = VEHICLE
   PARENT_TYPES = [RADIO, VEHICLE].freeze
 
   validates :parent_type, presence: true, inclusion: { in: PARENT_TYPES }
@@ -17,7 +15,5 @@ class AssetAttachment < ApplicationRecord
     def find_all
       order(:description)
     end
-
-    alias_method :findAll, :find_all
   end
 end

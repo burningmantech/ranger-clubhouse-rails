@@ -12,18 +12,10 @@ class VolunteerController < ApplicationController
   # a signed-in past prospective must still reach the page, and a signed-in VC
   # opening an applicant's link must never be recorded as the author.
   skip_before_action :set_current_user
-  skip_before_action :build_menu_items
 
   before_action :set_request_context
   before_action :set_privacy_headers
   before_action :halt_if_closed
-
-  # Rails captures `store: cache_store` when the class loads, which pins tests
-  # to the boot-time NullStore. Delegating to Rails.cache per request uses Redis
-  # in production and lets tests swap in a MemoryStore with CacheTestHelper.
-  module CurrentCacheStore
-    def self.increment(*, **) = Rails.cache.increment(*, **)
-  end
 
   # Part 1 posts up to five times in a minute; 30 leaves room for going back
   # and forth while stopping scripted probing.
@@ -66,30 +58,17 @@ class VolunteerController < ApplicationController
   SENT_EMAIL_KEY = :volunteer_sent_email
   LINK_NOT_SENT_KEY = :volunteer_link_not_sent
   VETTING_ANSWER_KEYS = %w[reason over_18 attended years].freeze
-  ANSWER_KEYS = (VETTING_ANSWER_KEYS + %w[email account_continue_email]).freeze
-
-  # Existing Clubhouse account statuses that are allowed to submit a new Ranger
-  # application after confirming they want to continue.
-  CONTINUING_ACCOUNT_STATUSES = [
-    Person::PAST_PROSPECTIVE,
-    Person::AUDITOR,
-    Person::ECHELON
-  ].freeze
+  ANSWER_KEYS = (VETTING_ANSWER_KEYS + %w[email]).freeze
 
   # Vetting steps that accept POST submissions, in order.
   VETTING_STEPS = %w[cycle_notice reason age attended years].freeze
 
   # Email confirmation steps that accept POST submissions. Every step here sits
   # under the "email" rate limit (5 requests per minute).
-  EMAIL_STEPS = %w[email email_account_continue email_confirm email_verify_waiting].freeze
+  EMAIL_STEPS = %w[email email_confirm].freeze
 
   # Known-address Part 2 result pages.
   EMAIL_OUTCOME_STEPS = %w[
-    email_ranger
-    email_applicant
-    email_account_continue
-    email_account_exists
-    email_verify_waiting
     email_application_on_file
     email_application_closed
     email_link_sent
@@ -148,9 +127,7 @@ class VolunteerController < ApplicationController
       end
 
       return handle_email_submission if @step == "email"
-      return handle_account_continue if @step == "email_account_continue"
       return handle_email_confirmation if @step == "email_confirm"
-      return handle_verification_resend if @step == "email_verify_waiting"
     end
 
     if @step == "cycle_notice" && !IntakeCycle.ended_notice?
@@ -187,13 +164,12 @@ class VolunteerController < ApplicationController
   # application link once, and redirects to /volunteer/:uuid.
   def verify
     application = ProspectiveApplication.find_by_email_verification_token(params[:id])
-    unless application && confirm_application_email(application)
+    unless application && VolunteerApplication.confirm_email(application)
       @step = "confirm_invalid"
       render :show, status: :unprocessable_entity
       return
     end
 
-    ProspectiveApplication::ApplicationLinkMailer.notify(application:).deliver_later
     redirect_to volunteer_application_path(id: application.uuid), status: :see_other
   end
 
@@ -320,25 +296,6 @@ class VolunteerController < ApplicationController
     params.expect(volunteer_email_form: [:email, :human_answer])
   end
 
-  def application_step_params(step)
-    case step
-    when "why_volunteer"
-      params.expect(volunteer_application_form: [:why_volunteer])
-    when "handles"
-      params.expect(volunteer_application_form: VolunteerApplicationForm::HANDLE_ATTRIBUTES)
-    when "known_rangers"
-      params.expect(volunteer_application_form: [:known_rangers])
-    when "known_applicants"
-      params.expect(volunteer_application_form: [:known_applicants])
-    when "contact_details"
-      params.expect(volunteer_application_form: VolunteerApplicationForm::CONTACT_ATTRIBUTES)
-    end
-  end
-
-  def received_editable?(application)
-    application.status_pending? || application.status_queued?
-  end
-
   def build_application_years_form(application)
     VolunteerVettingForm.new(years: application.all_events, year: application.year)
   end
@@ -387,19 +344,14 @@ class VolunteerController < ApplicationController
 
     @editing_received = false
     @application_form = VolunteerApplicationForm.from_application(@application)
-    @application_form.assign_attributes(application_step_params(@question_step))
+    @application_form.assign_attributes(params.expect(**@link.permitted_params_spec(@question_step)))
 
     if @question_step == "contact_details"
-      result = @application_form.submit_application(@application)
-      unless result
+      unless VolunteerApplication.submit(@application, @application_form)
         @step = "application"
         @wording = @application.question_wording(@question_step)
         render :show, status: :unprocessable_entity
         return
-      end
-
-      if result == :submitted
-        ProspectiveApplication::ApplicationReceivedMailer.notify(application: @application).deliver_later
       end
 
       return redirect_to volunteer_application_path(id: @application.uuid), status: :see_other
@@ -432,7 +384,7 @@ class VolunteerController < ApplicationController
     return handle_received_years_update if @question_step == "events_attended"
 
     @application_form = VolunteerApplicationForm.from_application(@application)
-    @application_form.assign_attributes(application_step_params(@question_step))
+    @application_form.assign_attributes(params.expect(**@link.permitted_params_spec(@question_step)))
 
     result = @application_form.save_received_step(@application, @question_step)
     unless result
@@ -454,25 +406,14 @@ class VolunteerController < ApplicationController
     @years_form = build_application_years_form(@application)
     @years_form.assign_attributes(params.expect(volunteer_vetting_form: [years: []]))
 
-    unless @years_form.valid?(:years)
+    result = @years_form.save_received_years(@application)
+    unless result
       @step = "application"
       render :show, status: :unprocessable_entity
       return
     end
 
-    saved = ProspectiveApplication.transaction do
-      @application.lock!
-      next false unless received_editable?(@application)
-
-      years = @years_form.years
-      @application.update!(
-        events_attended: years.join(";"),
-        experience: ProspectiveApplication.experience_for_years(years)
-      )
-      true
-    end
-
-    if saved
+    if result == :saved
       redirect_to volunteer_application_path(id: @application.uuid), status: :see_other,
                   success: "Answer saved."
     else
@@ -528,23 +469,13 @@ class VolunteerController < ApplicationController
     @years_form = build_application_years_form(@application)
     @years_form.assign_attributes(params.expect(**@link.permitted_params_spec))
 
-    unless @years_form.valid?(:hold_years)
+    result = @years_form.save_hold_years(
+      @application, expected_status: @hold_spec.status, next_status: @hold_spec.next_status
+    )
+    unless result
       @step = "application"
       render :show, status: :unprocessable_entity
       return
-    end
-
-    result = ProspectiveApplication.transaction do
-      @application.lock!
-      next :status_changed unless @application.status == @hold_spec.status
-
-      years = @years_form.years
-      @application.update!(
-        events_attended: years.join(";"),
-        experience: ProspectiveApplication.experience_for_years(years),
-        status: @hold_spec.next_status
-      )
-      :saved
     end
 
     redirect_after_hold_save(result)
@@ -566,112 +497,36 @@ class VolunteerController < ApplicationController
       return
     end
 
-    session[SESSION_KEY] = vetting_answers.merge("email" => @email_form.email).except("account_continue_email")
-    outcome = email_outcome(@email_form.email, @form.intake_year)
+    session[SESSION_KEY] = vetting_answers.merge("email" => @email_form.email)
+    outcome = VolunteerApplication.email_outcome(@email_form.email, @form.intake_year)
     if outcome == :application_link
-      application = application_for_email(@email_form.email, @form.intake_year)
-      session[LINK_NOT_SENT_KEY] = !maybe_send_application_link(application) if application
+      application = VolunteerApplication.application_for_email(@email_form.email, @form.intake_year)
+      session[LINK_NOT_SENT_KEY] = !VolunteerApplication.send_application_link(application) if application
     end
 
     redirect_to volunteer_path(step: step_for_email_outcome(outcome)), status: :see_other
   end
 
-  def handle_account_continue
-    email = vetting_answers["email"]
-    outcome = email_outcome(email, @form.intake_year)
-    unless outcome == :account_continue
-      return redirect_to volunteer_path(step: step_for_email_outcome(outcome)), status: :see_other
-    end
-
-    store_answer("account_continue_email", email)
-    redirect_to volunteer_path(step: "email_confirm"), status: :see_other
-  end
-
   def handle_email_confirmation
     answers = vetting_answers
     email = answers["email"]
-    outcome = email_outcome(email, @form.intake_year)
-    unless can_confirm_email_outcome?(outcome, email, answers)
+    outcome = VolunteerApplication.email_outcome(email, @form.intake_year)
+    unless can_confirm_email_outcome?(outcome)
       return redirect_to volunteer_path(step: step_for_email_outcome(outcome)), status: :see_other
     end
 
-    bpguid = (Person.find_by(email:)&.bpguid if outcome == :account_continue)
-    application = create_application_for_verification(email:, answers:, intake_year: @form.intake_year, bpguid:)
-    ProspectiveApplication::EmailVerificationMailer.notify(application:).deliver_later
+    VolunteerApplication.request_verification(email:, answers:, intake_year: @form.intake_year, outcome:)
 
-    session[SENT_EMAIL_KEY] = application.email
+    session[SENT_EMAIL_KEY] = email
     session.delete(SESSION_KEY)
     redirect_to volunteer_path(step: "check_inbox"), status: :see_other
   end
 
-  def handle_verification_resend
-    email = vetting_answers["email"]
-    outcome = email_outcome(email, @form.intake_year)
-    unless outcome == :application_verify
-      return redirect_to volunteer_path(step: step_for_email_outcome(outcome)), status: :see_other
-    end
-
-    application = application_for_email(email, @form.intake_year)
-    return redirect_to(volunteer_path(step: "email"), status: :see_other) unless application
-
-    case resend_verification_email(application)
-    when :sent
-      ProspectiveApplication::EmailVerificationMailer.notify(application:).deliver_later
-      session[SENT_EMAIL_KEY] = application.email
-      session.delete(SESSION_KEY)
-      redirect_to volunteer_path(step: "check_inbox"), status: :see_other
-    when :cooldown
-      @email = email
-      prepare_verify_waiting(application)
-      render :show, status: :unprocessable_entity
-    when :status_changed
-      next_outcome = email_outcome(email, @form.intake_year)
-      redirect_to volunteer_path(step: step_for_email_outcome(next_outcome)), status: :see_other
-    end
-  end
-
-  # Decides how Part 2 answers a normalized email address.
-  # Checks accounts first (blocking statuses always win), then the newest
-  # non-duplicate application in this intake year, then continuing accounts
-  # (past prospective, auditor, echelon), and finally treats the address as new.
-  def email_outcome(email, intake_year)
-    person = Person.find_by(email:)
-    if person
-      return :account_ranger if Person::ACTIVE_STATUSES.include?(person.status)
-      return :account_applicant if Person::APPLICANT_STATUSES.include?(person.status)
-      return :account_exists unless CONTINUING_ACCOUNT_STATUSES.include?(person.status)
-    end
-
-    application = application_for_email(email, intake_year)
-    if application
-      return :application_verify if application.status_hold_email_verify?
-      return :application_on_file if application.bonked?
-      return :application_closed if application.stop_status?
-
-      return :application_link
-    end
-
-    return :account_continue if person
-
-    :new
-  end
-
-  # The application an address already has: this intake year's, else one left
-  # unfinished in the previous intake year (started before July 1, returned to
-  # after), which submitting files under the new year.
-  def application_for_email(email, intake_year)
-    ProspectiveApplication.latest_for_intake(email:, year: intake_year) ||
-      ProspectiveApplication.latest_for_intake(email:, year: intake_year - 1)&.then { it if it.incomplete? }
-  end
-
   def step_for_email_outcome(outcome)
     case outcome
-    when :new then "email_confirm"
-    when :account_ranger then "email_ranger"
-    when :account_applicant then "email_applicant"
-    when :account_continue then "email_account_continue"
-    when :account_exists then "email_account_exists"
-    when :application_verify then "email_verify_waiting"
+    # A pending verification shares the account addresses' step, so a repeat
+    # never tells the two apart (VolunteerApplication.request_verification).
+    when :new, :account_continue, :application_verify, *VolunteerApplication::ACCOUNT_NOTE_OUTCOMES then "email_confirm"
     when :application_on_file then "email_application_on_file"
     when :application_closed then "email_application_closed"
     when :application_link then "email_link_sent"
@@ -679,17 +534,16 @@ class VolunteerController < ApplicationController
     end
   end
 
-  def can_confirm_email_outcome?(outcome, email, answers)
-    outcome == :new || (outcome == :account_continue && answers["account_continue_email"] == email)
+  def can_confirm_email_outcome?(outcome)
+    step_for_email_outcome(outcome) == "email_confirm"
   end
 
   def prepare_email_session_step
-    answers = vetting_answers
-    @email = answers["email"]
-    outcome = email_outcome(@email, @form.intake_year)
+    @email = vetting_answers["email"]
+    outcome = VolunteerApplication.email_outcome(@email, @form.intake_year)
 
     if @step == "email_confirm"
-      unless can_confirm_email_outcome?(outcome, @email, answers)
+      unless can_confirm_email_outcome?(outcome)
         redirect_to volunteer_path(step: step_for_email_outcome(outcome))
         return false
       end
@@ -702,91 +556,12 @@ class VolunteerController < ApplicationController
       return false
     end
 
-    application = application_for_email(@email, @form.intake_year)
-    prepare_verify_waiting(application) if @step == "email_verify_waiting"
     if @step == "email_link_sent" && session[LINK_NOT_SENT_KEY]
+      application = VolunteerApplication.application_for_email(@email, @form.intake_year)
       @link_wait_minutes = application&.application_link_wait_minutes
     end
 
     true
-  end
-
-  def prepare_verify_waiting(application)
-    @verification_subject = ProspectiveApplication::EmailVerificationMailer.subject_for(@form.intake_year)
-    @resend_available_at = application.email_verification_resend_available_at
-    @can_resend_verification = application.can_resend_email_verification?
-  end
-
-  def resend_verification_email(application)
-    ProspectiveApplication.transaction do
-      application.lock!
-      return :status_changed unless application.status_hold_email_verify?
-      return :cooldown unless application.can_resend_email_verification?
-
-      application.update!(email_verification_sent_at: Current.time)
-      ProspectiveApplicationLog.record(
-        application.id,
-        ProspectiveApplicationLog::ACTION_EMAIL_VERIFICATION_SENT,
-        { "email" => application.email }
-      )
-      :sent
-    end
-  end
-
-  def maybe_send_application_link(application)
-    sent = ProspectiveApplication.transaction do
-      application.lock!
-      next false unless application.can_resend_application_link?
-
-      ProspectiveApplicationLog.record(
-        application.id,
-        ProspectiveApplicationLog::ACTION_APPLICATION_LINK_SENT,
-        { "email" => application.email }
-      )
-      true
-    end
-
-    ProspectiveApplication::ApplicationLinkMailer.notify(application:).deliver_later if sent
-    sent
-  end
-
-  def create_application_for_verification(email:, answers:, intake_year:, bpguid: nil)
-    years = Array(answers["years"]).map(&:to_i).sort
-
-    ProspectiveApplication.transaction do
-      application = ProspectiveApplication.create!(
-        status: ProspectiveApplication::STATUS_HOLD_EMAIL_VERIFY,
-        year: intake_year,
-        email: email,
-        bpguid: bpguid.presence,
-        events_attended: years.join(";"),
-        is_over_18: answers["over_18"] == "yes",
-        experience: ProspectiveApplication.experience_for_years(years),
-        prospective_questionnaire: ProspectiveQuestionnaire.active_version,
-        email_verification_sent_at: Current.time
-      )
-      ProspectiveApplicationLog.record(
-        application.id,
-        ProspectiveApplicationLog::ACTION_EMAIL_VERIFICATION_SENT,
-        { "email" => application.email }
-      )
-      application
-    end
-  end
-
-  def confirm_application_email(application)
-    ProspectiveApplication.transaction do
-      application.lock!
-      return false unless application.status_hold_email_verify?
-
-      application.update!(status: ProspectiveApplication::STATUS_HOLD_COMPLETE_APPLICATION)
-      ProspectiveApplicationLog.record(
-        application.id,
-        ProspectiveApplicationLog::ACTION_APPLICATION_LINK_SENT,
-        { "email" => application.email }
-      )
-      true
-    end
   end
 
   def advance_from(step, form)

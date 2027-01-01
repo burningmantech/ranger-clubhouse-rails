@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 class Me::TimesheetController < ApplicationController
   include TimesheetDashboardConcern
   include TimesheetConcern
@@ -12,7 +14,6 @@ class Me::TimesheetController < ApplicationController
   before_action :set_back_to, only: [:qualifications]
 
   def index
-    @show_confirm_warning = true
   end
 
   def final_confirmation

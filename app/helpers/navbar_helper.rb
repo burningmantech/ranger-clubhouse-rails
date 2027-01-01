@@ -17,7 +17,7 @@ module NavbarHelper
   #
   # @example
   #   <%= dropdown_menu "Menu", class: "dropdown-end" do %>
-  #     <%= navbar_render_menu(Menus::ME, @menu_context) %>
+  #     <%= navbar_render_menu(Menus::ME, menu_context) %>
   #   <% end %>
   def navbar_render_menu(menu_definition, context)
     sections = menu_build(menu_definition, context)

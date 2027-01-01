@@ -11,7 +11,7 @@ class Mentoring::CheetahCubsController < ApplicationController
   before_action :setup_year
   before_action :load_shift, only: %i[show save]
 
-  authorize_role [Role::ADMIN, Role::MENTOR_INTERFACE, Role::MENTOR_INTERFACE_EVENT],
+  authorize_role Role::MENTORING_ROLES,
                  message: "Admin or Mentor role required to manage Cheetah Cubs."
 
   # The first year with Cheetah Cub shifts.

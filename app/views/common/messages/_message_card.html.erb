@@ -43,6 +43,11 @@
     <% elsif (former = message.former_team) %>
       <%= ui_badge "Former #{former.title} Member", :secondary %>
     <% end %>
+    <%# Attribution for a row typed in by someone else (owner's ruling 2026-12-31,
+        SEC-AUTHZ-1-03): the relay itself is allowed, so the reader is told who entered it. %>
+    <% if message.entered_by_someone_else? %>
+      <span>Entered by <%= message.creator_callsign %><%= " at HQ" if message.entered_at_hq? %></span>
+    <% end %>
     <time datetime="<%= message.created_at.iso8601 %>"><%= datetime_format message.created_at, year: message.sent_prior_year? %></time>
     <%= ui_badge(delivery_mode ? "Undelivered" : "New", :warning) if flagged %>
   </div>

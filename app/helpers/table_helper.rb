@@ -95,7 +95,6 @@ module TableHelper
   #     ...
   #   <% end %>
   def ui_table(
-    *legacy_args,
     full_width: false,
     striped: true,
     responsive: true,
@@ -106,18 +105,6 @@ module TableHelper
     &block
   )
     raise ArgumentError, "ui_table requires a block" unless block
-
-    full_width, striped, responsive, caption, container_class, options = table_options(
-      legacy_args,
-      {
-        full_width:,
-        striped:,
-        responsive:,
-        caption:,
-        container_class:,
-        options:
-      }
-    )
 
     render_table(
       full_width:,
@@ -152,33 +139,9 @@ module TableHelper
 
   private
 
-  def table_options(legacy_args, defaults)
-    option_keys = %i[full_width striped responsive caption container_class]
-    legacy_options = legacy_table_options(legacy_args)
-    helper_options = defaults.merge(legacy_options.slice(*option_keys))
-    html_options = legacy_options.except(*option_keys).merge(defaults[:options])
-
-    [*helper_options.values_at(*option_keys), html_options]
-  end
-
   # table-layout: auto, so the browser sizes each column to its widest content.
   def table_layout_class(size:)
     "#{TEXT_SIZES.fetch(size.to_s)} table-auto"
-  end
-
-  def legacy_table_options(legacy_args)
-    if legacy_args.length > 1
-      raise ArgumentError, "ui_table accepts at most one positional options hash"
-    end
-
-    legacy_options = legacy_args.first
-    return {} if legacy_options.nil?
-
-    unless legacy_options.is_a?(Hash)
-      raise ArgumentError, "ui_table positional argument must be an options hash"
-    end
-
-    legacy_options.dup
   end
 
   def render_table(full_width:, striped:, responsive:, caption:, options:, size:, container_class: nil, &block)

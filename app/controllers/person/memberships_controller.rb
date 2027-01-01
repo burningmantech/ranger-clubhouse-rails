@@ -20,7 +20,7 @@ class Person::MembershipsController < ApplicationController
   def update
     @membership_form = PersonMembershipForm.new(membership_params)
 
-    if @membership_form.save(actor: current_user, person: @person, is_admin: is_admin?)
+    if @membership_form.save(actor: current_user, person: @person, is_admin: Team.manages_every_team?(current_user))
       redirect_to person_path(@person), success: "Team memberships and positions updated."
       return
     end
@@ -53,12 +53,12 @@ class Person::MembershipsController < ApplicationController
     raise ActionController::BadRequest, "a list holds something that is not an id"
   end
 
+  # The roster pages' gate (ruled 2026-12-31): managing a team is not enough
+  # without Event Management, Admin or Tech Ninja.
   def only_team_managers
-    unless is_admin? || is_team_manager?
-      redirect_to person_path(@person), error: "You do not manage any Clubhouse Teams."
-      false
-    end
+    return if Team.manageable_by?(Current.person)
 
-    true
+    redirect_to person_path(@person),
+                error: "Managing teams and positions needs the Event Management or Admin role, and a team to manage."
   end
 end

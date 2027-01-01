@@ -39,6 +39,20 @@ class Me::DashboardControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # Pins what /me costs a Ranger while ticketing is open, so a change that adds
+  # queries is seen. The ticketing package takes the event row Milestones has
+  # already read: before, it read it a second time.
+  test "the dashboard reads the event row once and holds its query count while ticketing is open" do
+    Setting.find_or_initialize_by(name: Setting::TICKETING_PERIOD).update!(value: "open")
+    sign_in_as(person(:active_ranger))
+    get me_root_path
+
+    assert_queries_match(/FROM `person_event`/, count: 1) do
+      assert_queries_count(55) { get me_root_path }
+    end
+    assert_response :success
+  end
+
   # DashboardTasks::MissingBpguid fires for any non-auditor with a blank bpguid and
   # renders dashboard_tasks/_missing_bpguid. The partial was missing, so every such
   # person got a 500 on /me. Guards the task -> partial pairing.
@@ -434,11 +448,12 @@ class DashboardRenderTest < ActionView::TestCase
   # --- #2-gap coverage: archetypes that reach the previously-unrendered partials ---
 
   test "auditor offseason renders the ranger_interest signup" do
-    html = render_dashboard_steps(DashboardFactsFactory.for(:auditor_offseason))
+    facts = DashboardFactsFactory.for(:auditor_offseason)
+    html = render_dashboard_steps(facts)
     assert html.present?
     assert_includes html, "Interested in becoming a Ranger?"
-    # _ranger_interest_signup reads step.payload.year
-    assert_includes html, (Time.zone.now.year + 1).to_s
+    # _ranger_interest_signup reads step.payload.year, the year after the facts' own clock
+    assert_includes html, (facts.now.year + 1).to_s
   end
 
   test "ticketing-open ranger renders the dashboard_tickets partial" do
@@ -459,7 +474,7 @@ class DashboardRenderTest < ActionView::TestCase
   # Mentoring sessions are listed with the training ones. Sent as a training
   # survey, a mentoring one is never found, and the reader gets "Survey not found."
   test "a mentoring session links to its own kind of survey" do
-    mentoring = Survey::SurveySession.new(id: 301, type: Survey::MENTOR_FOR_MENTEES,
+    mentoring = Survey::SurveySession.new(slot_id: 301, type: Survey::MENTOR_FOR_MENTEES,
                                           begins: "2026-08-30 10:00:00", description: "Burn Night",
                                           position_id: 3, position_title: "Green Dot Mentor")
     surveys = Survey::UnansweredResult.new(sessions: [mentoring], trainers: nil, alpha_survey: nil)

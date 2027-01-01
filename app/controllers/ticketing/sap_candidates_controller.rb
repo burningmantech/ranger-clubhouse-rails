@@ -35,13 +35,16 @@ class Ticketing::SapCandidatesController < ApplicationController
   private
 
   def csv_rows
-    rows = [CSV_HEADER]
+    # Email needs can_view_email?: this report carries no such permission
+    # (ruled 2026-12-31).
+    show_email = Current.can_view_email?
+    rows = [show_email ? CSV_HEADER : CSV_HEADER - ["Email"]]
 
     @rows.each do |row|
       rows << [
         row.person.callsign,
         row.person.status,
-        row.person.email,
+        *([row.person.email] if show_email),
         row.has_spt ? row.tickets.map { |ticket| ticket_summary(ticket) }.join("; ") : "NO SPT",
         row.years.join(", "),
         row.schedule.map { |signup| "#{signup.begins_label} #{signup.position_title} #{signup.description}".squish }

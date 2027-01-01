@@ -41,7 +41,7 @@
           <% end %>
           <%= hour_minute_words entry.duration %>
         <% end %>
-        <%= t.cell credit_format(entry.credits), right: true %>
+        <%= t.cell credit_format(@credits[entry.id]), right: true %>
          <%= t.cell do %>
           <div class="flex flex-wrap gap-1">
             <% if on_duty %>

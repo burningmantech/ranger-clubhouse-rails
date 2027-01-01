@@ -18,6 +18,8 @@
       <dd>Applicants must have attended an event within the last 10 calendar years. The pandemic years 2020 and 2021 do not count.</dd>
     </dl>
     <%= f.fieldset "Events Attended" do %>
+      <%# Sent even with every box unchecked, so clearing them all saves no years. %>
+      <%= hidden_field_tag "prospective_application[event_years][]", "", id: nil %>
       <div class="grid grid-cols-3 lg:grid-cols-6 gap-x-4">
         <% (1986..current_year).to_a.reverse.each do |year| %>
           <%= f.check_box :event_years, { label: year.to_s, multiple: true,

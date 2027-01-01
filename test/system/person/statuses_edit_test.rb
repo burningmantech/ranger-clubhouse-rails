@@ -3,6 +3,8 @@
 require "application_system_test_case"
 
 class Person::StatusesEditTest < ApplicationSystemTestCase
+  include TimesheetAdminTestHelper
+
   setup do
     @viewer = person(:auditor_ranger)
     @target = person(:active_ranger)
@@ -84,12 +86,6 @@ class Person::StatusesEditTest < ApplicationSystemTestCase
 
   private
 
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id:)
-    role.title = title
-    role.save!
-  end
-
   def ensure_position(id, title)
     position = Position.find_or_initialize_by(id: id)
     position.title = title
@@ -99,9 +95,5 @@ class Person::StatusesEditTest < ApplicationSystemTestCase
     position.awards_grants_service_year = false
     position.count_hours = true
     position.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id:)
   end
 end

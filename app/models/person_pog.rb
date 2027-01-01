@@ -73,16 +73,15 @@ class PersonPog < ApplicationRecord
   def self.find_for_query(person_id: nil, year: nil)
     scope = includes(:issued_by).order(created_at: :desc, id: :desc)
     scope = scope.where(person_id:) if person_id
-    scope = scope.where(created_at: Time.zone.local(year)...Time.zone.local(year + 1)) if year
+    scope = scope.where_year("person_pog.created_at", year) if year
 
     scope
   end
 
-  # Distinct calendar years a person has been issued pogs. The year is taken in the
-  # app timezone so the dropdown, the find_for_query range filter, and the issued-at
-  # display all agree on which year a record belongs to.
+  # Distinct calendar years a person has been issued pogs. localtime is the wall clock the
+  # column stores, the year find_for_query's where_year filters on, whatever zone the machine is in.
   def self.years_for_person(person_id)
-    where(person_id: person_id).pluck(:created_at).compact.map { |time| time.in_time_zone.year }.uniq
+    where(person_id:).pluck(:created_at).compact.map { |time| time.localtime.year }.uniq
   end
 
   private

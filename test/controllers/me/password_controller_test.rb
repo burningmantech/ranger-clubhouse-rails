@@ -4,6 +4,7 @@ require "test_helper"
 
 class Me::PasswordControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include CacheTestHelper
 
   setup do
     @person = person(:active_ranger)
@@ -11,6 +12,19 @@ class Me::PasswordControllerTest < ActionDispatch::IntegrationTest
     @person.password = "password"
     @person.save!(validate: false)
     sign_in_as(@person)
+  end
+
+  # SEC-AUTHN-07: the current-password check is not a free guessing oracle.
+  test "guessing the current password is limited per person" do
+    with_cache_store do
+      wrong = { password_form: { old_password: "wrong", password: "newpassword1", password_confirmation: "newpassword1" } }
+      10.times { post me_profile_password_path, params: wrong }
+      assert_response :unprocessable_entity
+
+      post me_profile_password_path, params: wrong
+      assert_redirected_to me_profile_edit_password_path
+      assert_equal "Too many tries. Wait a minute, then try again.", flash[:error]
+    end
   end
 
   # Edit action tests
@@ -195,21 +209,21 @@ class Me::PasswordControllerTest < ActionDispatch::IntegrationTest
     assert_select ".text-error", minimum: 1
   end
 
+  # SEC-AUTHN-09: sign-in strips what is typed, so the stored password is
+  # stripped too; kept as typed, it could never sign in.
   test "should trim and validate password correctly" do
-    # Passwords should not be trimmed - whitespace should be preserved
     post me_profile_password_path, params: {
       password_form: {
         old_password: "password",
-        password: "  newpass  ",
-        password_confirmation: "  newpass  "
+        password: "  newpass1  ",
+        password_confirmation: "  newpass1  "
       }
     }
 
     assert_redirected_to me_profile_path
 
     @person.reload
-    assert @person.authenticate("  newpass  "), "Password with spaces should work"
-    assert_not @person.authenticate("newpass"), "Trimmed version should not work"
+    assert @person.authenticate("newpass1"), "the password is stored without its surrounding spaces"
   end
 
   test "should handle special characters in password" do
@@ -244,5 +258,22 @@ class Me::PasswordControllerTest < ActionDispatch::IntegrationTest
 
     @person.reload
     assert @person.authenticate(unicode_password), "Password with unicode characters should work"
+  end
+
+  # Person#password= stores the password stripped, so the 8-character rule
+  # judges the stripped value, and the current password is checked as sign-in
+  # checks it.
+  test "spaces around a password count for neither its length nor the current-password check" do
+    post me_profile_password_path, params: {
+      password_form: { old_password: "password ", password: "       x", password_confirmation: "       x" }
+    }
+    assert_response :unprocessable_entity
+    assert @person.reload.authenticate("password"), "a one-character password was stored"
+
+    post me_profile_password_path, params: {
+      password_form: { old_password: " password ", password: " newpassword123", password_confirmation: " newpassword123" }
+    }
+    assert_redirected_to me_profile_path
+    assert @person.reload.authenticate("newpassword123")
   end
 end

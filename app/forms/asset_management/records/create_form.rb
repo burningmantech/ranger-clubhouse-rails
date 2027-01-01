@@ -7,6 +7,9 @@ module AssetManagement
       include ActiveModel::Attributes
 
       BARCODE_SEGMENT_PATTERN = /\A(.*?)(\d+)(\D*)\z/
+      # The most assets one submit creates: every copy is its own insert and
+      # audit row inside one transaction.
+      MAX_COPIES = 1_000
 
       attribute :type, :string
       attribute :barcode, :string
@@ -133,9 +136,12 @@ module AssetManagement
 
       def copies_must_be_a_positive_integer
         return if copies.blank?
-        return if copies.match?(/\A\d+\z/) && copies.to_i.positive?
 
-        errors.add(:copies, "Copies must be a positive whole number.")
+        if !copies.match?(/\A\d+\z/) || copies.to_i.zero?
+          errors.add(:copies, "Copies must be a positive whole number.")
+        elsif copies.to_i > MAX_COPIES
+          errors.add(:copies, "Copies must be #{MAX_COPIES.to_fs(:delimited)} or fewer.")
+        end
       end
 
       def barcode_must_include_a_numeric_segment

@@ -490,7 +490,6 @@ spacing with padding, not leading.
 | `text-lg`   | 1.1rem   | Section titles at `lg` and up, form legends     |
 | `text-xl`   | 1.25rem  | Card titles, `hero_panel` `:h2` titles          |
 | `text-2xl`  | 1.5rem   | Page titles (`hero_panel` `:h1`)                |
-| `text-3xl`  | 1.875rem | Legacy `page_title` helper only                 |
 | `text-4xl+` | 2.25rem+ | Hero text                                       |
 
 #### When to Use `text-xs`
@@ -1793,8 +1792,6 @@ Stimulus controller of the page's own counts, moves and scrolls.
   <% tabs.pane "Second Tab", :second_tab do %>
     Content for second tab.
   <% end %>
-  <%# Remote tab (loads via Turbo) %>
-  <% tabs.pane "Remote Tab", :remote_tab, href: remote_content_path %>
 <% end %>
 ```
 
@@ -2176,7 +2173,7 @@ Every layout builds its sidebar from a menu definition in `app/lib/menus.rb` (se
 ```erb
 <%# app/views/layouts/me.html.erb %>
 <% sidebar_menu :me do %>
-  <%= sidebar_render_menu(Menus::ME, @menu_context) %>
+  <%= sidebar_render_menu(Menus::ME, menu_context) %>
 <% end %>
 ```
 
@@ -2459,9 +2456,6 @@ the empty state to its caller.
 <%= dropdown_item "Logout", logout_path, data: { turbo_method: :delete } %>
 <% end %>
 
-<%# Disabled item %>
-<%= dropdown_item_disabled "Coming Soon" %>
-
 <%# A row that acts on the page instead of going somewhere %>
 <%= dropdown_button "Label", data: { action: "controller#method" } %>
 ```
@@ -2716,7 +2710,7 @@ autocomplete. Owner-approved 2026-10-18 for the messages compose form's recipien
 **When to use:** a form that takes one or more people by callsign, where a suggestion list helps
 and the server checks each callsign on submit.
 
-**When not to use:** exactly one person, chosen from a list (`autocomplete_field`), or a person
+**When not to use:** exactly one person, chosen from a list (`shared/_autocomplete`), or a person
 the form must know is valid before submit.
 
 **Accessibility:** the label targets the input, so the field's visible label ("To", "From") is its name (it

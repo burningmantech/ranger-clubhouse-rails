@@ -5,16 +5,7 @@ import {Controller} from "@hotwired/stimulus"
 
 export default class extends Controller {
     connect() {
-        this.boundUpdate = this._update.bind(this);
-        // Run when Turbo renders or loads a new page
-        document.addEventListener("turbo:after-stream-nav-render", this.boundUpdate);
-
-        // Initial highlight
         this._update();
-    }
-
-    disconnect() {
-        document.removeEventListener("turbo:after-stream-nav-render", this.boundUpdate);
     }
 
     _update() {

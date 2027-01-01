@@ -43,8 +43,6 @@ class Setting < ApplicationRecord
   GOOGLE_MAPS_MAP_ID = "GoogleMapsMapId"
   HQ_WINDOW_INTERFACE_ENABLED = "HQWindowInterfaceEnabled"
   JOINING_RANGER_SPECIAL_TEAMS_URL = "JoiningRangerSpecialTeamsUrl"
-  MAILING_LIST_UPDATE_REQUEST_EMAIL = "MailingListUpdateRequestEmail"
-  MEAL_DATES = "MealDates"
   MEAL_HALF_POG_ENABLED = "MealHalfPogEnabled"
   MEAL_INFO_AVAILABLE = "MealInfoAvailable"
   MOTOR_POOL_PROTOCOL_ENABLED = "MotorPoolProtocolEnabled"
@@ -54,11 +52,8 @@ class Setting < ApplicationRecord
   ONLINE_COURSE_SITE_URL = "OnlineCourseSiteUrl"
   MOODLE_DOMAIN = "MoodleDomain"
   MOODLE_TOKEN = "MoodleToken"
-  MOODLE_HALF_COURSE_ID = "MoodleHalfCourseId"
-  MOODLE_FULL_COURSE_ID = "MoodleFullCourseId"
   MOODLE_SERVICE_NAME = "MoodleServiceName"
   MOODLE_STUDENT_ROLE_ID = "MoodleStudentRoleID"
-  PHOTOS_EXPIRED_EMAIL = "PhotosExpiredEmail"
   PHOTO_UPLOAD_ENABLE = "PhotoUploadEnable"
   PROSPECTIVE_APPLICATION_MAIL_SANDBOX = "ProspectiveApplicationMailSandbox"
   RADIO_CHECKOUT_AGREEMENT_ENABLED = "RadioCheckoutAgreementEnabled"
@@ -271,16 +266,6 @@ class Setting < ApplicationRecord
       type: TYPE_STRING,
       group: :links
     },
-    MAILING_LIST_UPDATE_REQUEST_EMAIL => {
-      description: "Email address(es) to send a message when an active Ranger requests to update the mailing list subscriptions",
-      type: TYPE_EMAIL,
-      group: :profile
-    },
-    MEAL_DATES => {
-      description: "Commissary dates and hours",
-      type: TYPE_STRING,
-      group: :provisions
-    },
     MEAL_HALF_POG_ENABLED => {
       description: "Enable or disable issuing of half meal pogs",
       type: TYPE_BOOL,
@@ -331,16 +316,6 @@ class Setting < ApplicationRecord
       group: :online_course,
       is_credential: true
     },
-    MOODLE_HALF_COURSE_ID => {
-      description: "Moodle online course ID for active Rangers (2+ years)",
-      type: TYPE_STRING,
-      group: :online_course
-    },
-    MOODLE_FULL_COURSE_ID => {
-      description: "Moodle full online course ID for PNVs, Auditors, Binaries, and Inactive Rangers",
-      type: TYPE_STRING,
-      group: :online_course
-    },
     MOODLE_SERVICE_NAME => {
       description: "Moodle service name to use",
       type: TYPE_STRING,
@@ -350,11 +325,6 @@ class Setting < ApplicationRecord
       description: "The LMS (Moodle) role id to assign to new users (usually student)",
       type: TYPE_INTEGER,
       group: :online_course
-    },
-    PHOTOS_EXPIRED_EMAIL => {
-      description: "Weekly email send when archived photos older than 6 months have been deleted",
-      type: TYPE_EMAIL,
-      group: :profile
     },
     PHOTO_UPLOAD_ENABLE => {
       description: "Enable Photo Uploading. If disabled, Admins and VCs will still be able to upload photos on another person's behalf.",
@@ -954,16 +924,26 @@ class Setting < ApplicationRecord
       end
       no_errors
     when TYPE_URL
-      begin
+      # URI.parse takes almost any text ("tomorrow"), so require a web address with a host.
+      uri = begin
         URI.parse(value)
-        true
       rescue URI::InvalidURIError
-        false
+        nil
       end
+      return true if uri.is_a?(URI::HTTP) && uri.host.present?
+
+      errors.add(:value, "The value must be a web address starting with https:// or http://.")
+      false
     when TYPE_DATETIME
-      !!Timeliness.parse(value, :datetime, strict: true)
+      return true if Timeliness.parse(value, :datetime, strict: true)
+
+      errors.add(:value, "The value must be a date and time, such as 2027-08-20 14:30.")
+      false
     when TYPE_DATE
-      !!Timeliness.parse(value, :date, strict: true)
+      return true if Timeliness.parse(value, :date, strict: true)
+
+      errors.add(:value, "The value must be a date, such as 2027-08-20.")
+      false
     when TYPE_FLOAT
       begin
         Float(value)

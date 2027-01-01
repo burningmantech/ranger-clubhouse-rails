@@ -75,7 +75,7 @@ class ErrorLog < ApplicationRecord
 
       # Results sort 'asc' or 'desc'
       sort_order = (query[:sort] == "asc") ? :asc : :desc
-      scope = scope.order(created_at: sort_order)
+      scope = scope.order(created_at: sort_order, id: sort_order)
 
       # Eager load person association (equivalent to Laravel with('person:id,callsign'))
       scope = scope.includes(:person)

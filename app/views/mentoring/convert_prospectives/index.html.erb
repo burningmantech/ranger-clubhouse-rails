@@ -111,7 +111,7 @@
                 <% end %>
               <% end %>
               <%= t.row_header do %>
-                <%= callsign_link person %>
+                <%= person_display_link person, person.id %>
                 <div class="text-sm text-stone-muted">&lt;<%= person.status %>&gt;</div>
               <% end %>
               <%= t.cell do %>

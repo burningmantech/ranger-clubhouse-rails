@@ -166,6 +166,33 @@ class ApplicationRecordAuditTest < ActiveSupport::TestCase
     end
   end
 
+  # A sign-up saves its slot to count it; that save writes no slot row, as its person-slot row says it.
+  test "a shift's creation, edit and deletion are audited, and a sign-up's count is not" do
+    slot = nil
+    assert_difference("ActionLog.count", 1) do
+      slot = Slot.create!(position: positions(:training_lead), begins: Time.zone.local(2026, 4, 10, 9, 0, 0),
+                          ends: Time.zone.local(2026, 4, 10, 11, 0, 0), max: 10, active: true)
+    end
+    create_log = ActionLog.order(:id).last
+    assert_equal "slot-create", create_log.event
+    assert_equal Current.person_id, create_log.person_id
+    assert_equal slot.id, create_log.data["id"]
+    assert_equal positions(:training_lead).id, create_log.data["position_id"]
+    assert_not create_log.data.key?("signed_up")
+
+    assert_difference("ActionLog.count", 1) { slot.update!(max: 12, ends: Time.zone.local(2026, 4, 10, 12, 0, 0)) }
+    update_log = ActionLog.order(:id).last
+    assert_equal "slot-update", update_log.event
+    assert_equal [10, 12], update_log.data["max"]
+    assert_equal slot.id, update_log.data["id"]
+    assert_equal %w[ends id max], update_log.data.keys.sort
+
+    assert_no_difference("ActionLog.where(event: 'slot-update').count") { slot.update!(signed_up: 1) }
+
+    assert_difference("ActionLog.where(event: 'slot-delete').count", 1) { slot.destroy! }
+    assert_equal slot.id, ActionLog.where(event: "slot-delete").last.data["id"]
+  end
+
   private
 
   def build_person_for_audit_test

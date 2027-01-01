@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 class SurveyAnswer < ApplicationRecord
   self.table_name = "survey_answer"
 
@@ -36,10 +38,6 @@ class SurveyAnswer < ApplicationRecord
   end
 
   # Class Methods
-  def self.delete_all_for_person_slot(survey_id, person_id, slot_id)
-    where(survey_id: survey_id, person_id: person_id, slot_id: slot_id).delete_all
-  end
-
   def self.need_alpha_survey_response?(person_id, year)
     survey_id = Survey.where(year: year, type: Survey::ALPHA).pick(:id)
     return false unless survey_id
@@ -49,13 +47,5 @@ class SurveyAnswer < ApplicationRecord
 
   def self.delete_all_for_survey(survey_id, person_id)
     where(survey_id: survey_id, person_id: person_id).delete_all
-  end
-
-  def self.delete_for_slot(slot_id)
-    where(slot_id: slot_id).delete_all
-  end
-
-  def self.have_trainer_feedback?(person_id)
-    exists?(trainer_id: person_id)
   end
 end

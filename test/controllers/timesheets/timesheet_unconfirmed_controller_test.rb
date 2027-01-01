@@ -83,6 +83,25 @@ class Timesheets::TimesheetUnconfirmedControllerTest < ActionDispatch::Integrati
     assert_redirected_to me_root_path
   end
 
+  # Timesheet Management carries no permission to see contact details (ruled
+  # 2026-12-31): the page and its file keep to callsigns, with no email list.
+  test "a timesheet manager without email or personal info permission gets callsigns only" do
+    both_groups
+    grant_role(@outsider, Role::TIMESHEET_MANAGEMENT)
+    sign_in_as(@outsider)
+
+    get timesheets_timesheet_unconfirmed_path(year: YEAR)
+    assert_response :success
+    assert_match @unverified.callsign, response.body
+    assert_no_match @unverified.email, response.body
+    assert_select "th", text: "Email", count: 0
+    assert_select "th", text: "Phone", count: 0
+
+    get timesheets_timesheet_unconfirmed_path(year: YEAR, format: :csv)
+    assert_equal "Callsign,Unverified Entries,Group", response.body.lines.first.chomp
+    assert_no_match @unverified.email, response.body
+  end
+
   test "someone without the role is turned away" do
     sign_in_as(@outsider)
 

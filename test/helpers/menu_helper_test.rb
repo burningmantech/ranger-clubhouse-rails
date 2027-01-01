@@ -41,6 +41,21 @@ class MenuHelperTest < ActionView::TestCase
     assert_equal "/bmid/export", menu_resolve_path(:bmid_export_path)
   end
 
+  # The person pages that read ?year= keep the viewed year when the reader moves
+  # between them; the ones that do not (Schedule / Sign-Ups) stay yearless.
+  test "person menu items carry the viewed year onto the pages that read it" do
+    self.request = ActionDispatch::TestRequest.create("QUERY_STRING" => "year=2024")
+    items = Menus::PERSON[:sections].flat_map { it[:items] }.index_by { it[:title] }
+
+    %w[Timesheets Assets Pogs Vehicles Agreements].push("Training / ARTs").each do |title|
+      item = items.fetch(title)
+      assert_includes menu_resolve_path(item[:path], use_person: true, year_scoped: item[:year_scoped]), "year=2024", title
+    end
+    schedule = items.fetch("Schedule / Sign-Ups")
+    assert_equal person_scheduling_path(@person),
+                 menu_resolve_path(schedule[:path], use_person: true, year_scoped: schedule[:year_scoped])
+  end
+
   # TrainingMenu paths are Strings, so the year is appended by hand -- and the
   # Trainer Resources item, flagged off on purpose, must stay yearless.
   test "menu_resolve_path carries the request's year onto year_scoped string paths" do

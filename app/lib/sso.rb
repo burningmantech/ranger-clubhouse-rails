@@ -61,9 +61,10 @@ module Sso
     end
 
     # A full web address, the only kind a person can be sent to or a request
-    # made to.
-    def http_url?(value)
-      URI.parse(value).is_a?(URI::HTTP)
+    # made to. An https one outside development and test: the token call
+    # carries the client secret (SEC-INFRA-19).
+    def http_url?(value, https_only: !Rails.env.local?)
+      URI.parse(value).is_a?(https_only ? URI::HTTPS : URI::HTTP)
     rescue URI::InvalidURIError
       false
     end
@@ -71,8 +72,6 @@ module Sso
     # Refuse to boot with a mode that means nothing, or as a client missing
     # what it needs to sign anyone in. Better than the first person to try.
     def validate!
-      return if mode.nil?
-
       unless MODES.include?(mode)
         raise ConfigurationError, "#{MODE_VAR} must be #{MODES.join(" or ")}, not #{mode.inspect}"
       end
@@ -85,7 +84,7 @@ module Sso
       CLIENT_URL_VARS.each do |name|
         next if http_url?(settings.public_send(name))
 
-        raise ConfigurationError, "#{CLIENT_VARS.fetch(name)} must be a full http(s) address"
+        raise ConfigurationError, "#{CLIENT_VARS.fetch(name)} must be a full https address"
       end
     end
   end

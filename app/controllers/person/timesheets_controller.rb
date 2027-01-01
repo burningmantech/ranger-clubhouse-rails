@@ -63,8 +63,8 @@ class Person::TimesheetsController < ApplicationController
     @entries_pending = @timesheets.count(&:status_pending?)
     @missing_pending = @missing_requests.count(&:status_pending?)
 
-    position_ids = (@timesheets.map(&:position_id) + @missing_requests.map(&:position_id)).uniq
-    PositionCredit.warm_year_cache(@year, position_ids) if position_ids.any?
+    # Priced in one pass each: every row's own #credits reads the year's whole credit cache.
+    @credits, @missing_credits = TimesheetCredits.credits_by_collection(@timesheets, @missing_requests)
 
     # The stat row and the callouts above the table answer "what does this year
     # look like", so they are counted before any filter narrows anything -- a
@@ -76,7 +76,7 @@ class Person::TimesheetsController < ApplicationController
     @filter_options = timesheet_filter_options
     @entries = filter_entries(@timesheets)
 
-    @total_credits = @entries.sum(&:credits)
+    @total_credits = @entries.sum { |entry| @credits[entry.id] }
     @total_duration = @entries.sum(&:duration)
     @counted_duration = @entries.select { |entry| entry.position.count_hours }.sum(&:duration)
 

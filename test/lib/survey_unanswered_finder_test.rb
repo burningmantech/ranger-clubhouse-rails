@@ -21,7 +21,7 @@ class SurveyUnansweredFinderTest < ActiveSupport::TestCase
     PersonSlot.create!(person_id: ranger.id, slot_id: session.id)
     row = TraineeStatus.create!(person: ranger, slot: session, status: TraineeStatus::STATUS_NOT_PASSED)
 
-    owed = -> { SurveyUnansweredFinder.new(ranger.id, YEAR, Person::ACTIVE).call.sessions.map(&:id) }
+    owed = -> { SurveyUnansweredFinder.new(ranger.id, YEAR, Person::ACTIVE).call.sessions.map(&:slot_id) }
 
     assert_empty owed.call
     row.update!(status: TraineeStatus::STATUS_PASSED)
@@ -41,7 +41,7 @@ class SurveyUnansweredFinderTest < ActiveSupport::TestCase
 
     owed = SurveyUnansweredFinder.new(mentor.id, YEAR, Person::ACTIVE).call.sessions.sole
 
-    assert_equal [shift.id, Survey::MENTOR_FOR_MENTEES, "Burn Night"], [owed.id, owed.type, owed.description]
+    assert_equal [shift.id, Survey::MENTOR_FOR_MENTEES, "Burn Night"], [owed.slot_id, owed.type, owed.description]
     assert_equal [mentee.callsign], owed.mentoring.map(&:callsign)
   end
 end

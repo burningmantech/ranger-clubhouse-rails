@@ -5,9 +5,8 @@
 #
 # View access is granted to the person-management roles (see PersonConcern). Only
 # Tech Ninja and Trainer may manage the online course record; admins without one of
-# those roles are view-only (hence +admin: false+ on the ability gate). The three
-# Moodle-API actions and force-complete are additionally restricted to the current
-# year.
+# those roles are view-only (hence +admin: false+ on the ability gate). Every
+# online-course action is additionally restricted to the current year.
 class Person::TrainingController < ApplicationController
   layout "person"
 
@@ -23,11 +22,15 @@ class Person::TrainingController < ApplicationController
                     deny_to: :training_deny_path,
                     message: "Tech Ninja or Trainer role required to manage online course records."
 
-  require_current_year_for only: %i[mark_online_course_completed
+  require_current_year_for only: %i[update_online_course mark_online_course_completed
                                     sync_online_course_info
                                     reset_online_course_password],
                            deny_to: :training_deny_path,
                            message: "Online course actions may only be performed for the current year."
+
+  # A reset shows the new password to whoever asked, so it is an account takeover
+  # on someone else's Admin or Tech Ninja account.
+  before_action :refuse_protected_account, only: %i[sync_online_course_info reset_online_course_password]
 
   def index
     load_index_data
@@ -37,10 +40,10 @@ class Person::TrainingController < ApplicationController
   # Point the person's training online-course record at a different course (DB only;
   # this does NOT enroll the person under Moodle).
   def update_online_course
-    course = OnlineCourse.find_by(id: params[:online_course_id])
+    course = OnlineCourse.active_for_position_year(Position::TRAINING, @year).find_by(id: params[:online_course_id])
 
-    if course.nil? || course.position_id != Position::TRAINING
-      return redirect_index(error: "That online course does not match the training position.")
+    if course.nil?
+      return redirect_index(error: "That online course is not an active training course for #{@year}.")
     end
 
     poc = PersonOnlineCourse.first_or_new_for_person_year(@person.id, @year, Position::TRAINING)
@@ -100,6 +103,8 @@ class Person::TrainingController < ApplicationController
     @is_current_year = (@year == Current.year)
     @years = person_event_years
     @can_manage = can?(:manage_online_course)
+    # The sync and password buttons are refused on a protected account (refuse_protected_account).
+    @can_change_account = !protected_account?(@person)
 
     @event_info = PersonEventInfo.find_for_person_year(@person, @year)
     @poc = PersonOnlineCourse.find_for_person_year(@person.id, @year, Position::TRAINING)
@@ -157,6 +162,12 @@ class Person::TrainingController < ApplicationController
     redirect_index(error: "Moodle is down for maintenance. Please try again later.")
   rescue Moodle::ConnectFailureError, RuntimeError
     redirect_index(error: "Unable to contact Moodle. Please try again later.")
+  end
+
+  def refuse_protected_account
+    return unless protected_account?(@person)
+
+    redirect_index(error: "Only an Admin may change the online course account of an Admin or Tech Ninja.")
   end
 
   def account_not_set_up_message

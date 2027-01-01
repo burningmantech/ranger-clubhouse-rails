@@ -66,7 +66,7 @@ module Autocomplete
           id: item_id,
           value: asset.barcode,
           label: "##{asset.barcode}",
-          html: render_html(asset, year),
+          html: render_html(asset),
           # Result-click destination: the asset's global management page
           # (asset_management_record_path). The asset record is already resolved here.
           url: asset_management_record_path(asset.id),
@@ -87,10 +87,10 @@ module Autocomplete
       }
     end
 
-    def render_html(asset, year)
+    def render_html(asset)
       ApplicationController.render(
         partial: "autocomplete/asset_item",
-        locals: { asset:, year: }
+        locals: { asset: }
       )
     end
 

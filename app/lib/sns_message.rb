@@ -28,7 +28,14 @@ class SnsMessage
     "UnsubscribeConfirmation" => %w[Message MessageId SubscribeURL Timestamp Token TopicArn Type]
   }.freeze
 
+  # Version 2 (SHA256) is checked whenever a message carries it. Version 1
+  # (SHA1) stays until the topic in AWS is set to sign with version 2; then
+  # this drops "1".
   DIGESTS = { "1" => OpenSSL::Digest::SHA1, "2" => OpenSSL::Digest::SHA256 }.freeze
+
+  # SNS stops redelivering a message to an HTTP/S endpoint within an hour, so
+  # a signed message older than that is a replay. Timestamp is signed.
+  MAX_AGE = 1.hour
 
   # Certificates rotate rarely and a busy topic delivers thousands of messages
   # an hour. Without this every one of them would cost an extra HTTPS round
@@ -99,6 +106,14 @@ class SnsMessage
     certificate&.public_key&.verify(digest.new, signature.unpack1("m"), canonical_string(keys)) || false
   rescue OpenSSL::OpenSSLError
     false
+  end
+
+  # Older than SNS would still deliver it, or with no time that reads. The
+  # real clock, not Current.time: the Groundhog Day Server's stands still.
+  def stale?
+    Time.iso8601(envelope["Timestamp"].to_s) < MAX_AGE.ago
+  rescue ArgumentError
+    true
   end
 
   # Fetch a URL that arrived inside the message, but only when AWS serves it.
