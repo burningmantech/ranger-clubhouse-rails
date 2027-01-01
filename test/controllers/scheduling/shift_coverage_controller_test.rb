@@ -36,7 +36,7 @@ class Scheduling::ShiftCoverageControllerTest < ActionDispatch::IntegrationTest
     @ood = ensure_position(Position::OOD, "OOD")
     @troubleshooter = ensure_position(Position::TROUBLESHOOTER, "Troubleshooter")
     @ts_mentee = ensure_position(Position::TROUBLESHOOTER_MENTEE, "Troubleshooter Mentee")
-    @intercept = ensure_position(Position::INTERCEPT, "Intercept")
+    @intercept = ensure_position(5, "Intercept")
 
     # Ragged on purpose: the row it draws has to be the rounded 06:00 - 18:00.
     @period = create_slot(@dirt, begins: day_at(6, 15), ends: day_at(18, 20))

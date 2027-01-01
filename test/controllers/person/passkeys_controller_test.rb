@@ -347,6 +347,25 @@ class Person::PasskeysControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # Owner's ruling, 2026-12-31: a key on a Tech Ninja's account signs in as them.
+  test "an Admin who is not a Tech Ninja cannot enroll a key on a Tech Ninja's account" do
+    ensure_role(Role::TECH_NINJA, "Tech Ninja")
+    grant_role(@target, Role::TECH_NINJA)
+    sign_in_as(@admin)
+
+    get new_person_passkey_path(@target)
+    assert_redirected_to person_passkeys_path(@target)
+    assert_equal "Only a Tech Ninja can add a passkey to a Tech Ninja's account.", flash[:error]
+
+    request_enrollment_options
+    assert_response :forbidden
+    assert_nil session[Passkeys::Registration::SESSION_KEY]
+
+    grant_role(@admin, Role::TECH_NINJA)
+    request_enrollment_options
+    assert_response :success
+  end
+
   private
 
   def request_enrollment_options(nickname: "Security Key", current_password: "admin-password")

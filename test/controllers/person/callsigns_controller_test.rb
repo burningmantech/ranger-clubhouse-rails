@@ -102,4 +102,16 @@ class Person::CallsignsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to person_path(@target)
     assert_not @target.reload.callsign_approved
   end
+
+  # The refusal renders the form, so its message belongs to this response only:
+  # set with flash it came back on the next page as well.
+  test "a refused update shows its error once" do
+    patch person_callsign_path(@target), params: { person: { callsign: person(:auditor_ranger).callsign } }
+
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Error updating the callsign fields."
+
+    get edit_person_callsign_path(@target)
+    assert_not_includes response.body, "Error updating the callsign fields."
+  end
 end

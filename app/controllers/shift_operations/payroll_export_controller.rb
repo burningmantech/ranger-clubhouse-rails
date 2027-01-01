@@ -176,18 +176,16 @@ class ShiftOperations::PayrollExportController < ApplicationController
 
         rows << [person.callsign, record.first_name, record.last_name, person.employee_id,
                  shift.position_title, shift.paycode, shift.status_label,
-                 punch_datetime(shift.orig_on_duty), punch_datetime(shift.orig_off_duty),
+                 csv_time(shift.orig_on_duty), csv_time(shift.orig_off_duty),
                  helpers.hour_minute_format(shift.orig_duration),
-                 punch_datetime(meal ? meal.first_on_duty : shift.on_duty),
-                 punch_datetime(meal ? meal.first_off_duty : shift.off_duty),
-                 punch_datetime(meal&.second_on_duty),
-                 punch_datetime(meal&.second_off_duty),
+                 csv_time(meal ? meal.first_on_duty : shift.on_duty),
+                 csv_time(meal ? meal.first_off_duty : shift.off_duty),
+                 csv_time(meal&.second_on_duty),
+                 csv_time(meal&.second_off_duty),
                  shift.notes_text]
       end
     end
 
     rows
   end
-
-  def punch_datetime(time) = time ? time.strftime(DateTimeHelper::CSV_TIME) : ""
 end

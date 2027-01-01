@@ -110,6 +110,24 @@ class Quartermaster::AlphaShirtsControllerTest < ActionDispatch::IntegrationTest
     assert_match ShirtTotals::UNKNOWN, rows.find { |row| row.start_with?(@prospective.callsign) }
   end
 
+  # Quartermaster carries no permission to see names or email (ruled
+  # 2026-12-31): the roster and its file keep to callsigns.
+  test "a quartermaster without email or personal info permission gets callsigns only" do
+    quartermaster = @outsider
+    grant_role(quartermaster, Role::QUARTERMASTER_INTERFACE)
+    sign_in_as(quartermaster)
+
+    get quartermaster_alpha_shirts_path
+    assert_response :success
+    assert_match @prospective.callsign, response.body
+    assert_no_match @prospective.email, response.body
+    assert_no_match "#{@prospective.first_name} #{@prospective.last_name}", response.body
+
+    get quartermaster_alpha_shirts_path(format: :csv)
+    assert_equal "Callsign,Status,T-Shirt,T-Shirt Backup,Long Sleeve Shirt", response.body.lines.first.chomp
+    assert_no_match @prospective.email, response.body
+  end
+
   test "counts CSV names its shirt kind on every row" do
     get quartermaster_alpha_shirts_counts_path
     assert_response :success

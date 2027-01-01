@@ -132,6 +132,9 @@ class Vc::ApplicationsController < ApplicationController
   # Render the email a status change (or a raw VC email) would send.
   # Displayed inside the dialogs' preview iframe.
   def preview_email
+    # The templates hold HTML a VC typed: a sandboxed page runs no script and
+    # has no access to this origin (SEC-INJECT-01).
+    response.headers["Content-Security-Policy"] = "sandbox"
     html = if params[:is_raw_email].present?
              message = ProspectiveApplication::SendEmailMailer.send_message(
                application: @application,
@@ -261,8 +264,8 @@ class Vc::ApplicationsController < ApplicationController
   # events_attended.
   def application_params
     attrs = params.expect(prospective_application: [
-      :status, :is_over_18, :why_volunteer, :why_volunteer_review, :regional_experience,
-      :known_rangers, :known_applicants, :events_attended,
+      :status, :is_over_18, :why_volunteer, :why_volunteer_review, :regional_experience, :regional_callsign,
+      :experience, :known_rangers, :known_applicants, :events_attended,
       :first_name, :last_name, :email, :street, :city, :state, :postal_code, :country,
       :phone, :emergency_contact,
       :assigned_person_id, :handles, :approved_handle, event_years: []

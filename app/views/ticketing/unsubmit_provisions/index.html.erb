@@ -63,7 +63,7 @@
                                            aria_label: "Un-submit provisions for #{row.person.callsign}" %>
                 <% end %>
                 <%= t.row_header do %>
-                  <%= callsign_link row.person %>
+                  <%= person_display_link row.person, row.person.id %>
                 <% end %>
                 <%= t.cell row.person.status %>
                 <%= t.cell value_or_dash(row.ticket_summary) %>

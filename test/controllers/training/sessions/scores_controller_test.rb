@@ -183,4 +183,20 @@ class Training::Sessions::ScoresControllerTest < ActionDispatch::IntegrationTest
     delete dirt_session_path("notes", mine.id.to_s), as: :turbo_stream
     assert_not TraineeNote.exists?(mine.id)
   end
+
+  test "a note about someone taken off the roster is refused before it is changed" do
+    note = TraineeNote.record(person_id: @trainee.id, slot_id: @dirt_slot.id, note: "Mine.",
+                              person_source_id: @dirt_trainer.id)
+    PersonSlot.where(person_id: @trainee.id, slot_id: @dirt_slot.id).delete_all
+    sign_in_as(@dirt_trainer)
+
+    patch dirt_session_path("notes", note.id.to_s),
+          params: { trainee_note: { note: "Edited." } }, as: :turbo_stream
+    assert_response :success
+    assert_match "no longer on the session", response.body
+    assert_equal "Mine.", note.reload.note
+
+    delete dirt_session_path("notes", note.id.to_s), as: :turbo_stream
+    assert TraineeNote.exists?(note.id)
+  end
 end

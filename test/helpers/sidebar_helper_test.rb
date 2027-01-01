@@ -5,9 +5,19 @@ require "test_helper"
 class SidebarHelperTest < ActionView::TestCase
   include SidebarHelper
   include IconHelper
+  include ModalHelper
+  include ButtonHelper
 
   setup do
     self.request = ActionDispatch::TestRequest.create
+  end
+
+  test "a sidebar item with confirm: asks first and sends the verb it names" do
+    html = sidebar_render_item({ title: "Logout", path: "/logout", description: "Sign out", confirm: { method: :post } },
+                               "me", use_person: false)
+
+    assert_includes html, "data-turbo-method=\"post\""
+    assert_includes html, "data-turbo-confirm="
   end
 
   test "sidebar_item applies active styling for matching prefixes when active_prefix is enabled" do

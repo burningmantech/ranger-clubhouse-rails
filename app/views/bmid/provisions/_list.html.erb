@@ -25,9 +25,7 @@
     <%= render "common/provisions/list",
                provisions: provisions,
                ref_path: ->(provision) { edit_bmid_provision_path(provision, provision_context) },
-               empty_message: "No #{bmid_provision_noun(type)} on file for #{person.callsign}.",
-               frame: "modal",
-               action_label: "Edit" %>
+               empty_message: "No #{bmid_provision_noun(type)} on file for #{person.callsign}." %>
   <% end %>
   <%= m.footer do %>
     <%= button_row do %>

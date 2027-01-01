@@ -254,7 +254,64 @@ class RoleManagerTest < ActiveSupport::TestCase
     end
   end
 
+  # any_role? asks what is granted, not what is in effect today: a dormant
+  # permission is still a permission.
+  test "any_role? is false for someone granted nothing" do
+    clear_grants
+
+    assert_not RoleManager.any_role?(@person)
+  end
+
+  test "any_role? counts a direct grant and one through a team" do
+    assert RoleManager.any_role?(@person), "direct"
+
+    clear_grants
+    team = Team.create!(title: "Any Role Team", type: Team::TYPE_TEAM)
+    TeamRole.create!(team_id: team.id, role_id: Role::MENTOR_INTERFACE)
+    PersonTeam.create!(person_id: @person.id, team_id: team.id)
+    assert RoleManager.any_role?(@person), "through a team"
+  end
+
+  test "any_role? counts a position's permission its holder has not trained for" do
+    clear_grants
+    gated_position.last.update_columns(require_signin_for_roles: false)
+
+    assert_not RoleManager.retrieve(@person).has_role?(Role::VIEW_EMAIL), "dormant"
+    assert RoleManager.any_role?(@person)
+  end
+
+  test "any_role? counts a position's permission while its holder is off duty" do
+    clear_grants
+    held_view_email_position(title: "Sign-In Position", require_signin_for_roles: true)
+
+    assert_not RoleManager.retrieve(@person).has_role?(Role::VIEW_EMAIL), "dormant"
+    assert RoleManager.any_role?(@person)
+  end
+
+  test "any_role? counts a permission whose setting is off" do
+    clear_grants
+    ensure_role(Role::SHIFT_MANAGEMENT_SELF, "Shift Management Self")
+    grant_role(@person, Role::SHIFT_MANAGEMENT_SELF)
+    set_setting(Setting::SHIFT_MANAGEMENT_SELF_ENABLED, false)
+
+    assert_empty RoleManager.retrieve(@person).roles, "dormant"
+    assert RoleManager.any_role?(@person)
+  end
+
+  test "any_role? leaves out a position that is not active" do
+    clear_grants
+    held_view_email_position(title: "Retired Position", active: false)
+
+    assert_not RoleManager.any_role?(@person)
+  end
+
   private
+
+  def clear_grants
+    PersonRole.where(person_id: @person.id).delete_all
+    PersonTeam.where(person_id: @person.id).delete_all
+    PersonPosition.where(person_id: @person.id).delete_all
+  end
 
   # An entry signed in an hour ago must fall in this year, which it does not
   # just after New Year.

@@ -8,7 +8,7 @@ require "ostruct"
 # @message / @status / @modal each Scheduling::Verdict resolves to, so the migration
 # from status-string decoding to verdict-class dispatch is provably output-preserving.
 #
-# Scheduling::Management / Query / Permission are swapped with plain-Ruby stubs (mocha
+# Scheduling::Signup / Query / Permission are swapped with plain-Ruby stubs (mocha
 # is not available in this project) so the dispatch can be exercised against each
 # verdict in isolation, independent of the DB write path.
 class Me::AvailableSignUpsControllerTest < ActionDispatch::IntegrationTest
@@ -340,9 +340,8 @@ class Me::AvailableSignUpsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".lexxy-content", text: /Welcome/, count: 0
   end
 
-  # The scrubber drops the element and keeps its words (contact_mailer_test
-  # pins the same for strip_tags), so the proof is "no script element", not
-  # "no trace of it".
+  # The scrubber drops the element and keeps its words, so the proof is
+  # "no script element", not "no trace of it".
   test "show prints the applicant header to a Prospective, with the script element stripped" do
     @position.update!(ranger_scheduling_header: "<p>Bring water</p>",
                       applicant_scheduling_header: "<p>Welcome</p><script>alert(1)</script>")

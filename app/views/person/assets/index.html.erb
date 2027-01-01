@@ -42,7 +42,7 @@
     <% end %>
     the <%= @year %> Radio Checkout Agreement.
   </p>
-  <% if has_role?([Role::ADMIN, Role::EVENT_MANAGEMENT]) %>
+  <% if has_role?([Role::ADMIN, *Role::AGREEMENT_VIEW_ROLES]) %>
     <p class="mt-2">
       <%= link_to "View Agreements", person_agreements_path(@person, year: @year), class: "tap-target-link" %>
     </p>

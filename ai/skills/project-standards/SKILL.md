@@ -76,7 +76,7 @@ Place and evaluate code according to Clubhouse 3's established layers:
 | Ruby / Rails | Ruby 4.0 (pinned in `mise.toml`), Rails 8.1 |
 | Database | MariaDB 12.3 (singular table names, `utf8mb4_unicode_ci`) |
 | JavaScript | Stimulus.js, Turbo Frames/Streams; modern ES untranspiled via importmap |
-| CSS & UI | Tailwind CSS 4, SASS, daisyUI 5 — see the `design-*` skills |
+| CSS & UI | Tailwind CSS 4, daisyUI 5 — see the `design-*` skills |
 | Icons | FontAwesome v7.1 Free (`fa_icon`; regular style restricted to `lib/fontawesome/regular-icons.txt`) |
 | Tests | Minitest (`bin/rails test`, `bin/rails test:system`); fixtures in `test/fixtures/*.yml` (run one `bin/rails test` at a time across worktrees) |
 | Linters & Audits | `bin/rubocop` (Ruby layout only — **never** pass `.erb` paths to RuboCop; parse ERB with `bundle exec herb analyze app/views`), `ruby bin/css_lint.rb --strict`, `bin/brakeman`, `bin/importmap audit` |

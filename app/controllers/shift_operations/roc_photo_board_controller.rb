@@ -11,11 +11,6 @@ class ShiftOperations::RocPhotoBoardController < ApplicationController
   # `render layout: false`, since it answers into a page that is already up.
   layout "photo_board"
 
-  # Nothing on this page draws a menu, and the display asks for the board again
-  # every five minutes for as long as it is up. No sense building navigation
-  # no one can reach, once an hour, forever.
-  skip_before_action :build_menu_items
-
   authorize_role [Role::ADMIN, Role::EVENT_MANAGEMENT],
                  message: "Admin or Event Management role required to view the " \
                           "ROC Photo Board."

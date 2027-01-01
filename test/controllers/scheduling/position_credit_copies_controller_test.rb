@@ -145,6 +145,25 @@ class Scheduling::PositionCreditCopiesControllerTest < ActionDispatch::Integrati
     assert_nil flash[:error]
   end
 
+  # A legacy rate below the range check refuses the whole batch, naming the
+  # credit so the admin can fix that one row and copy again.
+  test "a credit with a rate out of range refuses the batch and is named" do
+    good = create_credit
+    legacy = create_credit(description: "Legacy")
+    legacy.update_columns(credits_per_hour: -1)
+
+    assert_no_difference "PositionCredit.count" do
+      post scheduling_position_credit_copies_path(year: 2025), params: {
+        credit_ids: [good.id, legacy.id],
+        delta_days: LABOR_DAY_DIFF
+      }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select ".box-error", text: "Could not copy Legacy (#{@position.title}, Mon Aug 25, 2025 @ 00:00 to " \
+                                      "Mon Aug 25, 2025 @ 23:59): Credits per hour must be greater than or equal to 0."
+  end
+
   test "copying nothing reports an error" do
     create_credit
 

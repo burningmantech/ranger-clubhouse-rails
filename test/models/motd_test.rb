@@ -155,4 +155,20 @@ class MotdTest < ActiveSupport::TestCase
     everyone = Motd.new(for_rangers: true, for_pnvs: true, for_auditors: true)
     assert_equal ["Rangers", "Prospectives & Alphas", "Auditors"], everyone.audience_labels
   end
+
+  # Unread first. Ruby's sort_by is not stable, so announcements created at
+  # the same moment keep the query's id order rather than reshuffling.
+  test "retrieve_announcements_for_person lists unread first and keeps ties in id order" do
+    reader = person(:active_ranger)
+    at = 2.days.ago.change(usec: 0)
+    ids = Array.new(20) do
+      Motd.create!(person: reader, subject: "S", message: "<p>M</p>", for_rangers: true,
+                   expires_at: 1.week.from_now, created_at: at).id
+    end
+    PersonMotd.create!(person_id: reader.id, motd_id: ids.first, read_at: Current.time)
+
+    listed = Motd.retrieve_announcements_for_person(reader.id, Person::ACTIVE).map(&:id) & ids
+
+    assert_equal ids.drop(1) + [ids.first], listed
+  end
 end

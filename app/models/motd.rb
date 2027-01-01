@@ -2,6 +2,8 @@
 
 class Motd < ApplicationRecord
   self.table_name = "motd"
+  # Unused, dropped by a later release's migration (OPT-DEAD-14).
+  self.ignored_columns += %w[is_alert]
 
   # Who an announcement can be addressed to: the filter value each group is
   # known by, the column that records it, and what it is called on screen. One
@@ -93,10 +95,11 @@ class Motd < ApplicationRecord
       rows = for_audience(audience)
            .select("motd.*, COALESCE(person_motd.read_at IS NOT NULL, FALSE) AS has_read")
            .joins(sanitize_sql_array(["left join person_motd ON motd.id = person_motd.motd_id AND person_motd.person_id=?", person_id]))
-           .order(:created_at)
+           .order(:created_at, :id)
                   .load
 
-      rows.sort_by { |row| row.has_read ? 1 : 0 }
+      # Ruby's sort_by is not stable: the query's position settles ties.
+      rows.each_with_index.sort_by { |row, index| [row.has_read ? 1 : 0, index] }.map(&:first)
     end
 
     private

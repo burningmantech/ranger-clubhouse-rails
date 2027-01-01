@@ -28,12 +28,14 @@ class PersonBanner < ApplicationRecord
     scope = scope.where(person_id:) if person_id.present?
     scope = scope.where_year("created_at", year) if year.present?
     scope = scope.where(is_permanent: query[:is_permanent]) if query.key?(:is_permanent)
-    scope = scope.where("is_permanent = TRUE OR YEAR(created_at) = ?", Current.year) if active
+    scope = scope.where(is_permanent: true).or(scope.where_year("created_at", Current.year)) if active
     scope = scope.includes(:creator_person, :updater_person) if include_person
 
-    scope.order(:created_at)
-         .load
-         .sort_by { |r| [r.person.callsign.to_s.downcase, r.created_at.year] }
+    # Ruby's sort_by is not stable: the query's position settles ties.
+    scope.order(:created_at, :id)
+         .each_with_index
+         .sort_by { |r, index| [r.person.callsign.to_s.downcase, r.created_at.year, index] }
+         .map(&:first)
   end
 
   private

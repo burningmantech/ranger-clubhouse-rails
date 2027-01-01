@@ -101,6 +101,15 @@ A training server is a Groundhog Day server (`RANGER_CLUBHOUSE_GROUNDHOG_DAY_TIM
 `RANGER_CLUBHOUSE_ENVIRONMENT=Training`. Its database is a redacted copy of the database named by
 `RANGER_DB_CLONE_FROM_*`, wound back to that moment (`TrainingDatabase`, `app/lib/training_database.rb`).
 
+The redaction (`RedactDatabase`, whose header lists what it removes and keeps) replaces every password,
+so a member's own password does not work on training: only the practice accounts sign in, with
+`RANGER_CLUBHOUSE_HQ_TRAINING_PASSWORD`. Addresses, phone numbers, email addresses, notes and reasons
+written about people, and messages go; legal names, gender identity and pronouns stay.
+
+The label `RANGER_CLUBHOUSE_ENVIRONMENT` must be spelled exactly (`Production`, `Staging`, `Training`).
+A `RAILS_ENV=production` server labelled anything else, or not at all, is held like staging: its mail, broadcast
+mail and texts reach no member (only a configured test inbox) and it refuses Salesforce and Moodle writes (`Current.held_like_staging?`).
+
 - `bin/rails deploy:training_db` is what its `migrate` container runs in place of `deploy:migrate`. It does
   nothing when the database was already built for this deploy (`TASK_UPDATED`), loads this deploy's dump when
   S3 already has it, and otherwise copies the clone source to the task's disk, loads it into the training
@@ -183,12 +192,16 @@ it is the switch: the first run after it starts the server and builds its databa
    - `RANGER_CLUBHOUSE_ENVIRONMENT=Training`, and `RANGER_CLUBHOUSE_GROUNDHOG_DAY_TIME`, the day and
      time the copy is wound back to.
    - `RANGER_DB_CLONE_FROM_HOST_NAME`, `_DATABASE_NAME`, `_USER_NAME` and `_PASSWORD`: the read-only
-     login from step 2 (`_PORT` too when it is not 3306).
-   - `RANGER_DB_SSL_CA=/app/config/rds-global-bundle.pem`. The build runs `mysqldump` and `mysql`,
-     which check the server's certificate by default, and this names the bundle to check it against.
-     The app's own connections then check it too.
-   - `RANGER_CLUBHOUSE_HQ_TRAINING_PASSWORD`, a password never used on production. Without it the
-     three practice accounts (`GroundHogDay::HQ_TRAINING_ACCOUNTS`) keep the passwords they have there.
+     login from step 2 (`_PORT` too when it is not 3306). Each deploy moves the host, user and
+     password to the `migrate` container, the only one that reads the clone source, and carries them
+     over from the old one on later deploys; the web container keeps `_DATABASE_NAME`, which its daily
+     reload reads to refuse to wipe that database.
+   - Nothing for TLS. A database host ending in `rds.amazonaws.com`, this one's and the clone
+     source's, is checked against the tracked `config/rds-global-bundle.pem` (`config/database.yml`,
+     `DatabaseDump.ssl_ca_for`). `RANGER_DB_SSL_CA` names another bundle, and wins, when it is set.
+   - `RANGER_CLUBHOUSE_HQ_TRAINING_PASSWORD`, a password never used on production. The redaction
+     replaces every password with one no one holds, so this is the only way in: without it not even the
+     three practice accounts (`GroundHogDay::HQ_TRAINING_ACCOUNTS`) can sign in.
    - A `SECRET_KEY_BASE` of its own, and no `RANGER_CLUBHOUSE_SES_MAIL_LIVE`.
 
    Keep the execution role the other services use: a revision that names the task role there cannot

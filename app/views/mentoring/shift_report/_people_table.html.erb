@@ -14,7 +14,7 @@
     <% entries.each do |entry| %>
       <%= t.row do %>
         <%= t.row_header do %>
-          <%= callsign_link entry.person %>
+          <%= person_display_link entry.person, entry.person.id %>
         <% end %>
         <%= t.cell do %>
           <span class="whitespace-nowrap tabular-nums"><%= datetime_format entry.began %></span>

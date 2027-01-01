@@ -18,9 +18,6 @@ class WorkHistoryReport
     current_rows, prior_rows = rows.partition { |row| row.on_duty.year >= 2008 }
     rows_by_year = current_rows.group_by { |row| row.on_duty.year }
 
-    years_map = rows_by_year.transform_values { |group| group.map(&:position_id).uniq }
-    PositionCredit.warm_bulk_year_cache(years_map) if years_map.any?
-
     positions = current_rows.group_by(&:position_id).map { |_id, group| build_position(group) }.sort_by(&:title)
     year_totals = rows_by_year.transform_values { |group| build_totals(group) }
 

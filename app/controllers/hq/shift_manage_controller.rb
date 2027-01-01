@@ -15,6 +15,14 @@ class Hq::ShiftManageController < ApplicationController
   include ShiftManageConcern
   include AssetManagementConcern
 
+  # The other actions redirect back to index or answer a modal stream, and read no
+  # shell data, so they skip the shell index loads again. These keep it: index and
+  # submit_correction's 422 draw the page, deliver_message's 403 draws the shell,
+  # and the pog actions read @event_info and @event_periods (pog_issue_warnings,
+  # current_period_has_meal_pass?).
+  skip_before_action :load_hq_shell,
+                     except: %i[index submit_correction deliver_message new_pog create_pog]
+
   PANEL_FORMS = {
     "position" => %i[start start_pick ended],
     "split" => %i[on_duty],
@@ -452,7 +460,9 @@ class Hq::ShiftManageController < ApplicationController
   # --- Verification & corrections ------------------------------------------
 
   def locate_review_entry
+    # Current year only, like the rest of the HQ window: past years are the Timesheet Manager's.
     entry = Timesheet.includes(:position, :slot).where(person_id: @person.id)
+                     .where_year("timesheet.on_duty", Current.year)
                      .find_by(id: params[:timesheet_id])
 
     if entry.nil?
@@ -533,18 +543,15 @@ class Hq::ShiftManageController < ApplicationController
     params.expect(timesheet: [:desired_position_id, :additional_notes])
   end
 
-  # timesheet_missing.partner is NOT NULL with no database default, so a payload
-  # without the field (the form always sends it, but nothing guarantees that)
-  # would raise NotNullViolation instead of failing validation.
   def missing_request_params
     params.expect(timesheet_missing: [:position_id, :on_duty, :off_duty, :partner, :additional_notes])
-          .with_defaults(partner: "")
   end
 
   # --- Pog plumbing ---------------------------------------------------------
 
   def locate_pog
-    pog = PersonPog.where(person_id: @person.id).find_by(id: params[:pog_id])
+    pog = PersonPog.where(person_id: @person.id).where_year("person_pog.created_at", Current.year)
+                   .find_by(id: params[:pog_id])
 
     if pog.nil?
       redirect_to shift_return_path,

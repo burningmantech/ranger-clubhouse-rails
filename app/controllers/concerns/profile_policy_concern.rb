@@ -8,8 +8,6 @@ module ProfilePolicyConcern
   SHOW_VOUCHER_LINK = false
 
   included do
-    attr_accessor :is_me
-
     helper_method :viewing_self?,
                   :can_edit_profile?,
                   :can_view_identity_basics?,

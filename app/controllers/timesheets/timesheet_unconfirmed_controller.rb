@@ -30,10 +30,15 @@ class Timesheets::TimesheetUnconfirmedController < ApplicationController
     @to_verify, @to_confirm = rows.partition(&:needs_verifying?)
     @total = rows.size
 
+    # Reading this report does not carry permission to see contact details
+    # (ruled 2026-12-31): a reader without it gets callsigns and no email list.
+    @show_email = Current.can_view_email?
+    @show_pii = Current.can_view_pii?
+
     respond_to do |format|
       format.html do
-        @to_verify_emails = UnconfirmedTimesheetsReport.emails(@to_verify)
-        @to_confirm_emails = UnconfirmedTimesheetsReport.emails(@to_confirm)
+        @to_verify_emails = @show_email ? UnconfirmedTimesheetsReport.emails(@to_verify) : []
+        @to_confirm_emails = @show_email ? UnconfirmedTimesheetsReport.emails(@to_confirm) : []
       end
       format.csv { send_csv(csv_rows, filename: "#{@year}-timesheet-unconfirmed.csv") }
     end
@@ -49,17 +54,23 @@ class Timesheets::TimesheetUnconfirmedController < ApplicationController
   # two runs moves in the file too. Sort on Callsign alone to get the old order
   # back.
   def csv_rows
-    rows = [["Callsign", "Name", "Email", "Home Phone", "Unverified Entries", "Group"]]
+    header = ["Callsign"]
+    header << "Name" if @show_pii
+    header << "Email" if @show_email
+    header << "Home Phone" if @show_pii
+    rows = [header + ["Unverified Entries", "Group"]]
 
     { "Entries to verify" => @to_verify, "Confirmation not given" => @to_confirm }
       .each do |group, entries|
       entries.each do |entry|
         person = entry.person
+        row = [person.callsign]
+        row << entry.name if @show_pii
+        row << person.email if @show_email
         # phone_format, as the page renders it, so screen and file say the same
         # thing -- the column holds three different hand-typed shapes otherwise.
-        rows << [person.callsign, entry.name, person.email,
-                 helpers.phone_format(person.home_phone),
-                 entry.unverified_count, group]
+        row << helpers.phone_format(person.home_phone) if @show_pii
+        rows << (row + [entry.unverified_count, group])
       end
     end
 

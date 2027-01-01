@@ -78,10 +78,13 @@ class Scheduling::PositionCreditsController < ApplicationController
   def create
     attrs = new_credit_params
     @position_ids = IdList.parse(attrs.delete(:position_id))
-    @credit = PositionCredit.new(attrs.merge(position_id: @position_ids.first))
-    @credit.validate
+    credits = @position_ids.map { |id| PositionCredit.new(attrs.merge(position_id: id)) }
+    # Only the position differs, so the first credit that fails (a position
+    # deleted while the form was open) speaks for all of them.
+    @credit = credits.find(&:invalid?) || credits.first || PositionCredit.new(attrs)
 
     if @position_ids.empty?
+      @credit.validate
       # The belongs_to default reads as a bare "must exist" in the summary.
       @credit.errors.delete(:position)
       @credit.errors.add(:base, "Select at least one position for this credit.")
@@ -92,7 +95,6 @@ class Scheduling::PositionCreditsController < ApplicationController
       return render :new, status: :unprocessable_entity
     end
 
-    credits = @position_ids.map { |id| PositionCredit.new(attrs.merge(position_id: id)) }
     PositionCredit.transaction { credits.each(&:save!) }
 
     redirect_to(credits.one? ? credit_position_path(credits.first) : scheduling_position_credits_path(year: @year),
@@ -189,8 +191,8 @@ class Scheduling::PositionCreditsController < ApplicationController
 
     @timeline.segments.each do |segment|
       rows << [
-        segment.starts_at.strftime(DateTimeHelper::CSV_TIME),
-        segment.ends_at.strftime(DateTimeHelper::CSV_TIME),
+        csv_time(segment.starts_at),
+        csv_time(segment.ends_at),
         helpers.hour_format(segment.minutes * 60),
         helpers.credit_format_short(segment.total),
         helpers.credit_segment_makeup(segment)

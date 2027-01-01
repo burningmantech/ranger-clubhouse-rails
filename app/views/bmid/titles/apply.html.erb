@@ -39,7 +39,7 @@
       <% @rows.each do |row| %>
         <%= t.row do %>
           <%= t.cell do %>
-            <%= callsign_link row.person %>
+            <%= person_display_link row.person, row.person.id %>
             <div class="text-sm text-stone-muted"><%= row.person.status %></div>
           <% end %>
           <% BmidTitle::TITLE_LINES.each do |line| %>

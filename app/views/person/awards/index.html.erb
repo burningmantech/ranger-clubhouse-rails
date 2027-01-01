@@ -38,15 +38,9 @@
 
 <% if @can_manage %>
   <%= button_row class: "mb-3" do %>
+    <%# No confirm: rebuilding is turned off, and the click answers with a message saying so. %>
     <%= button_link "Rebuild Awards", :secondary, rebuild_person_awards_path(@person),
-                    icon: "arrows-rotate", icon_type: :solid,
-                    data: confirm_modal(
-                      title: "Rebuild Awards",
-                      message: "Rebuild #{@person.callsign}'s awards? Their team and position history is re-checked " \
-                               "and any missing awards are granted. Awards already granted are left alone.",
-                      confirm_label: "Rebuild Awards",
-                      method: :post
-                    ) %>
+                    icon: "arrows-rotate", icon_type: :solid, method: :post %>
   <% end %>
 <% else %>
   <%= ui_callout_box :info do %>

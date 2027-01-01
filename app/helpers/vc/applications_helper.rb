@@ -12,7 +12,9 @@ module Vc::ApplicationsHelper
     ProspectiveApplicationLog::ACTION_CREATED => "Application created",
     ProspectiveApplicationLog::ACTION_EMAIL_VERIFICATION_SENT => "Confirmation email sent",
     ProspectiveApplicationLog::ACTION_EMAILED => "Email sent to the applicant",
-    ProspectiveApplicationLog::ACTION_IMPORTED => "Imported from Salesforce"
+    ProspectiveApplicationLog::ACTION_IMPORTED => "Imported from Salesforce",
+    ProspectiveApplicationLog::ACTION_NOTE_DELETED => "Note deleted",
+    ProspectiveApplicationLog::ACTION_NOTE_UPDATED => "Note edited"
   }.freeze
 
   AUDIT_LOG_TIME_COLUMNS = %w[reviewed_at email_verification_sent_at].freeze
@@ -233,13 +235,11 @@ module Vc::ApplicationsHelper
     ui_badge label, variant, icon:, icon_type: :solid
   end
 
-  # Anchor pill for one review check; icon_only collapses the label to
-  # screen-reader text (used in the action bar).
-  def vc_check_link(check, anchor, icon_only: false)
+  # Anchor pill for one review check (the action bar and the decision recap).
+  def vc_check_link(check, anchor)
     state, icon, label = check
-    label_html = icon_only ? content_tag(:span, label, class: "sr-only") : " #{label}"
-    link_to safe_join([fa_icon(icon, :solid), label_html]), anchor,
-            class: class_names("no-decoration", vc_progress_class(state), "vc-check-chip": icon_only),
+    link_to safe_join([fa_icon(icon, :solid), " #{label}"]), anchor,
+            class: class_names("no-decoration", vc_progress_class(state)),
             title: label
   end
 

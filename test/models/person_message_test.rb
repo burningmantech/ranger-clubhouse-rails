@@ -696,6 +696,48 @@ class PersonMessageTest < ActiveSupport::TestCase
     end
   end
 
+  # A group reply counts unread and undelivered messages for its members in
+  # grouped queries, not two per member: before, this reply ran eight counts
+  # (three unread for the others, the author's, four undelivered).
+  test "a group reply counts its members' mailboxes together, as the per-person counts do" do
+    author, heron, quill = group_people
+    fourth = person(:echelon_ranger)
+    top = create_group_thread(author, heron, quill, fourth)
+    letter(quill, to: heron).mark_thread_delivered!(heron.id, by: author)
+    members = [author, heron, quill, fourth]
+
+    assert_queries_match(/\ASELECT COUNT\(/, count: 3) { create_group_reply(top, heron) }
+
+    ids = members.map(&:id) + [person(:auditor_ranger).id]
+    unread = PersonMessage.prefill_counts!(PersonMessage.unread_counts, ids, PersonMessage::FOLDER_UNREAD)
+    undelivered = PersonMessage.prefill_counts!(PersonMessage.undelivered_counts, ids, PersonMessage::FOLDER_UNDELIVERED)
+    ids.each do |id|
+      assert_equal PersonMessage.count_unread(id), unread[id], "unread for #{id}"
+      assert_equal PersonMessage.count_undelivered(id), undelivered[id], "undelivered for #{id}"
+    end
+    assert_operator unread.values.sum, :>, 0
+    assert_operator undelivered.values.sum, :>, 0
+  end
+
+  # The grouped count is an optimisation: should it fail, each member is still
+  # counted and told, one at a time.
+  test "a failed grouped count leaves each member counted alone" do
+    author, heron, quill = group_people
+    top = create_group_thread(author, heron, quill)
+    original = PersonMessage.method(:prefill_counts!)
+    PersonMessage.define_singleton_method(:prefill_counts!) { |*| raise ActiveRecord::StatementInvalid, "boom" }
+
+    create_group_reply(top, heron)
+
+    [author, quill].each do |member|
+      streams = capture_turbo_stream_broadcasts([member, :messages, "me"])
+      assert_equal PersonMessage.count_unread(member.id).to_s,
+                   streams.last.at_css("template #messages-unread-count").text, member.callsign
+    end
+  ensure
+    PersonMessage.define_singleton_method(:prefill_counts!, original)
+  end
+
   test "a group message tells every member but its author that it arrived" do
     author, heron, quill = group_people
     to_heron = to_quill = nil

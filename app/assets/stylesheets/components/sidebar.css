@@ -43,7 +43,7 @@
  *
  * This is a rule rather than three !important utilities at the call site, and
  * the difference is not tidiness. active_links_controller re-derives the active
- * item after a stream-nav render by adding and removing the `active` class --
+ * item when the page connects by adding and removing the `active` class --
  * it knows nothing about utilities, so the colour stayed on the link the user
  * had just left and never appeared on the one they opened. Keyed on the class
  * the controller actually toggles, the marker follows it.

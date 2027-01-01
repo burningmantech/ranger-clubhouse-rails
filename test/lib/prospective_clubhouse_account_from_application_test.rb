@@ -182,8 +182,10 @@ class ProspectiveClubhouseAccountFromApplicationTest < ActiveSupport::TestCase
   end
 
   test "an expired reservation does not block the application" do
-    prospective_application(:approved_ready)
-      .update_columns(approved_handle: handle_reservation(:expiring).handle)
+    # The fixture's date follows the real clock and this file's clock is pinned: expire it by the pinned one.
+    expired = handle_reservation(:expiring)
+    expired.update_columns(expires_on: Current.today - 1.day)
+    prospective_application(:approved_ready).update_columns(approved_handle: expired.handle)
 
     assert_equal Creator::STATUS_READY, execute.first.status
   end

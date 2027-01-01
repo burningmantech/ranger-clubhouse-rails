@@ -2,8 +2,6 @@
 
 module DashboardTasks
   class SignUpForAlphaShift < DashboardTask
-    ALPHA_SHIFT_DISCLAIMER = "Alpha shifts are ONLY available Saturday (the day before the gate opens), Sunday, Monday, and Tuesday. No shifts are offered later in the week."
-
     def self.title
       "Sign Up for an Alpha Shift"
     end

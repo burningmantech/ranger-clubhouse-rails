@@ -189,11 +189,6 @@ module Scheduling
       ActionLog.record(Current.person, "person-slot-add", nil, log_data, person.id)
       Scheduling::EmailNotification.handle_trainer_roster_change(slot, person.id, TrainerRosterChangeJob::ADDED)
 
-      # Notify the person about the Training signing up
-      if slot.training? && !slot.has_started
-        #      TrainingSignupEmailJob.perform_later(person, slot, delay: 5.minutes)
-      end
-
       signed_up = slot.reload.signed_up
 
       # Is the training slot at capacity? A plain slot's preview only says full when

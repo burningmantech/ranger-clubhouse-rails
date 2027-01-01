@@ -26,18 +26,15 @@ class Hq::SchedulingController < ApplicationController
 
   before_action :set_back_to, only: [:qualifications]
 
+  # Locked to the current year, deliberately ignoring params[:year]: the HQ
+  # shell has no year selector (see HqConcern), and neither does the hero panel
+  # on these pages.
+  self.current_year_only = true
+
   private
 
   def schedule_redirect_path(**options)
     hq_scheduling_path(@person, **options)
-  end
-
-  # Locked to the current year, deliberately ignoring params[:year]: the HQ
-  # shell has no year selector (see HqConcern), and neither does the hero panel
-  # on these pages. Overrides ApplicationController#setup_year.
-  def setup_year
-    @year = Current.year
-    @is_current_year = true
   end
 
   # No year prefix on the label — unlike /person, the year here is fixed.

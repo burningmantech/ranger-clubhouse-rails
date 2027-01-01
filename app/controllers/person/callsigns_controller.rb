@@ -29,13 +29,12 @@ class Person::CallsignsController < ApplicationController
     fields << :callsign_approved if can_approve_callsign?
     fields << :vintage if is_admin?
     fields << :used_vanity_change if can_manage_vanity?
-    @person.attributes = params.expect(person: [*fields])
-    if @person.save
+    if @person.update_fields(params.expect(person: [*fields]))
       redirect_to person_path(@person), success: "Callsign records updated."
       return
     end
 
-    flash[:error] = "Error updating the callsign fields."
+    flash.now[:error] = "Error updating the callsign fields."
     render :edit, status: :unprocessable_entity
   end
 
@@ -47,7 +46,7 @@ class Person::CallsignsController < ApplicationController
       @person.save(validate: false)
       redirect_to edit_person_callsign_path(@person), success: "Callsign released."
     else
-      flash[:error] = "The callsign could not be released."
+      flash.now[:error] = "The callsign could not be released."
       render :edit, status: :unprocessable_entity
     end
   end

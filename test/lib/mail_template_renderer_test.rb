@@ -3,6 +3,26 @@
 require "test_helper"
 
 class MailTemplateRendererTest < ActiveSupport::TestCase
+  test "a runaway template stops instead of rendering on" do
+    assert_raises(Liquid::MemoryError) do
+      MailTemplateRenderer.render("{% for i in (1..50000000) %}x{% endfor %}", {})
+    end
+  end
+
+  test "a template that builds up a huge value in a variable stops" do
+    doubling = "{% assign s = s | append: s %}" * 17
+
+    assert_raises(Liquid::MemoryError) do
+      MailTemplateRenderer.render("{% assign s = \"xxxxxxxxxx\" %}#{doubling}", {})
+    end
+  end
+
+  test "the largest shipped template renders within the limits" do
+    source = YAML.safe_load_file(Rails.root.join("db/mail_templates/welcome_mailer/notify.yml"))["body"]
+
+    assert_predicate MailTemplateRenderer.render(source, {}), :present?
+  end
+
   test "values are read by name whether the mailer used words or symbols" do
     assert_equal "Hi Hardly", MailTemplateRenderer.render("Hi {{ name }}", { name: "Hardly" })
     assert_equal "Hi Hardly", MailTemplateRenderer.render("Hi {{ name }}", { "name" => "Hardly" })

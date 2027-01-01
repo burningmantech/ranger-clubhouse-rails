@@ -2,8 +2,8 @@
 
 require "test_helper"
 
-# Submitting the Alpha survey from /me: the answers replace the person's old
-# ones, and a request that does not carry a set of answers changes nothing.
+# Submitting a survey from /me: the answers replace the person's old ones, and a
+# request that does not carry a set of answers, or fails to save, changes nothing.
 class Me::SurveysControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
   include SurveyTestHelper
@@ -55,6 +55,44 @@ class Me::SurveysControllerTest < ActionDispatch::IntegrationTest
     assert SurveyAnswer.exists?(@old_answer.id)
     assert_not SurveyAnswer.exists?(survey_question_id: required.id)
     assert_equal 1, SurveyAnswer.where(person_id: @alpha_person.id).count
+  end
+
+  test "an answer too long to save keeps the old answers" do
+    post me_surveys_path(type: Survey::ALPHA, year: YEAR),
+         params: { survey: { "question_#{@question.id}" => "x" * 70_000 } }
+
+    assert_redirected_to me_root_path
+    assert_equal "An error occurred while saving your responses. Please try again.", flash[:error]
+    assert SurveyAnswer.exists?(@old_answer.id)
+  end
+
+  # A mentoring survey names the people on duty in the other position, so only
+  # someone who worked the session may open or answer it.
+  test "a mentoring survey is refused to someone who did not work the session" do
+    survey = create_survey(position: @gd_mentee, type: Survey::MENTEES_FOR_MENTOR, year: YEAR,
+                           mentoring_position: @gd_mentor)
+    question = create_survey_question(survey, create_survey_group(survey))
+    slot = mentee_shift(Time.zone.local(YEAR, 8, 26, 9))
+    mentor_entry(person(:active_ranger), slot.begins, off_duty: slot.ends)
+    mentee = person(:echelon_ranger)
+    mentee_entry(mentee, slot.begins, off_duty: slot.ends, slot:)
+
+    get me_surveys_path(type: Survey::MENTEES_FOR_MENTOR, slot_id: slot.id)
+
+    assert_redirected_to me_root_path
+    assert_equal "You are not marked as having worked the mentoring session.", flash[:error]
+
+    post me_surveys_path(type: Survey::MENTEES_FOR_MENTOR, slot_id: slot.id),
+         params: { survey: { "question_#{question.id}" => "Great mentor." } }
+
+    assert_redirected_to me_root_path
+    assert_equal "You are not marked as having worked the mentoring session.", flash[:error]
+    assert_not SurveyAnswer.exists?(survey_id: survey.id)
+
+    sign_in_as(mentee)
+    get me_surveys_path(type: Survey::MENTEES_FOR_MENTOR, slot_id: slot.id)
+
+    assert_response :success
   end
 
   # lexxy-content is what gives a saved list its markers and a table its borders.

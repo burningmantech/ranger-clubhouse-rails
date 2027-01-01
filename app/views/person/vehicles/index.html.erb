@@ -77,7 +77,7 @@
 <% end %>
 
 <%= ui_section "#{@year} Vehicle Agreements", icon: "file-signature", icon_type: :solid,
-               link: (link_to("View Agreements", person_agreements_path(@person, year: @year), class: "tap-target-link") if has_role?([Role::ADMIN, Role::EVENT_MANAGEMENT])) do %>
+               link: (link_to("View Agreements", person_agreements_path(@person, year: @year), class: "tap-target-link") if has_role?([Role::ADMIN, *Role::AGREEMENT_VIEW_ROLES])) do %>
   <%= ui_table full_width: true do |t| %>
     <%= t.header do %>
       <%= t.heading "Agreement", width: "34%" %>

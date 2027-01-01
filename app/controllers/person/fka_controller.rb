@@ -4,9 +4,9 @@ class Person::FkaController < ApplicationController
   include PersonConcern
 
   before_action do |controller|
-    unless controller.can_manage_callsign_or_status?
-      controller.flash[:error] = "You are not authorized to manage callsigns."
-      controller.redirect_to person_path(@person)
+    unless can_manage_callsign_or_status?
+      flash[:error] = "You are not authorized to manage callsigns."
+      redirect_to person_path(@person)
     end
   end
 

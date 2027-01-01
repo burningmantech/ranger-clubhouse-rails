@@ -4,6 +4,7 @@ require "test_helper"
 
 class Person::PhotosControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
 
   setup do
     Rails.cache.clear
@@ -67,18 +68,5 @@ class Person::PhotosControllerTest < ActionDispatch::IntegrationTest
     post person_photos_path(@target), as: :json
     assert_response :forbidden
     assert_includes response.parsed_body.keys, "error"
-  end
-
-  private
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id:)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id:)
-    RoleManager.purge_person(person.id.to_s)
   end
 end

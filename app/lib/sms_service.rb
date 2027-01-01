@@ -72,7 +72,7 @@ class SmsService
     # @raise [SmsException] on the staging server
     #
     def refuse_on_staging!
-      raise SmsException, "Texts never leave the staging server" if Current.is_staging?
+      raise SmsException, "Texts never leave the staging server" if Current.held_like_staging?
     end
 
     #
@@ -299,31 +299,15 @@ class SmsService
       response.to_s
     end
 
-    #
-    # Normalize a phone number to E.164 format for use by Twilio.
-    #  - number needs to start with a '+'
-    #  - number needs to have a country code
-    #  - 10 chars long with no + prefix assumes to be a US/Canadian number.
+    # A phone number in E.164 for Twilio, read by PhoneFormatter's one rule
+    # (no country code = +1). Anything it cannot read comes back as typed,
+    # stripped: TwilioMessageLog passes callsigns through here, and
+    # TwilioLookup asks Twilio about numbers PhoneFormatter refuses.
     #
     # @param phone [String] number to normalize
-    # @return [String] normalized number in E.164 format
-    #
+    # @return [String] the number in E.164, or the input stripped
     def normalize_phone(phone)
-      phone = phone.strip
-      normalized = phone.gsub(/\W+/, "")
-      len = normalized.length
-
-      country = nil
-      if len == 10 || (phone.start_with?("1") && len == 11)
-        country = "US"
-      end
-
-      parsed = Phonelib.parse(phone, country)
-      if parsed.valid?
-        parsed.e164
-      else
-        phone
-      end
+      PhoneFormatter.e164(phone) || phone.to_s.strip
     end
   end
 end

@@ -79,18 +79,7 @@ class TrainerStatus < ApplicationRecord
         .where(person_slot: { person_id:  })
         .joins(join_trainer_status)
         .where(begins_year: year, position_id: position_ids)
-        .order(:begins)
-  end
-
-  #
-  # Delete all records referring to a slot. Used by slot deletion.
-  #
-  # @param slot_id [Integer]
-  # @return [void]
-  #
-  def self.delete_for_slot(slot_id)
-    where(slot_id: slot_id).delete_all
-    where(trainer_slot_id: slot_id).delete_all
+        .order(:begins, :id)
   end
 
   private

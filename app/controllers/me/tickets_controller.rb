@@ -36,14 +36,6 @@ class Me::TicketsController < ApplicationController
   # Provision statuses a member is allowed to request for their earned provisions.
   PROVISION_STATUSES = [Provision::BANKED, Provision::CLAIMED].freeze
 
-  # Choices accepted by PATCH /me/tickets/lsd.
-  LSD_CHOICES = {
-    "both" => [AccessDocument::LSD, AccessDocument::VEHICLE_PASS_LSD],
-    "ticket" => [AccessDocument::LSD],
-    "pass" => [AccessDocument::VEHICLE_PASS_LSD],
-    "none" => []
-  }.freeze
-
   NOTICE_NAMES = {
     AccessDocument::VEHICLE_PASS_SP => "Vehicle Pass",
     AccessDocument::VEHICLE_PASS_GIFT => "Vehicle Pass",
@@ -107,16 +99,7 @@ class Me::TicketsController < ApplicationController
     document = AccessDocument.find_for_person(current_user.id, params[:id])
     status = status_param
     method = params[:delivery_method].present? ? delivery_method_param : nil
-    changed = []
-
-    AccessDocument.transaction do
-      changed = AccessDocumentStatusChange.new(
-        person_id: current_user.id,
-        document: document,
-        status: status
-      ).call
-      set_delivery_for_all(method) if method && status == AccessDocument::CLAIMED
-    end
+    changed = ticket_choices.change_status(document, status, method)
 
     redirect_after_write notice: status_notice(document, status, changed)
   rescue AccessDocumentStatusChange::InvalidTransition => e
@@ -125,30 +108,9 @@ class Me::TicketsController < ApplicationController
 
   # Bank every qualified or claimed regular ticket in one transaction.
   def bank_tickets
-    all_tickets = AccessDocument.where(person_id: current_user.id,
-                                       type: AccessDocument::REGULAR_TICKET_TYPES,
-                                       status: AccessDocument::CURRENT_STATUSES)
-                                .order(:id)
-                                .to_a
-    tickets = all_tickets.select { |t| [AccessDocument::QUALIFIED, AccessDocument::CLAIMED].include?(t.status) }
+    ticket_count, changed = ticket_choices.bank_tickets
 
-    if tickets.empty? && all_tickets.any? { |t| t.status == AccessDocument::SUBMITTED }
-      raise AccessDocumentStatusChange::InvalidTransition,
-            "This document has already been sent to Burning Man Ticketing and cannot be changed."
-    end
-
-    changed = []
-    AccessDocument.transaction do
-      tickets.each do |ticket|
-        changed.concat(AccessDocumentStatusChange.new(
-          person_id: current_user.id,
-          document: ticket,
-          status: AccessDocument::BANKED
-        ).call)
-      end
-    end
-
-    lead = (all_tickets.size > 1) ? "All tickets banked." : "Ticket banked."
+    lead = (ticket_count > 1) ? "All tickets banked." : "Ticket banked."
     redirect_after_write notice: compose_notice(lead, changed.uniq(&:id))
   rescue AccessDocumentStatusChange::InvalidTransition => e
     redirect_after_write alert: e.message
@@ -161,9 +123,9 @@ class Me::TicketsController < ApplicationController
     document_id = params[:document_id]
 
     notice = if document_id.present?
-               claim_and_set_delivery(document_id, method) ? "Gift Ticket claimed." : "Delivery saved."
+               ticket_choices.claim_and_set_delivery(document_id, method) ? "Gift Ticket claimed." : "Delivery saved."
              else
-               set_delivery_for_all(method)
+               ticket_choices.set_delivery_for_all(method)
                "Delivery saved."
              end
 
@@ -174,11 +136,9 @@ class Me::TicketsController < ApplicationController
 
   # Create/claim/cancel the member's Significant Other SAP passes.
   def update_sap_so
-    max = @ticketing_info.sap_so_max
-
-    AccessDocument.transaction do
-      Array(params[:names]).first(10).each { |row| apply_sap_so_row(row, max) }
-    end
+    # Rows the form sends are hashes; a bare names[]=x is dropped, not raised on.
+    rows = Array(params[:names]).grep(ActionController::Parameters).first(10).map { |row| { id: row[:id], name: row[:name] } }
+    ticket_choices.update_sap_so(rows)
 
     redirect_after_write notice: "SAPs for significant others saved."
   rescue AccessDocumentStatusChange::InvalidTransition => e
@@ -188,25 +148,7 @@ class Me::TicketsController < ApplicationController
   # Bank or claim all of the member's earned (non-allocated) provisions at once.
   def update_provisions
     status = provision_status_param
-
-    if Provision.have_allocated?(current_user.id)
-      raise AccessDocumentStatusChange::InvalidTransition,
-            "You have allocated provisions. Earned provisions cannot be adjusted."
-    end
-
-    rows = Provision.retrieve_earned(current_user.id).to_a
-    if rows.empty?
-      raise AccessDocumentStatusChange::InvalidTransition, "You have no earned provisions."
-    end
-
-    Provision.transaction do
-      rows.each do |row|
-        row.status = status
-        row.consumed_year = Current.year if status == Provision::CLAIMED
-        row.audit_reason = "provisions #{status}"
-        row.save!(validate: false)
-      end
-    end
+    ticket_choices.update_provisions(status)
 
     notice = (status == Provision::BANKED) ? "Provisions banked." : "Provisions claimed."
     redirect_after_write notice:
@@ -235,45 +177,7 @@ class Me::TicketsController < ApplicationController
   # Claim or release all LSD items according to choice: both | ticket | pass | none.
   def update_lsd
     choice = lsd_choice_param
-    desired_types = LSD_CHOICES.fetch(choice)
-
-    items = load_lsd_items(status: AccessDocument::AVAILABLE_STATUSES)
-    raise AccessDocumentStatusChange::InvalidTransition, "You have no LSD items to claim." if items.empty?
-
-    unless desired_types.all? { |type| items.any? { |ad| ad.type == type } }
-      raise AccessDocumentStatusChange::InvalidTransition, "You do not have that LSD item available."
-    end
-
-    existing_delivery = items.find { |ad| ad.is_using? && !ad.delivery_none? }&.delivery_method
-
-    AccessDocument.transaction do
-      items.each do |ad|
-        if desired_types.include?(ad.type)
-          next if ad.is_using?
-
-          AccessDocumentStatusChange.new(
-            person_id: current_user.id,
-            document: ad,
-            status: AccessDocument::CLAIMED
-          ).call
-          if existing_delivery
-            ad.reload
-            set_delivery(ad, existing_delivery)
-          end
-        elsif ad.is_using?
-          AccessDocumentStatusChange.new(
-            person_id: current_user.id,
-            document: ad,
-            status: AccessDocument::QUALIFIED
-          ).call
-        end
-      end
-
-      if choice == "none"
-        person_event.ticketing_lsd_finished_at = Current.time
-        person_event.save(validate: false)
-      end
-    end
+    ticket_choices.update_lsd(choice, person_event)
 
     redirect_after_lsd_write notice: lsd_choice_notice(choice)
   rescue AccessDocumentStatusChange::InvalidTransition => e
@@ -283,15 +187,7 @@ class Me::TicketsController < ApplicationController
   # Set the delivery method for claimed LSD items only.
   def update_lsd_delivery
     method = delivery_method_param
-    items = load_lsd_items(status: AccessDocument::CLAIMED)
-
-    if items.empty?
-      raise AccessDocumentStatusChange::InvalidTransition, "Claim your LSD items first."
-    end
-
-    AccessDocument.transaction do
-      items.each { |item| set_delivery(item, method) }
-    end
+    ticket_choices.update_lsd_delivery(method)
 
     redirect_after_lsd_write notice: "Delivery saved."
   rescue AccessDocumentStatusChange::InvalidTransition => e
@@ -317,14 +213,6 @@ class Me::TicketsController < ApplicationController
   private
 
   # --- Redirect & notice helpers -------------------------------------------
-
-  def load_lsd_items(status:)
-    AccessDocument.where(person_id: current_user.id,
-                         type: [AccessDocument::LSD, AccessDocument::VEHICLE_PASS_LSD],
-                         status:)
-                  .order(:id)
-                  .to_a
-  end
 
   def redirect_if_missing(steps)
     return false if steps.missing.empty?
@@ -397,120 +285,8 @@ class Me::TicketsController < ApplicationController
     parts.join(" ")
   end
 
-  # --- Delivery helpers ----------------------------------------------------
-
-  def claim_and_set_delivery(document_id, method)
-    document = AccessDocument.find_for_person(current_user.id, document_id)
-    unless document.special_document?
-      raise AccessDocumentStatusChange::InvalidTransition, "Access document is not a Special Type document."
-    end
-
-    was_qualified = document.is_qualified?
-
-    AccessDocument.transaction do
-      AccessDocumentStatusChange.new(
-        person_id: current_user.id,
-        document: document,
-        status: AccessDocument::CLAIMED
-      ).call
-      # .call claims a freshly-loaded copy, so reload before setting delivery:
-      # otherwise the stale in-memory "qualified" status makes the model's
-      # set_delivery_method_by_type callback reset delivery_method to none.
-      document.reload
-      set_delivery(document, method)
-    end
-
-    was_qualified
-  end
-
-  def set_delivery_for_all(method)
-    spt = AccessDocument.find_by(person_id: current_user.id,
-                                 type: AccessDocument::SPT,
-                                 status: AccessDocument::CLAIMED)
-    unless spt
-      if AccessDocument.exists?(person_id: current_user.id,
-                                type: AccessDocument::STAFF_CREDENTIAL,
-                                status: AccessDocument::CLAIMED)
-        raise AccessDocumentStatusChange::InvalidTransition, "A Staff Credential is always picked up at Will Call."
-      end
-
-      raise AccessDocumentStatusChange::InvalidTransition, "Claim your Special Price Ticket first."
-    end
-
-    vps = AccessDocument.where(person_id: current_user.id,
-                               type: AccessDocument::VEHICLE_PASS_SP,
-                               status: AccessDocument::CLAIMED).to_a
-
-    AccessDocument.transaction do
-      set_delivery(spt, method)
-      vps.each { |vp| set_delivery(vp, method) }
-    end
-  end
-
-  def set_delivery(document, method)
-    document.delivery_method = method
-    document.audit_reason = "Delivery update"
-    document.save!(validate: false)
-  end
-
-  # --- SO SAP helpers ------------------------------------------------------
-
-  def apply_sap_so_row(row, max)
-    name = row[:name].to_s.strip
-    id = row[:id]
-
-    if id == "new"
-      # The page always submits every slot; an empty new slot is just unused.
-      create_sap_so(name, max) if name.present?
-    else
-      update_existing_sap_so(id, name)
-    end
-  end
-
-  def create_sap_so(name, max)
-    require_early_entry_for_sap_so!
-
-    if AccessDocument.so_sap_count(current_user.id) >= max
-      raise AccessDocumentStatusChange::InvalidTransition,
-            "New pass would exceed the limit of #{max} allowed SO SAP passes."
-    end
-
-    AccessDocument.create_so_sap(current_user.id, Current.year, name)
-  end
-
-  def update_existing_sap_so(id, name)
-    sap = AccessDocument.find_for_person(current_user.id, id)
-    # Only SO SAP rows go through this path. Guard the type so a member cannot
-    # POST another of their own document ids (ticket, VP, gift) and force a
-    # status change that bypasses the AccessDocumentStatusChange state machine.
-    unless sap.type == AccessDocument::SAPSO
-      raise AccessDocumentStatusChange::InvalidTransition, "Not a Significant Other SAP document."
-    end
-
-    unless [AccessDocument::QUALIFIED, AccessDocument::CLAIMED].include?(sap.status)
-      raise AccessDocumentStatusChange::InvalidTransition, "That pass can no longer be changed."
-    end
-
-    if name.blank?
-      sap.status = AccessDocument::CANCELLED
-    else
-      require_early_entry_for_sap_so!
-      sap.status = AccessDocument::CLAIMED
-      sap.name = name
-      if sap.access_date.blank? && !sap.access_any_time
-        sap.access_date = @ticketing_info.sap_so_default_date
-      end
-    end
-
-    sap.audit_reason = "SO SAP update"
-    sap.save!(validate: false)
-  end
-
-  def require_early_entry_for_sap_so!
-    return if AccessDocument.early_entry?(current_user.id)
-
-    raise AccessDocumentStatusChange::InvalidTransition,
-          "Claim your Setup Access Pass or Staff Credential first. SAPs for significant others need yours."
+  def ticket_choices
+    @ticket_choices ||= TicketChoices.new(current_user.id, @ticketing_info)
   end
 
   # --- Whitelisting --------------------------------------------------------
@@ -544,7 +320,7 @@ class Me::TicketsController < ApplicationController
 
   def lsd_choice_param
     choice = params[:choice].to_s
-    unless LSD_CHOICES.key?(choice)
+    unless TicketChoices::LSD_CHOICES.key?(choice)
       raise AccessDocumentStatusChange::InvalidTransition, "Unknown LSD choice."
     end
 

@@ -154,6 +154,27 @@ class SettingTest < ActiveSupport::TestCase
     end
   end
 
+  # A validate method's answer is ignored: only an error refuses the save.
+  test "date, date-and-time and URL settings refuse what they cannot read, and take a blank" do
+    {
+      Setting::TAS_DEFAULT_SAP_DATE => [["2027-08-20", ""], ["Aug 20", "2027-08-20 14:35", "2027-08-20T00:00"]],
+      Setting::TAS_PAY_BY_DATE_TIME => [["2027-08-20 14:35", "2027-08-20T14:35", ""], ["tomorrow", "2027-08-20"]],
+      Setting::TROUBLESHOOTER_MENTOR_SURVEY_URL => [["https://example.com/survey", "http://example.com", ""],
+                                                   ["tomorrow", "example.com", "https://", "mailto:a@example.com"]]
+    }.each do |name, (good, bad)|
+      setting = Setting.find_or_initialize_by(name:)
+      good.each do |value|
+        setting.value = value
+        assert_predicate setting, :valid?, "#{name}: #{value.inspect} should be accepted"
+      end
+      bad.each do |value|
+        setting.value = value
+        assert_not setting.valid?, "#{name}: #{value.inspect} should be refused"
+        assert_match(/\AThe value must be .+\.\z/, setting.errors[:value].join)
+      end
+    end
+  end
+
   test "CadreMemberOnOffBoardingFormURL defaults to the onboarding form link when no row is stored" do
     name = Setting::CADRE_MEMBER_ON_OFF_BOARDING_FORM_URL
     assert_not Setting.exists?(name:)

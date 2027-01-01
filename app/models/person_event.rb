@@ -9,6 +9,8 @@ class PersonEvent < ApplicationRecord
   include BasicCacheHelper
 
   self.table_name = "person_event"
+  # Unused, dropped by a later release's migration (OPT-DEAD-14).
+  self.ignored_columns += %w[lms_enrolled_at]
   self.primary_key = [:person_id, :year]
 
   belongs_to :person
@@ -25,14 +27,6 @@ class PersonEvent < ApplicationRecord
     scope = scope.where(year: year) if year.present?
 
     scope.sort_by { |pe| pe.person&.callsign.to_s.downcase }
-  end
-
-  # Find record for routing - initialize (but don't create) the record if it doesn't exist
-  # @param key [String] format: "person_id-year"
-  # @return [PersonEvent, nil]
-  def self.find_for_route(key)
-    person_id, year = key.split("-")
-    first_or_new_for_person_year(person_id.to_i, year.to_i)
   end
 
   # Find or initialize a person event record
@@ -57,13 +51,5 @@ class PersonEvent < ApplicationRecord
   # @return [Boolean]
   def self.is_column_set?(person_id, column)
     where(person_id: person_id, year: Current.year).pick(column) == true
-  end
-
-  # Find all records for a given list of person ids and year
-  # @param ids [Array<Integer>]
-  # @param year [Integer]
-  # @return [ActiveRecord::Relation<PersonEvent>]
-  def self.find_all_for_ids_year(ids, year)
-    where(year: year, person_id: ids)
   end
 end

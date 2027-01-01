@@ -2,16 +2,18 @@
 
 require "test_helper"
 
-# RoleManager caches a person's role set with no expiry (production's Redis
-# evicts only when full), and ApplicationController re-reads it on every request. Any grant or
-# revoke that feeds that set must purge it, or a revoked permission survives
-# until something else flushes the cache.
+# RoleManager caches a person's role set with no expiry, and
+# ApplicationController re-reads it on every request. Any grant or revoke that
+# feeds that set must purge it, or a revoked permission survives for as long as
+# the cache holds it. A purge of everyone (purge_all) starts a new generation of keys, so
+# these tests ask whether the key RoleManager reads now holds a set.
 #
 # These tests need a real store -- the test env is :null_store, which silently
 # no-ops and hides exactly this class of bug.
 class RoleCacheInvalidationTest < ActiveSupport::TestCase
   include CacheTestHelper
   include TrainingSlotTestHelper
+  include TimesheetAdminTestHelper
 
   setup do
     Current.reset
@@ -55,7 +57,7 @@ class RoleCacheInvalidationTest < ActiveSupport::TestCase
       @position.active = false
       assert PositionManagement.save(@position), @position.errors.full_messages.to_sentence
 
-      assert_not cache.exist?(key), "deactivating a position left a stale role set cached"
+      assert_not role_set_cached?, "deactivating a position left a stale role set cached"
     end
   end
 
@@ -83,7 +85,7 @@ class RoleCacheInvalidationTest < ActiveSupport::TestCase
 
         Setting.find_or_initialize_by(name:).update!(value: "true")
 
-        assert_not cache.exist?(key), "saving #{name} left a stale role set cached"
+        assert_not role_set_cached?, "saving #{name} left a stale role set cached"
       end
     end
   end
@@ -148,11 +150,11 @@ class RoleCacheInvalidationTest < ActiveSupport::TestCase
       key = seed_role_cache
 
       document = create_document(Document::DEPT_NDA_TAG)
-      assert_not cache.exist?(key), "adding the NDA document left a stale role set cached"
+      assert_not role_set_cached?, "adding the NDA document left a stale role set cached"
 
       RoleManager.retrieve(@person)
       document.destroy!
-      assert_not cache.exist?(key), "removing the NDA document left a stale role set cached"
+      assert_not role_set_cached?, "removing the NDA document left a stale role set cached"
     end
   end
 
@@ -164,7 +166,7 @@ class RoleCacheInvalidationTest < ActiveSupport::TestCase
 
       document.update!(association_key: "retired-nda")
 
-      assert_not cache.exist?(key), "renaming the NDA tag left a stale role set cached"
+      assert_not role_set_cached?, "renaming the NDA tag left a stale role set cached"
     end
   end
 
@@ -177,7 +179,7 @@ class RoleCacheInvalidationTest < ActiveSupport::TestCase
 
         document.update!(association_type: type)
 
-        assert_not cache.exist?(key), "making the NDA #{type} left a stale role set cached"
+        assert_not role_set_cached?, "making the NDA #{type} left a stale role set cached"
       end
     end
   end
@@ -213,6 +215,42 @@ class RoleCacheInvalidationTest < ActiveSupport::TestCase
     end
   end
 
+  # Purged inside the transaction, a request reading the roles before the commit
+  # cached the old set again, and nothing purged it after.
+  test "a grant inside a transaction purges the role set only once it commits" do
+    ensure_role(Role::MENTOR_INTERFACE, "Mentor")
+
+    with_cache_store do |cache|
+      key = seed_role_cache
+      ActiveRecord::Base.transaction do
+        PersonTeam.add_person(@team.id, @person.id, "test join")
+        assert cache.exist?(key), "joining a team purged the role set before commit"
+      end
+      assert_not cache.exist?(key), "joining a team left a stale role set cached"
+
+      seed_role_cache
+      ActiveRecord::Base.transaction do
+        TeamRole.add(@team.id, Role::MENTOR_INTERFACE)
+        assert role_set_cached?, "adding a team permission purged every role set before commit"
+      end
+      assert_not role_set_cached?, "adding a team permission left a stale role set cached"
+    end
+  end
+
+  test "a rolled-back grant purges nothing" do
+    with_cache_store do |cache|
+      key = seed_role_cache
+
+      ActiveRecord::Base.transaction do
+        RoleManager.purge_person(@person.id)
+        RoleManager.purge_all
+        raise ActiveRecord::Rollback
+      end
+
+      assert cache.exist?(key), "a rolled-back change purged the role set"
+    end
+  end
+
   # ROLE_SETTINGS is derived from CONFERRED_ROLES and SETTING_GATED_ROLES, so a
   # setting read through those tables is listed by construction. A direct read
   # would bypass both, and saving that setting would leave stale role sets.
@@ -223,7 +261,65 @@ class RoleCacheInvalidationTest < ActiveSupport::TestCase
                     "read a Setting directly; add the rule to CONFERRED_ROLES or SETTING_GATED_ROLES so ROLE_SETTINGS purges on it")
   end
 
+  test "purging every role set leaves the rest of the cache alone" do
+    with_cache_store do |cache|
+      seed_role_cache
+      cache.write("unrelated-value", "kept")
+
+      RoleManager.purge_all
+
+      assert_not role_set_cached?, "purge_all left a role set answering"
+      assert_equal "kept", cache.read("unrelated-value"), "purge_all flushed a value that is not a role set"
+    end
+  end
+
+  test "adding and removing a team or position permission drops every cached role set, and nothing else" do
+    ensure_role(Role::MENTOR_INTERFACE, "Mentor")
+
+    with_cache_store do |cache|
+      cache.write("unrelated-value", "kept")
+
+      [-> { TeamRole.add(@team.id, Role::MENTOR_INTERFACE) },
+       -> { TeamRole.remove(@team.id, Role::MENTOR_INTERFACE) },
+       -> { PositionRole.add(@position.id, Role::MENTOR_INTERFACE) },
+       -> { PositionRole.remove(@position.id, Role::MENTOR_INTERFACE) }].each_with_index do |change, index|
+        seed_role_cache
+        change.call
+        assert_not role_set_cached?, "permission change #{index + 1} left a stale role set cached"
+      end
+
+      assert_equal "kept", cache.read("unrelated-value")
+    end
+  end
+
+  # Owner's ruling, 2026-12-31: one instance runs at a time, so permissions do
+  # not expire; only a purge drops them.
+  test "a cached role set does not expire on its own" do
+    travel_to Time.zone.local(2026, 7, 1, 12)
+
+    with_cache_store do
+      seed_role_cache
+
+      travel 30.days
+
+      assert role_set_cached?, "a role set expired with no purge"
+    end
+  end
+
+  # Losing the generation key (an LRU eviction) must not bring back a set an
+  # earlier generation wrote.
+  test "an evicted generation starts a new one rather than reviving old sets" do
+    with_cache_store do |cache|
+      seed_role_cache
+      cache.delete(RoleManager::GENERATION_KEY)
+
+      assert_not role_set_cached?, "a lost generation key revived an old role set"
+    end
+  end
+
   private
+
+  def role_set_cached? = Rails.cache.exist?(RoleManager.cache_key(@person.id))
 
   # person_create_id / person_update_id are NOT NULL in the schema even though
   # the associations are declared optional.

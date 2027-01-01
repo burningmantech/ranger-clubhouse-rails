@@ -56,7 +56,7 @@ module Scheduling
           begin
             person_slot.audit_reason = reason if reason
             person_slot.destroy!
-            slot.update!(signed_up: PersonSlot.where(slot_id: slot.id).count)
+            slot.reload # PersonSlot#recount_slot has recounted signed_up
             VehicleEligibility.sync_slots([slot.id], person_ids: [person_id], authorized_by_id: Current.person&.id)
           rescue ActiveRecord::StatementInvalid, ActiveRecord::LockWaitTimeout
             status = STATUS_DB_FAILURE

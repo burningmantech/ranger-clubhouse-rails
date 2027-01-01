@@ -1,11 +1,9 @@
-<%# locals: (person:) %>
+<%# locals: (person:, training: nil) %>
+<%# training: the package's training_education, given for an applicant only. %>
 <% if person.is_applicant? %>
   <%# An applicant's SAP comes with a training sign-up: no In-Person Training
       signed up for or passed this year means no SAP. %>
-  <%
-    training = Training.retrieve_education(person.id, Position.find(Position::TRAINING), Current.year)
-    sap_eligible = [Training::PASS, Training::PENDING].include?(training.status)
-  %>
+  <% sap_eligible = [Training::PASS, Training::PENDING].include?(training.status) %>
   <%= ui_section "Setup Access Pass", icon: "passport", icon_type: :solid do %>
     <% if sap_eligible %>
       <p class="mb-3">

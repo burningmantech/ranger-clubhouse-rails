@@ -27,8 +27,8 @@ class Training::Mentoring::MultipleShiftsController < Training::Mentoring::BaseC
   def csv_rows
     header = ["Mentee", "Rangered", "Signed Up", "Shifts", "Latest Verdict", "Mentors"]
     @rows.each_with_object([header]) do |row, rows|
-      shifts = row.entries.map { |entry| "#{entry.on_duty.strftime(DateTimeHelper::CSV_TIME)}#{" (on shift)" if row.on_shift.include?(entry)}" } +
-               row.signups.map { |slot| "#{slot.begins.strftime(DateTimeHelper::CSV_TIME)} (signed up)" }
+      shifts = row.entries.map { |entry| "#{csv_time(entry.on_duty)}#{" (on shift)" if row.on_shift.include?(entry)}" } +
+               row.signups.map { |slot| "#{csv_time(slot.begins)} (signed up)" }
       walk = row.latest_walk
       rows << [row.person.callsign, row.rangered, row.signups.size, shifts.join("; "),
                walk ? helpers.mentor_result_label(walk.status) : "", row.mentors.map(&:callsign).join(", ")]

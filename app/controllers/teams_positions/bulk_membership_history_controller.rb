@@ -90,9 +90,9 @@ class TeamsPositions::BulkMembershipHistoryController < ApplicationController
   # out nothing, so leaving those teams out would only make their history
   # unrecordable.
   #
-  # Team rows rather than TeamManager.retrieve_teams_for_person's {id:, title:}
-  # hashes: the select's inactive marker and set_team's lookup both need the
-  # record itself, and one relation orders in the database rather than in Ruby.
+  # Team rows, not {id:, title:} hashes: the select's inactive marker and
+  # set_team's lookup both need the record itself, and one relation orders in
+  # the database rather than in Ruby.
   def manageable_teams
     @manageable_teams ||= team_scope.order(:title).to_a
   end

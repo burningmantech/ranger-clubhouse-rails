@@ -4,6 +4,7 @@ require "test_helper"
 
 class Person::PasswordsControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
 
   setup do
     Rails.cache.clear
@@ -115,16 +116,22 @@ class Person::PasswordsControllerTest < ActionDispatch::IntegrationTest
     assert @target.authenticate("password"), "Original password should still work"
   end
 
-  private
+  # Owner's ruling, 2026-12-31: a password set by an Admin is a way to sign in as
+  # the Tech Ninja and take its powers.
+  test "an Admin who is not a Tech Ninja cannot set a Tech Ninja's password, and a Tech Ninja can" do
+    ensure_role(Role::TECH_NINJA, "Tech Ninja")
+    grant_role(@target, Role::TECH_NINJA)
+    sign_in_as(@admin)
 
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id:)
-    role.title = title
-    role.save!
-  end
+    patch person_password_path(@target),
+          params: { person_password_form: { password: "new-password", password_confirmation: "new-password" } }
+    assert_redirected_to person_path(@target)
+    assert_equal "Only a Tech Ninja can set a Tech Ninja's password.", flash[:error]
+    assert @target.reload.authenticate("password")
 
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id:)
-    RoleManager.purge_person(person.id.to_s)
+    grant_role(@admin, Role::TECH_NINJA)
+    patch person_password_path(@target),
+          params: { person_password_form: { password: "new-password", password_confirmation: "new-password" } }
+    assert @target.reload.authenticate("new-password")
   end
 end

@@ -7,6 +7,9 @@ class AutocompleteControllerTest < ActionDispatch::IntegrationTest
   include TimesheetAdminTestHelper
 
   setup do
+    # The fixtures these tests read are filed under 2026: run in that year.
+    travel_to Time.zone.local(2026, 7, 1, 12)
+    Current.reset
     @person = person(:active_ranger)
     ensure_role(Role::EVENT_MANAGEMENT, "Event Management")
     grant_role(@person, Role::EVENT_MANAGEMENT)
@@ -196,18 +199,6 @@ class AutocompleteControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, json["meta"]["result_count"]
   end
 
-  test "response includes a status-group banner when grouped" do
-    get autocomplete_search_url, params: { q: "TestRanger", mode: "person_manage" }, as: :json
-    assert_response :success
-
-    json = JSON.parse(response.body)
-    assert json.key?("banner")
-    # TestRanger deterministically matches one Active/Current person -> single-category
-    # banner. Unconditional (was gated on result_count.positive?).
-    assert_operator json["meta"]["result_count"], :>, 0
-    assert_match(/status\(es\)/, json["banner"])
-  end
-
   test "filtered response still includes filter definitions" do
     filters = { "status_group" => "active_current" }.to_json
     get autocomplete_search_url, params: { q: "TestRanger", mode: "person_manage", filters: }, as: :json
@@ -227,11 +218,8 @@ class AutocompleteControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
 
     json = JSON.parse(response.body)
-    # An email query is status-agnostic: a flat Email list, no chip bar and no
-    # multi-category banner.
+    # An email query is status-agnostic: a flat Email list, no chip bar.
     assert_equal [], json["filters"], "an email search must never carry status chips"
-    assert_not_equal "Multiple status categories found", json["banner"],
-                     "an email search must not render the multi-category banner"
     assert_operator json["meta"]["result_count"], :>=, 1
   end
 

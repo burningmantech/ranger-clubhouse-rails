@@ -52,7 +52,7 @@ class Person::VehiclesController < ApplicationController
   end
 
   def update_blacklist
-    if @person.update(blacklist_params)
+    if @person.update_fields(blacklist_params)
       redirect_index(success: "Vehicle blacklist updated.")
     else
       render_index(status: :unprocessable_entity)

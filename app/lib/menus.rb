@@ -467,18 +467,20 @@ module Menus
   }.freeze
 
   # The roster pages are not year_scoped: they report current standing and
-  # ignore ?year= entirely (see Mentoring::PotentialAlphasController#setup_year).
+  # ignore ?year= entirely (`current_year_only` on Mentoring::PotentialAlphasController).
   # Shift Report and Alpha Schedule are the exceptions -- both read a chosen
   # year's Alpha shifts.
   MENTORING = {
     title: "Mentoring",
     description: "Potential Alphas and the mentor cadre",
     icon: "handshake-angle",
-    visible_if: { roles: [Role::ADMIN, Role::MENTOR_INTERFACE, Role::MENTOR_INTERFACE_EVENT] },
+    visible_if: { roles: Role::MENTORING_ROLES },
     sections: [
       {
         title: "Pre-Event",
         items: [
+          # Not year_scoped, here and under Alpha Management unless marked: those
+          # controllers pin @year to Current.year and ignore ?year=.
           { title: "Potential Alphas", path: :mentoring_potential_alphas_path, root: true, active_prefix: true,
             description: "Prospectives and Alphas with every team's ranks, flags, and notes" },
           { title: "Convert Prospectives", path: :mentoring_convert_prospectives_path, active_prefix: true,
@@ -1133,11 +1135,11 @@ module Menus
     title: "Asset Management",
     description: "Radios, vehicles, and gear the Rangers hand out",
     icon: "walkie-talkie",
-    # Matches the controllers' gate exactly. EVENT_MANAGEMENT_ON_PLAYA is NOT
-    # listed: RoleManager upgrades those holders to EVENT_MANAGEMENT while the
-    # on-playa setting is on, and drops the role off-season, so listing it
-    # would add no one.
-    visible_if: { roles: [Role::ADMIN, Role::EDIT_ASSETS, Role::EVENT_MANAGEMENT] },
+    # The controllers' :read_assets gate, where Admin is implicit.
+    # EVENT_MANAGEMENT_ON_PLAYA is NOT listed: RoleManager upgrades those
+    # holders to EVENT_MANAGEMENT while the on-playa setting is on, and drops
+    # the role off-season, so listing it would add no one.
+    visible_if: { roles: [Role::ADMIN, *Role::ASSET_READ_ROLES] },
     sections: [
       {
         title: "Asset Management Menu",
@@ -1261,9 +1263,10 @@ module Menus
             visible_if: { roles: [Role::ADMIN, Role::VC_INTERFACE, Role::EVENT_MANAGEMENT,
                                   Role::EVENT_MANAGEMENT_ON_PLAYA, Role::VIEW_PII] } },
           { title: "Messages", path: :person_messages_path, active_prefix: true,
-            visible_if: { proc: ->(context) { Current.can_view_messages? } } },
+            # Both of Person::MessagesController's gates: may_view_messages? and its Event Management role list.
+            visible_if: { proc: ->(_context) { Current.can_view_messages? && Current.has_event_management? } } },
           { title: "Schedule / Sign-Ups", path: :person_scheduling_path, active_prefix: true, visible_if: PERSON_SUBPAGE },
-          { title: "Timesheets", path: :person_timesheets_path, active_prefix: true,
+          { title: "Timesheets", path: :person_timesheets_path, active_prefix: true, year_scoped: true,
             visible_if: { roles: [Role::ADMIN, Role::EVENT_MANAGEMENT, Role::TIMESHEET_MANAGEMENT] } },
           { title: "Work History", path: :person_work_history_path, active_prefix: true,
             visible_if: { roles: [Role::ADMIN, Role::EVENT_MANAGEMENT, Role::TIMESHEET_MANAGEMENT] } }
@@ -1275,13 +1278,13 @@ module Menus
         items: [
           { title: "Tickets & Provisions", path: :person_tickets_provisions_path, active_prefix: true,
             visible_if: { roles: [Role::ADMIN, Role::EDIT_ACCESS_DOCS] } },
-          { title: "Assets", path: :person_assets_path, active_prefix: true, visible_if: PERSON_SUBPAGE },
+          { title: "Assets", path: :person_assets_path, active_prefix: true, year_scoped: true, visible_if: PERSON_SUBPAGE },
           { title: "BMID", path: :person_bmid_path, active_prefix: true,
             visible_if: { roles: [Role::ADMIN, Role::EDIT_BMIDS] } },
-          { title: "Pogs", path: :person_pogs_path, active_prefix: true,
+          { title: "Pogs", path: :person_pogs_path, active_prefix: true, year_scoped: true,
             visible_if: { roles: [Role::ADMIN, Role::EVENT_MANAGEMENT] } },
           { title: "Swag", path: :person_swag_index_path, active_prefix: true, visible_if: PERSON_SUBPAGE },
-          { title: "Vehicles", path: :person_vehicles_path, active_prefix: true, visible_if: PERSON_SUBPAGE }
+          { title: "Vehicles", path: :person_vehicles_path, active_prefix: true, year_scoped: true, visible_if: PERSON_SUBPAGE }
         ]
       },
       {
@@ -1292,7 +1295,7 @@ module Menus
             visible_if: { roles: [Role::ADMIN, Role::VC_INTERFACE] } },
           { title: "Mentoring", path: :person_mentoring_path, active_prefix: true,
             visible_if: { roles: [Role::ADMIN, Role::MENTOR_INTERFACE, Role::EVENT_MANAGEMENT, Role::EVENT_MANAGEMENT_ON_PLAYA] } },
-          { title: "Training / ARTs", path: :person_training_path, active_prefix: true, visible_if: PERSON_SUBPAGE },
+          { title: "Training / ARTs", path: :person_training_path, active_prefix: true, year_scoped: true, visible_if: PERSON_SUBPAGE },
           { title: "Unified Flagging", path: :person_unified_flagging_path, active_prefix: true,
             visible_if: { roles: [Role::ADMIN, Role::INTAKE, Role::REGIONAL_MANAGEMENT] } }
         ]
@@ -1301,7 +1304,7 @@ module Menus
         title: "Account & Admin",
         submenu: true,
         items: [
-          { title: "Agreements", path: :person_agreements_path, active_prefix: true,
+          { title: "Agreements", path: :person_agreements_path, active_prefix: true, year_scoped: true,
             description: "Agreements signed by this person, with admin corrections",
             visible_if: { roles: [Role::ADMIN, Role::EVENT_MANAGEMENT] } },
           { title: "Awards", path: :person_awards_path, active_prefix: true, visible_if: PERSON_SUBPAGE },

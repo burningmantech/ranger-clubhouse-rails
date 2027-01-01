@@ -6,6 +6,9 @@ class VehiclePendingJobTest < ActiveSupport::TestCase
   include ActionMailer::TestHelper
 
   setup do
+    # The fixtures these tests read are filed under 2026: run in that year.
+    travel_to Time.zone.local(2026, 7, 1, 12)
+    Current.reset
     ActionMailer::Base.deliveries.clear
     Setting.find_or_initialize_by(name: Setting::VEHICLE_PENDING_EMAIL).update!(value: "fleet@example.com")
   end

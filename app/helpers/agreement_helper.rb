@@ -1,23 +1,6 @@
 # frozen_string_literal: true
 
 module AgreementHelper
-  # Agreement status to accent border and tint. These cards are accent cards by
-  # hand, so they take ui_accent_card's own values -- BORDER_VARIANTS and
-  # BG_VARIANTS, spelled the same way -- and follow the theme with them, which a
-  # green-500 never could. The border is non-directional because the card sets
-  # its width with border-l-4; only the left edge is drawn.
-  BORDER_COLORS = {
-    signed: "border-success/30",
-    pending: "border-warning/30",
-    not_available: "border-base-300"
-  }.freeze
-
-  BG_COLORS = {
-    signed: "bg-success/10",
-    pending: "bg-warning/10",
-    not_available: "bg-base-200"
-  }.freeze
-
   # Badge configuration by status
   BADGES = {
     signed: { text: "signed", variant: :success, aria_label: "Status: Agreement signed" },
@@ -40,14 +23,6 @@ module AgreementHelper
     else
       :not_available
     end
-  end
-
-  def agreement_border_class(agreement)
-    BORDER_COLORS.fetch(agreement_status(agreement))
-  end
-
-  def agreement_bg_class(agreement)
-    BG_COLORS.fetch(agreement_status(agreement))
   end
 
   def agreement_badge(agreement)

@@ -22,7 +22,6 @@ module UiComponents
     ICON_COLOR = "icon-warning"
     TITLE_CLASS = "heading-section text-heading"
     SUBTITLE_CLASS = "text-sm text-stone-subtle"
-    SUBTITLE_EMPHASIS = "font-medium text-stone-emphasis"
 
     class ProgressBoxBuilder
       attr_reader :template, :id

@@ -18,6 +18,10 @@ class Quartermaster::FreakingYearsController < ApplicationController
   authorize_role [Role::ADMIN, Role::QUARTERMASTER_INTERFACE],
                  message: "Admin or Quartermaster role required to view service years."
 
+  # A legal name needs the permission to see one (SEC-AUTHZ-2-03): without it
+  # the page and its file keep to callsigns.
+  before_action { @show_pii = Current.can_view_pii? }
+
   # Upstream's columns, for both exports.
   CSV_HEADER = ["Callsign", "Last Name", "First Name", "Total Years of Service",
                 "First Year", "Last Year"].freeze
@@ -58,10 +62,11 @@ class Quartermaster::FreakingYearsController < ApplicationController
   # First and Last Year cells where upstream wrote "n/a", so both columns stay
   # numeric in a spreadsheet.
   def csv_rows(rows)
-    sorted = rows.sort_by { |row| [row.last_name.downcase, row.first_name.downcase] }
+    sorted = rows.sort_by { |row| @show_pii ? [row.last_name.downcase, row.first_name.downcase] : [row.callsign.downcase] }
+    header = CSV_HEADER - [*(["Last Name", "First Name"] unless @show_pii)]
 
-    sorted.each_with_object([CSV_HEADER]) do |row, csv|
-      csv << [row.callsign, row.last_name, row.first_name, row.years, row.first_year, row.last_year]
+    sorted.each_with_object([header]) do |row, csv|
+      csv << [row.callsign, *([row.last_name, row.first_name] if @show_pii), row.years, row.first_year, row.last_year]
     end
   end
 end

@@ -240,30 +240,6 @@ class MailLog < ApplicationRecord
       { mail_log: records, pagy: pagy_instance }
     end
 
-    # Find the logs related to a prospective application
-    #
-    # @param prospective_application_id [Integer] prospective application identifier
-    # @return [ActiveRecord::Relation]
-    def find_for_prospective_application(prospective_application_id)
-      where(prospective_application_id: prospective_application_id)
-        .order(created_at: :asc)
-        .includes(:sender)
-    end
-
-    # Retrieve the years for a person or the website
-    #
-    # @param person_id [Integer, nil] person identifier (optional)
-    # @return [Array<Integer>] list of years in ascending order
-    def retrieve_years(person_id = nil)
-      scope = select("DISTINCT YEAR(created_at) as year")
-
-      if person_id.present?
-        scope = scope.where("person_id = ? OR sender_id = ?", person_id, person_id)
-      end
-
-      scope.order(year: :asc).pluck(:year).sort
-    end
-
     # Retrieve the sending stats for the last 24 hours, the last 7 days, and the
     # whole RETENTION window -- what the nightly cleanup keeps. A calendar year
     # would not fit: from July on it is longer than the window.

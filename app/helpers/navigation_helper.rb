@@ -7,7 +7,6 @@ module NavigationHelper
   # CSS utility class references for navigation dropdown menus
   DROPDOWN_CONTAINER = "dropdown-panel"
   DROPDOWN_ITEM = "dropdown-link"
-  DROPDOWN_DISABLED = "dropdown-disabled-item"
 
   # Renders a dropdown menu as a native <details> disclosure, which DaisyUI
   # styles as a dropdown. The <summary> is the trigger button and the block
@@ -98,15 +97,5 @@ module NavigationHelper
   #
   def dropdown_divider
     content_tag :li, nil, aria: { hidden: true }
-  end
-
-  # Renders a disabled dropdown menu item
-  #
-  # @param label [String] The disabled item text
-  #
-  def dropdown_item_disabled(label)
-    content_tag :li do
-      content_tag :span, label, class: DROPDOWN_DISABLED
-    end
   end
 end

@@ -72,8 +72,8 @@ class TrainerFeedbackReport
 
   # Every survey holding an answer about the person that a report can show
   # (SurveyBuilder.load_survey_data drops blank ones), of every kind but
-  # mentor-on-mentee. Not Survey.find_all_for_trainer_year: without a type it
-  # leaves out the Alpha survey, which upstream linked on a page of its own.
+  # mentor-on-mentee. The Alpha survey is included, though upstream linked it
+  # on a page of its own.
   def self.surveys(person_id)
     answered = SurveyAnswer.where(trainer_id: person_id).where.not(response: "").select(:survey_id)
     Survey.where(id: answered).where.not(type: Survey::MENTOR_FOR_MENTEES)

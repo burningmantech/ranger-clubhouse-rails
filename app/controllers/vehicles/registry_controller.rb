@@ -121,10 +121,18 @@ class Vehicles::RegistryController < ApplicationController
                          error: "This request was denied. Do not issue a permit for it."
     end
 
+    sticker_number = permit_params[:sticker_number].to_s
+    limit = Vehicle.length_limit(:sticker_number)
+    if sticker_number.length > limit
+      return redirect_to permit_vehicles_registry_path(@vehicle, @return_index_params),
+                         error: "The permit number is too long. Use #{limit} characters or fewer."
+    end
+
     # Writes the one column this page owns. @vehicle.update would re-run every
     # model validation, so a legacy row with, say, a blank team assignment would
-    # reject the permit number on a page that offers no field to repair it.
-    @vehicle.update_columns(sticker_number: permit_params[:sticker_number].to_s,
+    # reject the permit number on a page that offers no field to repair it. The
+    # length is the one rule the column itself enforces, so it is checked above.
+    @vehicle.update_columns(sticker_number:,
                             updated_at: Time.current)
 
     redirect_to vehicles_registry_index_path(@return_index_params),

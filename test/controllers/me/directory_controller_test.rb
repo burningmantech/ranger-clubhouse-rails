@@ -16,6 +16,20 @@ class Me::DirectoryControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  # The menu's rule: rangers and Echelon. An Alpha, prospective, auditor or
+  # bonked account is turned away.
+  test "only rangers and Echelon may open the directory" do
+    sign_in_as(person(:echelon_ranger))
+    get me_directory_url
+    assert_response :success
+
+    [:alpha_ranger, :prospective_ranger, :bonked_ranger].each do |fixture|
+      sign_in_as(person(fixture))
+      get me_directory_url
+      assert_redirected_to me_root_path, fixture.to_s
+    end
+  end
+
   test "requires authentication" do
     sign_out
     get me_directory_url

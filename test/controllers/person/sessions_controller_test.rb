@@ -44,6 +44,18 @@ class Person::SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: "Mac OS X 10.15.7 Chrome 120.0.0.0"
   end
 
+  # SEC-AUTHN-15: the whole id is what the sign-in cookie carries.
+  test "index names each sign-in by a prefix of its id, never the whole id" do
+    long_id = SecureRandom.hex(32)
+    @target.sessions.create!(session_id: long_id, ip_address: "10.0.0.3")
+    sign_in_as(@admin)
+
+    get person_sessions_path(@target)
+
+    assert_select "th[scope=row]", text: "#{long_id.first(8)}…"
+    assert_not_includes response.body, long_id
+  end
+
   test "index is denied to a person-page role without admin" do
     sign_in_as(@non_admin)
 

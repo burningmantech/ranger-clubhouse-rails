@@ -9,7 +9,7 @@ class Me::FavoritesController < ApplicationController
   def toggle
     build_mega_menu
 
-    path = params.expect!(:path)
+    path = params.expect(:path)
     unless @favoritable_keys.include?(path)
       head :unprocessable_content
       return

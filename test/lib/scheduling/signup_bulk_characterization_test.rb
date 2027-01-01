@@ -11,12 +11,10 @@ require "test_helper"
 # programmatically with explicit begins/begins_year so the time-window filter is exercised
 # deterministically against a frozen clock.
 #
-# Mgmt is the single seam under test; after the refactor it is repointed at
-# Scheduling::Signup::Bulk and the file must pass UNCHANGED.
+# Bulk (Scheduling::Signup::Bulk) is the single seam under test.
 class Scheduling::SignupBulkCharacterizationTest < ActiveSupport::TestCase
   include ActiveSupport::Testing::TimeHelpers
 
-  Mgmt = Scheduling::Management
   Bulk = Scheduling::Signup::Bulk
 
   setup do
@@ -47,9 +45,9 @@ class Scheduling::SignupBulkCharacterizationTest < ActiveSupport::TestCase
     s.reload
   end
 
-  def remove_future = Mgmt.remove_future_sign_ups(@person.id, "conversion to bonked")
+  def remove_future = Bulk.remove_future_sign_ups(@person.id, "conversion to bonked")
   def remove_future_for_position(pos_id)
-    Mgmt.remove_future_sign_ups_for_position(@person.id, pos_id, "position revoked")
+    Bulk.remove_future_sign_ups_for_position(@person.id, pos_id, "position revoked")
   end
 
   def removal_log_count

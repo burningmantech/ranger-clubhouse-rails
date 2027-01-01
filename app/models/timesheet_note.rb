@@ -19,8 +19,7 @@ class TimesheetNote < ApplicationRecord
   validates :note, presence: true
 
   # Scopes
-  scope :for_timesheet, ->(timesheet_id) { where(timesheet_id: timesheet_id) }
-  scope :ordered, -> { order(:created_at) }
+  scope :ordered, -> { order(:created_at, :id) }
 
   class << self
     # Record a timesheet note

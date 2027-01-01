@@ -9,7 +9,7 @@ require "test_helper"
 #   - Query#adjust_parent_child_signups (the no-+1 DISPLAY rollup, batch over rows)
 # so repointing all three at one SlotCapacity is provably behaviour-preserving.
 class Scheduling::CapacityCharacterizationTest < ActiveSupport::TestCase
-  Mgmt = Scheduling::Management
+  Mgmt = Scheduling::Signup
 
   setup do
     @year = Current.year
@@ -180,6 +180,27 @@ class Scheduling::CapacityCharacterizationTest < ActiveSupport::TestCase
     assert_equal child.id, res.child.slot_id
     # combined 7 < max -> signed_up rolls to 4 + 3 = 7
     assert_equal 7, res.signed_up
+  end
+
+  # OPT-PERF-DATA-14: the lineup's corresponding shifts are read in two queries, each position keeping its own roster.
+  test "display: lineup positions list their own corresponding shift's sign-ups" do
+    ood = positions(:ood_position)
+    khaki = positions(:khaki_supervisor)
+    lineup = PositionLineup.create!(description: "Test lineup")
+    [@position, ood, khaki].each { |position| PositionLineupMember.create!(position_lineup: lineup, position:) }
+    subject = slot(max: 10)
+    ood_slot = Slot.create!(position: ood, begins: subject.begins + 30.minutes, ends: subject.ends,
+                            max: 5, active: true, timezone: "America/Los_Angeles")
+    PersonSlot.create!(person: person(:active_ranger), slot: ood_slot)
+    PersonSlot.create!(person: person(:retired_ranger), slot: ood_slot)
+
+    res = Slot.retrieve_sign_ups(subject)
+
+    by_position = res.assoc_signups.index_by(&:position_id)
+    assert_equal [khaki.id, ood.id].sort, by_position.keys.sort
+    assert_equal [person(:active_ranger), person(:retired_ranger)].map(&:callsign).sort,
+                 by_position[ood.id].people.map(&:callsign)
+    assert_empty by_position[khaki.id].people
   end
 
   # ===== DISPLAY ROLLUP (Query#adjust_parent_child_signups, batch, no +1) =====

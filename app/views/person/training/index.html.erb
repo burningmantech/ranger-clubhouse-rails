@@ -19,7 +19,7 @@
     <%= render "common/training/online_course_status", event_info: @event_info, year: @year %>
   </div>
 
-  <% if @can_manage %>
+  <% if @can_manage && @is_current_year %>
     <% if @courses.present? %>
       <%= ui_form(@poc || PersonOnlineCourse.new,
                   person_training_online_course_path(@person, year: @year),
@@ -63,19 +63,21 @@
       <%= button_link "Online Course Account Info", :secondary,
                       person_training_path(@person, year: @year, account_info: 1),
                       icon: "id-card", icon_type: :solid %>
-      <%= button_link "Sync Account Info with Clubhouse", :secondary,
-                      person_training_sync_path(@person, year: @year),
-                      method: :post,
-                      icon: "arrows-rotate", icon_type: :solid %>
-      <%= button_link "Generate New Moodle Password", :secondary,
-                      person_training_reset_password_path(@person, year: @year),
-                      method: :post,
-                      icon: "key", icon_type: :solid,
-                      data: { turbo_confirm: confirm_modal_dialog(
-                        title: "Confirm New Password",
-                        message: "Generate a new Moodle password for #{@person.callsign}? The new password will be shown to you once. No email is sent to the volunteer.",
-                        confirm_label: "Generate Password"
-                      ) } %>
+      <% if @can_change_account %>
+        <%= button_link "Sync Account Info with Clubhouse", :secondary,
+                        person_training_sync_path(@person, year: @year),
+                        method: :post,
+                        icon: "arrows-rotate", icon_type: :solid %>
+        <%= button_link "Generate New Moodle Password", :secondary,
+                        person_training_reset_password_path(@person, year: @year),
+                        method: :post,
+                        icon: "key", icon_type: :solid,
+                        data: { turbo_confirm: confirm_modal_dialog(
+                          title: "Confirm New Password",
+                          message: "Generate a new Moodle password for #{@person.callsign}? The new password will be shown to you once. No email is sent to the volunteer.",
+                          confirm_label: "Generate Password"
+                        ) } %>
+      <% end %>
     <% end %>
 
     <% if @moodle_account %>

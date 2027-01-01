@@ -54,7 +54,7 @@ class TraineeStatus < ApplicationRecord
               .where(slot: { begins_year: year, active: true })
               .where(person_slot: { person_id: })
               .where(person_id:)
-              .order(Slot.arel_table[:begins])
+              .order(Slot.arel_table[:begins], :id)
 
     if position_id.present?
       scope = scope.where(slot: { position_id: Training.session_position_ids(position_id) })
@@ -89,12 +89,6 @@ class TraineeStatus < ApplicationRecord
   # @return [Boolean]
   def self.did_person_pass_session?(person_id, slot_id)
     passed.exists?(person_id:, slot_id:)
-  end
-
-  # Delete all records referring to a slot. Used by slot deletion.
-  # @param slot_id [Integer]
-  def self.delete_for_slot(slot_id)
-    where(slot_id: slot_id).delete_all
   end
 
   private

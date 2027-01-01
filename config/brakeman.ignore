@@ -45,13 +45,13 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "85501b90392c751431f22745d955e36f46e5299a5fecbb105cb235625adbb6f7",
+      "fingerprint": "09d850ad388f2dd0be1381ae2f455e54c3c6436c00bae9dfdc51c94a43e278ef",
       "check_name": "SQL",
       "message": "Possible SQL injection",
       "file": "app/controllers/training/mentoring/assignments_controller.rb",
       "line": 55,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "ArtMentoring::Shifts.new(Training.find_training_position(params[:slug]), (nil or if params[:year].to_s.match?(/\\A\\d{4}\\z/) and params[:year].to_s.to_i.between?(year_floor, year_ceiling) then\n  params[:year].to_s.to_i\nelse\n  current_year\nend)).group(params[:key].to_s)",
+      "code": "ArtMentoring::Shifts.new(Training.find_training_position(params[:slug]), (nil or if (\"\" or params[:year].to_s).match?(/\\A\\d{4}\\z/) and (\"\" or params[:year].to_s).to_i.between?(year_floor, year_ceiling) then\n  (\"\" or params[:year].to_s).to_i\nelse\n  current_year\nend)).group(params[:key].to_s)",
       "render_path": null,
       "location": {
         "type": "method",
@@ -68,13 +68,13 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "b57a56eeead3ebfe36aa7a9f5a09c5f819cfdcaf318146f358811cd55004083f",
+      "fingerprint": "5df63fd52acdbebb9edd88d90ecefc907214e6c9a47b7c35f239023343cb5104",
       "check_name": "SQL",
       "message": "Possible SQL injection",
       "file": "app/lib/person_search.rb",
-      "line": 342,
+      "line": 344,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "Arel.sql(((((\"CASE\" + \" WHEN CONCAT(first_name, ' ', last_name) LIKE #{sanitize_sql_value(\"%#{query}%\")} THEN CONCAT('12', first_name, ' ', last_name)\") + \" WHEN CONCAT(preferred_name, ' ', last_name) LIKE #{sanitize_sql_value(\"%#{query}%\")} THEN CONCAT('12', preferred_name, ' ', last_name)\") + \" WHEN last_name LIKE #{sanitize_sql_value(\"#{query}%\")} THEN CONCAT('11', last_name)\") + \" ELSE CONCAT('99', callsign) END\"))",
+      "code": "Arel.sql(((((\"CASE\" + \" WHEN CONCAT(first_name, ' ', last_name) LIKE #{sanitize_sql_value(\"%#{Person.sanitize_sql_like(query)}%\")} THEN CONCAT('12', first_name, ' ', last_name)\") + \" WHEN CONCAT(preferred_name, ' ', last_name) LIKE #{sanitize_sql_value(\"%#{Person.sanitize_sql_like(query)}%\")} THEN CONCAT('12', preferred_name, ' ', last_name)\") + \" WHEN last_name LIKE #{sanitize_sql_value(\"#{Person.sanitize_sql_like(query)}%\")} THEN CONCAT('11', last_name)\") + \" ELSE CONCAT('99', callsign) END\"))",
       "render_path": null,
       "location": {
         "type": "method",
@@ -87,40 +87,6 @@
         89
       ],
       "note": "Every interpolated value goes through sanitize_sql_value; only the CASE skeleton is literal."
-    },
-    {
-      "warning_type": "Cross-Site Scripting",
-      "warning_code": 2,
-      "fingerprint": "d555e114a3adc2b46cd959957fa06b3f96b10b3aac601d737b252adb459ab9df",
-      "check_name": "CrossSiteScripting",
-      "message": "Unescaped model attribute",
-      "file": "app/views/admin/documents/body.html.erb",
-      "line": 16,
-      "link": "https://brakemanscanner.org/docs/warning_types/cross_site_scripting",
-      "code": "Document.find(params.expect!(:id)).body",
-      "render_path": [
-        {
-          "type": "controller",
-          "class": "Admin::DocumentsController",
-          "method": "body",
-          "line": 21,
-          "file": "app/controllers/admin/documents_controller.rb",
-          "rendered": {
-            "name": "admin/documents/body",
-            "file": "app/views/admin/documents/body.html.erb"
-          }
-        }
-      ],
-      "location": {
-        "type": "template",
-        "template": "admin/documents/body"
-      },
-      "user_input": null,
-      "confidence": "High",
-      "cwe_id": [
-        79
-      ],
-      "note": "Document bodies are HTML written by admins on the Documents page; rendering them unescaped is the feature."
     },
     {
       "warning_type": "SQL Injection",
@@ -167,13 +133,13 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "fd2b9b041509eb5dd515e14d10d413dab55fa2aaf03444af2b4a9473cfc289f8",
+      "fingerprint": "cd0c9ab91c80325f5e4b9e46d77a50333307de07df332565c00f01d54e6f9cae",
       "check_name": "SQL",
       "message": "Possible SQL injection",
       "file": "app/controllers/training/mentoring/assignments_controller.rb",
       "line": 112,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "ArtMentoring::Shifts.new(Training.find_training_position(params[:slug]), (nil or if params[:year].to_s.match?(/\\A\\d{4}\\z/) and params[:year].to_s.to_i.between?(year_floor, year_ceiling) then\n  params[:year].to_s.to_i\nelse\n  current_year\nend)).group(params[:key].to_s)",
+      "code": "ArtMentoring::Shifts.new(Training.find_training_position(params[:slug]), (nil or if (\"\" or params[:year].to_s).match?(/\\A\\d{4}\\z/) and (\"\" or params[:year].to_s).to_i.between?(year_floor, year_ceiling) then\n  (\"\" or params[:year].to_s).to_i\nelse\n  current_year\nend)).group(params[:key].to_s)",
       "render_path": null,
       "location": {
         "type": "method",

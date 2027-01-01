@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 module ApplicationHelper
   include BasicCacheHelper
   include ButtonHelper
@@ -207,8 +209,10 @@ module ApplicationHelper
   # neither <s> nor <u>, so both would render as plain text -- the two attributes
   # that keep a numbered list's numbering, and the two that keep a merged table
   # cell merged: without them a cell's neighbours slide into the wrong columns.
+  # target keeps an open-in-a-new-tab link (each such link is given
+  # rel="noopener noreferrer" below).
   RICH_TEXT_TAGS = (Rails::HTML5::SafeListSanitizer.allowed_tags + %w[table thead tbody tfoot tr td th figure s u]).freeze
-  RICH_TEXT_ATTRIBUTES = (Rails::HTML5::SafeListSanitizer.allowed_attributes + %w[start value colspan rowspan]).freeze
+  RICH_TEXT_ATTRIBUTES = (Rails::HTML5::SafeListSanitizer.allowed_attributes + %w[start value colspan rowspan target]).freeze
 
   # The classes Lexxy writes into what it saves, which lexxy-content.css styles:
   # a table's wrapper (it scrolls a wide table), a header cell, a divider, the
@@ -220,13 +224,20 @@ module ApplicationHelper
   # RICH_TEXT_TAGS and RICH_TEXT_ATTRIBUTES, with each class cut to the
   # RICH_TEXT_CLASS ones.
   class RichTextScrubber < Rails::HTML::PermitScrubber
-    def initialize
-      super
+    def initialize(attributes = RICH_TEXT_ATTRIBUTES)
+      super()
       self.tags = RICH_TEXT_TAGS
-      self.attributes = RICH_TEXT_ATTRIBUTES
+      self.attributes = attributes
     end
 
     protected
+
+    # Set after the attributes are scrubbed: rel is not on the list, so one the
+    # author wrote is dropped rather than trusted.
+    def scrub_attributes(node)
+      super
+      node["rel"] = "noopener noreferrer" if node.name == "a" && node["target"]
+    end
 
     def scrub_attribute(node, attr_node)
       return super unless attr_node.name == "class"
@@ -236,12 +247,15 @@ module ApplicationHelper
     end
   end
   RICH_TEXT_SCRUBBER = RichTextScrubber.new
+  # A document an Admin wrote keeps its in-page anchors. Nothing else gets id:
+  # a member's message could name an element of its reader's page.
+  DOCUMENT_RICH_TEXT_SCRUBBER = RichTextScrubber.new(RICH_TEXT_ATTRIBUTES + %w[id])
 
   # A saved rich text field, ready to render. Sanitized rather than trusted: the
   # column holds whatever was posted, and the editor is only a client-side
   # convenience.
-  def rich_text(html)
-    sanitize html, scrubber: RICH_TEXT_SCRUBBER
+  def rich_text(html, anchors: false)
+    sanitize html, scrubber: anchors ? DOCUMENT_RICH_TEXT_SCRUBBER : RICH_TEXT_SCRUBBER
   end
 
   def hour_not_counted_disclaimer(is_training = false)

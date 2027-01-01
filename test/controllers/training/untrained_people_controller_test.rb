@@ -179,8 +179,20 @@ class Training::UntrainedPeopleControllerTest < ActionDispatch::IntegrationTest
     sign_up(pending, @shift)
     sign_up(pending, @session)
 
+    # Training carries no permission to see email (ruled 2026-12-31): callsigns only.
     sign_in_as(@trainer)
+    get training_untrained_people_path("in-person", year: YEAR)
+    assert_response :success
+    assert_select "a[href=?]", "mailto:#{untrained.email}", count: 0
+    assert_select "[data-copy-to-clipboard-content-value]", count: 0
+    assert_select "th", text: "Email", count: 0
+    assert_no_match untrained.email, response.body
+    get training_untrained_people_path("in-person", year: YEAR, format: :csv)
+    assert_equal "Callsign,Blocker,Training Session,Shift,Timezone,Description,Position", response.body.lines.first.chomp
+    assert_no_match untrained.email, response.body
 
+    ensure_role(Role::VIEW_EMAIL, "View Email")
+    grant_role(@trainer, Role::VIEW_EMAIL)
     get training_untrained_people_path("in-person", year: YEAR)
     assert_select "[data-copy-to-clipboard-content-value=?]",
                   "#{untrained.email}, #{pending.email}"
@@ -197,6 +209,8 @@ class Training::UntrainedPeopleControllerTest < ActionDispatch::IntegrationTest
     sign_up(untrained, @shift)
     sign_up(untrained, second_shift)
 
+    ensure_role(Role::VIEW_EMAIL, "View Email")
+    grant_role(@trainer, Role::VIEW_EMAIL)
     sign_in_as(@trainer)
     get training_untrained_people_path("in-person", year: YEAR, format: :csv, callsign: "no one")
 

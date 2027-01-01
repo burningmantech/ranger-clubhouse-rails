@@ -29,7 +29,7 @@
   <%= render "me/tickets/off_season", person: %>
 
 <% when TicketingInfo::PERIOD_CLOSED %>
-  <%= render "me/tickets/closed", person: %>
+  <%= render "me/tickets/closed", person:, training: (@ticket_package.training_education if applicant) %>
 
 <% when TicketingInfo::PERIOD_OPEN %>
   <% if applicant %>

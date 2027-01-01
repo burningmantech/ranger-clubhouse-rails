@@ -214,20 +214,6 @@ module IntakeHelper
     ui_badge(info[:label], info[:variant])
   end
 
-  # Max-by-year rank lookup for a single team's ascending {year:, rank:, ...}
-  # array (as returned by Intake.history_for_person's :teams values) -- nil
-  # rank entries are skipped so a later notes-only year doesn't shadow an
-  # earlier year's actual rank.
-  def latest_team_rank(team_notes)
-    return nil if team_notes.blank?
-
-    team_notes.reverse_each do |entry|
-      return entry[:rank] if entry[:rank]
-    end
-
-    nil
-  end
-
   # Client-side mirror of Person::IntakeNotesController::PERMISSION_ROLE_FOR_TYPE
   # / check_intake_permissions!, for display purposes only (show/hide the
   # Edit/Delete/Add controls) -- the controller re-checks server-side

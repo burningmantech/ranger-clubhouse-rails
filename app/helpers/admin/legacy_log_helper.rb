@@ -2,12 +2,12 @@
 
 module Admin::LegacyLogHelper
   # What an empty table means depends on how the reader got here, with one
-  # more case: a table no one has filled yet.
+  # more case: a database that never received the converted log.
   def legacy_log_empty_message(form, pagy)
     return "There is nothing on page #{pagy.page}. The entries run out before it." if pagy.page > 1
     return "No entries matched the current filters." if form.query_params.any?
 
-    "The conversion has not run yet. Once a maintainer runs it, the first Clubhouse's log appears here in Action Log form."
+    "This database holds no entries from the first Clubhouse's log."
   end
 
   # The Metadata list of a row's detail (admin/action_logs/_table): the source row always; the session's

@@ -86,4 +86,29 @@ class DateTimeHelperTest < ActionView::TestCase
     assert_equal "Wed 9/2 05:07", short_datetime_format(Time.zone.local(2026, 9, 2, 5, 7))
     assert_equal "", short_datetime_format(nil)
   end
+
+  test "a finish that does not parse is printed as text, not markup" do
+    html = datetime_format(Time.zone.local(2026, 7, 1, 12), "<b>later</b>")
+
+    assert_includes html, "</span> to &lt;b&gt;later&lt;/b&gt;"
+  end
+
+  test "a range of two times keeps both spans" do
+    html = datetime_format(Time.zone.local(2026, 7, 1, 12), Time.zone.local(2026, 7, 1, 14))
+
+    assert_match %r{\A<span [^>]+>Wed Jul 1 @ 12:00</span> to <span [^>]+>14:00</span>\z}, html
+  end
+
+  # The same day of the month a month later is not the same day.
+  test "a range ending on the same day number of a later month names the finish's date" do
+    html = datetime_format(Time.zone.local(2026, 1, 8, 12), Time.zone.local(2026, 2, 8, 14))
+
+    assert_match %r{\A<span [^>]+>Thu Jan 8 @ 12:00</span> to <span [^>]+>Sun Feb 8 @ 14:00</span>\z}, html
+  end
+
+  test "a range ending the next day across a month end names the finish's weekday" do
+    html = datetime_format(Time.zone.local(2026, 1, 31, 22), Time.zone.local(2026, 2, 1, 2))
+
+    assert_match %r{\A<span [^>]+>Sat Jan 31 @ 22:00</span> to <span [^>]+>Sun @ 02:00</span>\z}, html
+  end
 end

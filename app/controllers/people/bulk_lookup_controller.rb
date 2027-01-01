@@ -87,6 +87,6 @@ class People::BulkLookupController < ApplicationController
   # formula by a spreadsheet; formatting it sidesteps that. A number too odd
   # to format goes out as typed.
   def formatted_phone(person)
-    person.home_phone_formatted.presence || person.home_phone
+    person.home_phone_formatted
   end
 end

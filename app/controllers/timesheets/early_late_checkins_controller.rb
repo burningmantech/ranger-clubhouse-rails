@@ -108,10 +108,7 @@ class Timesheets::EarlyLateCheckinsController < ApplicationController
   # Demanded as a String for the same reason as the others: `?callsign[]=x`
   # hands back an Array, which has no #downcase and would raise rather than
   # match nothing.
-  def callsign_filter
-    value = params[:callsign]
-    value.strip.presence if value.is_a?(String)
-  end
+  def callsign_filter = string_param(:callsign)
 
   def via_filter
     value = params[:via]

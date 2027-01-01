@@ -352,6 +352,30 @@ class Hq::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to hq_message_path(@subject, message)
   end
 
+  test "a message entered in someone else's name says who entered it, and one's own does not" do
+    put_on_duty(@viewer, Position::HQ_WINDOW)
+    post hq_messages_path(@subject, direction: "from"),
+         params: { message_form: { callsigns: [@other.callsign], subject: "Outbound", body: "Sent as the person" } }
+    relayed = PersonMessage.order(:id).last
+
+    get hq_message_path(@subject, relayed)
+    assert_select "##{dom_id(relayed, :card)}", text: /Entered by #{Regexp.escape(@viewer.callsign)} at HQ/
+
+    own = create_message(@other, @subject, "Own", "Body")
+    get hq_message_path(@subject, own)
+    assert_select "##{dom_id(own, :card)}", text: /Entered by/, count: 0
+  end
+
+  test "a relay by someone not on duty at HQ names them without saying at HQ" do
+    post hq_messages_path(@subject, direction: "from"),
+         params: { message_form: { callsigns: [@other.callsign], subject: "Outbound", body: "Sent as the person" } }
+    relayed = PersonMessage.order(:id).last
+
+    get hq_message_path(@subject, relayed)
+    assert_select "##{dom_id(relayed, :card)}", text: /Entered by #{Regexp.escape(@viewer.callsign)}/
+    assert_select "##{dom_id(relayed, :card)}", text: /at HQ/, count: 0
+  end
+
   test "reply in a thread is sent as the person" do
     message = create_message(@other, @subject, "Thread Top", "Body")
 
@@ -594,6 +618,16 @@ class Hq::MessagesControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def put_on_duty(person, position_id)
+    position = Position.find_or_create_by!(id: position_id) do |p|
+      p.title = "HQ Window"
+      p.type = Position::TYPE_HQ
+      p.active = true
+    end
+    Timesheet.create!(person_id: person.id, position_id: position.id, on_duty: 1.hour.ago,
+                      additional_notes: "On duty at HQ.")
+  end
 
   def create_message(sender, recipient, subject, body)
     PersonMessage.create!(

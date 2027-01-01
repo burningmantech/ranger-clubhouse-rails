@@ -20,10 +20,14 @@
 class Mentoring::AlphaAcceptanceSheetsController < ApplicationController
   layout "mentoring"
 
+  # Pinned, not read from params: the roster is who is an Alpha right now, so
+  # honouring ?year= would list today's Alphas against a past year's shifts and
+  # training. Matches the other current-standing Mentoring pages.
+  self.current_year_only = true
   before_action :setup_year
 
   # Upstream Gate isMentor.
-  authorize_role [Role::ADMIN, Role::MENTOR_INTERFACE, Role::MENTOR_INTERFACE_EVENT],
+  authorize_role Role::MENTORING_ROLES,
                  message: "Admin or Mentor role required to print Alpha acceptance sheets."
 
   # The shared "no filter" sentinel, so chips and URLs drop it the way every
@@ -62,13 +66,6 @@ class Mentoring::AlphaAcceptanceSheetsController < ApplicationController
   end
 
   private
-
-  # Pinned, not read from params: the roster is who is an Alpha right now, so
-  # honouring ?year= would list today's Alphas against a past year's shifts and
-  # training. Matches the three other current-standing Mentoring pages.
-  def setup_year
-    @year = Current.year
-  end
 
   def filter_params
     {

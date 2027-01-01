@@ -47,6 +47,8 @@ class Ticketing::ClaimedWithNoSignupsController < ApplicationController
   # One read feeds the counts, the table, and the CSV, so an export can never
   # disagree with the table it was taken from.
   def load_rows
+    @show_email = Current.can_view_email?
+    @show_pii = Current.can_view_pii?
     all_rows = ClaimedTicketsWithNoSignupsReport.execute(Current.year)
 
     # The header counts describe the whole report, so they hold still while the
@@ -83,18 +85,22 @@ class Ticketing::ClaimedWithNoSignupsController < ApplicationController
     end
   end
 
+  # Email needs can_view_email? and the legal name can_view_pii?, as on the
+  # page: reading this report carries neither (ruled 2026-12-31). The preferred
+  # name goes where the page's Name column goes: to a reader with either.
   def csv_rows
-    rows = [CSV_HEADER]
+    show_name = @show_pii || @show_email
+    rows = [CSV_HEADER - [*("Email" unless @show_email), *(["First Name", "Last Name"] unless @show_pii),
+                          *("Preferred Name" unless show_name)]]
 
     @rows.each do |row|
       person = row.person
       rows << [
         person.callsign,
         person.status,
-        person.email,
-        person.first_name,
-        person.last_name,
-        person.preferred_name,
+        *([person.email] if @show_email),
+        *([person.first_name, person.last_name] if @show_pii),
+        *([person.preferred_name] if show_name),
         row.documents.map { |document| ticket_summary(document) }.join("; "),
         csv_yes_no(row.oc_completed),
         csv_yes_no(row.has_signups),

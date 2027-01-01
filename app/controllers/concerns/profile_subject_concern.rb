@@ -27,6 +27,13 @@ module ProfileSubjectConcern
     before_action :check_section_edit_for_eligible, only: %i[edit update]
     before_action :retrieve_person_event, if: -> { action_name == "index" || action_name == "show" }
 
+    # A save that checks the current password is somewhere to guess it for
+    # whoever holds a stolen session.
+    rate_limit to: 10, within: 1.minute, only: :update, name: "profile-password",
+               by: -> { Current.person_id }, store: CurrentCacheStore,
+               if: -> { submitted_current_password.present? },
+               with: -> { redirect_to profile_index_path, error: "Too many tries. Wait a minute, then try again." }
+
     helper_method :subject_person,
                   :profile_index_path,
                   :profile_edit_section_path,
@@ -56,16 +63,23 @@ module ProfileSubjectConcern
 
   def update
     subject_person.assign_attributes(profile_params)
-    if subject_person.email_changed? && protected_account?(subject_person)
-      return redirect_to profile_index_path,
-                         error: "Only an Admin can change the email address of an Admin or Tech Ninja."
+    password_missing = false
+    if subject_person.email_changed_beyond_case?
+      refusal = email_change_refusal(subject_person)
+      return redirect_to profile_index_path, error: refusal if refusal
+
+      password_missing = !email_change_password_given?
     end
 
-    if subject_person.save
+    if !password_missing && subject_person.save
       ui_flash_successful "Profile", "updated"
       after_successful_update
       redirect_to profile_index_path
     else
+      if password_missing
+        subject_person.validate
+        subject_person.errors.add(:current_password, "Enter your current password to change your email address.")
+      end
       ui_flash_submit_error
       # A form answered with a plain 200 is thrown away rather than shown, so a
       # rejected save has to say so with its status or the person sees nothing
@@ -128,6 +142,33 @@ module ProfileSubjectConcern
 
   def profile_mark_reviewed_path
     nil
+  end
+
+  # The sign-in email is how an account is taken (change it, then Forgot), so
+  # who may change it is narrower than who may edit the profile (owner's
+  # ruling, 2026-12-31): the person themself; an Admin, though only a Tech
+  # Ninja for a Tech Ninja; a VC only for an account holding no permission.
+  def email_change_refusal(person)
+    return if person.id == Current.person_id
+    return "Only a Tech Ninja can change the email address of a Tech Ninja." if tech_ninja_account?(person)
+    return "Only an Admin can change the email address of an Admin or Tech Ninja." if protected_account?(person)
+    return if is_admin? || !RoleManager.any_role?(person)
+
+    "Only an Admin can change the email address of an account that holds a permission."
+  end
+
+  # Changing your own sign-in email takes your current password, as changing
+  # the password does: a browser left signed in must not be enough.
+  def email_change_password_given?
+    return true unless subject_person.id == Current.person_id
+
+    current_user.authenticate(submitted_current_password)
+  end
+
+  # A form that is not a set of fields sends no password.
+  def submitted_current_password
+    form = params[:person]
+    form.is_a?(ActionController::Parameters) ? form[:current_password].to_s.strip : ""
   end
 
   def after_successful_update

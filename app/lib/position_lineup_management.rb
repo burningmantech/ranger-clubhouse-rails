@@ -33,9 +33,8 @@ module PositionLineupManagement
                                       position_ids: desired })
     end
 
-    # Sign-up pages read the lineup to decide which positions are shown
-    # together, and that lookup is cached.
-    Rails.cache.clear
+    # No cache is flushed: nothing cached reads the lineup, and a role set does
+    # not depend on it.
     true
   rescue ActiveRecord::RecordNotUnique
     # validate_positions reads position_lineup_member before the transaction
@@ -63,7 +62,6 @@ module PositionLineupManagement
                        { position_lineup_id:, description: })
     end
 
-    Rails.cache.clear
     true
   end
 

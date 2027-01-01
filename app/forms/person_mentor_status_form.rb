@@ -8,8 +8,8 @@ class PersonMentorStatusForm
   attr_accessor :mentor_year, :status, :person
 
   validates :mentor_year, presence: true, numericality: { only_integer: true }
-  # The only guard on this path: save's update_all skips PersonMentor's own,
-  # which refuses an ART-only verdict on an Alpha row. Pending is refused too:
+  # PersonMentor's own rule would also refuse an ART-only verdict on an Alpha
+  # row; this one says so before any row is touched. Pending is refused too:
   # Person › Mentoring lists no pending year, so a year set back to pending
   # would leave the page with no form to change it again.
   validates :status, presence: true, inclusion: { in: PersonMentor::ALPHA_VERDICTS }
@@ -20,9 +20,13 @@ class PersonMentorStatusForm
   def save(actor:)
     return false unless valid?
 
-    _ = actor
+    # Row by row, not update_all, so each change writes its audit row.
     ApplicationRecord.transaction do
-      scope.update_all(status: status)
+      scope.lock.each do |row|
+        row.audit_user_id = actor.id
+        row.audit_reason = "mentor status change"
+        row.update!(status:)
+      end
     end
     true
   rescue ActiveRecord::ActiveRecordError => e

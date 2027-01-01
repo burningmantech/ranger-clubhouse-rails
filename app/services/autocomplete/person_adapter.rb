@@ -146,25 +146,11 @@ module Autocomplete
       groups = group_ids.any? ? [{ key: active_key, title: titles_by_key[active_key], item_ids: group_ids }] : []
 
       {
-        banner: status_group_banner(status_groups),
         filters: [{ key: "status_group", label: "Status", multi: false, options: filter_options }],
         groups:,
         flat_item_ids: group_ids,
         items: shown
       }
-    end
-
-    # Banner text:
-    # - more than one status category with results -> "Multiple status categories found"
-    # - exactly one category with results -> "Showing results for <Category> status(es)"
-    def status_group_banner(status_groups)
-      return nil if status_groups.blank?
-
-      if status_groups.size > 1
-        "Multiple status categories found"
-      else
-        "Showing results for #{status_groups.first[:title]} status(es)"
-      end
     end
 
     # Context-specific empty-state text. Keyed on the search context the query

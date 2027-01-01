@@ -9,4 +9,13 @@ class PersonPasswordForm
 
   validates :password, presence: true, confirmation: true, length: { minimum: 8, maximum: 80 }
   validates :password_confirmation, presence: true
+
+  # Stripped as Person#password= stores it, so the length rule judges what is kept.
+  def password=(value)
+    super(value&.strip)
+  end
+
+  def password_confirmation=(value)
+    super(value&.strip)
+  end
 end

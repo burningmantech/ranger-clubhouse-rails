@@ -1,7 +1,7 @@
 <%= render template: "common/mentoring/index", locals: {
   back_link: back_to_dashboard,
   description_text: me_mentoring_description(@mentoring, @mentee_events, art_shifts: @art_history.shift_count),
-  send_message_path_builder: (->(callsign) { new_me_message_path(to: callsign) } if current_user.mailbox_user?),
+  send_message_path_builder: ->(callsign) { new_me_message_path(to: callsign) },
   status_form_path_builder: nil,
   can_edit_status: false,
   show_result: false,

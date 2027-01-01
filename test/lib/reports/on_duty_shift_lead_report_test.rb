@@ -21,7 +21,7 @@ class OnDutyShiftLeadReportTest < ActiveSupport::TestCase
                                  on_sl_report: true)
     @ood = create_position(Position::OOD, "Operator on Duty", short_title: "OOD",
                            type: Position::TYPE_COMMAND)
-    @intercept = create_position(Position::INTERCEPT, "Intercept", short_title: "Int")
+    @intercept = create_position(5, "Intercept", short_title: "Int")
   end
 
   teardown do

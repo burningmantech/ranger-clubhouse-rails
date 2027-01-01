@@ -1,8 +1,5 @@
 # frozen_string_literal: true
 
-# Custom error for authorization failures in position grants
-class AuthorizationError < StandardError; end
-
 # PersonPosition represents the many-to-many relationship between Person and Position.
 # A person can hold multiple positions, and a position can be held by multiple people.
 # This model includes methods for managing position grants, checking position holdings,
@@ -83,31 +80,34 @@ class PersonPosition < ApplicationRecord
   end
 
   # Add positions to a person. Log the action.
+  # Every id is checked before the first row is written, and the rows and
+  # their logs land together or not at all.
   # @raise [AuthorizationError] if user lacks permission to grant position
   def self.add_ids_to_person(person_id, ids, reason)
+    ids.each { |id| validate_position_grant_authorization!(id) }
     added_ids = []
 
-    ids.each do |id|
-      validate_position_grant_authorization!(id)
-      next if exists?(person_id: person_id, position_id: id)
+    transaction do
+      ids.each do |id|
+        next if exists?(person_id:, position_id: id)
 
-      create!(person_id: person_id, position_id: id)
-      added_ids << id
+        create!(person_id:, position_id: id)
+        added_ids << id
+      end
+      next if added_ids.empty?
+
+      ActionLog.record(
+        Current.person, "person-position-add", reason, { position_ids: added_ids }, person_id
+      )
+      added_ids.each { |id| PersonPositionLog.add_person(id, person_id) }
+      VehicleEligibility.sync(
+        year: Current.year,
+        person_ids: [person_id],
+        sources: { PersonAuthorization::THRU_POSITION => added_ids },
+        authorized_by_id: Current.person&.id
+      )
     end
-
-    return if added_ids.empty?
-
-    ActionLog.record(
-      Current.person, "person-position-add", reason, { position_ids: added_ids }, person_id
-    )
-    added_ids.each { |id| PersonPositionLog.add_person(id, person_id) }
-    VehicleEligibility.sync(
-      year: Current.year,
-      person_ids: [person_id],
-      sources: { PersonAuthorization::THRU_POSITION => added_ids },
-      authorized_by_id: Current.person&.id
-    )
-    PersonRole.clear_cache(person_id)
+    PersonRole.clear_cache(person_id) if added_ids.any?
   end
 
   # Remove positions from a person. Log the action.

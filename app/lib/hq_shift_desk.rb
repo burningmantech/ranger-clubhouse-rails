@@ -171,7 +171,7 @@ class HqShiftDesk
 
   def shift_slot_clock_time = @shift_slot && slot_clock_time(@shift_slot)
 
-  def slot_clock_time_for(slot) = slot_clock_time(slot)
+  def slot_clock_time(slot) = slot_time(slot).strftime(DateTimeHelper::HOUR_MINS)
 
   def shift_slot_timing
     return nil unless @shift_slot
@@ -624,8 +624,6 @@ class HqShiftDesk
   def clock_time(time) = time.strftime(DateTimeHelper::HOUR_MINS)
 
   def slot_time(slot) = parse_time_in_zone(slot.slot_begins, slot.slot_timezone)
-
-  def slot_clock_time(slot) = slot_time(slot).strftime(DateTimeHelper::HOUR_MINS)
 
   def format_next_sign_up(slot)
     time = slot_time(slot)

@@ -5,8 +5,6 @@ class Admin::ActionLogsController < ApplicationController
 
   authorize_role Role::ADMIN
 
-  skip_before_action :build_menu_items, only: :show
-
   def index
     return live if params[:mode] == "live"
 

@@ -204,14 +204,6 @@ class ApplicationMailerTest < ActionMailer::TestCase
     assert_logged_without_body(ActionMailer::Base.deliveries.last, sender: @vc)
   end
 
-  test "an online course password email is logged without its text" do
-    Current.person = @vc
-
-    mail = OnlineCourseResetPasswordMailer.notify(person: @person, password: "moodle-secret").deliver_now
-
-    assert_logged_without_body(mail, sender: @vc)
-  end
-
   test "a group message's alert says so, from the name the message was written under" do
     sandbox_off(Setting::BROADCAST_MAIL_SANDBOX)
     Setting.find_or_initialize_by(name: Setting::BROADCAST_CLUBHOUSE_NOTIFY).update!(value: "true")
@@ -255,15 +247,6 @@ class ApplicationMailerTest < ActionMailer::TestCase
 
     row = assert_logged_without_body(ActionMailer::Base.deliveries.last, sender: @vc)
     assert_equal "[Clubhouse Message] Shift swap", row.subject
-  end
-
-  test "a message one person sends another is logged without its text" do
-    Current.person = @vc
-
-    mail = ContactMailer.send_message(sender_person: @vc, person: @person, message_subject: "Saying hello",
-                                      contact_message: "Something private").deliver_now
-
-    assert_logged_without_body(mail, sender: @vc)
   end
 
   # Review finding: an Admin or VC could rewrite a withheld message's subject to

@@ -1,5 +1,5 @@
 <script async src="https://www.googletagmanager.com/gtag/js?id=<%= gtag %>"></script>
-<script>
+<script nonce="<%= content_security_policy_nonce %>">
     window.dataLayer = window.dataLayer || [];
 
     function gtag() {

@@ -11,7 +11,7 @@ class Person::AgreementsController < ApplicationController
   before_action :setup_year
 
   authorize_ability :view_agreements,
-                    roles: [Role::EVENT_MANAGEMENT],
+                    roles: Role::AGREEMENT_VIEW_ROLES,
                     deny_to: :agreements_deny_path,
                     message: "Admin or Event Management role required to view agreements."
 

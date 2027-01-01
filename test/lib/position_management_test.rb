@@ -323,6 +323,19 @@ class PositionManagementTest < ActiveSupport::TestCase
     assert Position.exists?(position.id), "the position must survive the refusal"
   end
 
+  # person_mentor's foreign key would otherwise refuse position.delete: a 500.
+  test "destroy refuses a position that carries mentor records" do
+    position = create_position
+    PersonMentor.create!(person_id: @admin.id, mentor_id: @admin.id, mentor_year: 2026,
+                         position_id: position.id, status: PersonMentor::STATUS_PENDING)
+
+    assert_not PositionManagement.destroy(position)
+    assert_equal ["This position cannot be deleted: it has 1 mentor record against it. " \
+                  "Mark it inactive instead -- deleting it would erase service history."], position.errors[:base]
+    assert_equal 1, PositionManagement.child_counts(position)[:mentor_count]
+    assert Position.exists?(position.id)
+  end
+
   test "child counts name the service history that blocks a delete" do
     position = create_position
     Timesheet.create!(person_id: @admin.id, position_id: position.id,

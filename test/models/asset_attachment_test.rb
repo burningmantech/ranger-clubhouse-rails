@@ -27,11 +27,10 @@ class AssetAttachmentTest < ActiveSupport::TestCase
     assert_includes attachment.errors[:description], "Description can't be blank."
   end
 
-  test "find_all orders by description and alias matches" do
+  test "find_all orders by description" do
     alpha = AssetAttachment.create!(id: 1, parent_type: AssetAttachment::RADIO, description: "Alpha")
     zulu = AssetAttachment.create!(id: 2, parent_type: AssetAttachment::VEHICLE, description: "Zulu")
 
     assert_equal [alpha.id, zulu.id], AssetAttachment.find_all.pluck(:id)
-    assert_equal [alpha.id, zulu.id], AssetAttachment.findAll.pluck(:id)
   end
 end

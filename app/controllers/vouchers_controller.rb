@@ -9,7 +9,6 @@ class VouchersController < ApplicationController
   # The reader is not the subject: a sign-in cookie on the checking device has
   # nothing to do with this page.
   skip_before_action :set_current_user
-  skip_before_action :build_menu_items
 
   # The id is the only key, so guessing at it is slowed down.
   rate_limit to: 30, within: 1.minute,

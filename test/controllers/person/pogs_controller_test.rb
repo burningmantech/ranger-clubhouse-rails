@@ -4,6 +4,7 @@ require "test_helper"
 
 class Person::PogsControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
   include ActiveSupport::Testing::TimeHelpers
   include PersonTestFactory
 
@@ -103,39 +104,20 @@ class Person::PogsControllerTest < ActionDispatch::IntegrationTest
     assert_equal @event_manager.id, pog.issued_by_id, "issued_by_id must be the signed-in user, not params"
   end
 
-  test "create with a timesheet id belonging to the person persists the link" do
+  # Only HQ's end-shift flow ties a pog to its shift entry.
+  test "create ignores a posted timesheet id" do
     sign_in_as(@event_manager)
-    entry = timesheet(:active_ranger_ood_2023_1)
 
     assert_difference("PersonPog.count", 1) do
       post person_pogs_path(@target, year: Current.year), params: {
         person_pog: {
           pog: PersonPog::POG_MEAL, status: PersonPog::STATUS_ISSUED, notes: "",
-          timesheet_id: entry.id
+          timesheet_id: timesheet(:active_ranger_ood_2023_1).id
         }
       }
     end
 
-    assert_redirected_to person_pogs_path(@target, year: Current.year)
-    assert_equal entry.id, PersonPog.order(:id).last.timesheet_id
-  end
-
-  test "create with someone else's timesheet id fails validation" do
-    sign_in_as(@event_manager)
-    other_entry = timesheet(:echelon_ranger_work_2024)
-    assert_not_equal @target.id, other_entry.person_id, "fixture must belong to a different person"
-
-    assert_no_difference("PersonPog.count") do
-      post person_pogs_path(@target, year: Current.year), params: {
-        person_pog: {
-          pog: PersonPog::POG_MEAL, status: PersonPog::STATUS_ISSUED, notes: "",
-          timesheet_id: other_entry.id
-        }
-      }
-    end
-
-    assert_response :unprocessable_entity
-    assert_includes response.body, "Timesheet does not belong to person"
+    assert_nil PersonPog.order(:id).last.timesheet_id
   end
 
   test "admin can update a pog" do
@@ -251,16 +233,5 @@ class Person::PogsControllerTest < ActionDispatch::IntegrationTest
     delete person_pog_path(@target, @pog_current_year, year: Current.year)
     assert_redirected_to person_pogs_path(@target, year: Current.year)
     assert PersonPog.exists?(@pog_current_year.id)
-  end
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id:)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id:)
-    RoleManager.purge_person(person.id.to_s)
   end
 end

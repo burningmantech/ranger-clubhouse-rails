@@ -112,9 +112,10 @@ class ApplicationMailer < ActionMailer::Base
 
   # Staging runs on a copy of real accounts too. Its mail goes to the one test
   # inbox while RANGER_CLUBHOUSE_MAIL_TEST_ADDRESS names one, and otherwise
-  # nowhere, so a variable left unset cannot reach a member.
+  # nowhere, so a variable left unset cannot reach a member. So is any
+  # production-mode server not labelled Production (Current.held_like_staging?).
   def hold_mail_on_staging
-    message.perform_deliveries = false if Current.is_staging? && !MailTestAddressInterceptor.redirecting?
+    message.perform_deliveries = false if Current.held_like_staging? && !MailTestAddressInterceptor.redirecting?
   end
 
   # From address helpers - return email address strings

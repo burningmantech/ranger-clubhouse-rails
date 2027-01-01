@@ -259,6 +259,15 @@ class Pogs::AdministrationControllerTest < ActionDispatch::IntegrationTest
     assert_equal "pog-a", pog.reload.notes
   end
 
+  test "an absurd page number is clamped instead of overflowing the query" do
+    seed_three_pogs
+
+    get pogs_administration_path(year: 2025, filter: { page: "99999999999999999999" })
+
+    assert_response :success
+    assert_equal %w[pog-c pog-b pog-a], listed_notes
+  end
+
   private
 
   # Notes name each pog, so a test can read which rows the list holds. Time.local:

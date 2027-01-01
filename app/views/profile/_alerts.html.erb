@@ -24,78 +24,41 @@
   <% sms_usable = person.sms_usable? %>
 
   <div class="stack-to-row-lg">
-    <%= ui_table full_width: false, striped: false, responsive: false do |t| %>
-      <%= t.header do %>
-        <%= t.heading "Alert" %>
-        <%= t.heading "SMS", center: true %>
-        <%= t.heading "Email", center: true %>
-      <% end %>
-      <%= t.body do %>
-        <%= t.row do %>
-          <%= t.cell "Pre & Post Event", colspan: 3, class: "font-semibold text-stone-emphasis bg-base-200" %>
+    <% [["Pre & Post Event", off_playa_alerts], ["On Playa", on_playa_alerts]].each do |group_label, group_alerts| %>
+      <%= ui_table full_width: false, striped: false, responsive: false do |t| %>
+        <%= t.header do %>
+          <%= t.heading "Alert" %>
+          <%= t.heading "SMS", center: true %>
+          <%= t.heading "Email", center: true %>
         <% end %>
-        <% off_playa_alerts.each do |alert| %>
+        <%= t.body do %>
           <%= t.row do %>
-            <%= t.cell alert.title %>
-            <%= t.cell(center: true) do %>
-              <% if alert.no_opt_out %>
-                <%= fa_icon("circle-check", :solid, class: "icon-success") %>
-              <% elsif alert.email_only %>
-                &mdash;
-              <% elsif alert.use_sms && sms_usable %>
-                <%= fa_icon("circle-check", :solid, class: "icon-success") %>
-              <% else %>
-                <%= fa_icon("circle-xmark", :solid, class: "text-stone-muted") %>
-              <% end %>
-            <% end %>
-            <%= t.cell(center: true) do %>
-              <% if alert.no_opt_out %>
-                <%= fa_icon("circle-check", :solid, class: "icon-success") %>
-              <% elsif alert.sms_only %>
-                &mdash;
-              <% elsif alert.use_email %>
-                <%= fa_icon("circle-check", :solid, class: "icon-success") %>
-              <% else %>
-                <%= fa_icon("circle-xmark", :solid, class: "text-stone-muted") %>
-              <% end %>
-            <% end %>
+            <%= t.cell group_label, colspan: 3, class: "font-semibold text-stone-emphasis bg-base-200" %>
           <% end %>
-        <% end %>
-      <% end %>
-    <% end %>
-    <%= ui_table full_width: false, striped: false, responsive: false do |t| %>
-      <%= t.header do %>
-        <%= t.heading "Alert" %>
-        <%= t.heading "SMS", center: true %>
-        <%= t.heading "Email", center: true %>
-      <% end %>
-      <%= t.body do %>
-        <%= t.row do %>
-          <%= t.cell "On Playa", colspan: 3, class: "font-semibold text-stone-emphasis bg-base-200" %>
-        <% end %>
-        <% on_playa_alerts.each do |alert| %>
-          <%= t.row do %>
-            <%= t.cell alert.title %>
-            <%= t.cell(center: true) do %>
-              <% if alert.no_opt_out %>
-                <%= fa_icon("circle-check", :solid, class: "icon-success") %>
-              <% elsif alert.email_only %>
-                &mdash;
-              <% elsif alert.use_sms && sms_usable %>
-                <%= fa_icon("circle-check", :solid, class: "icon-success") %>
-              <% else %>
-                <%= fa_icon("circle-xmark", :solid, class: "text-stone-muted") %>
+          <% group_alerts.each do |alert| %>
+            <%= t.row do %>
+              <%= t.cell alert.title %>
+              <%= t.cell(center: true) do %>
+                <% if alert.no_opt_out %>
+                  <%= fa_icon("circle-check", :solid, class: "icon-success") %>
+                <% elsif alert.email_only %>
+                  &mdash;
+                <% elsif alert.use_sms && sms_usable %>
+                  <%= fa_icon("circle-check", :solid, class: "icon-success") %>
+                <% else %>
+                  <%= fa_icon("circle-xmark", :solid, class: "text-stone-muted") %>
+                <% end %>
               <% end %>
-            <% end %>
-            <%= t.cell(center: true) do %>
-              <% if alert.no_opt_out %>
-                <%= fa_icon("circle-check", :solid, class: "icon-success") %>
-              <% elsif alert.sms_only %>
-                &mdash;
-              <% elsif alert.use_email %>
-                <%= fa_icon("circle-check", :solid, class: "icon-success") %>
-              <% else %>
-                <%= fa_icon("circle-xmark", :solid, class: "text-stone-muted") %>
+              <%= t.cell(center: true) do %>
+                <% if alert.no_opt_out %>
+                  <%= fa_icon("circle-check", :solid, class: "icon-success") %>
+                <% elsif alert.sms_only %>
+                  &mdash;
+                <% elsif alert.use_email %>
+                  <%= fa_icon("circle-check", :solid, class: "icon-success") %>
+                <% else %>
+                  <%= fa_icon("circle-xmark", :solid, class: "text-stone-muted") %>
+                <% end %>
               <% end %>
             <% end %>
           <% end %>

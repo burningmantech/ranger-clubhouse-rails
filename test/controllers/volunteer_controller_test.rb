@@ -985,95 +985,77 @@ class VolunteerControllerTest < ActionDispatch::IntegrationTest
     )
   end
 
-  test "active Ranger statuses are told they are already a Ranger to sign in, leaking nothing, with no row created" do
+  # An address that already has an account walks the steps a new address does,
+  # so the page never says it holds an account (owner's ruling, 2026-12-31).
+  # Confirming starts no application: the note goes to that address instead.
+  def assert_account_note_flow(account)
+    complete_vetting
+
+    assert_no_difference "ProspectiveApplication.count" do
+      assert_no_enqueued_emails do
+        submit_email("  #{account.email.upcase} ")
+      end
+    end
+    assert_redirected_to volunteer_path(step: "email_confirm")
+
+    follow_redirect!
+    assert_response :success
+    assert_match "Is this email address right?", response.body
+    assert_no_match(/account already exists|already a Black Rock Ranger/i, main_text)
+    assert_no_status_or_forbidden_words(main_text.sub(account.email, ""))
+
+    assert_no_difference "ProspectiveApplication.count" do
+      if account.locked?
+        # Told to sign in or use Forgot Password, both of which refuse it.
+        assert_no_enqueued_emails { post volunteer_path(step: "email_confirm") }
+      else
+        assert_enqueued_with(job: ActionMailer::MailDeliveryJob,
+                            args: ["AccountNoticeMailer", "volunteer_attempt", "deliver_now", { args: [{ person: account }] }]) do
+          post volunteer_path(step: "email_confirm")
+        end
+      end
+    end
+    assert_redirected_to volunteer_path(step: "check_inbox")
+
+    follow_redirect!
+    assert_response :success
+    assert_match "We sent a confirmation email to #{account.email}", response.body
+  end
+
+  test "Ranger, applicant and other accounts see the new-address steps and are told by email, with no row created" do
     open_application(true)
 
-    # Active, inactive, retired fixtures plus an inactive extension account.
     inactive_ext = person(:inactive_ranger).dup
-    inactive_ext.assign_attributes(
-      callsign: "ExtRanger",
-      callsign_normalized: "extranger",
-      email: "ext.ranger@example.com",
-      status: Person::INACTIVE_EXTENSION
-    )
+    inactive_ext.assign_attributes(callsign: "ExtRanger", callsign_normalized: "extranger",
+                                   email: "ext.ranger@example.com", status: Person::INACTIVE_EXTENSION)
     inactive_ext.save!
+    suspended = person(:bonked_ranger).dup
+    suspended.assign_attributes(callsign: "SuspendedTest", callsign_normalized: "suspendedtest",
+                                email: "suspended@example.com", status: Person::SUSPENDED)
+    suspended.save!
 
-    # Even if an application row exists this year, the active account branch wins.
-    ProspectiveApplication.create!(
-      email: person(:active_ranger).email,
-      year: 2026,
-      status: ProspectiveApplication::STATUS_PENDING
-    )
+    # Even if an application row exists this year, the account branch wins.
+    ProspectiveApplication.create!(email: person(:active_ranger).email, year: 2026,
+                                   status: ProspectiveApplication::STATUS_PENDING)
 
     travel_to Time.zone.local(2026, 5, 15, 12, 0, 0) do
-      [person(:active_ranger), person(:inactive_ranger), person(:retired_ranger), inactive_ext].each do |ranger|
-        complete_vetting
-
-        assert_no_difference "ProspectiveApplication.count" do
-          assert_no_enqueued_emails do
-            submit_email("  #{ranger.email.upcase} ")
-          end
-        end
-
-        assert_response :see_other
-        assert_redirected_to volunteer_path(step: "email_ranger")
-
-        follow_redirect!
-        assert_response :success
-        assert_select "[role=heading][aria-level='2']", text: /Existing Ranger Account/
-        assert_select ".box-info strong", text: /already a Black Rock Ranger/
-        assert_select "a.btn-primary[href=?]", root_path, count: 1
-        assert_select "main .btn-primary", count: 1
-        assert_no_match(/#{Regexp.escape(ranger.callsign)}/i, main_text)
-        assert_no_status_or_forbidden_words(main_text)
+      [person(:active_ranger), person(:retired_ranger), inactive_ext, person(:prospective_ranger),
+       person(:alpha_ranger), person(:bonked_ranger), person(:deceased_ranger), suspended].each do |account|
+        assert_account_note_flow(account)
       end
     end
   end
 
-  test "prospective and alpha accounts are told they are already an applicant to sign in, with no row created" do
-    open_application(true)
-
-    travel_to Time.zone.local(2026, 5, 15, 12, 0, 0) do
-      [person(:prospective_ranger), person(:alpha_ranger)].each do |applicant|
-        complete_vetting
-
-        assert_no_difference "ProspectiveApplication.count" do
-          assert_no_enqueued_emails do
-            submit_email(applicant.email)
-          end
-        end
-
-        assert_response :see_other
-        assert_redirected_to volunteer_path(step: "email_applicant")
-
-        follow_redirect!
-        assert_response :success
-        assert_select "[role=heading][aria-level='2']", text: /Existing Applicant Account/
-        assert_select ".box-info strong", text: /already a Black Rock Ranger applicant/
-        assert_select "a.btn-primary[href=?]", root_path, count: 1
-        assert_select "main .btn-primary", count: 1
-        assert_no_match(/#{Regexp.escape(applicant.callsign)}/i, main_text)
-        assert_no_status_or_forbidden_words(main_text)
-      end
-    end
-  end
-
-  test "past prospective, auditor, and echelon accounts are asked first and can continue, carrying BPGUID when present" do
+  test "past prospective, auditor, and echelon accounts walk the new-address steps, carrying BPGUID when present" do
     open_application(true)
 
     past = person(:past_prospective_ranger)
     past.update!(bpguid: "PAST-BPGUID-7777")
-    auditor = person(:auditor_ranger)
-    auditor.update!(bpguid: "AUDITOR-BPGUID-8888")
     echelon = person(:echelon_ranger)
     echelon.update!(bpguid: nil)
 
     travel_to Time.zone.local(2026, 5, 15, 12, 0, 0) do
-      [
-        [past, "PAST-BPGUID-7777"],
-        [auditor, "AUDITOR-BPGUID-8888"],
-        [echelon, nil]
-      ].each do |account, expected_bpguid|
+      [[past, "PAST-BPGUID-7777"], [echelon, nil]].each do |account, expected_bpguid|
         complete_vetting(years: ["2024"])
 
         assert_no_difference "ProspectiveApplication.count" do
@@ -1081,61 +1063,24 @@ class VolunteerControllerTest < ActionDispatch::IntegrationTest
             submit_email(account.email)
           end
         end
-
-        assert_response :see_other
-        assert_redirected_to volunteer_path(step: "email_account_continue")
-
-        follow_redirect!
-        assert_response :success
-        assert_select "[role=heading][aria-level='2']", text: /Existing Clubhouse Account/
-        assert_select ".box-info strong", text: /account already exists/
-        assert_match(/submit a 2026 Black Rock Ranger application\?/, main_text)
-        assert_select "main .btn-primary", count: 1
-        assert_no_match(/#{Regexp.escape(account.callsign)}/i, main_text)
-        assert_no_match(/#{Regexp.escape(expected_bpguid)}/i, main_text) if expected_bpguid
-        assert_no_status_or_forbidden_words(main_text)
-
-        # Cannot skip the question directly to email_confirm.
-        get volunteer_path(step: "email_confirm")
-        assert_redirected_to volunteer_path(step: "email_account_continue")
-
-        assert_no_difference "ProspectiveApplication.count" do
-          post volunteer_path(step: "email_confirm")
-        end
-        assert_response :see_other
-        assert_redirected_to volunteer_path(step: "email_account_continue")
-
-        # Answering yes advances to "Is this right?" without creating a row yet.
-        assert_no_difference "ProspectiveApplication.count" do
-          post volunteer_path(step: "email_account_continue")
-        end
-        assert_response :see_other
         assert_redirected_to volunteer_path(step: "email_confirm")
 
         follow_redirect!
-        assert_response :success
         assert_match "Is this email address right?", response.body
-        assert_match account.email, response.body
+        assert_no_match(/account already exists/i, main_text)
+        assert_no_match(/#{Regexp.escape(expected_bpguid)}/i, main_text) if expected_bpguid
 
-        # Confirming creates the row carrying only the account's BPGUID (when present).
         assert_difference "ProspectiveApplication.count", 1 do
           assert_enqueued_emails 1 do
             post volunteer_path(step: "email_confirm")
           end
         end
-        assert_response :see_other
         assert_redirected_to volunteer_path(step: "check_inbox")
 
         created = ProspectiveApplication.where(email: account.email, year: 2026).last
         assert_equal ProspectiveApplication::STATUS_HOLD_EMAIL_VERIFY, created.status
-        if expected_bpguid
-          assert_equal expected_bpguid, created.bpguid
-        else
-          assert_nil created.bpguid
-        end
+        expected_bpguid ? assert_equal(expected_bpguid, created.bpguid) : assert_nil(created.bpguid)
         assert_nil created.person_id
-        assert_equal "", created.first_name
-        assert_equal "", created.last_name
       end
     end
   end
@@ -1164,53 +1109,9 @@ class VolunteerControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "other account statuses tell the reader an account exists with sign-in and VC email, leaking no status" do
-    open_application(true)
-
-    suspended = person(:bonked_ranger).dup
-    suspended.assign_attributes(
-      callsign: "SuspendedTest",
-      callsign_normalized: "suspendedtest",
-      email: "suspended@example.com",
-      status: Person::SUSPENDED
-    )
-    suspended.save!
-
-    uberbonked = person(:bonked_ranger).dup
-    uberbonked.assign_attributes(
-      callsign: "UberbonkedTest",
-      callsign_normalized: "uberbonkedtest",
-      email: "uberbonked@example.com",
-      status: Person::UBERBONKED
-    )
-    uberbonked.save!
-
-    travel_to Time.zone.local(2026, 5, 15, 12, 0, 0) do
-      [person(:bonked_ranger), person(:deceased_ranger), suspended, uberbonked].each do |account|
-        complete_vetting
-
-        assert_no_difference "ProspectiveApplication.count" do
-          assert_no_enqueued_emails do
-            submit_email(account.email)
-          end
-        end
-
-        assert_response :see_other
-        assert_redirected_to volunteer_path(step: "email_account_exists")
-
-        follow_redirect!
-        assert_response :success
-        assert_select "[role=heading][aria-level='2']", text: /Existing Clubhouse Account/
-        assert_select ".box-info strong", text: /account already exists/
-        assert_select "a.btn-primary[href=?]", root_path, count: 1
-        assert_select "main a[href=?]", "mailto:#{EmailAddresses::VOLUNTEER_COORDINATORS_TEAM}"
-        assert_no_match(/#{Regexp.escape(account.callsign)}/i, main_text)
-        assert_no_status_or_forbidden_words(main_text)
-      end
-    end
-  end
-
-  test "email-verify application shows waiting page, refuses resend inside the hour naming the time, and resends after" do
+  # Someone who comes back before confirming walks the steps a new address does,
+  # and confirming again sends the verification email once the hour allows.
+  test "an email-verify application is sent its email again on confirm after the hour, and not before" do
     open_application(true)
 
     sent_at = Time.zone.local(2026, 5, 15, 12, 0, 0)
@@ -1222,54 +1123,38 @@ class VolunteerControllerTest < ActionDispatch::IntegrationTest
       why_volunteer: "Secret essay answer that must never appear"
     )
 
-    # Inside the hour: no resend button, page names the available time via DateTimeHelper.
     travel_to Time.zone.local(2026, 5, 15, 12, 30, 0) do
       complete_vetting
-
       assert_no_difference "ProspectiveApplication.count" do
-        assert_no_enqueued_emails do
-          submit_email("waiting.verify@example.com")
-        end
+        assert_no_enqueued_emails { submit_email("waiting.verify@example.com") }
       end
-
-      assert_response :see_other
-      assert_redirected_to volunteer_path(step: "email_verify_waiting")
+      assert_redirected_to volunteer_path(step: "email_confirm")
 
       follow_redirect!
       assert_response :success
-      assert_select "[role=heading][aria-level='2']", text: /Waiting for Email Confirmation/
-      assert_select ".box-info strong", text: /still waiting/
-      assert_match(/spam/i, main_text)
-      assert_match "Fri May 15 @ 13:00", main_text
-      assert_select "input[value='Send a New Confirmation Email']", false
+      assert_match "Is this email address right?", response.body
       assert_no_match application.uuid, response.body
       assert_no_match(/Secret essay answer/, response.body)
       assert_no_status_or_forbidden_words(main_text)
 
-      # Direct POST inside the hour is refused (422), names the time, sends/stamps/logs nothing.
-      assert_no_difference "ProspectiveApplicationLog.count" do
-        assert_no_enqueued_emails do
-          post volunteer_path(step: "email_verify_waiting")
-        end
+      # Inside the hour: the same answer as any confirm, and nothing is sent.
+      assert_no_difference ["ProspectiveApplication.count", "ProspectiveApplicationLog.count"] do
+        assert_no_enqueued_emails { post volunteer_path(step: "email_confirm") }
       end
-      assert_response :unprocessable_entity
-      assert_select "[data-controller=scroll-to-top]"
-      assert_match "Fri May 15 @ 13:00", main_text
+      assert_redirected_to volunteer_path(step: "check_inbox")
       assert_equal sent_at, application.reload.email_verification_sent_at
     end
 
-    # After the hour: resend button appears; POST sends, stamps, logs, and goes to check_inbox.
     travel_to Time.zone.local(2026, 5, 15, 13, 0, 0) do
-      get volunteer_path(step: "email_verify_waiting")
-      assert_response :success
-      assert_select "main .btn-primary[value='Send a New Confirmation Email']", count: 1
-      assert_no_match application.uuid, response.body
+      complete_vetting
+      submit_email("waiting.verify@example.com")
+      assert_redirected_to volunteer_path(step: "email_confirm")
 
-      assert_enqueued_emails 1 do
-        post volunteer_path(step: "email_verify_waiting")
+      assert_no_difference "ProspectiveApplication.count" do
+        assert_enqueued_emails 1 do
+          post volunteer_path(step: "email_confirm")
+        end
       end
-
-      assert_response :see_other
       assert_redirected_to volunteer_path(step: "check_inbox")
 
       application.reload
@@ -1281,30 +1166,61 @@ class VolunteerControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "email verification resend POST shares the 5-per-minute email rate limit" do
+  # Every answer the visitor gets, with the address itself taken out.
+  def walk_email_steps(email)
+    seen = []
+    record = lambda do |label|
+      text = response.redirect? ? response.location : main_text.gsub(email, "ADDRESS")
+      seen << [label, response.status, text]
+    end
+
+    complete_vetting
+    submit_email(email)
+    record.call("submit")
+    follow_redirect!
+    record.call("confirm page")
+    post volunteer_path(step: "email_confirm")
+    record.call("confirm")
+    follow_redirect!
+    record.call("check inbox")
+
+    # A second try inside the hour: the new address now has a row waiting.
+    complete_vetting
+    submit_email(email)
+    record.call("submit again")
+    follow_redirect!
+    record.call("confirm page again")
+    get volunteer_path(step: "email_verify_waiting")
+    record.call("old waiting page")
+    post volunteer_path(step: "email_verify_waiting")
+    record.call("old resend")
+    post volunteer_path(step: "email_confirm")
+    record.call("confirm again")
+    follow_redirect!
+    record.call("check inbox again")
+
+    # Past the hour: a confirm may send again.
+    travel 61.minutes
+    complete_vetting
+    submit_email(email)
+    record.call("submit after the hour")
+    post volunteer_path(step: "email_confirm")
+    record.call("confirm after the hour")
+
+    seen
+  end
+
+  test "an address with an account and a new one see the same steps on every try" do
     open_application(true)
 
-    application = ProspectiveApplication.create!(
-      email: "resend.limit@example.com",
-      year: 2026,
-      status: ProspectiveApplication::STATUS_HOLD_EMAIL_VERIFY,
-      email_verification_sent_at: Time.zone.local(2026, 5, 15, 12, 0, 0)
-    )
+    travel_to Time.zone.local(2026, 5, 15, 12, 0, 0)
+    unknown = walk_email_steps("nobody.yet@example.com")
+    assert_equal 1, ProspectiveApplication.where(email: "nobody.yet@example.com").count
 
-    with_cache_store do
-      travel_to Time.zone.local(2026, 5, 15, 12, 30, 0) do
-        complete_vetting
-        submit_email(application.email) # 1 of 5
-
-        4.times do
-          post volunteer_path(step: "email_verify_waiting")
-          assert_response :unprocessable_entity
-        end
-
-        post volunteer_path(step: "email_verify_waiting")
-        assert_response :see_other
-        assert_redirected_to volunteer_path(step: "email")
-        assert_equal "Too many attempts. Please try again in a minute.", flash[:error]
+    [person(:active_ranger), person(:prospective_ranger)].each do |account|
+      travel_to Time.zone.local(2026, 5, 15, 12, 0, 0)
+      assert_no_difference "ProspectiveApplication.count" do
+        assert_equal unknown, walk_email_steps(account.email), "#{account.status} answered differently"
       end
     end
   end

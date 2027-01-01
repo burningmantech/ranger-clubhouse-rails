@@ -81,7 +81,7 @@ underneath the landing's path, so both would otherwise light up:
 { title: "Admin Only", path: :admin_path,
   visible_if: { roles: [Role::ADMIN] } }
 
-# Computed condition (from @menu_context[:computed])
+# Computed condition (from menu_context[:computed])
 { title: "Vehicles", path: :vehicles_path,
   visible_if: { computed: :show_vehicles } }
 
@@ -99,7 +99,7 @@ underneath the landing's path, so both would otherwise light up:
 
 ### Adding a Computed Condition
 
-1. Update `ApplicationController#build_menu_items`:
+1. Update `ApplicationController#menu_context` (memoized, built only when a menu renders):
 
 ```ruby
 @menu_context = {
@@ -247,14 +247,14 @@ See `docs/MENUS.md` → "Mega Menu".
 
 ```erb
 <% sidebar_menu :me do %>
-  <%= sidebar_render_menu(Menus::ME, @menu_context) %>
+  <%= sidebar_render_menu(Menus::ME, menu_context) %>
 <% end %>
 ```
 
 ### Navbar (Future)
 
 ```erb
-<%= navbar_render_menu(Menus::ME, @menu_context) %>
+<%= navbar_render_menu(Menus::ME, menu_context) %>
 ```
 
 ## Anti-Patterns

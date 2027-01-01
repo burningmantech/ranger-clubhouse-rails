@@ -40,7 +40,7 @@ class Person::StatusesHelperTest < ActionView::TestCase
 
   test "status_warning_modals_for returns modal markup keyed by new status" do
     modals = status_warning_modals_for(Person::ACTIVE)
-    assert_equal StatusChangeWarnings::ACTIVE_WARNINGS.keys.sort, modals.keys.sort
+    assert_equal StatusChangeWarnings::WARNINGS.keys.sort, modals.keys.sort
     modals.each_value { |html| assert_includes html, "turbo-confirm-button" }
   end
 end

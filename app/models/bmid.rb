@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 class Bmid < ApplicationRecord
   self.table_name = "bmid"
 
@@ -70,6 +72,20 @@ class Bmid < ApplicationRecord
   # Validations
   validates :status, inclusion: { in: ALLOWED_STATUSES }
   validate :admission_date_is_a_choice
+
+  DUPLICATE_BADGE = "Someone else created this badge while you were editing it. " \
+                    "Reload the page to see their version, then make your change again."
+
+  # The badge pages synthesize a missing badge (find_for_person_ids) and save
+  # it later, so two admins can both insert the same person and year. The
+  # second insert hits bmid's unique (person_id, year) index: answer it as a
+  # failed save, which every form caller already shows, not a 500.
+  def save(**)
+    super
+  rescue ActiveRecord::RecordNotUnique
+    errors.add(:base, DUPLICATE_BADGE)
+    false
+  end
 
   # Virtual attributes (populated by BmidRelationshipLoader).
   #
@@ -301,10 +317,6 @@ class Bmid < ApplicationRecord
   # meals_granted / showers_granted are populated from live provisions by
   # BmidRelationshipLoader; the persisted meals/showers columns are the snapshot
   # that gets printed, written by load_provision_package on save.
-
-  def meals_label
-    meals_granted&.title || "No meals"
-  end
 
   def no_meals?
     m = meals_granted

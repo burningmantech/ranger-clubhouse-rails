@@ -12,6 +12,8 @@ class Hq::SiteRegistrationControllerTest < ActionDispatch::IntegrationTest
 
   setup do
     Rails.cache.clear
+    # Mid-year, so a record written now or a few hours ago is in the present year on any machine.
+    travel_to Time.zone.local(Current.year, 7, 1, 12)
     Current.reset
 
     @viewer = person(:active_ranger)

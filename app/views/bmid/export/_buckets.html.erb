@@ -24,7 +24,7 @@
         <div class="flex flex-wrap gap-x-4 gap-y-1">
           <% badges.first(Bmid::ExportHelper::BUCKET_PREVIEW_LIMIT).each do |badge| %>
             <span class="inline-flex items-center">
-              <%= callsign_link badge.person %>
+              <%= person_display_link badge.person, badge.person.id %>
               <% if key == :unusual %>
                 <span class="ms-1 text-stone-muted">(<%= badge.person.status %>)</span>
               <% end %>

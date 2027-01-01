@@ -98,6 +98,17 @@ class PersonSearchTest < ActiveSupport::TestCase
     assert_includes people_for(results).map(&:id), person.id
   end
 
+  test "LIKE wildcards in a name search match only themselves" do
+    build_person(callsign: "Wildcard", first_name: "Willa", last_name: "Cardson")
+
+    %w[%% __].each do |query|
+      assert_empty people_for(PersonSearch.execute({ query:, search_fields: "name" })),
+                   "#{query} must not list every name"
+      assert_empty people_for(PersonSearch.execute({ query: "last:#{query}", search_fields: "name" })),
+                   "last:#{query} must not list every last name"
+    end
+  end
+
   # --- searchName last-name sort order ------
 
   test "searchName sorts by last_name column, not a string literal" do

@@ -53,10 +53,6 @@ class BmidTitleTest < ActiveSupport::TestCase
     assert_equal [first, second, third], BmidTitle.ordered.to_a
   end
 
-  test "a title names the badge column it prints in" do
-    assert_equal "title2", build_title(title_line: 2).bmid_column
-  end
-
   # --- reordering a line ----------------------------------------------------
 
   test "moving a title down swaps it with the one below" do

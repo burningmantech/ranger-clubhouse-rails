@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
 # Validates one step at a time of Part 1 (Check You Qualify) of the public
-# volunteer application. Answers ride in session[:volunteer]; nothing here
-# writes to the database.
+# volunteer application. Answers ride in session[:volunteer]. The years
+# question is reused on the applicant's link (/volunteer/:uuid), where
+# save_received_years and save_hold_years write the answer to the application.
 #
 # All cycle dates and qualifying-year rules come exclusively from IntakeCycle,
 # ProspectiveApplication.qualifying_years, and EventYearSpan.
@@ -104,6 +105,40 @@ class VolunteerVettingForm
 
   def no_qualifying_years?
     @no_qualifying_years == true
+  end
+
+  # Saves the years edited from Application Received without changing status
+  # or year. Returns false on validation error, :status_changed if the
+  # application left pending/queued before the lock, or :saved when committed.
+  def save_received_years(application)
+    return false unless valid?(:years)
+
+    ProspectiveApplication.transaction do
+      application.lock!
+      next :status_changed unless application.status_pending? || application.status_queued?
+
+      application.update!(events_attended: years.join(";"), experience: ProspectiveApplication.experience_for_years(years))
+      :saved
+    end
+  end
+
+  # Saves the years asked for by a qualification hold and moves the status on
+  # in one locked transaction. Returns false on validation error,
+  # :status_changed if the status moved before the lock, or :saved when committed.
+  def save_hold_years(application, expected_status:, next_status:)
+    return false unless valid?(:hold_years)
+
+    ProspectiveApplication.transaction do
+      application.lock!
+      next :status_changed unless application.status == expected_status
+
+      application.update!(
+        events_attended: years.join(";"),
+        experience: ProspectiveApplication.experience_for_years(years),
+        status: next_status
+      )
+      :saved
+    end
   end
 
   private

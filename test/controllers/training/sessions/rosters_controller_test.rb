@@ -48,6 +48,26 @@ class Training::Sessions::RostersControllerTest < ActionDispatch::IntegrationTes
         headers: { "Turbo-Frame" => "modal" }
 
     assert_response :success
+    assert_select "th", text: @candidate.callsign
+  end
+
+  test "the name column needs View PII" do
+    sign_in_as(@dirt_trainer)
+
+    get dirt_session_path("roster/new", kind: "trainee", q: @candidate.callsign),
+        headers: { "Turbo-Frame" => "modal" }
+
+    assert_response :success
+    assert_select "th", text: @candidate.callsign
+    assert_select "th", text: "Name", count: 0
+    assert_select "td", text: @candidate.desired_full_name, count: 0
+
+    ensure_role(Role::VIEW_PII, "View PII")
+    grant_role(@dirt_trainer, Role::VIEW_PII)
+    get dirt_session_path("roster/new", kind: "trainee", q: @candidate.callsign),
+        headers: { "Turbo-Frame" => "modal" }
+
+    assert_select "th", text: "Name"
     assert_select "td", text: @candidate.desired_full_name
   end
 

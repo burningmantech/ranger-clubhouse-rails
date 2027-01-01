@@ -22,7 +22,8 @@
       <% when Setting::TYPE_DATETIME %>
         <%= f.datetime_field :value, label: "Enter a date and time." %>
       <% when Setting::TYPE_DATE %>
-        <%= f.datetime_field :value, selectionTimeMode: false, label: "Enter a date." %>
+        <%# A value stored with a time part ("2026-08-30 00:00:00") is no date to the field, which would show blank and save "". %>
+        <%= f.date_field :value, value: @setting.value.to_s[0, 10], label: "Enter a date." %>
       <% when Setting::TYPE_INTEGER %>
         <%= f.text_field :value, label: "Enter a whole number." %>
       <% when Setting::TYPE_FLOAT %>

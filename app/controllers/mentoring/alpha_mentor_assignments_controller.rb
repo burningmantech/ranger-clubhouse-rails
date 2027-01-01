@@ -22,10 +22,14 @@
 class Mentoring::AlphaMentorAssignmentsController < ApplicationController
   layout "mentoring"
 
+  # Pinned, not read from params: the roster is who holds Alpha status right
+  # now, so honouring ?year= would list today's Alphas against a past year's
+  # shifts and mentors. Matches the other current-standing Mentoring pages.
+  self.current_year_only = true
   before_action :setup_year
 
   # Upstream Gate isMentor.
-  authorize_role [Role::ADMIN, Role::MENTOR_INTERFACE, Role::MENTOR_INTERFACE_EVENT],
+  authorize_role Role::MENTORING_ROLES,
                  message: "Admin or Mentor role required to record mentor assignments."
 
   ALL_FILTER = AlphaMentorAssignment::ALL_FILTER
@@ -87,13 +91,6 @@ class Mentoring::AlphaMentorAssignmentsController < ApplicationController
   end
 
   private
-
-  # Pinned, not read from params: the roster is who holds Alpha status right
-  # now, so honouring ?year= would list today's Alphas against a past year's
-  # shifts and mentors. Matches the four other current-standing Mentoring pages.
-  def setup_year
-    @year = Current.year
-  end
 
   # Both values are coerced to a String and checked against what the filter bar
   # actually offers. `?shift[]=x` would otherwise put an Array into a chip

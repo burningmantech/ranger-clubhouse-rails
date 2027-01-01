@@ -231,6 +231,6 @@ module People::LeadershipLedgerHelper
   end
 
   def leadership_season_range(year)
-    "#{mdy_format(Date.new(year - 1, 11, 1))} to #{mdy_format(Date.new(year, 10, 31))}"
+    "#{mdy_format(LeadershipMember.cycle_start(year))} to #{mdy_format(LeadershipMember.cycle_end(year))}"
   end
 end

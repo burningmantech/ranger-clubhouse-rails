@@ -4,6 +4,7 @@ require "test_helper"
 
 class RegisterFormTest < ActiveSupport::TestCase
   include ActionMailer::TestHelper
+  include CacheTestHelper
 
   setup do
     Current.reset
@@ -153,14 +154,77 @@ class RegisterFormTest < ActiveSupport::TestCase
     assert form.errors[:home_phone].any?
   end
 
-  test "an email address already in use is refused" do
+  # The form answers as if it had opened the account, so it never says which
+  # addresses hold one; the holder hears of it by email.
+  test "an email address already in use opens nothing and tells its holder" do
     taken = person(:active_ranger)
     form = build_form(email: taken.email)
 
     assert_no_difference "Person.count" do
-      assert_not form.save
+      assert_enqueued_with(job: ActionMailer::MailDeliveryJob,
+                          args: ["AccountNoticeMailer", "register_attempt", "deliver_now", { args: [{ person: taken }] }]) do
+        assert form.save
+      end
     end
-    assert form.errors[:email].any?
+    assert_empty form.errors
+  end
+
+  # Hashing is the slow step of opening an account, so a taken address pays it
+  # too and the answer does not come back sooner.
+  test "an email address already in use still hashes the password, and stores nothing" do
+    taken = person(:active_ranger)
+    form = build_form(email: taken.email)
+
+    assert_no_difference ["Person.count", "PersonStatus.count"] do
+      assert form.save
+    end
+    assert form.person.new_record?
+    assert_match(/\A\$argon2/, form.person.password)
+    assert_not_equal form.person.password, taken.reload.password
+  end
+
+  test "an account is told at most once an hour, however often its address is given" do
+    taken = person(:active_ranger)
+
+    with_cache_store do
+      assert_enqueued_emails 1 do
+        assert build_form(email: taken.email).save
+        assert build_form(email: taken.email).save
+      end
+    end
+  end
+
+  test "the hour is shared with the Volunteer Form's note" do
+    taken = person(:active_ranger)
+
+    with_cache_store do
+      assert_enqueued_emails 1 do
+        assert build_form(email: taken.email).save
+        VolunteerApplication.request_verification(email: taken.email, answers: {}, intake_year: 2026,
+                                                  outcome: :account_ranger)
+      end
+    end
+  end
+
+  # The note sends its reader to sign in or to Forgot Password, and both refuse
+  # a locked account.
+  test "a locked account is told nothing, and the form answers the same" do
+    locked = person(:deceased_ranger)
+    assert_includes Person::LOCKED_STATUSES, locked.status
+
+    assert_no_difference "Person.count" do
+      assert_no_enqueued_emails do
+        assert build_form(email: locked.email).save
+      end
+    end
+  end
+
+  test "an email address already in use still has the other fields checked" do
+    form = build_form(email: person(:active_ranger).email, home_phone: "")
+
+    assert_no_enqueued_emails { assert_not form.save }
+    assert_empty form.errors[:email]
+    assert form.errors[:home_phone].any?
   end
 
   test "nothing is stored when the sum is wrong" do
@@ -281,5 +345,13 @@ class RegisterFormTest < ActiveSupport::TestCase
     assert_not form.valid?
     assert form.errors[:last_name].any?
     assert_empty form.errors[:base], "a name that was not given is not also a callsign complaint"
+  end
+
+  # Person#password= stores it stripped: spaces cannot make up the length.
+  test "spaces around the password do not count toward its length" do
+    form = build_form(password: "       x", password_confirmation: "       x")
+
+    assert_not form.valid?
+    assert form.errors[:password].any?, "a one-character password is refused"
   end
 end

@@ -4,8 +4,8 @@ require "test_helper"
 
 # The Mentoring category: one gate for every page, read by Admin, Mentor
 # Interface and -- while Event Management On Playa is on -- Mentor Interface
-# Event. The controllers keep that list inline, so this is what stops one of
-# them, or the menu, drifting from the rest.
+# Event (Role::MENTORING_ROLES). Each controller names its own gate, so this is
+# what stops one of them, or the menu, drifting from the rest.
 class MentoringMenuTest < ActiveSupport::TestCase
   include TimesheetAdminTestHelper
 

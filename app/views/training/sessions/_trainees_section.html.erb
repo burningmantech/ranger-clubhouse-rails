@@ -5,7 +5,9 @@
 <% slot = session.slot %>
 <% graduation = TrainingSession::Graduation.new(session) if session.art? %>
 <% offers_graduation = session.art? && graduation.offered? && can_graduate? && session.trainees.any? %>
-<% emails = session.trainees.map { |t| t.person.email }.compact_blank %>
+<%# The email list needs the permission to see email (SEC-AUTHZ-2-03). Asked
+    here, not in the controller: the scores controller re-renders this partial. %>
+<% emails = Current.can_view_email? ? session.trainees.map { |t| t.person.email }.compact_blank : [] %>
 
 <%= ui_section "Trainees — #{session.trainees.size} Signed Up · #{session.passed_count} Passed",
                icon: "users", icon_type: :solid do %>

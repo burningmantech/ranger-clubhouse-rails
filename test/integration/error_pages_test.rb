@@ -177,9 +177,10 @@ class ErrorPagesTest < ActionDispatch::IntegrationTest
 
   # ---- Everything else ----
 
+  # Not a stale form token: ApplicationController rescues that one and redirects.
   test "another status still gets its static file" do
     sign_in_as person(:active_ranger)
-    with_raising(Me::DashboardController, :index, ActionController::InvalidAuthenticityToken.new) { get me_root_path }
+    with_raising(Me::DashboardController, :index, ActiveRecord::RecordNotSaved.new("boom")) { get me_root_path }
 
     assert_response :unprocessable_content
     assert_includes response.body, "This file lives in public/422.html"

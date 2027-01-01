@@ -19,8 +19,9 @@ class Admin::SettingsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal Setting::GROUPS.values.sort, css_select("section[id^=settings-] [role=heading]").map { |title| title.text.strip }
     assert_select "section[id^=settings-] tbody tr", Setting::DESCRIPTIONS.size
-    assert_select "#settings-provisions tbody tr", text: /MealDates/
-    assert_select "tr#setting-MealDates td:first-child", text: /MealDates\s+#{Regexp.escape(Setting::DESCRIPTIONS[Setting::MEAL_DATES][:description])}/
+    assert_select "#settings-provisions tbody tr", text: /MealHalfPogEnabled/
+    assert_select "tr#setting-MealHalfPogEnabled td:first-child",
+                  text: /MealHalfPogEnabled\s+#{Regexp.escape(Setting::DESCRIPTIONS[Setting::MEAL_HALF_POG_ENABLED][:description])}/
     assert_select "a[href='#settings-setup-access-passes']", text: "Setup Access Passes"
   end
 
@@ -28,7 +29,7 @@ class Admin::SettingsControllerTest < ActionDispatch::IntegrationTest
     get admin_settings_path(filter: "moodle")
 
     assert_select "section[id^=settings-]", 1
-    assert_select "#settings-online-course tbody tr", 6
+    assert_select "#settings-online-course tbody tr", 4
     assert_select "a[href^='#settings-']", 0
 
     get admin_settings_path(filter: "nosuchsetting")
@@ -48,7 +49,7 @@ class Admin::SettingsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "the list scrolls to nothing for a setting it does not show" do
-    [{ setting: "NoSuchSetting" }, { setting: [Setting::MEAL_DATES] }, { filter: "moodle", setting: Setting::MEAL_DATES }].each do |query|
+    [{ setting: "NoSuchSetting" }, { setting: [Setting::MEAL_HALF_POG_ENABLED] }, { filter: "moodle", setting: Setting::MEAL_HALF_POG_ENABLED }].each do |query|
       get admin_settings_path(query)
 
       assert_response :success
@@ -106,5 +107,65 @@ class Admin::SettingsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :redirect
     assert_equal admin_settings_path, URI(response.location).path
+  end
+  # The Daily Report prints data["value"] as old -> new.
+  test "saving a setting writes the setting-update row the Daily Report reads" do
+    name = Setting::TICKETING_PERIOD
+    Setting.find_or_initialize_by(name:).update!(value: "offseason")
+
+    assert_difference -> { ActionLog.where(event: "setting-update").count }, 1 do
+      patch admin_setting_path(name), params: { setting: { value: "closed" } }
+    end
+
+    log = ActionLog.where(event: "setting-update").last
+    assert_equal({ "name" => name, "value" => %w[offseason closed] }, log.data)
+    assert_equal person(:auditor_ranger).id, log.person_id
+
+    assert_no_difference -> { ActionLog.where(event: "setting-update").count } do
+      patch admin_setting_path(name), params: { setting: { value: "closed" } }
+    end
+  end
+
+  test "a credential's change is logged without its values, and may be cleared" do
+    ensure_role(Role::TECH_NINJA, "Tech Ninja")
+    grant_role(person(:auditor_ranger), Role::TECH_NINJA)
+    name = Setting::GEMINI_API_KEY
+    Setting.find_or_initialize_by(name:).update!(value: "old-secret-key")
+
+    patch admin_setting_path(name), params: { setting: { value: "" } }
+
+    assert_redirected_to admin_settings_path(setting: name)
+    log = ActionLog.where(event: "setting-update").last
+    assert_equal({ "name" => name, "value" => ["[redacted]", "[redacted]"] }, log.data)
+  end
+
+  # A date setting's value becomes an access date on passes, so it holds a day, never a time.
+  test "a date setting is edited with a date field and refuses text that is not a date" do
+    name = Setting::TAS_DEFAULT_SAP_DATE
+
+    get edit_admin_setting_path(name)
+    assert_select "input[type=date][name=?]", "setting[value]"
+
+    assert_no_changes -> { Setting.find_by(name:)&.value } do
+      patch admin_setting_path(name), params: { setting: { value: "Aug 20" } }
+    end
+
+    assert_response :unprocessable_entity
+    assert_includes response.body, "The value must be a date, such as 2027-08-20."
+  end
+
+  test "a date setting stored with a time part shows its date, and saving it as shown keeps the date" do
+    name = Setting::TAS_DEFAULT_SAP_DATE
+    Setting.where(name:).delete_all
+    Setting.new(name:, value: "2026-08-30 00:00:00").save!(validate: false) # as an older row was stored
+
+    get edit_admin_setting_path(name)
+    assert_select "input[type=date][name=?][value=?]", "setting[value]", "2026-08-30"
+
+    value = css_select("input[name='setting[value]']").first["value"]
+    patch admin_setting_path(name), params: { setting: { value: } }
+
+    assert_redirected_to admin_settings_path(setting: name)
+    assert_equal "2026-08-30", Setting.find_by!(name:).value
   end
 end

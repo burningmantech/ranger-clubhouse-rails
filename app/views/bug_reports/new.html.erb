@@ -20,8 +20,11 @@
   <%= modal_dialog id: "bug-report-dialog", title: "Feature Request" do %>
     <p class="mb-2">
       <strong>This dialog is for bugs only.</strong> To ask for a new feature, contact the cadre
-      that manages that part of the Clubhouse. The
-      <%= link_to "Cadre Directory", me_directory_path, data: { turbo_frame: "_top" } %> lists them.
+      that manages that part of the Clubhouse.
+      <%# Only for a reader the directory admits (its own status gate). %>
+      <% if Me::DirectoryController.authorized_statuses.include?(Current.person&.status) %>
+        The <%= link_to "Cadre Directory", me_directory_path, data: { turbo_frame: "_top" } %> lists them.
+      <% end %>
     </p>
     <p>
       Not sure who that is? Email the Tech Cadre at

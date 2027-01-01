@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_30_000002) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_01_000002) do
   create_table "access_document", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.bigint "person_id", null: false
     t.column "type", "enum('gift_ticket','lsd_ticket','special_price_ticket','staff_credential','vehicle_pass_sp','vehicle_pass_gift','vehicle_pass_lsd','sap','sap_so')", null: false
@@ -57,7 +57,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_000002) do
     t.string "ip", limit: 191
     t.string "user_agent", limit: 191
     t.index ["created_at", "id"], name: "created_at_id_idx"
-    t.index ["event"], name: "action_logs_event"
+    t.index ["event", "created_at"], name: "index_action_logs_on_event_and_created_at"
     t.index ["person_id", "created_at"], name: "action_logs_person_id_created_at_index"
     t.index ["person_id", "event", "created_at"], name: "action_logs_person_id_event_created_at_index"
     t.index ["target_person_id", "created_at"], name: "action_logs_target_person_id_created_at_index"
@@ -208,6 +208,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_000002) do
     t.timestamp "created_at", default: -> { "current_timestamp()" }, null: false
     t.string "message_id", comment: "the id SES gave this email (mail_log.message_id holds the same), or the SID Twilio gave this text"
     t.index ["broadcast_id"], name: "broadcast_id"
+    t.index ["created_at"], name: "index_broadcast_message_on_created_at"
     t.index ["person_id"], name: "person_id"
   end
 
@@ -386,6 +387,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_000002) do
     t.boolean "did_complain", default: false, null: false
     t.integer "prospective_application_id"
     t.timestamp "delivered_at", comment: "when SES reported the message reached the recipient's mail server"
+    t.index ["created_at", "id"], name: "index_mail_log_on_created_at_and_id"
     t.index ["message_id"], name: "mail_log_message_id_index"
     t.index ["person_id", "created_at"], name: "mail_log_person_id_created_at_index"
     t.index ["prospective_application_id"], name: "mail_log_prospective_application_id_index"
@@ -445,6 +447,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_000002) do
 
   create_table "oauth_code", id: { type: :bigint, unsigned: true }, charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|
     t.string "code_digest", null: false
+    t.string "redirect_uri_digest", limit: 64, default: "", null: false
     t.string "scope", null: false
     t.bigint "oauth_client_id", null: false, unsigned: true
     t.bigint "person_id", null: false
@@ -544,10 +547,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_000002) do
     t.decimal "longitude", precision: 10, scale: 7
     t.string "geocoding_status", limit: 16, default: "none", null: false
     t.boolean "prevent_voucher_sharing", default: false, null: false
+    t.index ["bpguid"], name: "index_person_on_bpguid"
     t.index ["callsign"], name: "callsign", unique: true
     t.index ["callsign_normalized"], name: "person_callsign_normalized_index"
     t.index ["callsign_soundex"], name: "person_callsign_soundex_index"
     t.index ["email"], name: "email", unique: true
+    t.index ["geocoding_status"], name: "index_person_on_geocoding_status"
     t.index ["lms_id"], name: "person_lms_id_index"
     t.index ["long_sleeve_swag_id"], name: "fk_rails_0b2fe07ac6"
     t.index ["person_photo_id"], name: "fk_rails_d7812cb3e5"
@@ -598,6 +603,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_000002) do
     t.boolean "check_out_forced", default: false, null: false
     t.index ["asset_id"], name: "asset_id"
     t.index ["attachment_id"], name: "fk_rails_120a87780c"
+    t.index ["checked_out"], name: "index_person_asset_on_checked_out"
     t.index ["person_id", "checked_out"], name: "person_asset_person_id_checked_out_index"
   end
 
@@ -889,6 +895,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_000002) do
     t.text "reject_reasons", size: :long, default: "{}", collation: "utf8mb4_bin"
     t.text "cropping", size: :long, default: "{}", null: false, collation: "utf8mb4_bin"
     t.index ["person_id"], name: "person_photo_person_id_index"
+    t.index ["status", "created_at"], name: "index_person_photo_on_status_and_created_at"
     t.check_constraint "json_valid(`cropping`)", name: "cropping"
     t.check_constraint "json_valid(`reject_reasons`)", name: "reject_reasons"
   end
@@ -961,6 +968,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_000002) do
     t.string "old_status", limit: 191, null: false
     t.string "reason", limit: 191
     t.datetime "created_at", precision: nil, default: -> { "current_timestamp()" }, null: false
+    t.index ["created_at"], name: "index_person_status_on_created_at"
     t.index ["new_status", "created_at"], name: "index_person_status_on_new_status_and_created_at"
     t.index ["person_id"], name: "person_status_person_id_index"
     t.index ["person_source_id"], name: "person_status_person_source_id_index"
@@ -1269,6 +1277,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_000002) do
     t.text "base_position_ids", size: :long, null: false, collation: "utf8mb4_bin"
     t.integer "sort_index", null: false
     t.index ["slug"], name: "index_shift_coverage_group_on_slug", unique: true
+    t.index ["title"], name: "index_shift_coverage_group_on_title", unique: true
     t.check_constraint "json_valid(`base_position_ids`)", name: "base_position_ids"
   end
 
@@ -1602,6 +1611,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_000002) do
     t.bigint "next_timesheet_id", unsigned: true
     t.index ["desired_position_id"], name: "fk_rails_17bf59465e"
     t.index ["next_timesheet_id"], name: "index_timesheet_on_next_timesheet_id", unique: true
+    t.index ["off_duty", "on_duty"], name: "index_timesheet_on_off_duty_and_on_duty"
     t.index ["on_duty", "was_signin_forced"], name: "timesheet_on_duty_was_signin_forced_index"
     t.index ["person_id", "on_duty"], name: "timesheet_person_id_on_duty_index"
     t.index ["person_id", "position_id"], name: "timesheet_person_id_position_id_index"
@@ -1620,7 +1630,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_30_000002) do
     t.datetime "created_at", precision: nil, null: false
     t.integer "year", default: 0, null: false
     t.text "data", size: :long
+    t.index ["created_at"], name: "index_timesheet_log_on_created_at"
     t.index ["person_id", "action"], name: "person_id"
+    t.index ["timesheet_id"], name: "index_timesheet_log_on_timesheet_id"
   end
 
   create_table "timesheet_missing", charset: "utf8mb4", collation: "utf8mb4_unicode_ci", force: :cascade do |t|

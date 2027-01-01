@@ -46,7 +46,7 @@
 
   <%# Only the copy button lives here now, and it has nothing to copy from an
       empty list -- the wrapper's my-4 would otherwise be a blank band. %>
-  <% if @people.any? %>
+  <% if @people.any? && @show_email %>
     <div class="my-4">
       <%= button_row do %>
         <%# The copy list follows the active filter, so either blocker group --
@@ -97,7 +97,7 @@
         <%= t.header do %>
           <%= t.heading "Callsign" %>
           <%= t.heading "Blocker" %>
-          <%= t.heading "Email" %>
+          <%= t.heading "Email" if @show_email %>
           <%= t.heading "Training Session" %>
           <%= t.heading "Shift Sign-Ups" %>
         <% end %>
@@ -106,10 +106,12 @@
             <%= t.row do %>
               <%= t.row_header do %>
                 <%= person_display_link row.person, row.person.id %>
-                <span class="block text-sm text-stone-muted"><%= row.person.desired_full_name %></span>
+                <% if @show_pii %>
+                  <span class="block text-sm text-stone-muted"><%= row.person.desired_full_name %></span>
+                <% end %>
               <% end %>
               <%= t.cell do %><%= untrained_people_blocker_badge row.blocker %><% end %>
-              <%= t.cell email_link_or_dash(row.email) %>
+              <%= t.cell email_link_or_dash(row.email) if @show_email %>
               <%= t.cell do %>
                 <% if row.training_slot %>
                   <div class="flex flex-col gap-y-1">

@@ -42,7 +42,7 @@ class Sso::ApiController < ActionController::API
     return unless client
     return oauth_error("invalid_grant") unless client.accepts_redirect_uri?(params[:redirect_uri])
 
-    code = OauthCode.redeem(client, params[:code].to_s)
+    code = OauthCode.redeem(client, params[:code].to_s, params[:redirect_uri])
     return oauth_error("invalid_grant") unless code
 
     person = code.person
@@ -57,7 +57,8 @@ class Sso::ApiController < ActionController::API
   # Who a token stands for.
   def userinfo
     person = Person.find_by_token_for(:sso_access, bearer_token) if bearer_token.present?
-    unless person
+    # A locked account's token is refused at once, not when it expires.
+    unless person && !person.locked?
       response.headers["WWW-Authenticate"] = 'Bearer error="invalid_token"'
       return oauth_error("invalid_token", :unauthorized)
     end

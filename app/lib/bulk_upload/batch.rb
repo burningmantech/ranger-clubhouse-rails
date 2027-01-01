@@ -33,6 +33,12 @@ class BulkUpload::Batch
   # rows read alike.
   DEFAULT_REASON = "bulk upload"
 
+  # The longest reason every page can keep: Bulk Change Status writes it to
+  # person_status.reason, the narrowest column any handler fills. A number, not
+  # a read of the column: this file loads at boot, before anything should need
+  # the database (the bulk status test holds the two together).
+  REASON_LIMIT = 191
+
   Outcome = Struct.new(:changed, :failed, keyword_init: true) do
     def failed? = failed.any?
   end
@@ -88,10 +94,10 @@ class BulkUpload::Batch
 
   # One query for the whole list, plus whatever the handler preloads.
   #
-  # Grouped rather than Person.find_all_by_callsigns, which indexes by
-  # callsign_normalized -- a column with no unique index -- and so silently
-  # keeps only the last of two people whose callsigns normalize alike. Here both
-  # come back and the line is refused instead of landing on a guess.
+  # Grouped, not indexed, by callsign_normalized -- a column with no unique
+  # index: an index would silently keep only the last of two people whose
+  # callsigns normalize alike. Here both come back and the line is refused
+  # instead of landing on a guess.
   def build_entries
     parsed = parse
     matches = Person.select(*PERSON_COLUMNS)

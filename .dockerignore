@@ -10,6 +10,12 @@
 # Ignore all environment files.
 /.env*
 
+# Ignore the credential scripts, the Clubhouse 2 copies and the database dumps at the root (.gitignore lists them too).
+/env*.sh
+/port/
+/*.sql
+/*.sql.gz
+
 # Ignore all default key files.
 /config/master.key
 /config/credentials/*.key

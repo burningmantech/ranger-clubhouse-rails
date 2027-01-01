@@ -222,131 +222,6 @@ class AppFormBuilder < ActionView::Helpers::FormBuilder
   end
 
   # =============================================================================
-  # AUTOCOMPLETE FIELD
-  # =============================================================================
-
-  # Renders an autocomplete search field with JSON-powered results dropdown.
-  #
-  # @param attribute [Symbol] The form attribute (used for label, hidden field)
-  # @param options [Hash] Field options
-  # @option options [String] :url The autocomplete endpoint URL (required)
-  # @option options [String] :mode Search mode sent as query param
-  # @option options [Integer] :limit Max results (default 5)
-  # @option options [Integer] :min_length Min chars before search (default 2)
-  # @option options [Hash] :meta_mapping Maps item.meta keys to hidden field IDs
-  # @option options [Boolean] :submit_on_select Submit form on selection
-  # @option options [String] :recents_key LocalStorage key for recents
-  # @option options [String] :display_attribute Attribute for display value (default: attribute)
-  #
-  # @example Basic usage
-  #   f.autocomplete_field :person_id, url: autocomplete_search_path,
-  #     mode: "person_manage", label: "Search Person"
-  #
-  # @example With metadata writeback
-  #   f.autocomplete_field :person_id, url: autocomplete_search_path,
-  #     meta_mapping: { "id" => "person_id", "status" => "person_status" }
-  #
-  def autocomplete_field(attribute, options = {})
-    ac_url = options.delete(:url)
-    ac_mode = options.delete(:mode)
-    ac_limit = options.delete(:limit) || 5
-    ac_min_length = options.delete(:min_length) || 2
-    ac_meta_mapping = options.delete(:meta_mapping)
-    ac_submit_on_select = options.delete(:submit_on_select) || false
-    ac_recents_key = options.delete(:recents_key)
-    ac_display_attribute = options.delete(:display_attribute)
-
-    build_field(attribute, options) do |opts|
-      # The label targets this id -- assign it to the visible input so label
-      # click/focus and screen reader association work correctly.
-      input_id = field_input_id(attribute, opts)
-      hidden_id = "#{input_id}_value"
-      wrapper_id = "#{input_id}-ac"
-      results_id = "#{wrapper_id}-results"
-
-      data_attrs = {
-        controller: "autocomplete",
-        autocomplete_url_value: ac_url,
-        autocomplete_response_type_value: "json",
-        autocomplete_min_length_value: ac_min_length,
-        autocomplete_limit_value: ac_limit
-      }
-
-      data_attrs[:autocomplete_mode_value] = ac_mode if ac_mode.present?
-      data_attrs[:autocomplete_meta_mapping_value] = ac_meta_mapping.to_json if ac_meta_mapping.present?
-      data_attrs[:autocomplete_submit_on_select_value] = "true" if ac_submit_on_select
-      data_attrs[:autocomplete_recents_key_value] = ac_recents_key if ac_recents_key.present?
-
-      # Build the composite widget
-      @template.tag.div(
-        id: wrapper_id,
-        data: data_attrs,
-        role: "combobox",
-        aria: { expanded: "false", haspopup: "listbox", owns: results_id },
-        class: "relative"
-      ) do
-        # Display input
-        display_value = if ac_display_attribute && object.respond_to?(ac_display_attribute)
-                          object.send(ac_display_attribute)
-                        else
-                          ""
-                        end
-
-        # Propagate required, disabled, aria-describedby and aria-invalid from build_field opts
-        input_aria = { autocomplete: "list", controls: results_id }
-        input_aria[:describedby] = opts.dig(:aria, :describedby) if opts.dig(:aria, :describedby)
-        input_aria[:invalid] = true if opts.dig(:aria, :invalid)
-        input_aria[:required] = "true" if opts[:required]
-
-        input_tag = @template.tag.input(
-          type: "text",
-          id: input_id,
-          name: nil,
-          value: display_value,
-          placeholder: opts.delete(:placeholder) || "Search…",
-          autocomplete: "off",
-          spellcheck: "false",
-          # Callsigns are not words: iOS would offer to correct "Cust" to "Crust".
-          autocorrect: "off",
-          autocapitalize: "off",
-          required: opts[:required],
-          disabled: opts[:disabled],
-          class: opts[:class],
-          data: { autocomplete_target: "input" },
-          aria: input_aria
-        )
-
-        # Hidden field for actual value (not the label target)
-        hidden_value = object.respond_to?(attribute) ? object.send(attribute) : ""
-        hidden_tag = @template.hidden_field(
-          object_name, attribute,
-          id: hidden_id,
-          value: hidden_value,
-          data: { autocomplete_target: "hidden" }
-        )
-
-        # Loading indicator
-        loading_tag = @template.tag.div(
-          data: { autocomplete_target: "loading" },
-          hidden: true,
-          class: "ac-loading"
-        ) { "Searching…" }
-
-        # Results container
-        results_tag = @template.tag.div(
-          id: results_id,
-          data: { autocomplete_target: "results" },
-          role: "listbox",
-          class: "ac-results",
-          hidden: true
-        )
-
-        safe_join([input_tag, hidden_tag, loading_tag, results_tag])
-      end
-    end
-  end
-
-  # =============================================================================
   # CALLSIGN CHIPS FIELD
   # =============================================================================
 
@@ -539,7 +414,7 @@ class AppFormBuilder < ActionView::Helpers::FormBuilder
     # Add icon to legend if provided
     if icon
       icon_html = @template.fa_icon(icon, icon_type, end: 2)
-      final_legend = "#{icon_html}#{final_legend}".html_safe
+      final_legend = @template.safe_join([icon_html, final_legend])
     end
 
     @template.tag.fieldset(**options, class: fieldset_class) do

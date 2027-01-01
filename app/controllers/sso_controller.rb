@@ -32,7 +32,7 @@ class SsoController < ApplicationController
       return
     end
 
-    code = OauthCode.issue(client, current_user, params[:scope])
+    code = OauthCode.issue(client, current_user, params[:scope], params[:redirect_uri])
     @client = client
     @callback_url = callback_url_for(client, code, params[:redirect_uri])
     render :hand_back

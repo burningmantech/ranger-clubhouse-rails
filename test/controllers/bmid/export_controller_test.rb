@@ -72,7 +72,24 @@ class Bmid::ExportControllerTest < ActionDispatch::IntegrationTest
     get bmid_export_path
 
     assert_response :success
-    assert_includes selection_callsigns, @badger.callsign
+    # Listed, with the callsign as plain text: Edit BMIDs cannot open /person/:id.
+    assert_select "#bmid-export-row-#{@badger.id} th", text: /#{@badger.callsign}/
+    assert_empty selection_callsigns
+  end
+
+  test "the legal name on a badge row needs View PII" do
+    badge(@admin, title1: "Shift Lead")
+    legal_name = /#{Regexp.escape("#{@admin.first_name} #{@admin.last_name}")}/
+
+    get bmid_export_path
+    assert_select "#bmid-export-row-#{@admin.id} th", text: legal_name
+
+    sign_in_as(@badger)
+    get bmid_export_path
+
+    assert_response :success
+    assert_select "#bmid-export-row-#{@admin.id} th", text: /#{@admin.callsign}/
+    assert_select "#bmid-export-row-#{@admin.id} th", text: legal_name, count: 0
   end
 
   test "the review is refused without the admin or edit BMIDs role" do
@@ -264,6 +281,28 @@ class Bmid::ExportControllerTest < ActionDispatch::IntegrationTest
     assert_match "Batch #1", response.body
     assert_select "#previous-exports a", text: /#{Regexp.escape(export.filename)}/
     assert_select "#previous-exports a[href=?]", bmid_export_unsubmit_path(export)
+    assert_select "#previous-exports a[href=?]", bmid_export_download_path(export, format: :csv)
+    assert_select "#previous-exports a[href*=?]", "active_storage", false
+  end
+
+  # SEC-INFRA-06: the CSV is served by the page, behind its roles, not by a
+  # permanent blob link.
+  test "a batch's CSV downloads through the page and is refused without the role" do
+    badge(@admin, title1: "Shift Lead")
+    export = EventreeBmidExport.export!([@admin.id], year: YEAR,
+                                        batch_info: "", exporter: @admin)[:export]
+
+    get bmid_export_download_path(export, format: :csv)
+
+    assert_response :success
+    assert_equal "text/csv", response.media_type
+    assert_match "attachment", response.headers["Content-Disposition"]
+    assert_equal export.csv_file.download, response.body
+
+    sign_in_as(@outsider)
+    get bmid_export_download_path(export, format: :csv)
+
+    assert_redirected_to me_root_path
   end
 
   test "a previous year's batch lists without an un-submit button" do

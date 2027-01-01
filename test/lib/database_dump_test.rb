@@ -102,9 +102,22 @@ class DatabaseDumpTest < ActiveSupport::TestCase
   end
 
   test "the clone source is held to the same certificate as this server's own database" do
-    with_env("RANGER_DB_SSL_CA" => nil) { assert_not DatabaseDump.clone_source_config.key?(:sslca) }
-    with_env("RANGER_DB_SSL_CA" => "/ca.pem") do
-      assert_equal({ ssl: true, sslca: "/ca.pem" }, DatabaseDump.clone_source_config.slice(:ssl, :sslca))
+    rds = "source.abc123.us-west-2.rds.amazonaws.com"
+
+    with_env("RANGER_DB_SSL_CA" => nil, "RANGER_DB_CLONE_FROM_HOST_NAME" => "db") do
+      assert_not DatabaseDump.clone_source_config.key?(:sslca)
+    end
+    # An RDS source is checked against the tracked bundle, as config/database.yml checks an RDS host.
+    [rds, rds.upcase].each do |host|
+      with_env("RANGER_DB_SSL_CA" => nil, "RANGER_DB_CLONE_FROM_HOST_NAME" => host) do
+        assert_equal({ ssl: true, sslca: DatabaseDump::RDS_BUNDLE }, DatabaseDump.clone_source_config.slice(:ssl, :sslca), host)
+        assert File.exist?(DatabaseDump::RDS_BUNDLE)
+      end
+    end
+    ["db", rds].each do |host|
+      with_env("RANGER_DB_SSL_CA" => "/ca.pem", "RANGER_DB_CLONE_FROM_HOST_NAME" => host) do
+        assert_equal({ ssl: true, sslca: "/ca.pem" }, DatabaseDump.clone_source_config.slice(:ssl, :sslca))
+      end
     end
   end
 end

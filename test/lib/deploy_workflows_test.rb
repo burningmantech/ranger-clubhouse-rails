@@ -90,13 +90,69 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
     assert_equal definition.except("containerDefinitions"), result.except("containerDefinitions")
   end
 
+  # Only the build reads the clone source. The web container keeps the source's name, which its
+  # daily reload reads to refuse to wipe that database.
+  test "the clone source's login goes to the migrate container alone, and stays there on a later roll" do
+    login = %w[RANGER_DB_CLONE_FROM_HOST_NAME RANGER_DB_CLONE_FROM_USER_NAME].map { { "name" => _1, "value" => "x" } }
+    name = { "name" => "RANGER_DB_CLONE_FROM_DATABASE_NAME", "value" => "rangers" }
+    password = { "name" => "RANGER_DB_CLONE_FROM_PASSWORD", "valueFrom" => "arn:aws:ssm:us-west-2:123456789012:parameter/p" }
+    definition = task_definition.merge("family" => "app-training-fg")
+    web = definition["containerDefinitions"].first
+    web["environment"] += [login.first, name, login.last]
+    web["secrets"] = [password]
+    result = run_step(definition)
+    web, migrate = containers(result).values_at("web", "migrate")
+
+    assert_equal [{ "name" => "RAILS_ENV", "value" => "production" }, name], web["environment"]
+    assert_empty web["secrets"]
+    assert_equal web["environment"] + login, migrate["environment"]
+    assert_equal [password], migrate["secrets"]
+    # The next render is of the revision this one registered: its web container has no login.
+    assert_equal result, run_step(result)
+    # A web container that names a login again, in a revision made by hand, is the one used.
+    result["containerDefinitions"].first["environment"] << { "name" => "RANGER_DB_CLONE_FROM_USER_NAME", "value" => "y" }
+    assert_equal "y", containers(run_step(result))["migrate"]["environment"].find { _1["name"].end_with?("USER_NAME") }["value"]
+  end
+
   test "the task definition's family picks the migrate container's command" do
     commands = { "app-staging-fg" => "deploy:migrate", "app-production-fg" => "deploy:migrate", "app-training-fg" => "deploy:training_db" }
 
     commands.each do |family, task|
-      migrate = containers(run_step(task_definition.merge("family" => family)))["migrate"]
+      migrate = containers(run_step(task_definition(family)))["migrate"]
 
       assert_equal ["bin/rails", task], migrate["command"], family
+    end
+  end
+
+  # A training revision registered by hand with the web container alone has no login to move, and
+  # the build would fail on every run after training was stopped.
+  test "stops a training deploy whose migrate container lacks the clone source's login" do
+    definition = task_definition("app-training-fg")
+    web = definition["containerDefinitions"].first
+    web["environment"].reject! { _1["name"].end_with?("HOST_NAME") }
+    web["environment"].find { _1["name"].end_with?("USER_NAME") }["value"] = ""
+    web["secrets"] = []
+    bare = step_failure(definition)
+    web_only = step_failure(task_definition.merge("family" => "app-training-fg"))
+
+    assert_includes bare, "does not set RANGER_DB_CLONE_FROM_HOST_NAME, RANGER_DB_CLONE_FROM_USER_NAME, RANGER_DB_CLONE_FROM_PASSWORD,"
+    assert_includes web_only, "does not set RANGER_DB_CLONE_FROM_HOST_NAME, RANGER_DB_CLONE_FROM_DATABASE_NAME, " \
+                              "RANGER_DB_CLONE_FROM_USER_NAME, RANGER_DB_CLONE_FROM_PASSWORD,"
+    assert_not_includes bare, "rangers"
+  end
+
+  # The step cannot see inside an environment file, so it cannot say where a login in one ends up.
+  test "stops a training deploy whose web container reads environmentFiles, and only training's" do
+    files = [{ "value" => "arn:aws:s3:::bucket/web.env", "type" => "s3" }]
+    training = task_definition("app-training-fg")
+    training["containerDefinitions"].first["environmentFiles"] = files
+
+    assert_includes step_failure(training), "The training web container reads environmentFiles"
+    %w[app-staging-fg app-production-fg].each do |family|
+      definition = task_definition(family)
+      definition["containerDefinitions"].first["environmentFiles"] = files
+
+      assert_equal files, containers(run_step(definition))["web"]["environmentFiles"], family
     end
   end
 
@@ -322,9 +378,10 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
 
   private
 
-  def task_definition
-    {
-      "family" => "app-staging-fg",
+  # A training family's web container carries the clone source's name and login, as the build needs.
+  def task_definition(family = "app-staging-fg")
+    definition = {
+      "family" => family,
       "cpu" => "256",
       "memory" => "2048",
       "containerDefinitions" => [
@@ -339,6 +396,12 @@ class DeployWorkflowsTest < ActiveSupport::TestCase
         }
       ]
     }
+    return definition unless family.end_with?("-training-fg")
+
+    web = definition["containerDefinitions"].first
+    web["environment"] += %w[HOST_NAME DATABASE_NAME USER_NAME].map { { "name" => "RANGER_DB_CLONE_FROM_#{_1}", "value" => "rangers" } }
+    web["secrets"] = [{ "name" => "RANGER_DB_CLONE_FROM_PASSWORD", "valueFrom" => "arn:aws:ssm:us-west-2:123456789012:parameter/p" }]
+    definition
   end
 
   def containers(definition)

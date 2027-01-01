@@ -104,7 +104,7 @@
                                            id: "acceptance-check-#{person.id}",
                                            aria_label: "Print an acceptance form for #{person.callsign}" %>
                 <% end %>
-                <%= t.row_header callsign_link(person) %>
+                <%= t.row_header person_display_link(person, person.id) %>
                 <%= t.cell person.desired_full_name if mentoring_personal_details? %>
                 <%= t.cell do %>
                   <% if entry.trainings.empty? %>

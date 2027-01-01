@@ -13,8 +13,9 @@ class IconHelperTest < ActionView::TestCase
     /\b(?:icon|empty_icon):\s*#{ICON_LITERAL}/,
     /\{\s*name:\s*#{ICON_LITERAL},\s*style:/
   ].freeze
-  # An fa- class in a class string, in Ruby, ERB or JS.
-  ICON_CLASS = /(?<![\w-])fa-([a-z0-9-]+)/
+  # An fa- class in a class string, in Ruby, ERB or JS. A font file's name
+  # (fa-solid-900.woff2, the layout's preload) is not one.
+  ICON_CLASS = /(?<![\w-])fa-([a-z0-9-]++)(?!\.woff2)/
   ICON_SCAN_GLOBS = %w[app/**/*.{rb,erb,js,yml} config/**/*.{rb,erb,js,yml}].freeze
   ICON_SCAN_EXCLUDED = %w[app/javascript/vendor/ app/assets/builds/].freeze
   # A regular icon written by hand, as fa_icon would write it: fa-regular fa-sun.

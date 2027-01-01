@@ -257,6 +257,17 @@ class Admin::SmsManagementControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, fake.asked.count(:lookup), "a refused callsign asks Twilio nothing"
   end
 
+  # turbo_stream.update takes a plain String as markup, so the sentence is escaped first.
+  test "what was typed is read out escaped, never as markup" do
+    configure_twilio
+    sign_in_as(@tech_ninja)
+    with_fake_twilio(FakeTwilioClient.new) { look_up("<img src=x onerror=alert(1)>") }
+
+    assert_match %r{<template>No Ranger has the callsign &lt;img src=x onerror=alert\(1\)&gt;\.</template>},
+                 response.body
+    assert_no_match(/<img src=x/, response.body)
+  end
+
   test "a lookup Twilio refuses is explained, with its ids masked" do
     configure_twilio
     body = { code: 20404, message: "The requested resource MG0123456789abcdef0123456789abcdef was not found" }.to_json

@@ -179,7 +179,7 @@ class Milestones
     ticketing_period = Setting.get_value(Setting::TICKETING_PERIOD)
     milestones.ticketing_period = ticketing_period
     if ticketing_period == "open" || ticketing_period == "closed"
-      milestones.ticketing_package = TicketAndProvisionsPackage.new(person_id)
+      milestones.ticketing_package = TicketAndProvisionsPackage.new(person_id, person_event: event)
     end
 
     # Timesheets!

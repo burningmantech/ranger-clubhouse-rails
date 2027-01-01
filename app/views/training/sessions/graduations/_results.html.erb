@@ -15,6 +15,7 @@
               <span class="ms-1">Granted: <%= graduation.position_titles.to_sentence %></span>
             <% else %>
               <%= ui_badge result.status.humanize, :warning %>
+              <% if result.message %><span class="ms-1"><%= result.message %></span><% end %>
             <% end %>
           <% end %>
         <% end %>

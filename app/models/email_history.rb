@@ -18,7 +18,7 @@ class EmailHistory < ApplicationRecord
     scope = scope.where(source_person_id: q[:source_person_id]) if q[:source_person_id]
     scope = scope.includes(:source_person) if q[:include_source_person]
     scope = scope.where(email: q[:email]) if q[:email]
-    scope.order(:created_at)
+    scope.order(:created_at, :id)
   end
 
   # Create a new history record

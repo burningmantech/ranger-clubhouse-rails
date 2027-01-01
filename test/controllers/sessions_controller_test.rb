@@ -7,6 +7,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
   include SsoTestHelper
   include PasskeyTestHelper
   include EmailSuppressionTestHelper
+  include CacheTestHelper
 
   setup do
     @person = person(:active_ranger)
@@ -97,11 +98,13 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: /check your email/i
   end
 
-  test "reset_password with non-existent email still renders neutral confirmation" do
+  test "reset_password with a well-formed unknown email renders the same neutral confirmation" do
     post reset_password_path, params: {
-      password_reset_form: { email: "no one@example.com" }
+      password_reset_form: { email: "no-one-here@example.com" }
     }
-    assert_response :unprocessable_entity
+    assert_response :accepted
+    assert_select "h1", text: /check your email/i
+    assert_no_match(/not found/i, response.body)
   end
 
   test "reset_password sends email for existing user" do
@@ -134,23 +137,97 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: /check your email/i
   end
 
-  test "reset_password renders confirmation even when mailer raises" do
-    # Make deliver_now raise by temporarily replacing the mailer method
-    raising_message = Object.new
-    raising_message.define_singleton_method(:deliver_now) { raise StandardError, "SMTP down" }
+  # SEC-AUTHN-11: nothing the browser held before carries into a sign-in, or
+  # out of a sign-out, but where the sign-in was headed.
+  test "signing in and out start the Rack session afresh, keeping only where to go" do
+    get me_root_path
+    before = session.id
 
-    original_method = PasswordResetMailer.method(:notify)
-    PasswordResetMailer.define_singleton_method(:notify) { |**_args| raising_message }
+    post root_path, params: { login_form: { email: @person.email, password: "password" } }
+    assert_redirected_to "http://www.example.com/me"
+    assert_not_equal before, session.id
 
-    with_exceptions_rendered do
-      post reset_password_path, params: {
-        password_reset_form: { email: @person.email }
-      }
+    signed_in = session.id
+    delete logout_path
+    assert_not_equal signed_in, session.id
+  end
 
-      assert_response :internal_server_error
+  # A form left open in another tab holds the old session's token: it is still
+  # refused, but the reader is sent back with a sentence, not a bare 422 page.
+  test "a form posted with a token from before sign-in is refused with a way back" do
+    ActionController::Base.allow_forgery_protection = true
+    get root_path
+    stale_token = css_select("meta[name='csrf-token']").first["content"]
+    post root_path, params: { login_form: { email: @person.email, password: "password" },
+                              authenticity_token: stale_token }
+    assert_redirected_to "http://www.example.com/me"
+
+    # Signing out from a page loaded before the sign-in: not performed.
+    assert_no_difference -> { @person.sessions.count } do
+      delete logout_path, params: { authenticity_token: stale_token },
+                          headers: { "Referer" => "http://www.example.com/me" }
     end
+    assert_response :see_other
+    assert_redirected_to "http://www.example.com/me"
+    assert_equal "This page had expired, so nothing was changed. Try again.", flash[:error]
   ensure
-    PasswordResetMailer.define_singleton_method(:notify, original_method)
+    ActionController::Base.allow_forgery_protection = false
+  end
+
+  # Queued, not sent inside the request, so a known address answers as fast as
+  # an unknown one. The job carries the person only: the link is made when the
+  # mail is, so the job table never holds one.
+  test "reset_password queues the reset mail with no link in the job" do
+    assert_enqueued_with(job: ActionMailer::MailDeliveryJob,
+                          args: ["PasswordResetMailer", "notify", "deliver_now", { args: [{ person: @person }] }]) do
+      post reset_password_path, params: { password_reset_form: { email: @person.email } }
+    end
+    assert_response :accepted
+  end
+
+  # A stranger's tries at an address from one IP stop that IP only: the owner
+  # still signs in from their own.
+  test "sign-in tries at an address are limited per IP" do
+    with_cache_store do
+      10.times { post root_path, params: { login_form: { email: @person.email, password: "wrong" } } }
+      post root_path, params: { login_form: { email: @person.email, password: "wrong" } }
+      assert_equal "Try again later.", flash[:alert]
+
+      post root_path, params: { login_form: { email: @person.email, password: "password" } },
+                      headers: { "REMOTE_ADDR" => "10.0.0.2" }
+      assert_redirected_to me_root_path
+    end
+  end
+
+  # Fifty tries at an address across every IP refuse the next, from any IP.
+  test "sign-in tries at an address are limited across IPs" do
+    with_cache_store do
+      5.times do |i|
+        10.times do
+          post root_path, params: { login_form: { email: @person.email, password: "wrong" } },
+                          headers: { "REMOTE_ADDR" => "10.0.1.#{i}" }
+        end
+      end
+      post root_path, params: { login_form: { email: @person.email, password: "password" } },
+                      headers: { "REMOTE_ADDR" => "10.0.2.1" }
+      assert_redirected_to root_path
+      assert_equal "Try again later.", flash[:alert]
+    end
+  end
+
+  # Counted per address as well as per IP, whether or not the address has an
+  # account.
+  test "sign-in and reset are limited per address" do
+    with_cache_store do
+      10.times { post root_path, params: { login_form: { email: @person.email, password: "wrong" } } }
+      post root_path, params: { login_form: { email: " #{@person.email.upcase}", password: "wrong" } }
+      assert_redirected_to root_path
+      assert_equal "Try again later.", flash[:alert]
+
+      3.times { post reset_password_path, params: { password_reset_form: { email: "nobody@example.com" } } }
+      post reset_password_path, params: { password_reset_form: { email: "nobody@example.com" } }
+      assert_redirected_to forgot_path
+    end
   end
 
   # --- GET /reset-token ---
@@ -225,6 +302,18 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     }
     assert_redirected_to forgot_path
     assert_match(/invalid or has expired/i, flash[:error])
+  end
+
+  # SEC-AUTHN-16: a passkey someone else added still signs in after a reset.
+  test "a reset through a link points out the passkeys still on the account" do
+    add_passkey_row(@person, nickname: "Someone's Key")
+    token = @person.generate_token_for(:password_reset)
+
+    post update_password_path, params: {
+      password_update_form: { token:, password: "mynewpassword", password_confirmation: "mynewpassword" }
+    }
+    assert_equal "Your password has been reset. Your account also has 1 passkey. A passkey signs in without a " \
+                 "password: delete any you do not recognize under Account › Passkeys.", flash[:notice]
   end
 
   test "update_password with invalid token redirects to forgot" do

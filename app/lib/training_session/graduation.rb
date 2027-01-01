@@ -18,6 +18,8 @@ class TrainingSession::Graduation
   AUDITOR = "auditor"
   GRADUATED = "graduated"
   FULLY_GRADUATED = "fully-graduated"
+  # A grant that raised: nothing was granted to that person.
+  FAILED = "failed"
 
   GRANT_REASON = "granted via graduate trainee"
 
@@ -45,7 +47,10 @@ class TrainingSession::Graduation
     def override? = eligibility == REQUIREMENTS_INCOMPLETE
   end
 
-  Result = Data.define(:person_id, :callsign, :status)
+  # message: why a FAILED grant failed, in words the dialog can show.
+  Result = Data.define(:person_id, :callsign, :status, :message) do
+    def initialize(person_id:, callsign:, status:, message: nil) = super
+  end
 
   attr_reader :session
 
@@ -101,8 +106,7 @@ class TrainingSession::Graduation
       if candidate.nil?
         Result.new(person_id: id, callsign: nil, status: "not-found")
       elsif candidate.selectable?
-        PersonPosition.add_ids_to_person(id, position_ids, GRANT_REASON)
-        Result.new(person_id: id, callsign: candidate.person.callsign, status: "success")
+        grant(candidate, position_ids)
       else
         Result.new(person_id: id, callsign: candidate.person.callsign, status: candidate.eligibility)
       end
@@ -110,6 +114,22 @@ class TrainingSession::Graduation
   end
 
   private
+
+  # add_ids_to_person is all-or-nothing per person; a failure reports that
+  # person as failed and the rest of the list is still graduated. Its own
+  # refusals are written for the operator; anything else is logged and kept
+  # out of the dialog.
+  def grant(candidate, position_ids)
+    person = candidate.person
+    PersonPosition.add_ids_to_person(person.id, position_ids, GRANT_REASON)
+    Result.new(person_id: person.id, callsign: person.callsign, status: "success")
+  rescue AuthorizationError => e
+    Result.new(person_id: person.id, callsign: person.callsign, status: FAILED, message: e.message)
+  rescue StandardError => e
+    ErrorLog.record_exception(e, "art-graduation-failed", extra: { person_id: person.id })
+    Result.new(person_id: person.id, callsign: person.callsign, status: FAILED,
+               message: "The positions could not be granted. The error has been logged.")
+  end
 
   def config
     Position::ART_GRADUATE_TO_POSITIONS[session.training.id]

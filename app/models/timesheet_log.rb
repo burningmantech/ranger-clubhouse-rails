@@ -49,7 +49,7 @@ class TimesheetLog < ApplicationRecord
   scope :for_year, ->(year) { where(year: year) }
   scope :with_timesheet, -> { where.not(timesheet_id: nil) }
   scope :without_timesheet, -> { where(timesheet_id: nil) }
-  scope :ordered, -> { order(:created_at) }
+  scope :ordered, -> { order(:created_at, :id) }
 
   class << self
     # Find the logs for a person & year

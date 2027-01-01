@@ -16,11 +16,6 @@ class PersonCertification < ApplicationRecord
   scope :with_relationships, -> { includes(:certification, :person, :recorder) }
 
   class << self
-    # Find a certification for a given person
-    def find_certification_for_person(certification_id, person_id)
-      find_by(certification_id: certification_id, person_id: person_id)
-    end
-
     # Find certifications matching the query criteria
     def find_for_query(query = {})
       sql = with_relationships

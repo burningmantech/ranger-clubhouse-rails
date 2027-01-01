@@ -32,7 +32,7 @@ class Scheduling::ShiftLeadControllerTest < ActionDispatch::IntegrationTest
     @troubleshooter = Position.create!(id: Position::TROUBLESHOOTER, title: "Troubleshooter",
                                        short_title: "TShoot", type: Position::TYPE_COMMAND,
                                        active: true, on_sl_report: true)
-    @intercept = Position.create!(id: Position::INTERCEPT, title: "Intercept", short_title: "Int",
+    @intercept = Position.create!(id: 5, title: "Intercept", short_title: "Int",
                                   type: Position::TYPE_FRONTLINE, active: true)
 
     @slot = create_slot(@dirt, begins: Time.zone.local(YEAR, 8, 27, 12, 0, 0),

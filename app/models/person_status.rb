@@ -22,7 +22,7 @@ class PersonStatus < ApplicationRecord
     def retrieve_all_for_id(person_id)
       where(person_id:)
         .includes(:person_source)
-        .order(:created_at)
+        .order(:created_at, :id)
     end
 
     # Find the PersonStatus record that exists on or before the time given.
@@ -30,7 +30,7 @@ class PersonStatus < ApplicationRecord
     def find_for_time(person_id, time)
       where(person_id:)
         .where("created_at <= ?", time)
-        .order(created_at: :desc)
+        .order(created_at: :desc, id: :desc)
         .first
     end
 
@@ -49,11 +49,12 @@ class PersonStatus < ApplicationRecord
     private
 
     # Correlated subquery to find the latest person_status record before a given time.
+    # Matches on id, so two rows written in the same second yield the later one only.
     # Returns SQL string with one placeholder for the time parameter.
     def latest_before_time_sql
-      "created_at = (SELECT ps.created_at FROM person_status ps " \
+      "person_status.id = (SELECT ps.id FROM person_status ps " \
         "WHERE ps.person_id = person_status.person_id " \
-        "AND ps.created_at <= ? ORDER BY ps.created_at DESC LIMIT 1)"
+        "AND ps.created_at <= ? ORDER BY ps.created_at DESC, ps.id DESC LIMIT 1)"
     end
   end
 end

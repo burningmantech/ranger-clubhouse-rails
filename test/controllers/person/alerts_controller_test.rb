@@ -4,6 +4,7 @@ require "test_helper"
 
 class Person::AlertsControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
 
   setup do
     Rails.cache.clear
@@ -220,18 +221,5 @@ class Person::AlertsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to edit_person_alerts_path(@target)
     @target.reload
     assert_nil @target.sms_number
-  end
-
-  private
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id:)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id:)
-    RoleManager.purge_person(person.id.to_s)
   end
 end

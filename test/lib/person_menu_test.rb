@@ -38,6 +38,11 @@ class PersonMenuTest < ActiveSupport::TestCase
     assert_not_includes titles_for(person(:ranger_with_custom_gender), Role::MENTOR_INTERFACE), SITE_LOG
   end
 
+  test "the messages item shows only with both of its page's gates: an admin without event management does not see it" do
+    assert_not_includes titles_for(person(:auditor_ranger), Role::ADMIN), "Messages"
+    assert_includes titles_for(person(:auditor_ranger), Role::EVENT_MANAGEMENT), "Messages"
+  end
+
   private
 
   # The titles the person sidebar builds for someone holding one role.

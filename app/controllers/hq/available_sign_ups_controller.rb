@@ -22,14 +22,11 @@ class Hq::AvailableSignUpsController < ApplicationController
   # operator's entry-warning modal before the shell ever got to show it.
   skip_before_action :load_hq_shell, only: [:create, :destroy]
 
-  private
-
   # The HQ shell has no year selector (see HqConcern), so HQ scheduling is
   # locked to the current year and deliberately ignores params[:year].
-  def setup_year
-    @year = Current.year
-    @is_current_year = true
-  end
+  self.current_year_only = true
+
+  private
 
   def schedule_redirect_path(**options)
     hq_scheduling_path(@person, **options)

@@ -23,13 +23,13 @@ module ScheduleConcern
 
   def signups
     slot_id = params.expect!(:slot_id).to_i
-    unless (slot = Slot.find(slot_id))
+    unless (slot = Slot.find_by(id: slot_id))
       flash[:error] = "No such slot"
       redirect_to schedule_redirect_path
       return
     end
 
-    unless PersonPosition.have_position?(@person, slot.position_id)
+    unless PersonPosition.have_position?(@person.id, slot.position_id)
       flash[:error] = "Position is not held."
       redirect_to schedule_redirect_path
       return
@@ -115,22 +115,8 @@ module ScheduleConcern
       return false
     end
 
-    unless (@slot = Slot.find(slot_id))
-      respond_to do |format|
-        format.turbo_stream {
-          render turbo_stream: [
-            ui_toast_stream("The shift does not exist", :error),
-            modal_close_dialog
-          ]
-        }
-        format.html {
-          flash[:error] = "Shift does not exist."
-          redirect_to schedule_redirect_path
-        }
-      end
-      return false
-    end
-
+    # person_slot's foreign key to slot means the sign-up found above has its slot.
+    @slot = Slot.find(slot_id)
     @position = @slot.position
     true
   end

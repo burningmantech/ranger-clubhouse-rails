@@ -24,6 +24,15 @@ class PositionCreditTest < ActiveSupport::TestCase
     assert_includes credit.errors[:description], "Description can't be blank."
   end
 
+  # decimal(4,2): 150 typed for 1.50 would otherwise reach MariaDB and raise.
+  test "refuses credits per hour the column cannot hold" do
+    assert build_credit(credits_per_hour: 99.99).valid?
+
+    credit = build_credit(credits_per_hour: 150)
+    assert_not credit.valid?
+    assert_equal ["Credits per hour must be less than 100."], credit.errors[:credits_per_hour]
+  end
+
   test "requires the ending time to be after the beginning time" do
     credit = build_credit(start_time: "2026-08-25 12:00", end_time: "2026-08-25 06:00")
 

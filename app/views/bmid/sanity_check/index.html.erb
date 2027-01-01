@@ -86,10 +86,11 @@
           <% meta = sanity_check_meta(finding.check) %>
           <%= t.row do %>
             <%= t.cell do %>
-              <%= callsign_link person %>
+              <%= person_display_link person, person.id %>
+              <%# The legal name needs View PII and the address View Email, as on the reports. %>
               <div class="text-sm text-stone-muted">
-                <%= person.first_name %> <%= person.last_name %> · <%= person.status %> ·
-                <%= email_link_or_dash(person.email) %>
+                <%= safe_join([("#{person.first_name} #{person.last_name}" if Current.can_view_pii?), person.status,
+                               (email_link_or_dash(person.email) if Current.can_view_email?)].compact, " · ") %>
               </div>
             <% end %>
             <%= t.cell ui_badge(meta[:short_label], :warning, size: "sm", class: "whitespace-nowrap") %>

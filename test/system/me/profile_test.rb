@@ -47,6 +47,10 @@ class Me::ProfileTest < ApplicationSystemTestCase
 
   # Identity Info Tests
   test "editing identity information with valid data" do
+    # update_column: a saved password change ends every other sign-in, and
+    # from this process the browser's sign-in is one of them.
+    @person.password = "the-password"
+    @person.update_column(:password, @person.password)
     visit me_profile_path
 
     # Find and click the edit link for identity info
@@ -63,6 +67,7 @@ class Me::ProfileTest < ApplicationSystemTestCase
     fill_in "Middle Initial(s)", with: "M"
     fill_in "Preferred First Name", with: "Uffy"
     fill_in "Email Address", with: "updated@example.com"
+    fill_in "Current Password", with: "the-password"
     fill_in "Primary Phone", with: "775 555 0120"
     fill_in "Alternative Phone", with: "(775) 555-0121 cell"
 

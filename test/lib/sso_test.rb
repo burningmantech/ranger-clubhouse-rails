@@ -13,6 +13,14 @@ class SsoTest < ActiveSupport::TestCase
     end
   end
 
+  # SEC-INFRA-19: outside development and test, the token call that carries the
+  # client secret must be encrypted.
+  test "a plain http address is a web address only where plain http is allowed" do
+    assert Sso.http_url?("http://clubhouse.test/sso/token", https_only: false)
+    assert_not Sso.http_url?("http://clubhouse.example.org/sso/token", https_only: true)
+    assert Sso.http_url?("https://clubhouse.example.org/sso/token", https_only: true)
+  end
+
   test "a sign-in address that cannot be read leaves the host blank rather than raising" do
     with_sso_mode(Sso::CLIENT, authorize_url: "not a url") do
       assert_nil Sso.server_host

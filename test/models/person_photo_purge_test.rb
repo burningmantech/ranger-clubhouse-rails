@@ -19,7 +19,7 @@ class PersonPhotoPurgeTest < ActiveSupport::TestCase
                                  image_filename: "", orig_filename: "", profile_filename: "")
     jpeg = Vips::Image.black(20, 20).write_to_buffer(".jpg")
     @photo.original.attach(io: StringIO.new(jpeg), filename: "original.jpg", content_type: "image/jpeg")
-    @photo.generate_default_attachments!(user_id: @person.id)
+    @photo.generate_cropped_attachments!(IDENTITY_CROP, user_id: @person.id)
   end
 
   test "a re-crop purges the superseded profile and avatar blobs" do

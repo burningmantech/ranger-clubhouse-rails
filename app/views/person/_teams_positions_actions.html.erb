@@ -4,7 +4,7 @@
 <%= button_row do %>
   <%= button_link "View History", :secondary, person_membership_history_path(person),
                   icon: "clock-rotate-left", icon_type: :solid %>
-  <% if is_team_manager? %>
+  <% if Team.manageable_by?(Current.person) %>
     <%= edit_link edit_person_membership_path(person),
                   aria: { label: "Edit Teams & Positions" }, title: "Edit Teams & Positions" %>
   <% end %>

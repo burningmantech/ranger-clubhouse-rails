@@ -33,9 +33,6 @@ class BmidTitle < ApplicationRecord
 
   scope :ordered, -> { order(:title_line, :sort_index, :title) }
 
-  # The bmid column this title prints in.
-  def bmid_column = "title#{title_line}"
-
   # Step this title one place up or down its line's order of preference.
   #
   # The line is renumbered rather than two sort_index values swapped: equal

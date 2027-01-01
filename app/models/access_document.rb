@@ -86,8 +86,6 @@ class AccessDocument < ApplicationRecord
   belongs_to :person
   has_many :access_document_changes, foreign_key: :record_id, dependent: :delete_all
 
-  attr_writer :has_staff_credential
-
   # Virtual attribute for appending comments
   attribute :additional_comments, :string
   validate :additional_comments_fit
@@ -163,14 +161,6 @@ class AccessDocument < ApplicationRecord
       end
     end
 
-    # Did the person claim a ticket or a SAP?
-    def claimed_ticket_or_sap?(person_id)
-      where(person_id: person_id)
-        .where(type: [*REGULAR_TICKET_TYPES, SAP])
-        .where(status: [CLAIMED, SUBMITTED])
-        .exists?
-    end
-
     # Can this person enter early themselves? SAPs for significant others depend on it.
     def early_entry?(person_id)
       where(person_id:)
@@ -184,7 +174,7 @@ class AccessDocument < ApplicationRecord
       rows = where(person_id: person_id)
         .where(type: [STAFF_CREDENTIAL, SAP])
         .where(status: [QUALIFIED, CLAIMED, BANKED, SUBMITTED])
-        .order(:source_year)
+        .order(:source_year, :id)
 
       claimed_or_submitted = rows.select { |row| [CLAIMED, SUBMITTED].include?(row.status) }
       sap_candidate(claimed_or_submitted) || sap_candidate(rows)
@@ -195,7 +185,7 @@ class AccessDocument < ApplicationRecord
       saps = where(person_id: person_ids)
         .where(type: [STAFF_CREDENTIAL, SAP])
         .where(status: [QUALIFIED, CLAIMED, BANKED, SUBMITTED])
-        .order(:source_year)
+        .order(:source_year, :id)
         .group_by(&:person_id)
 
       saps.transform_values do |rows|
@@ -210,7 +200,7 @@ class AccessDocument < ApplicationRecord
         .where(status: AVAILABLE_STATUSES)
         .where("(access_date IS NOT NULL AND access_date < ?) OR access_any_time = true", prior_to)
         .includes(:person)
-        .order(:source_year)
+        .order(:source_year, :id)
         .group_by(&:person_id)
 
       saps.values.map { |rows| sap_candidate(rows) }
@@ -242,13 +232,6 @@ class AccessDocument < ApplicationRecord
           row.audit_reason = reason
           row.save(validate: false)
         end
-    end
-
-    # Find all the Significant Other SAPs for a person
-    def find_so_saps_for_person(person_id)
-      where(type: SAPSO)
-        .where(person_id: person_id)
-        .where.not(status: INVALID_STATUSES)
     end
 
     # Count how many (current) Significant Other SAPs for a person
@@ -319,11 +302,6 @@ class AccessDocument < ApplicationRecord
     expiry_date.present? && expiry_date.year < Current.time.year
   end
 
-  # Return true if the person claimed a SC for the year
-  def has_staff_credential?
-    @has_staff_credential || false
-  end
-
   # Is this a SPT or SC ticket?
   def regular_ticket?
     REGULAR_TICKET_TYPES.include?(type)
@@ -381,11 +359,6 @@ class AccessDocument < ApplicationRecord
     SHORT_TICKET_LABELS[type] || type
   end
 
-  # Does the document have all the necessary address fields?
-  def has_address?
-    %w[street1 city state postal_code].all? { |field| send(field).present? }
-  end
-
   # Does this access document type expire after the event?
   def expire_this_year?
     EXPIRE_THIS_YEAR_TYPES.include?(type)
@@ -409,10 +382,6 @@ class AccessDocument < ApplicationRecord
 
   def staff_credential?
     type == STAFF_CREDENTIAL
-  end
-
-  def vehicle_pass_sp?
-    type == VEHICLE_PASS_SP
   end
 
   def using_vehicle_pass?

@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 
-# The Clubhouse 1 audit log (Clubhouse1Log, 2008 to 2019) converted to Action
+# The Clubhouse 1 audit log (the `log` table, 2008 to 2019) converted to Action
 # Log form, one row per convertible `log` row, keyed by log_id. The table has
 # action_logs' columns but message (the first Clubhouse wrote none: what a row
 # did is read from data) and this class is ActionLog on it, so the search, the
 # slot, position and role lookups and the page's table are the same code. The
 # two tables are never merged or read together: this one is not a reliable
-# record (owner's ruling, 2026-11-10). Only `bin/rails legacy_log:convert`
-# (LegacyLog::Conversion) writes here, through upsert_all; the app reads.
+# record (owner's ruling, 2026-11-10). Nothing writes here: the conversion that
+# filled it is finished and its code is gone (owner's ruling, 2026-12-31).
 #
 # person_id is who acted: log.user_person_id, the signed-in user. (The brief
 # that asked for this table had the two columns the other way round; the
@@ -30,7 +30,7 @@ class LegacyLog < ActionLog
   # timesheet rows carry one, so a lookup per row would be fifty a page.
   attr_accessor :session_person
 
-  # Nothing writes here through a record: the task writes its rows in bulk.
+  # Nothing writes here through a record: the conversion wrote its rows in bulk.
   def readonly?
     true
   end

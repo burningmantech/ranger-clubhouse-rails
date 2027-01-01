@@ -36,7 +36,8 @@
         <% @sessions.each do |session| %>
           <% is_current_session = session.id == Current.session&.id %>
           <%= t.row do %>
-            <%= t.row_header session.session_id.truncate(15), title: session.session_id %>
+            <%# A prefix only: the whole id is the sign-in's bearer value (SEC-AUTHN-15). %>
+            <%= t.row_header "#{session.session_id.first(8)}…" %>
             <%= t.cell session.ip_address %>
             <%= t.cell user_agent_format(session.user_agent) %>
             <%= t.cell datetime_format(session.created_at) %>

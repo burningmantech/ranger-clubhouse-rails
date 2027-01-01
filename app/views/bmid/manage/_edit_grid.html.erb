@@ -74,7 +74,7 @@
             <% end %>
 
             <%= t.row_header do %>
-              <%= callsign_link bmid.person %>
+              <%= person_display_link bmid.person, bmid.person.id %>
             <% end %>
 
             <%= t.cell do %>

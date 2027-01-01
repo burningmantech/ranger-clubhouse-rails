@@ -14,13 +14,12 @@ class Person::StatusesController < ApplicationController
   end
 
   def update
-    @person.attributes = params.expect(person: [:status])
-    if @person.save
+    if @person.update_fields(params.expect(person: [:status]))
       redirect_to person_path(@person), success: "Status updated."
       return
     end
 
-    flash[:error] = "Error updating the status."
+    flash.now[:error] = "Error updating the status."
     render :edit, status: :unprocessable_entity
   end
 end

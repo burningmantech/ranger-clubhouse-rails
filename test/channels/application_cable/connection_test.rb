@@ -33,6 +33,14 @@ module ApplicationCable
       assert_reject_connection { connect }
     end
 
+    # SEC-AUTHN-06: a page request refuses a locked account, so the socket does.
+    test "rejects a locked account's socket" do
+      cookies.signed[:session_id] = @session.session_id
+      @person.update_columns(status: Person::SUSPENDED)
+
+      assert_reject_connection { connect }
+    end
+
     test "rejects a session id that was not signed by the app" do
       cookies[:session_id] = @session.session_id
 

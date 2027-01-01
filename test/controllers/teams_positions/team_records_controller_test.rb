@@ -470,8 +470,7 @@ class TeamsPositions::TeamRecordsControllerTest < ActionDispatch::IntegrationTes
     assert_empty TeamRole.where(team_id: @cadre.id)
     assert_empty PersonTeamLog.where(team_id: @cadre.id)
     assert_empty PersonAward.where(team_id: @cadre.id)
-    # An orphan here keeps the person's "team manager" affordances alive, and
-    # TeamManager.retrieve_teams_for_person raises on a row whose team is gone.
+    # An orphan here keeps the person's "team manager" affordances alive.
     assert_empty TeamManager.where(team_id: @cadre.id)
     assert ActionLog.exists?(event: "team-delete")
   end

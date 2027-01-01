@@ -170,4 +170,35 @@ class RoleTest < ActiveSupport::TestCase
 
     assert ActionLog.where(event: "role-update").exists?
   end
+
+  # Each shared list names who reaches a set of pages; a change here changes
+  # access, so the members are pinned and every gate is held to the constant.
+  test "the Mentoring pages and menu admit Admin, Mentor Interface and Mentor Interface Event" do
+    assert_equal [Role::ADMIN, Role::MENTOR_INTERFACE, Role::MENTOR_INTERFACE_EVENT], Role::MENTORING_ROLES
+    assert_same Role::MENTORING_ROLES, Menus::MENTORING.dig(:visible_if, :roles)
+  end
+
+  test "the asset pages admit Edit Assets and Event Management, with Admin added by the gate and the menu" do
+    assert_equal [Role::EDIT_ASSETS, Role::EVENT_MANAGEMENT], Role::ASSET_READ_ROLES
+    assert_equal [Role::ADMIN, *Role::ASSET_READ_ROLES], Menus::ASSET_MANAGEMENT.dig(:visible_if, :roles)
+
+    [AssetManagement::AssetHistoryController, AssetManagement::AssetsOutstandingController,
+     AssetManagement::RadioAssetsController, AssetManagement::RadioCheckoutController,
+     AssetManagement::RecordsController, AssetManagement::GroupsController,
+     AssetManagement::SearchController].each do |controller|
+      assert_same Role::ASSET_READ_ROLES, gate_roles(controller, :read_assets), controller.name
+    end
+  end
+
+  test "person agreements admit Event Management, with Admin added by the gate and the links" do
+    assert_equal [Role::EVENT_MANAGEMENT], Role::AGREEMENT_VIEW_ROLES
+    assert_same Role::AGREEMENT_VIEW_ROLES, gate_roles(Person::AgreementsController, :view_agreements)
+  end
+
+  private
+
+  # RoleGate keeps its list private; reading it is the only way to see which list a gate was handed.
+  def gate_roles(controller, ability)
+    controller.role_gates.fetch(ability).instance_variable_get(:@roles)
+  end
 end

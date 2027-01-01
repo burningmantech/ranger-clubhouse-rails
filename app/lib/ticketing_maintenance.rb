@@ -51,7 +51,7 @@ module TicketingMaintenance
   # August, when the current one is imminent. Port of the Laravel
   # maintenance_year() helper.
   def self.maintenance_year
-    today = Date.current
+    today = Current.today
     today.month < 8 ? today.year - 1 : today.year
   end
 end

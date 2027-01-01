@@ -55,6 +55,8 @@
 /data
 /database.env
 /ses.env
+# The AWS account's own values for deploy/aws/ (env.example is the tracked template)
+/deploy/aws/env
 .hyperdrive/discover_cache.json
 
 # Ignore key files for decrypting credentials and more.

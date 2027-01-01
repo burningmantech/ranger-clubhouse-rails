@@ -5,8 +5,8 @@
   "cpu": "256",
   "memory": "512",
   "runtimePlatform": {"cpuArchitecture": "ARM64", "operatingSystemFamily": "LINUX"},
-  "executionRoleArn": "arn:aws:iam::407444941814:role/clubhouse3-execution",
-  "taskRoleArn": "arn:aws:iam::407444941814:role/clubhouse3-task",
+  "executionRoleArn": "arn:aws:iam::@ACCOUNT@:role/@EXECUTION_ROLE@",
+  "taskRoleArn": "arn:aws:iam::@ACCOUNT@:role/@TASK_ROLE@",
   "containerDefinitions": [{
     "name": "dbshell",
     "image": "public.ecr.aws/docker/library/mariadb:12.3.3",

@@ -27,7 +27,9 @@ class Admin::SettingsController < ApplicationController
 
   def update
     @filter = params[:filter]
+    old_value = @setting.value
     if @setting.update(params.expect(setting: [:value]))
+      log_change(old_value) if @setting.saved_change_to_value?
       cache_delete("*")
       flash[:success] = "Setting updated."
       redirect_to action: :index, params: { filter: @filter, setting: @setting.name }
@@ -38,6 +40,13 @@ class Admin::SettingsController < ApplicationController
   end
 
   private
+
+  # The shape the Daily Report reads (data["value"] is [old, new]). A credential's
+  # values are never stored: the action log is read far more widely than the setting.
+  def log_change(old_value)
+    values = @setting.is_credential ? Array.new(2, "[redacted]") : [old_value, @setting.value]
+    ActionLog.record(Current.person, "setting-update", nil, { "name" => @setting.name, "value" => values })
+  end
 
   def set_tech_ninja
     @is_tech_ninja = current_user.has_role?(Role::TECH_NINJA)

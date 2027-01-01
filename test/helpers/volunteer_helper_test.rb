@@ -25,8 +25,7 @@ class VolunteerHelperTest < ActionView::TestCase
 
   test "marks Check You Qualify done and Confirm Email current across Part 2 steps" do
     %w[
-      email email_ranger email_applicant email_account_continue email_account_exists
-      email_verify_waiting email_application_on_file email_application_closed email_link_sent
+      email email_application_on_file email_application_closed email_link_sent
       email_confirm check_inbox confirm confirm_invalid
     ].each do |step|
       html = volunteer_step_chips(step)

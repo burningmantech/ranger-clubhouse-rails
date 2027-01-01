@@ -1,5 +1,10 @@
 Rails.application.routes.draw do
   mount Rails::Hyperdrive::Engine => "/_hyperdrive" if Rails.env.development?
+  # Active Storage's direct upload needs no sign-in and the app never uses it: refuse it. Drawn before the
+  # engine's routes, so it wins; without its tokens the disk service's PUT has nothing to accept.
+  post "/rails/active_storage/direct_uploads", to: ->(_env) { [404, {}, []] }
+  # What the report-only Content Security Policy would block (CspReportsController).
+  post "csp-report", to: "csp_reports#create", as: :csp_report
   # Signing in is the Clubhouse's front door, so it sits at the root instead of
   # behind a /sessions prefix.
   root to: "sessions#new"
@@ -27,10 +32,12 @@ Rails.application.routes.draw do
     post "clear-cache", to: "sessions#clear_cache", as: :clear_cache
   end
 
-  # Single sign-on. A Clubhouse is a server, a client, or neither (SSO), so
-  # each set of pages answers 404 unless the environment names its mode. The
-  # server paths are Clubhouse 2's, so the learning site and the HQ ticket
-  # desk need no new settings when this Clubhouse takes over.
+  # Single sign-on. A Clubhouse is a server or a client (Sso.mode, a server
+  # unless RANGER_CLUBHOUSE_SSO_MODE says client). Both sets of pages are drawn
+  # everywhere: each controller checks what it needs, and a client's pages on
+  # a server fail for want of client settings. The server paths are Clubhouse
+  # 2's, so the learning site and the HQ ticket desk need no new settings when
+  # this Clubhouse takes over.
   get "sso/authorize", to: "sso#authorize", as: :sso_authorize
   post "sso/token", to: "sso/api#token", as: :sso_token
   get "sso/userinfo", to: "sso/api#userinfo", as: :sso_userinfo
@@ -151,13 +158,10 @@ Rails.application.routes.draw do
     # All nested resources under profile path
     scope path: "profile", as: "profile" do
       # Languages resource
-      resources :languages, path: "languages"
+      resources :languages, path: "languages", except: :show
 
       get "password", to: "password#edit", as: :edit_password
       post "password", to: "password#update", as: :password
-
-      get "password-reset", to: "password_reset#edit"
-      post "password-reset", to: "password_reset#update"
 
       # Signing in without a password. Offered wherever the password form is,
       # and 404 everywhere else (Passkeys.enabled?). Adding a passkey takes two
@@ -218,10 +222,10 @@ Rails.application.routes.draw do
 
       get :index, path: "event-summary", to: "event_summary#index", as: :event_summary
 
-      resources :timesheet, path: "manage", except: [:new, :create] do
+      resources :timesheet, path: "manage", only: [:index, :edit, :update] do
         collection do
           get :final_confirmation, path: "final-confirmation"
-          post :final_confirmation_acknowledgement, path: "final-confirmation"
+          post :final_confirmation_acknowledgement, path: "final-confirmation", as: nil
         end
 
         member do
@@ -270,6 +274,8 @@ Rails.application.routes.draw do
     get "export", to: "export#index", as: :export
     post "export", to: "export#create", as: :export_create
     delete "export/:id", to: "export#unsubmit", as: :export_unsubmit
+    # The batch's CSV, behind the page's role rather than a permanent blob link.
+    get "export/:id/download", to: "export#download", as: :export_download
 
     # Read-only report of shift sign-ups that disagree with SAP/Staff
     # Credential access dates (Ember vc/bmid-sanity-check port).
@@ -415,14 +421,14 @@ Rails.application.routes.draw do
     # the same page again with the values still filled in.
     scope path: "create-account", controller: :create_account do
       get "/", action: :new, as: :create_account
-      post "/", action: :create
+      post "/", action: :create, as: nil
     end
 
     # On-Site Cleanup: the GET previews who would be marked off site, the POST
     # does it and comes back.
     scope path: "on-site", controller: :on_site do
       get "/", action: :index, as: :on_site
-      post "/", action: :create
+      post "/", action: :create, as: nil
     end
 
     scope path: "bulk-status", controller: :bulk_status do
@@ -703,7 +709,7 @@ Rails.application.routes.draw do
       post "/", action: :create, as: :create_team_record
       get ":id/edit", action: :edit, as: :edit_team_record
       patch ":id", action: :update, as: :team_record
-      delete ":id", action: :destroy
+      delete ":id", action: :destroy, as: nil
     end
 
     # Position lineups (Ember admin/positions' second tab). A sibling path
@@ -716,7 +722,7 @@ Rails.application.routes.draw do
       post "/", action: :create, as: :create_position_lineup
       get ":id/edit", action: :edit, as: :edit_position_lineup
       patch ":id", action: :update, as: :position_lineup
-      delete ":id", action: :destroy
+      delete ":id", action: :destroy, as: nil
     end
 
     # Position administration (Ember admin/positions port). Its lineup tab
@@ -727,7 +733,7 @@ Rails.application.routes.draw do
       post "/", action: :create, as: :create_position_record
       get ":id/edit", action: :edit, as: :edit_position_record
       patch ":id", action: :update, as: :position_record
-      delete ":id", action: :destroy
+      delete ":id", action: :destroy, as: nil
     end
 
     # Read-only membership report (Ember ops/people-by-clubhouse-teams port).
@@ -771,9 +777,9 @@ Rails.application.routes.draw do
       get "/", action: :index, as: :team_documents
       get ":team_id", action: :show, as: :team_document
       get ":team_id/edit", action: :edit, as: :edit_team_document
-      post ":team_id", action: :create
-      patch ":team_id", action: :update
-      delete ":team_id", action: :destroy
+      post ":team_id", action: :create, as: nil
+      patch ":team_id", action: :update, as: nil
+      delete ":team_id", action: :destroy, as: nil
     end
 
     # Bulk grant/revoke of one position across a pasted callsign list (Ember
@@ -846,7 +852,7 @@ Rails.application.routes.draw do
       post "/", action: :create, as: :create_swag
       get ":id/edit", action: :edit, as: :edit_swag
       patch ":id", action: :update, as: :swag_item
-      delete ":id", action: :destroy
+      delete ":id", action: :destroy, as: nil
     end
 
     # Shirt sizes for the current Prospectives and Alphas (Ember
@@ -885,14 +891,14 @@ Rails.application.routes.draw do
     scope path: "slots", controller: :slots do
       get "/", action: :index, as: :slots
       get "new", action: :new, as: :new_slot
-      post "/", action: :create, as: :create_slot
+      post "/", action: :create, as: nil
       get "link-options", action: :link_options, as: :slots_link_options
       get "position/:position_id", action: :position, as: :slots_position
       post "position/:position_id/active", action: :set_active_all, as: :slots_position_active
       delete "position/:position_id/bulk-delete", action: :bulk_destroy, as: :slots_position_bulk_delete
       get ":id/edit", action: :edit, as: :edit_slot
       patch ":id", action: :update, as: :slot
-      delete ":id", action: :destroy
+      delete ":id", action: :destroy, as: nil
       post ":id/repeat", action: :repeat, as: :repeat_slot
     end
 
@@ -915,13 +921,13 @@ Rails.application.routes.draw do
     scope path: "position-credits", controller: :position_credits do
       get "/", action: :index, as: :position_credits
       get "new", action: :new, as: :new_position_credit
-      post "/", action: :create, as: :create_position_credit
+      post "/", action: :create, as: nil
       get "position/:position_id", action: :position, as: :position_credits_position
       get "position/:position_id/timeline", action: :timeline, as: :position_credits_position_timeline
       delete "position/:position_id/bulk-delete", action: :bulk_destroy, as: :position_credits_position_bulk_delete
       get ":id/edit", action: :edit, as: :edit_position_credit
       patch ":id", action: :update, as: :position_credit
-      delete ":id", action: :destroy
+      delete ":id", action: :destroy, as: nil
     end
 
     scope path: "position-credits/copy", controller: :position_credit_copies do
@@ -1272,7 +1278,7 @@ Rails.application.routes.draw do
         as: :edit_alpha_pods_person
     patch "alpha-pods/:slot_id/pods/:pod_id/people/:person_id", to: "alpha_pods/people#update",
           as: :alpha_pods_person
-    delete "alpha-pods/:slot_id/pods/:pod_id/people/:person_id", to: "alpha_pods/people#destroy"
+    delete "alpha-pods/:slot_id/pods/:pod_id/people/:person_id", to: "alpha_pods/people#destroy", as: nil
 
     # Roster writes for one shift. The search dialog is a GET so it can
     # re-render itself into the modal frame as the query changes.
@@ -1317,7 +1323,7 @@ Rails.application.routes.draw do
     # shift's roster, and its Graduate buttons ride the same form.
     get "cheetah-cubs", to: "cheetah_cubs#index", as: :cheetah_cubs
     get "cheetah-cubs/:slot_id", to: "cheetah_cubs#show", as: :cheetah_cubs_shift
-    post "cheetah-cubs/:slot_id", to: "cheetah_cubs#save"
+    post "cheetah-cubs/:slot_id", to: "cheetah_cubs#save", as: nil
   end
 
   namespace :vc do
@@ -1361,7 +1367,7 @@ Rails.application.routes.draw do
     # -- it is a last name or an email -- and answers with turbo streams.
     get "bpguid", to: "bpguid#index", as: :bpguid
     get "bpguid/:person_id", to: "bpguid#show", as: :bpguid_person
-    patch "bpguid/:person_id", to: "bpguid#update"
+    patch "bpguid/:person_id", to: "bpguid#update", as: nil
     # Both forms are on every page, so a search may run with no person shown.
     post "bpguid(/:person_id)/search", to: "bpguid#search", as: :bpguid_search
 
@@ -1382,7 +1388,7 @@ Rails.application.routes.draw do
       collection do
         post :expire
         get :upload
-        post :upload, action: :upload_run, as: :upload_run
+        post :upload, action: :upload_run, as: nil
       end
     end
 
@@ -1728,7 +1734,7 @@ Rails.application.routes.draw do
       get "profile/:section_id/edit", to: "profiles#edit", as: :edit_profile_section
       patch "profile/:section_id", to: "profiles#update", as: :profile_section
 
-      resources :languages, path: "profile/languages", as: :profile_languages
+      resources :languages, path: "profile/languages", as: :profile_languages, except: :show
       resources :photos, only: [:new, :create, :destroy] do
         member do
           get :crop
@@ -1822,7 +1828,7 @@ Rails.application.routes.draw do
     end
 
     # The first Clubhouse's audit log (2008 to 2019) converted to Action Log
-    # form (legacy_log), filled by bin/rails legacy_log:convert and read-only.
+    # form (legacy_log), read-only: the conversion that filled it is finished.
     get "legacy-log", to: "legacy_log#index", as: :legacy_log
 
     # The documents the Clubhouse displays: agreements, dashboard links, contact
@@ -1920,7 +1926,7 @@ Rails.application.routes.draw do
       end
     end
 
-    resources :settings, except: [:create, :destroy]
+    resources :settings, only: [:index, :edit, :update]
   end
 
   # Test-only harness routes for system test fixtures
@@ -1933,10 +1939,6 @@ Rails.application.routes.draw do
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   # Can be used by load balancers and uptime monitors to verify that the app is live.
   get "up" => "rails/health#show", as: :rails_health_check
-
-  # Render dynamic PWA files from app/views/pwa/* (remember to link manifest in application.html.erb)
-  # get "manifest" => "rails/pwa#manifest", as: :pwa_manifest
-  # get "service-worker" => "rails/pwa#service_worker", as: :pwa_service_worker
 
   # Defines the root path route ("/")
   # root "posts#index"

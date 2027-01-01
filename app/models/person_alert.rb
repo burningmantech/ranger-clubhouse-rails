@@ -38,11 +38,5 @@ class PersonAlert < ApplicationRecord
     def find_alert_for_person(alert_id, person_id)
       find_by(alert_id: alert_id, person_id: person_id)
     end
-
-    # Check if the person allows email for a given alert
-    def allow_email_for_alert?(person_id, alert_id)
-      pref = find_by(person_id: person_id, alert_id: alert_id)
-      pref.nil? || pref.use_email
-    end
   end
 end

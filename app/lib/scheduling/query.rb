@@ -77,7 +77,6 @@ module Scheduling::Query
     slots = build_schedule_entries(rows, year, only_signups, remaining)
 
     unless no_credits
-      PositionCredit.warm_year_cache(year, positions_by_id.keys) if positions_by_id.any?
       # The entries' own rows, not `rows`: in remaining mode an ended row has no
       # entry, and the two lists are matched by index.
       PositionCredit.bulk_compute_credits(slots, slots.map(&:slot), year, :begins_time, :ends_time)
@@ -383,11 +382,12 @@ module Scheduling::Query
     signed_up_entries = slots.select(&:person_assigned)
     scan_for_conflicts(signed_up_entries)
 
+    entries_by_slot_id = slots.index_by { |s| s.slot.id }
     signed_up_entries.each do |sign_up|
       next unless sign_up.overlapping_slots
 
       sign_up.overlapping_slots.each do |conflict|
-        entry = slots.find { |s| s.slot.id == conflict.slot.id }
+        entry = entries_by_slot_id[conflict.slot.id]
         next unless entry && !entry.overlapping_slots
 
         entry.overlapping_slots = [sign_up, *sign_up.overlapping_slots.filter { |s| s.slot.id != entry.slot.id }]
@@ -400,14 +400,19 @@ module Scheduling::Query
 
     # Check ALL slots (not just signed-up ones) for cross-position overlaps,
     # so non-signed-up entries in the selected position can be flagged too.
+    # The person's other sign-ups are read once; each slot's overlap is tested here.
+    other_sign_ups = PersonSlot.joins(:slot)
+                               .where(person_id:)
+                               .where(slot: { begins_year: year, position_id: other_position_ids })
+                               .order("slot.begins_time")
+                               .includes(slot: :position)
+                               .to_a
+
     slots.each do |entry|
-      conflicts = PersonSlot.joins(:slot)
-                            .where(person_id:)
-                            .where.not(slot_id: entry.slot.id)
-                            .where(slot: { begins_year: year, position_id: other_position_ids })
-                            .where("slot.begins_time < ? AND slot.ends_time > ?", entry.slot.ends_time, entry.slot.begins_time)
-                            .order("slot.begins_time")
-                            .includes(slot: :position)
+      conflicts = other_sign_ups.select do |ps|
+        ps.slot_id != entry.slot.id &&
+          ps.slot.begins_time < entry.slot.ends_time && ps.slot.ends_time > entry.slot.begins_time
+      end
 
       conflicts.each do |ps|
         conflict_slot = ps.slot

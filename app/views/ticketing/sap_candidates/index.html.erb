@@ -67,7 +67,7 @@
           <%= t.row do %>
             <%= t.row_header do %>
               <%# Same treatment as the callsign link on the other ticketing pages. %>
-              <%= callsign_link row.person %>
+              <%= person_display_link row.person, row.person.id %>
             <% end %>
             <%= t.cell row.person.status %>
             <%= t.cell do %>

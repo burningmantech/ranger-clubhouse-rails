@@ -11,8 +11,8 @@ module Scheduling::EmailNotification
     return if slot.signed_up.positive? || slot.has_ended
 
     if slot.position.alert_when_no_trainers
-      trainee_slot = Slot.find_by(trainer_slot_id: slot.id)
-      if trainee_slot&.signed_up&.positive?
+      # A trainer slot can teach more than one trainee slot: one alert for each that has sign-ups.
+      Slot.where(trainer_slot_id: slot.id).where(signed_up: 1..).find_each do |trainee_slot|
         AlertWhenSignUpsEmptyJob.set(wait: 5.minutes).perform_later(slot.position, slot, person_id, trainee_slot)
       end
     end

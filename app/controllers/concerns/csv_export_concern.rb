@@ -50,6 +50,9 @@ module CsvExportConcern
   # comparable against the same export from an earlier year.
   def csv_yes_no(value) = value ? "Y" : "N"
 
+  # A time as an export writes it (DateTimeHelper::CSV_TIME); nil, an empty cell.
+  def csv_time(time) = time&.strftime(DateTimeHelper::CSV_TIME)
+
   def send_csv(rows, filename:)
     send_data(CsvExportConcern.build(rows),
               filename:,

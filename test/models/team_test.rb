@@ -107,6 +107,16 @@ class TeamTest < ActiveSupport::TestCase
     assert_empty Team.resource_manageable_by(nil)
   end
 
+  test "destroying a team releases its positions instead of deleting them" do
+    team = Team.create!(title: "Short Lived", type: Team::TYPE_TEAM, branch: Team::BRANCH_NONE)
+    position = positions(:ood_position)
+    position.update_column(:team_id, team.id)
+
+    team.destroy!
+
+    assert_nil position.reload.team_id
+  end
+
   private
 
   def manager_of(team, *roles)

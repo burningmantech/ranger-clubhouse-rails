@@ -43,12 +43,16 @@ class Me::ProfileControllerTest < ActionDispatch::IntegrationTest
 
   # Update action tests - Identity Info
   test "should update identity info with valid data" do
+    @person.password = "the-password"
+    @person.save!(validate: false)
+
     patch me_profile_section_path("identity-info"), params: {
       person: {
         first_name: "UpdatedFirst",
         last_name: "UpdatedLast",
         email: "updated@example.com",
-        home_phone: "775 555 0103"
+        home_phone: "775 555 0103",
+        current_password: "the-password"
       }
     }
 
@@ -59,6 +63,48 @@ class Me::ProfileControllerTest < ActionDispatch::IntegrationTest
     assert_equal "UpdatedFirst", @person.first_name
     assert_equal "UpdatedLast", @person.last_name
     assert_equal "updated@example.com", @person.email
+  end
+
+  # Owner's ruling, 2026-12-31: a browser left signed in must not be enough to
+  # take the account (change the email, then Forgot). The old address is told.
+  test "changing your own email takes your current password, and mails the old address" do
+    @person.password = "the-password"
+    @person.save!(validate: false)
+    old_email = @person.email
+    fields = { first_name: @person.first_name, last_name: @person.last_name, home_phone: @person.home_phone,
+               email: "moved@example.com" }
+
+    patch me_profile_section_path("identity-info"), params: { person: fields.merge(current_password: "wrong") }
+    assert_response :unprocessable_entity
+    assert_match "Enter your current password to change your email address.", response.body
+    assert_equal old_email, @person.reload.email
+
+    assert_enqueued_with(job: ActionMailer::MailDeliveryJob,
+                         args: ["AccountNoticeMailer", "email_changed", "deliver_now",
+                                { params: { sender_id: @person.id },
+                                  args: [{ person: @person, old_email:, by_you: true }] }]) do
+      patch me_profile_section_path("identity-info"), params: { person: fields.merge(current_password: "the-password") }
+    end
+    assert_redirected_to me_profile_path
+    assert_equal "moved@example.com", @person.reload.email
+  end
+
+  # The form sends back a stored "Name@Example.com", which the normalizer
+  # lowercases: the same address, so no password, no history row and no notice.
+  test "a stored email in mixed case saves another field without the current password or a notice" do
+    # String form: update_column would run the normalizer.
+    Person.where(id: @person.id).update_all("email = ' Mixed.Case@Example.com'")
+    @person.reload
+    fields = { first_name: @person.first_name, last_name: @person.last_name, email: @person.email,
+               home_phone: "775 555 0104" }
+
+    assert_no_enqueued_jobs(only: ActionMailer::MailDeliveryJob) do
+      assert_no_difference -> { EmailHistory.where(person_id: @person.id).count } do
+        patch me_profile_section_path("identity-info"), params: { person: fields }
+      end
+    end
+    assert_redirected_to me_profile_path
+    assert_equal "+17755550104", @person.reload.home_phone
   end
 
   test "should update gender and pronouns" do
@@ -514,5 +560,19 @@ class Me::ProfileControllerTest < ActionDispatch::IntegrationTest
 
     get me_profile_path
     assert_redirected_to me_root_path
+  end
+
+  test "alert preferences list pre and post event alerts and on playa alerts in two tables" do
+    get me_profile_path
+
+    tables = css_select("#alerts table")
+    assert_equal 2, tables.size
+    assert_equal "Pre & Post Event", tables[0].at_css("tbody tr td[colspan='3']").text.strip
+    assert_equal "On Playa", tables[1].at_css("tbody tr td[colspan='3']").text.strip
+    assert_includes tables[0].text, "Shift Change Notifications"
+    assert_not_includes tables[0].text, "Shift Muster"
+    assert_includes tables[1].text, "Shift Muster"
+    assert_not_includes tables[1].text, "Shift Change Notifications"
+    tables.each { |table| assert_equal %w[Alert SMS Email], table.css("thead th").map { |th| th.text.strip } }
   end
 end

@@ -74,9 +74,4 @@ export default class extends Controller {
             this.element.remove()
         }, 100)
     }
-
-    // For form submissions that should close the modal
-    closeOnSubmit() {
-        this.hide()
-    }
 }

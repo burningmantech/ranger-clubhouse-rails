@@ -9,7 +9,7 @@ module CallsignSuggestions
   private
 
   def callsign_query
-    params[:q].is_a?(String) ? params[:q].strip.first(50) : ""
+    string_param(:q).to_s.first(50)
   end
 
   def render_callsign_suggestions(people, query:, mode:)

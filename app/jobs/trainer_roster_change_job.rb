@@ -10,6 +10,9 @@ class TrainerRosterChangeJob < ApplicationJob
   ADDED = "added"
   REMOVED = "removed"
 
+  # A session or shift deleted during the wait makes the email moot: drop the job, not a failed task.
+  discard_on ActiveJob::DeserializationError, ActiveRecord::RecordNotFound
+
   # @param session_slot [Slot] the trainees' session
   # @param trainer_slot [Slot] the trainer shift that was joined or left
   # @param person_id [Integer] who joined or left

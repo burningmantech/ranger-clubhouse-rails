@@ -35,6 +35,10 @@ class Quartermaster::PotentialShirtsController < ApplicationController
 
   COUNTS_HEADER = ["Shirt Kind", "Shirt", "Earned", "Pending"].freeze
 
+  # A legal name needs the permission to see one (SEC-AUTHZ-2-03): without it
+  # the page and its file keep to callsigns.
+  before_action { @show_pii = Current.can_view_pii? }
+
   # Upstream's CSV columns, with the year and thresholds carried in the
   # headers the same way -- the file has no chips to say what it covers.
   def self.roster_header(year, threshold_ss, threshold_ls)
@@ -117,11 +121,11 @@ class Quartermaster::PotentialShirtsController < ApplicationController
   # Titles print as "not earned" for shirts short of their threshold, as
   # upstream's export did.
   def roster_rows
-    rows = [self.class.roster_header(@year, @threshold_ss, @threshold_ls)]
+    rows = [self.class.roster_header(@year, @threshold_ss, @threshold_ls) - [*(["First Name", "Last Name"] unless @show_pii)]]
 
     @filtered_rows.each do |row|
       person = row.person
-      rows << [person.callsign, person.desired_first_name, person.last_name,
+      rows << [person.callsign, *([person.desired_first_name, person.last_name] if @show_pii),
                row.estimated_hours, row.actual_hours,
                *@kinds.map { |kind| csv_shirt(row, kind) }]
     end

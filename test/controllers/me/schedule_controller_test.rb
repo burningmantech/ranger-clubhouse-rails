@@ -186,6 +186,16 @@ class Me::ScheduleControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # TR-ACTIONS-1-02: a shift deleted while the schedule is open redirects with an error, not a 404.
+  test "signups for a deleted shift redirects to the schedule" do
+    sign_in_as(person(:active_ranger))
+
+    get me_schedule_signups_url(Slot.maximum(:id).to_i + 1)
+
+    assert_redirected_to me_schedule_path
+    assert_equal "No such slot", flash[:error]
+  end
+
   # The schedule audit log is a Person page only.
   test "index offers no audit log" do
     sign_in_as(person(:active_ranger))

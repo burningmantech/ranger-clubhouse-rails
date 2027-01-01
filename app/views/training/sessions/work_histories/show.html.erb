@@ -11,14 +11,7 @@
 <% detail_frame = capture do %>
   <%= turbo_frame_tag "wh-detail" do %>
     <% if @detail_position || @detail_year %>
-      <% entries =
-           if @detail_position && @detail_year
-             @detail_position.years[@detail_year]&.entries || []
-           elsif @detail_position
-             @detail_position.entries
-           else
-             history.year_totals[@detail_year]&.entries || []
-           end %>
+      <% entries = @detail_entries %>
       <h3 class="heading-title mt-4 mb-1">
         <%= [@detail_year, @detail_position&.title].compact.join(" — ") %>
       </h3>
@@ -40,7 +33,7 @@
               <% end %>
               <%= t.cell entry.position.title %>
               <%= t.cell hour_format(entry.duration), right: true %>
-              <%= t.cell credit_format(entry.credits), right: true %>
+              <%= t.cell credit_format(@detail_credits[entry.id]), right: true %>
             <% end %>
           <% end %>
         <% end %>

@@ -130,6 +130,26 @@ class BmidTitleAssignmentTest < ActiveSupport::TestCase
     assert_equal Bmid::IN_PREP, badge.status
   end
 
+  # TR-MODELS-07: the badge is missing when the run reads it and there when it saves.
+  test "a badge someone else creates mid-run is titled on a second pass, with nothing written twice" do
+    hold(@ranger, Position::RSC_SHIFT_LEAD)
+    qualify(@ranger)
+    ranger_id = @ranger.id
+    original = BmidTitleAssignment.method(:preview)
+    previews = 0
+    BmidTitleAssignment.define_singleton_method(:preview) do |year|
+      original.call(year).tap { Bmid.create!(person_id: ranger_id, year:) if (previews += 1) == 1 }
+    end
+
+    changed = BmidTitleAssignment.apply(YEAR, {})
+
+    assert_equal 2, previews
+    assert_equal [false], changed.map(&:new_badge?), "the badge is theirs, not a new one"
+    assert_equal ["Shift Lead"], Bmid.where(person_id: ranger_id, year: YEAR).pluck(:title1)
+  ensure
+    BmidTitleAssignment.define_singleton_method(:preview, original)
+  end
+
   test "a submitted title overrules the one the position earns" do
     hold(@ranger, Position::RSC_SHIFT_LEAD)
     qualify(@ranger)

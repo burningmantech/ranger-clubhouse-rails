@@ -32,8 +32,7 @@ class Quartermaster::SwagDistributionControllerTest < ActionDispatch::Integratio
     @dupe = person(:retired_ranger)                 # RetiredRanger
     @past = person(:ranger_with_custom_gender)      # CustomGender
 
-    # insert_all, not create!: PersonSwag validates person+swag uniqueness, but
-    # the production table holds real duplicates (the same shirt issued twice),
+    # The production table holds real duplicates (the same shirt issued twice),
     # and the report must show both. notes is NOT NULL.
     PersonSwag.delete_all
     PersonSwag.insert_all(

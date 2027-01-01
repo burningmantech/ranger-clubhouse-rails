@@ -207,7 +207,7 @@
                                            aria_label: "Select #{person.callsign} for the bulk result button" %>
                 <% end %>
                 <%= t.row_header do %>
-                  <%= callsign_link person %>
+                  <%= person_display_link person, person.id %>
                   <% if entry.prior_years.any? %>
                     <div class="text-sm text-stone-muted">
                       Prior:

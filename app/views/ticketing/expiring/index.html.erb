@@ -71,7 +71,7 @@
     <%= ui_table do |t| %>
       <%= t.header do %>
         <%= t.heading "Callsign" %>
-        <%= t.heading "Email" %>
+        <%= t.heading "Email" if @show_email %>
         <%= t.heading "Type" %>
         <%= t.heading "RAD" %>
         <%= t.heading "Ticket Status" %>
@@ -91,7 +91,7 @@
                   side-by-side columns invite reading the wrong one. %>
               <div class="text-stone-muted font-normal"><%= row.person.status %></div>
             <% end %>
-            <%= t.cell email_link_or_dash(row.person.email) %>
+            <%= t.cell email_link_or_dash(row.person.email) if @show_email %>
             <%= t.cell document.type_label %>
             <%= t.cell document.display_ref %>
             <%= t.cell document.status %>

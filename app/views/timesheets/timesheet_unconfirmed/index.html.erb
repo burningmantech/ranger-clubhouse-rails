@@ -70,11 +70,13 @@
 
   <% if @to_verify.any? %>
     <%= render "group", title: to_verify_heading, icon: "list-check",
-               entries: @to_verify, show_count: true, emails: @to_verify_emails %>
+               entries: @to_verify, show_count: true, emails: @to_verify_emails,
+               show_email: @show_email, show_pii: @show_pii %>
   <% end %>
 
   <% if @to_confirm.any? %>
     <%= render "group", title: to_confirm_heading, icon: "hand-pointer",
-               entries: @to_confirm, show_count: false, emails: @to_confirm_emails %>
+               entries: @to_confirm, show_count: false, emails: @to_confirm_emails,
+               show_email: @show_email, show_pii: @show_pii %>
   <% end %>
 <% end %>

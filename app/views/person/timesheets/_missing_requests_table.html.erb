@@ -14,7 +14,7 @@
         <%= t.cell datetime_format(request.on_duty, request.off_duty) %>
         <%= t.cell request.position.title %>
         <%= t.cell hour_minute_words(request.duration), right: true %>
-        <%= t.cell credit_format(request.credits), right: true %>
+        <%= t.cell credit_format(@missing_credits[request.id]), right: true %>
         <%= t.cell do %>
           <% if can?(:manage_timesheets) %>
             <%= button_link (request.status_pending? ? "Review" : "Edit"),

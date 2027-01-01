@@ -14,7 +14,6 @@ class BookmarksController < ApplicationController
   # still carrying an old sign-in cookie from marking that person as recently
   # seen every few minutes, for as long as the machine is switched on.
   skip_before_action :set_current_user
-  skip_before_action :build_menu_items
 
   before_action :set_document
 

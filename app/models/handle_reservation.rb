@@ -15,16 +15,9 @@ class HandleReservation < ApplicationRecord
   RESERVATION_TYPE_TWII_PERSON = "twii_person"
   RESERVATION_TYPE_UNCATEGORIZED = "uncategorized"
 
-  TYPE_BRC_TERM = RESERVATION_TYPE_BRC_TERM
-  TYPE_DECEASED_PERSON = RESERVATION_TYPE_DECEASED_PERSON
-  TYPE_DISMISSED_PERSON = RESERVATION_TYPE_DISMISSED_PERSON
   TYPE_OBSCENE = RESERVATION_TYPE_OBSCENE
   TYPE_PHONETIC_ALPHABET = RESERVATION_TYPE_PHONETIC_ALPHABET
-  TYPE_RADIO_JARGON = RESERVATION_TYPE_RADIO_JARGON
-  TYPE_RANGER_TERM = RESERVATION_TYPE_RANGER_TERM
   TYPE_SLUR = RESERVATION_TYPE_SLUR
-  TYPE_TWII_PERSON = RESERVATION_TYPE_TWII_PERSON
-  TYPE_UNCATEGORIZED = RESERVATION_TYPE_UNCATEGORIZED
 
   RESERVATION_TYPES = [
     RESERVATION_TYPE_BRC_TERM,
@@ -69,7 +62,7 @@ class HandleReservation < ApplicationRecord
   class << self
     def find_for_query(query = {})
       params = (query || {}).to_h.with_indifferent_access
-      scope = order(:handle)
+      scope = order(:handle, :id)
 
       scope = scope.active if query_flag?(params, :active)
       scope = scope.expired if query_flag?(params, :expired)
@@ -80,11 +73,11 @@ class HandleReservation < ApplicationRecord
     end
 
     def retrieve_active_by_handle
-      active.order(:handle).to_a.group_by(&:normalized_handle)
+      active.order(:handle, :id).to_a.group_by(&:normalized_handle)
     end
 
     def retrieve_all_by_normalized_handle(normalized_handle)
-      active.where(normalized_handle: normalized_handle).order(:handle)
+      active.where(normalized_handle:).order(:handle, :id)
     end
 
     def handle_type_exists?(handle, type, twii_year = nil)
@@ -92,14 +85,14 @@ class HandleReservation < ApplicationRecord
         normalized_handle: WordUtils.normalize_word(handle),
         reservation_type: type
       )
-      scope = scope.where(twii_year: twii_year) if type == RESERVATION_TYPE_TWII_PERSON
+      scope = scope.where(twii_year:) if type == RESERVATION_TYPE_TWII_PERSON
       scope.exists?
     end
 
     def record_deceased(callsign)
       normalized_handle = WordUtils.normalize_word(callsign)
       return if where(
-        normalized_handle: normalized_handle,
+        normalized_handle:,
         reservation_type: RESERVATION_TYPE_DECEASED_PERSON
       ).exists?
 
@@ -118,7 +111,7 @@ class HandleReservation < ApplicationRecord
     end
 
     def expire_handles!
-      expired.order(:handle).map do |row|
+      expired.order(:handle, :id).map do |row|
         row.audit_reason = "expire handle"
         payload = {
           "handle" => row.handle,
@@ -130,13 +123,6 @@ class HandleReservation < ApplicationRecord
         payload
       end
     end
-
-    alias_method :findForQuery, :find_for_query
-    alias_method :retrieveActiveByHandle, :retrieve_active_by_handle
-    alias_method :retrieveAllByNormalizedHandle, :retrieve_all_by_normalized_handle
-    alias_method :handleTypeExists, :handle_type_exists?
-    alias_method :recordDeceased, :record_deceased
-    alias_method :expireHandles, :expire_handles!
 
     private
 
@@ -150,8 +136,6 @@ class HandleReservation < ApplicationRecord
   def type_label
     TYPE_LABELS[reservation_type] || reservation_type
   end
-
-  alias_method :getTypeLabel, :type_label
 
   def has_expired?
     expires_on.present? && expires_on < Current.today

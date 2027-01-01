@@ -5,6 +5,7 @@ require "turbo/broadcastable/test_helper"
 
 class Person::MessagesControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
   include GroupMessageTestHelper
   include Turbo::Broadcastable::TestHelper
 
@@ -614,6 +615,35 @@ class Person::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to person_message_path(@target, message)
   end
 
+  test "a relay from the Person mailbox by someone off duty names them without saying at HQ" do
+    post person_messages_path(@target, direction: "to"),
+         params: { message_form: { callsigns: [@other.callsign], subject: "Relay", body: "Mailbox relay" } }
+    message = PersonMessage.order(:id).last
+    assert_nil message.creator_position_id
+
+    get person_message_path(@target, message)
+    assert_select "##{dom_id(message, :card)}", text: /Entered by #{Regexp.escape(@manager.callsign)}/
+    assert_select "##{dom_id(message, :card)}", text: /at HQ/, count: 0
+  end
+
+  test "no Entered By line for a Clubhouse 2 team message or a row with no real creator" do
+    team_row = PersonMessage.create!(person: @target, sender_type: PersonMessage::SENDER_TYPE_TEAM,
+                                     sender_team: teams(:council_cadre), message_from: "Ranger HQ",
+                                     subject: "Team note", body: "Body")
+    assert_nil team_row.sender_person_id
+    assert_equal @manager.id, team_row.creator_person_id
+    get person_message_path(@target, team_row)
+    assert_response :success
+    assert_select "##{dom_id(team_row, :card)}", text: /Entered by/, count: 0
+
+    # Legacy rows carry creator 0; no validation reaches update_columns.
+    orphan = create_message(@other, @target, "Orphan", "Body")
+    orphan.update_columns(creator_person_id: 0)
+    get person_message_path(@target, orphan)
+    assert_response :success
+    assert_select "##{dom_id(orphan, :card)}", text: /Entered by/, count: 0
+  end
+
   test "create with an unknown callsign re-renders the form" do
     assert_no_difference -> { PersonMessage.count } do
       post person_messages_path(@target, direction: "to"),
@@ -847,17 +877,6 @@ class Person::MessagesControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id: id)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id: role_id)
-    RoleManager.purge_person(person.id.to_s)
-  end
 
   def set_on_playa(enabled)
     Setting.find_or_initialize_by(name: Setting::EVENT_MANAGEMENT_ON_PLAYA_ENABLED).update!(value: enabled.to_s)

@@ -5,6 +5,8 @@ class Me::AlertsController < ApplicationController
 
   # Edited from the profile, which past prospectives keep.
   skip_before_action :confine_past_prospective
+  # The profile's own rule (Me::ProfileController#check_person_status).
+  deny_status [Person::BONKED, Person::UBERBONKED], message: "Your status does not permit profile editing."
 
   include Alerts::EditingConcern
 

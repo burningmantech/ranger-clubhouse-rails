@@ -139,7 +139,7 @@ class LeadershipLedgerImport
         next if entry.parse_errors.any? || entry.end_date.present? || !entry.former_role
 
         former_without_end_date << "#{entry.year} row #{entry.row_number}"
-        oct_31 = Date.new(entry.year, 10, 31)
+        oct_31 = LeadershipMember.cycle_end(entry.year)
         if oct_31 > today
           record_left_open.call(entry, "the event cycle has not ended")
         elsif entry.start_date && entry.start_date > oct_31
@@ -161,7 +161,7 @@ class LeadershipLedgerImport
         next unless next_yr
         next if keys_by_year[next_yr].include?(entry.seat_key)
 
-        oct_31 = Date.new(entry.year, 10, 31)
+        oct_31 = LeadershipMember.cycle_end(entry.year)
         if oct_31 > today
           record_left_open.call(entry, "the event cycle has not ended")
         elsif entry.start_date && entry.start_date > oct_31
@@ -566,7 +566,7 @@ class LeadershipLedgerImport
                      parsed
                    end
                  else
-                   Date.new(year - 1, 11, 1)
+                   LeadershipMember.cycle_start(year)
                  end
 
     end_raw = cols[:end] ? cells[cols[:end]] : nil

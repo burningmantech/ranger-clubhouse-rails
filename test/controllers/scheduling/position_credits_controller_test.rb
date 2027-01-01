@@ -174,7 +174,7 @@ class Scheduling::PositionCreditsControllerTest < ActionDispatch::IntegrationTes
 
   test "creates a credit for a single position" do
     assert_difference "PositionCredit.count", 1 do
-      post scheduling_create_position_credit_path(year: 2026), params: {
+      post scheduling_position_credits_path(year: 2026), params: {
         position_credit: {
           position_id: ["", @position.id.to_s],
           start_time: "2026-08-25 00:00",
@@ -196,7 +196,7 @@ class Scheduling::PositionCreditsControllerTest < ActionDispatch::IntegrationTes
 
   test "creates one credit per selected position" do
     assert_difference "PositionCredit.count", 2 do
-      post scheduling_create_position_credit_path(year: 2026), params: {
+      post scheduling_position_credits_path(year: 2026), params: {
         position_credit: {
           position_id: ["", @position.id.to_s, @other_position.id.to_s],
           start_time: "2026-08-25 00:00",
@@ -213,9 +213,27 @@ class Scheduling::PositionCreditsControllerTest < ActionDispatch::IntegrationTes
     assert_equal "2 position credits created.", flash[:success]
   end
 
+  # A position deleted while the form was open: the form comes back, nothing is saved.
+  test "create re-renders the form when a later position no longer exists" do
+    assert_no_difference "PositionCredit.count" do
+      post scheduling_position_credits_path(year: 2026), params: {
+        position_credit: {
+          position_id: [@position.id.to_s, "999999"],
+          start_time: "2026-08-25 00:00",
+          end_time: "2026-08-25 23:59",
+          credits_per_hour: "2",
+          description: "Event week"
+        }
+      }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "form select[name='position_credit[position_id][]']"
+  end
+
   test "create with no position selected is rejected" do
     assert_no_difference "PositionCredit.count" do
-      post scheduling_create_position_credit_path(year: 2026), params: {
+      post scheduling_position_credits_path(year: 2026), params: {
         position_credit: {
           position_id: [""],
           start_time: "2026-08-25 00:00",
@@ -234,7 +252,7 @@ class Scheduling::PositionCreditsControllerTest < ActionDispatch::IntegrationTes
   # "#{id}x" as the position itself.
   test "create with position ids that are not ids is rejected as none selected" do
     assert_no_difference "PositionCredit.count" do
-      post scheduling_create_position_credit_path(year: 2026), params: {
+      post scheduling_position_credits_path(year: 2026), params: {
         position_credit: {
           position_id: ["", "abc", "#{@position.id}x"],
           start_time: "2026-08-25 00:00",
@@ -251,7 +269,7 @@ class Scheduling::PositionCreditsControllerTest < ActionDispatch::IntegrationTes
 
   test "create with an ending time before the beginning time is rejected" do
     assert_no_difference "PositionCredit.count" do
-      post scheduling_create_position_credit_path(year: 2026), params: {
+      post scheduling_position_credits_path(year: 2026), params: {
         position_credit: {
           position_id: [@position.id.to_s],
           start_time: "2026-08-25 12:00",
@@ -268,7 +286,7 @@ class Scheduling::PositionCreditsControllerTest < ActionDispatch::IntegrationTes
 
   test "create without a description is rejected" do
     assert_no_difference "PositionCredit.count" do
-      post scheduling_create_position_credit_path(year: 2026), params: {
+      post scheduling_position_credits_path(year: 2026), params: {
         position_credit: {
           position_id: [@position.id.to_s],
           start_time: "2026-08-25 00:00",
@@ -284,7 +302,7 @@ class Scheduling::PositionCreditsControllerTest < ActionDispatch::IntegrationTes
 
   test "a non-hash position_credit param is refused rather than raising" do
     assert_no_difference "PositionCredit.count" do
-      post scheduling_create_position_credit_path(year: 2026), params: { position_credit: "x" }
+      post scheduling_position_credits_path(year: 2026), params: { position_credit: "x" }
     end
     assert_response :bad_request
 

@@ -97,7 +97,7 @@ class Bmid::TitlesControllerTest < ActionDispatch::IntegrationTest
   test "a title is created" do
     post bmid_titles_path, params: {
       bmid_title: { title: "Department Manager", title_line: 1, sort_index: 2,
-                    position_id: position_for(Position::DEPARTMENT_MANAGER).id }
+                    position_id: position_for(106).id }
     }
 
     assert_redirected_to bmid_titles_path

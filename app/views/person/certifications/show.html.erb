@@ -20,8 +20,7 @@
     <dt class="font-semibold text-base-content">Recorded by</dt>
     <dd class="text-body">
       <% if @person_certification.recorder_id %>
-        <%= link_to @person_certification.recorder.callsign,
-                    person_path(@person_certification.recorder) %>
+        <%= person_display_link(@person_certification.recorder, @person_certification.recorder_id) %>
         at <%= datetime_format(@person_certification.created_at, year: true) %>
       <% else %>
         <span class="me-muted">Imported</span>

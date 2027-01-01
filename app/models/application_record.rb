@@ -30,7 +30,8 @@ class ApplicationRecord < ActiveRecord::Base
   # which reaches the reader as an error page. So every model refuses one first,
   # as a message beside the field, measured as the column measures it:
   # varchar(N) holds N characters; TEXT, MEDIUMTEXT and LONGTEXT hold that many
-  # bytes.
+  # bytes. An ENUM column is held to its listed values, and an INT or DECIMAL
+  # column to the numbers it can store, for the same reason.
   #
   # It runs after the model's own validations and passes over a field they
   # already refused, so the field gets one message rather than two; a rule that
@@ -91,8 +92,17 @@ class ApplicationRecord < ActiveRecord::Base
 
   def values_fit_their_columns
     self.class.columns_hash.each do |name, column|
-      next unless column.limit && column.type.in?(%i[string text]) && attribute_changed?(name)
-      next if errors.include?(name)
+      next if errors.include?(name) || !attribute_changed?(name)
+
+      if column.sql_type.start_with?("enum(")
+        value_is_in_the_enum(name, column)
+        next
+      end
+      if column.type.in?(%i[integer decimal])
+        number_fits_its_column(name, column)
+        next
+      end
+      next unless column.limit && column.type.in?(%i[string text])
 
       # As it will be written: a serialized column's text, not its Hash.
       value = read_attribute_for_database(name)
@@ -106,6 +116,40 @@ class ApplicationRecord < ActiveRecord::Base
       elsif value.bytesize > column.limit
         errors.add(name, :too_long_to_save)
       end
+    end
+  end
+
+  # An ENUM column takes only its listed values (ActiveRecord reports it as a
+  # string with no limit). MariaDB compares them without case and past trailing
+  # spaces, so this does too; nil is left to the column's NULL rule.
+  def value_is_in_the_enum(name, column)
+    value = read_attribute(name)
+    return if value.nil?
+
+    allowed = column.sql_type.scan(/'((?:[^']|'')*)'/).map { |(text)| text.gsub("''", "'") }
+    errors.add(name, :inclusion, value:) unless allowed.any? { it.casecmp?(value.to_s.sub(/ +\z/, "")) }
+  end
+
+  # An INT column holds a fixed range and a DECIMAL(p,s) fewer than p-s whole
+  # digits: past either, ActiveModel raises RangeError or MariaDB refuses the
+  # value, and the reader gets an error page instead of a message.
+  def number_fits_its_column(name, column)
+    value = read_attribute(name)
+    return unless value.is_a?(Numeric)
+    return errors.add(name, :not_a_number) if value.is_a?(Float) && !value.finite?
+
+    if column.type == :decimal
+      return unless column.precision
+
+      bound = 10**(column.precision - column.scale.to_i)
+      value = value.to_d.round(column.scale.to_i)
+      errors.add(name, :less_than, count: bound) if value >= bound
+      errors.add(name, :greater_than, count: -bound) if value <= -bound
+    else
+      bits = 8 * (column.limit || 4)
+      min, max = column.unsigned? ? [0, (2**bits) - 1] : [-(2**(bits - 1)), (2**(bits - 1)) - 1]
+      errors.add(name, :less_than_or_equal_to, count: max) if value > max
+      errors.add(name, :greater_than_or_equal_to, count: min) if value < min
     end
   end
 

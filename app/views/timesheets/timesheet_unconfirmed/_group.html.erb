@@ -1,4 +1,4 @@
-<%# locals: (title:, icon:, entries:, show_count:, emails:) %>
+<%# locals: (title:, icon:, entries:, show_count:, emails:, show_email:, show_pii:) %>
 <%#
   One cohort of unconfirmed rangers. Rendered twice: the group that still has
   entries to verify carries a count column, the group that only owes a click
@@ -12,9 +12,9 @@
   <%= ui_table full_width: true, striped: true do |t| %>
     <%= t.header do %>
       <%= t.heading "Callsign" %>
-      <%= t.heading "Name" %>
-      <%= t.heading "Email" %>
-      <%= t.heading "Phone" %>
+      <%= t.heading "Name" if show_pii %>
+      <%= t.heading "Email" if show_email %>
+      <%= t.heading "Phone" if show_pii %>
       <%= t.heading "Entries to Verify", right: true if show_count %>
     <% end %>
     <%= t.body do %>
@@ -24,17 +24,19 @@
           <%= t.row_header do %>
             <%= person_display_link person, person.id %>
           <% end %>
-          <%= t.cell entry.name %>
-          <%= t.cell email_link_or_dash(person.email) %>
-          <%= t.cell class: "whitespace-nowrap" do %>
-            <% if person.home_phone.blank? %>
-              <%= value_or_dash(nil) %>
-            <% else %>
-              <%# The column holds E.164, already a tel: URI; stripping it to
-                  digits would drop the + that every number abroad needs. %>
-              <%= link_to phone_format(person.home_phone),
-                          "tel:#{person.home_phone}",
-                          class: LinkHelper::TABLE_LINK_CLASSES %>
+          <%= t.cell entry.name if show_pii %>
+          <%= t.cell email_link_or_dash(person.email) if show_email %>
+          <% if show_pii %>
+            <%= t.cell class: "whitespace-nowrap" do %>
+              <% if person.home_phone.blank? %>
+                <%= value_or_dash(nil) %>
+              <% else %>
+                <%# The column holds E.164, already a tel: URI; stripping it to
+                    digits would drop the + that every number abroad needs. %>
+                <%= link_to phone_format(person.home_phone),
+                            "tel:#{person.home_phone}",
+                            class: LinkHelper::TABLE_LINK_CLASSES %>
+              <% end %>
             <% end %>
           <% end %>
           <%= t.cell entry.unverified_count, right: true if show_count %>

@@ -66,4 +66,51 @@ class VolunteerVettingFormTest < ActiveSupport::TestCase
     future_for_application = VolunteerVettingForm.new(today: Date.new(2026, 12, 18), year: 2026, years: ["2026"])
     assert_not future_for_application.valid?(:years)
   end
+
+  test "save_received_years saves years and experience while pending, and refuses bad years or a moved status" do
+    application = years_application(ProspectiveApplication::STATUS_PENDING)
+
+    assert_equal false, years_form(%w[1985]).save_received_years(application)
+    assert_equal "2024", application.reload.events_attended
+
+    assert_equal :saved, years_form(%w[2024 2019]).save_received_years(application)
+    application.reload
+    assert_equal "2019;2024", application.events_attended
+    assert_equal ProspectiveApplication::EXPERIENCE_BRC2, application.experience
+    assert_equal ProspectiveApplication::STATUS_PENDING, application.status
+
+    application.update_column(:status, ProspectiveApplication::STATUS_APPROVED)
+    assert_equal :status_changed, years_form(%w[2022]).save_received_years(application)
+    assert_equal "2019;2024", application.reload.events_attended
+  end
+
+  test "save_hold_years saves years and the next status, and writes nothing once the status moved" do
+    application = years_application(ProspectiveApplication::STATUS_HOLD_QUALIFICATION_ISSUE)
+    hold = { expected_status: ProspectiveApplication::STATUS_HOLD_QUALIFICATION_ISSUE,
+             next_status: ProspectiveApplication::STATUS_PENDING }
+
+    assert_equal false, years_form(%w[abc]).save_hold_years(application, **hold)
+
+    application.update_column(:status, ProspectiveApplication::STATUS_HOLD_PII_ISSUE)
+    assert_equal :status_changed, years_form(%w[2019]).save_hold_years(application, **hold)
+    assert_equal "2024", application.reload.events_attended
+
+    application.update_column(:status, ProspectiveApplication::STATUS_HOLD_QUALIFICATION_ISSUE)
+    assert_equal :saved, years_form(%w[2019]).save_hold_years(application, **hold)
+    application.reload
+    assert_equal "2019", application.events_attended
+    assert_equal ProspectiveApplication::EXPERIENCE_BRC1, application.experience
+    assert_equal ProspectiveApplication::STATUS_PENDING, application.status
+  end
+
+  private
+
+  def years_application(status)
+    ProspectiveApplication.create!(email: "years.#{status}@example.com", year: 2026, status:, events_attended: "2024",
+                                   experience: ProspectiveApplication::EXPERIENCE_BRC1)
+  end
+
+  def years_form(years)
+    VolunteerVettingForm.new(today: Date.new(2026, 5, 15), year: 2026, years:)
+  end
 end

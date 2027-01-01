@@ -30,7 +30,7 @@ class PersonAsset < ApplicationRecord
       scope = includes(RELATIONSHIPS)
       scope = scope.where(person_id: params[:person_id]) if params[:person_id].present?
       scope = scope.where_year("checked_out", params[:year]) if params[:year].present?
-      scope.order(:checked_out)
+      scope.order(:checked_out, :id)
     end
 
     def retrieve_type_for_person_ids(type, person_ids)
@@ -47,7 +47,7 @@ class PersonAsset < ApplicationRecord
     def retrieve_history(asset_id)
       where(asset_id:)
         .includes(:person, :attachment, :check_out_person, :check_in_person)
-        .order(:checked_out)
+        .order(:checked_out, :id)
     end
 
     def find_checked_out_person(asset_id)
@@ -55,18 +55,11 @@ class PersonAsset < ApplicationRecord
         .includes(:person)
         .first
     end
-
-    alias_method :findForQuery, :find_for_query
-    alias_method :retrieveTypeForPersonIds, :retrieve_type_for_person_ids
-    alias_method :retrieveHistory, :retrieve_history
-    alias_method :findCheckedOutPerson, :find_checked_out_person
   end
 
   def load_relationships
     ActiveRecord::Associations::Preloader.new(records: [self], associations: RELATIONSHIPS).call
   end
-
-  alias_method :loadRelationships, :load_relationships
 
   def duration
     ((checked_in || Current.time) - (checked_out || Current.time)).abs.to_i

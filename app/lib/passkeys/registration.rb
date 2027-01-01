@@ -54,7 +54,7 @@ module Passkeys
       candidate.validate
       problem = candidate.errors[:nickname].first
       problem ||= PersonPasskey::LIMIT_MESSAGE if PersonPasskey.limit_reached?(person)
-      problem ||= WRONG_PASSWORD unless actor.authenticate(current_password.to_s)
+      problem ||= WRONG_PASSWORD unless actor.authenticate(current_password.to_s.strip)
       return refused(problem) if problem
 
       selection = { resident_key: "required", user_verification: "required" }

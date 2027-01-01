@@ -1,6 +1,6 @@
 <%# HQ wrapper for the shared Available Sign-Ups list. The year option the
     shared template passes is dropped: HQ is locked to the current year (see
-    Hq::AvailableSignUpsController#setup_year), so a ?year= on an HQ URL would
+    current_year_only on Hq::AvailableSignUpsController), so a ?year= on an HQ URL would
     claim something the controller ignores. %>
 <%= render template: "common/available_sign_ups/index",
            locals: {

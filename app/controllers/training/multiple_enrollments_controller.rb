@@ -6,10 +6,11 @@
 class Training::MultipleEnrollmentsController < Training::BaseController
   include CsvExportConcern
 
-  CSV_HEADER = ["Position", "Callsign", "First Name", "Last Name", "Email", "Session",
-                "Date", "Timezone"].freeze
-
   def index
+    # Reading this report does not carry permission to see email addresses or
+    # legal names (ruled 2026-12-31).
+    @show_email = Current.can_view_email?
+    @show_pii = Current.can_view_pii?
     @report = Training::MultipleEnrollmentReport.execute(@training, @year)
 
     respond_to do |format|
@@ -31,16 +32,18 @@ class Training::MultipleEnrollmentsController < Training::BaseController
   # raw strftime, plus a Timezone column so two sessions in different zones can
   # actually be compared.
   def csv_rows
-    rows = [CSV_HEADER]
+    rows = [["Position", "Callsign", *(["First Name", "Last Name"] if @show_pii),
+             *("Email" if @show_email), "Session", "Date", "Timezone"]]
 
     @report.sections.each do |section|
       section.trainees.each do |trainee|
         person = trainee.person
 
         trainee.slots.each do |slot|
-          rows << [section.position_title, person.callsign, person.first_name, person.last_name,
-                   person.email, slot.description,
-                   slot.begins.strftime(DateTimeHelper::CSV_TIME), slot.timezone_abbr]
+          rows << [section.position_title, person.callsign,
+                   *([person.first_name, person.last_name] if @show_pii),
+                   *([person.email] if @show_email), slot.description,
+                   csv_time(slot.begins), slot.timezone_abbr]
         end
       end
     end

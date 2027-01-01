@@ -13,5 +13,12 @@ Rails.application.config.filter_parameters += [
   /\Acredential\z/,
   # A SOQL query typed on the Salesforce Query page, exactly that name: its
   # WHERE clause can name a person.
-  /\Asoql\z/
+  /\Asoql\z/,
+  # A setting's value, exactly that name: the Settings page posts credentials
+  # (Twilio, Salesforce, Moodle, Gemini) as setting[value].
+  /\Avalue\z/,
+  # A member's or applicant's contact details and whereabouts. apt and zip match
+  # exactly, as a partial match would mask unrelated keys.
+  :phone, :street, :emergency_contact, :sms_number, :card_number, :camp_location,
+  /\Aapt\z/, /\Azip\z/, :latitude, :longitude
 ]

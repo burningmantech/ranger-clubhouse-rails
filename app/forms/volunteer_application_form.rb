@@ -128,11 +128,6 @@ class VolunteerApplicationForm
       STEPS[index + 1] if index
     end
 
-    def previous_step_before(step)
-      index = STEPS.index(step.to_s)
-      STEPS[index - 1] if index&.positive?
-    end
-
     # Collapses runs of horizontal whitespace and blank lines while keeping
     # intentional line breaks between non-empty lines.
     def clean_why_volunteer(value)

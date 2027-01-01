@@ -69,6 +69,8 @@ class Bmid::ManageControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_equal [@badger.callsign], rendered_callsigns
+    # Edit BMIDs cannot open /person/:id, so the callsign is plain text, not a link that bounces.
+    assert_select "a[href=?]", person_path(@badger), count: 0
   end
 
   test "the roster is refused without the admin or edit BMIDs role" do

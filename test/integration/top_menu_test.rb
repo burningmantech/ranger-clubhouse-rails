@@ -290,4 +290,23 @@ class TopMenuTest < ActionDispatch::IntegrationTest
     get me_root_url
     assert_select "head script", text: /prefers-color-scheme/, count: 1
   end
+
+  # ApplicationController#menu_context is built when a menu asks for it: a
+  # request that renders no layout (a fetch, a stream, a redirect) pays nothing
+  # (before, every request probed team_manager for it), a page builds it once,
+  # and the mega menu's frame still gets it.
+  test "the menu context is built for pages and the menu frame, not for requests that draw no menu" do
+    sign_in_as(person(:active_ranger))
+    menu_probe = /FROM `team_manager`/
+
+    assert_queries_match(menu_probe, count: 0) { patch me_onboarded_path }
+    assert_response :no_content
+
+    assert_queries_match(menu_probe, count: 1) { get me_work_history_url }
+    assert_select "ul[aria-label='User menu'] a[href=?]", me_profile_path, minimum: 1
+
+    get me_menu_url, headers: { "Turbo-Frame" => "mega-menu-content" }
+    assert_response :success
+    assert_select "a[href=?]", me_profile_path, minimum: 1
+  end
 end

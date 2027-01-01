@@ -10,6 +10,14 @@ class Me::LanguagesControllerTest < ActionDispatch::IntegrationTest
     sign_in_as(@person)
   end
 
+  # The profile's own rule: a bonked person may not edit it, languages included.
+  test "a bonked person is turned away" do
+    sign_in_as(person(:bonked_ranger))
+
+    get me_profile_languages_url
+    assert_redirected_to me_root_path
+  end
+
   # Index tests
 
   test "should get index" do

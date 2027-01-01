@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
 # Test-only controller providing isolated fixtures for system tests.
-# Guarded by Rails.env.test? — routes are only defined in test env.
+# Guarded by Rails.env.test? — routes are only defined in test env, and the
+# controller checks again, so a route added later cannot open it elsewhere.
 class TestHarnessController < ApplicationController
   skip_before_action :require_authentication
+  before_action { head :not_found unless Rails.env.test? }
 
   def autocomplete_fixture
     render layout: false

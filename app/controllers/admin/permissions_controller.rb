@@ -108,8 +108,7 @@ class Admin::PermissionsController < ApplicationController
   end
 
   # Every change here alters what roles a person resolves to, and those are
-  # cached per person. Clearing the whole cache rather than matching a prefix
-  # follows the position and team role writers (RoleManager.purge_all says why).
+  # cached per person, so every person's set is purged.
   def purge_role_cache
     RoleManager.purge_all
   end

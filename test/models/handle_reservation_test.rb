@@ -102,7 +102,7 @@ class HandleReservationTest < ActiveSupport::TestCase
       expires_on: Current.today - 1.day
     )
 
-    active_rows = HandleReservation.findForQuery("active" => true).to_a
+    active_rows = HandleReservation.find_for_query("active" => true).to_a
     expired_rows = HandleReservation.find_for_query(expired: true).to_a
 
     assert_equal [no_expiry, future].map(&:id).sort, active_rows.map(&:id).sort
@@ -120,17 +120,17 @@ class HandleReservationTest < ActiveSupport::TestCase
       expires_on: Current.today - 1.day
     )
 
-    grouped = HandleReservation.retrieveActiveByHandle
-    rows = HandleReservation.retrieveAllByNormalizedHandle("dood")
+    grouped = HandleReservation.retrieve_active_by_handle
+    rows = HandleReservation.retrieve_all_by_normalized_handle("dood")
 
     assert_equal [active.id], grouped.fetch("dood").map(&:id)
     assert_equal [active.id], rows.map(&:id)
-    assert HandleReservation.handleTypeExists("DOOD", HandleReservation::RESERVATION_TYPE_RANGER_TERM, nil)
+    assert HandleReservation.handle_type_exists?("DOOD", HandleReservation::RESERVATION_TYPE_RANGER_TERM, nil)
     assert_not HandleReservation.handle_type_exists?("DOOD", HandleReservation::RESERVATION_TYPE_TWII_PERSON, 2026)
     assert HandleReservation.exists?(expired.id)
   end
 
-  test "type labels and expiry helpers are available through primary and compatibility APIs" do
+  test "type label and expiry helper" do
     reservation = HandleReservation.create!(
       handle: "Old News",
       reservation_type: HandleReservation::RESERVATION_TYPE_RANGER_TERM,
@@ -138,9 +138,7 @@ class HandleReservationTest < ActiveSupport::TestCase
     )
 
     assert_equal "Ranger term", reservation.type_label
-    assert_equal "Ranger term", reservation.getTypeLabel
     assert reservation.has_expired?
-    assert_equal HandleReservation::RESERVATION_TYPE_TWII_PERSON, HandleReservation::TYPE_TWII_PERSON
   end
 
   test "non twii reservations collide on normalized handle and type" do
@@ -182,7 +180,7 @@ class HandleReservationTest < ActiveSupport::TestCase
   end
 
   test "record_deceased creates a normalized reservation once" do
-    HandleReservation.recordDeceased("Some Ranger")
+    HandleReservation.record_deceased("Some Ranger")
 
     reservation = HandleReservation.find_by(reservation_type: HandleReservation::RESERVATION_TYPE_DECEASED_PERSON)
 

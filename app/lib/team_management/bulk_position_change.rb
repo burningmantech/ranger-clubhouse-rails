@@ -106,10 +106,10 @@ class TeamManagement::BulkPositionChange
   # Two queries for the whole list. Upstream runs one SELECT per line, which a
   # 300-callsign paste turns into 300 round trips.
   #
-  # Grouped rather than Person.find_all_by_callsigns, which indexes by
-  # callsign_normalized -- a column with no unique index -- and so silently
-  # keeps only the last of two people whose callsigns normalize alike. Here
-  # both come back and the line is refused instead of landing on a guess.
+  # Grouped, not indexed, by callsign_normalized -- a column with no unique
+  # index: an index would silently keep only the last of two people whose
+  # callsigns normalize alike. Here both come back and the line is refused
+  # instead of landing on a guess.
   def build_entries
     matches = Person.where(callsign_normalized: @keys)
                     .group_by { |person| person.callsign_normalized.downcase }

@@ -156,7 +156,6 @@ Leading Rule. Do not "fix" this to 16px or 1.5; buy row spacing with padding, no
 | `text-lg` | 1.1rem | Section titles at `lg` and up, form legends |
 | `text-xl` | 1.25rem | Card titles, `hero_panel` `:h2` titles |
 | `text-2xl` | 1.5rem | Page titles (`hero_panel` `:h1`) |
-| `text-3xl` | 1.875rem | Legacy `page_title` helper only |
 | `text-4xl+` | 2.25rem+ | Hero text |
 
 ### When to Use `text-xs`

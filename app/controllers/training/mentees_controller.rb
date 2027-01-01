@@ -20,6 +20,8 @@ class Training::MenteesController < Training::BaseController
 
   REVOKE_REASON = "ART mentee position revoke"
   RESTORE_REASON = "ART mentee position revoke undone"
+  # How long after a revoke its Restore Positions button still undoes it.
+  RESTORE_WINDOW = 1.day
 
   before_action :require_mentee_training
   before_action :authorize_graduation, only: %i[destroy restore]
@@ -76,11 +78,12 @@ class Training::MenteesController < Training::BaseController
   # undo, not a way to rewrite history.
   def restore
     person = Person.find_by(id: params[:person_id])
-    position_ids = restorable_position_ids
+    position_ids = person ? restorable_position_ids(person) : []
 
-    if person.nil? || position_ids.empty?
+    if position_ids.empty?
       redirect_to training_mentees_path(training_slug),
-                  error: "There are no #{@training.title} mentee positions to restore."
+                  error: "There are no #{@training.title} mentee positions to restore. " \
+                         "Revoked positions can be restored for one day."
       return
     end
 
@@ -102,10 +105,15 @@ class Training::MenteesController < Training::BaseController
   private
 
   # What the revoked row said was taken, narrowed to this training's own mentee
-  # positions. The ids arrive from the client, so the intersection is what stops
-  # a hand-edited request from granting an arbitrary position.
-  def restorable_position_ids
-    IdList.parse(params[:position_ids]) & mentee_position_ids
+  # positions and to what a revoke on this page took from this person in the
+  # last day. The ids arrive from the client, so the intersections are what stop
+  # a hand-edited request from granting a position to anyone.
+  def restorable_position_ids(person)
+    revoked = ActionLog.where(target_person_id: person.id, event: "person-position-remove", message: REVOKE_REASON)
+                       .where(created_at: (Current.time - RESTORE_WINDOW)..)
+                       .pluck(:data)
+                       .flat_map { |data| data.is_a?(Hash) ? IdList.parse(data["position_ids"]) : [] }
+    IdList.parse(params[:position_ids]) & mentee_position_ids & revoked
   end
 
   # In-Person has no mentee positions and neither does every ART -- Sandman

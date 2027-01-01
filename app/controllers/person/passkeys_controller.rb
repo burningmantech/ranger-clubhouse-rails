@@ -27,6 +27,8 @@ class Person::PasskeysController < ApplicationController
   # Seeing and removing answer everywhere, so an Admin can clear a passkey even
   # on a Clubhouse that offers none. Adding one needs passkeys to be on.
   before_action :require_passkeys_enabled, only: %i[new options create]
+  # A key on a Tech Ninja's account signs in as the Tech Ninja (owner's ruling, 2026-12-31).
+  before_action :refuse_tech_ninja_account, only: %i[new options create]
 
   def index
     @passkeys = @person.passkeys.includes(:added_by).order(:created_at)
@@ -68,6 +70,15 @@ class Person::PasskeysController < ApplicationController
   def passkey_registration
     Passkeys::Registration.new(person: @person, actor: current_user, hardware_only: true,
                                session: session, relying_party: Passkeys.relying_party(request))
+  end
+
+  def refuse_tech_ninja_account
+    return unless tech_ninja_account?(@person)
+
+    message = "Only a Tech Ninja can add a passkey to a Tech Ninja's account."
+    return render(json: { error: message }, status: :forbidden) if action_name == "options"
+
+    redirect_to person_passkeys_path(@person), error: message
   end
 
   def require_passkeys_enabled

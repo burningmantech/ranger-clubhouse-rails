@@ -175,8 +175,18 @@ jobs:
               ;;
           esac
           out="${RENDERED%.json}-with-migrate.json"
+          # Only the build reads the clone source, so its login (host, user and password, in the
+          # environment or the secrets) goes to the migrate container alone. The web container keeps
+          # RANGER_DB_CLONE_FROM_DATABASE_NAME: its daily reload reads it to refuse to wipe that
+          # database. A render after the first has the login on the old migrate container only, so each
+          # variable is carried from there unless the web container names it again.
           jq --arg web "${AWS_ECS_CONTAINER_NAME}" --arg task "${task}" '
-            .containerDefinitions |= map(select(.name != "migrate"))
+            def clone_login: ["RANGER_DB_CLONE_FROM_HOST_NAME", "RANGER_DB_CLONE_FROM_USER_NAME", "RANGER_DB_CLONE_FROM_PASSWORD"];
+            def without_login: if . == null then . else map(select(.name | IN(clone_login[]) | not)) end;
+            def strip($k): if has($k) then .[$k] |= without_login else . end;
+            def names($n): [(.environment, .secrets) | .[]? | select(.name == $n)];
+            ([.containerDefinitions[] | select(.name == "migrate")][0]) as $old
+            | .containerDefinitions |= map(select(.name != "migrate"))
             | (.containerDefinitions[] | select(.name == $web)) as $web_def
             | [$web_def.dependsOn // [] | .[] | select(.containerName != "migrate")] as $others
             | .containerDefinitions += [
@@ -186,7 +196,12 @@ jobs:
                 | .essential = false
                 | .command = ["bin/rails", $task]
                 | if $others == [] then . else .dependsOn = $others end
+                | reduce ("environment", "secrets") as $k (.;
+                    [clone_login[] as $n | (if ($web_def | names($n)) == [] then $old else $web_def end)
+                      | .[$k] // [] | .[] | select(.name == $n)] as $carried
+                    | if $carried == [] then . else .[$k] = ($web_def[$k] | without_login) + $carried end)
               ]
+            | (.containerDefinitions[] | select(.name == $web)) |= (strip("environment") | strip("secrets"))
             | (.containerDefinitions[] | select(.name == $web)).dependsOn = $others + [{containerName: "migrate", condition: "SUCCESS"}]
           ' "${RENDERED}" > "${out}"
           # An entryPoint on the web container would run in the migrate container too, so it stops
@@ -200,11 +215,34 @@ jobs:
                 and [.dependsOn[]? | select(.containerName == "migrate")] == [])
               and (one("migrate") | .image) == (one($web) | .image)
               and (one($web) | .essential == true
-                and [.dependsOn[] | select(.containerName == "migrate")] == [{containerName: "migrate", condition: "SUCCESS"}])
+                and [.dependsOn[] | select(.containerName == "migrate")] == [{containerName: "migrate", condition: "SUCCESS"}]
+                and [(.environment, .secrets) | .[]? | select(.name | IN("RANGER_DB_CLONE_FROM_HOST_NAME",
+                  "RANGER_DB_CLONE_FROM_USER_NAME", "RANGER_DB_CLONE_FROM_PASSWORD"))] == [])
           ' "${out}" > /dev/null || {
             echo "::error::The migrate container did not come out as this step's assertion expects"
             exit 1
           }
+          # Training's build reads the clone source's name and login (app/lib/training_database.rb,
+          # CLONE_VARS), and a revision made by hand can lack them: the build would then fail on every
+          # run, after training is stopped. An environment file could hold them out of this step's
+          # sight, so a training web container may not read one. Only names are printed.
+          if [ "${task}" = "deploy:training_db" ]; then
+            if jq -e --arg web "${AWS_ECS_CONTAINER_NAME}" \
+              '[.containerDefinitions[] | select(.name == $web) | .environmentFiles // [] | .[]] != []' "${out}" > /dev/null; then
+              echo "::error::The training web container reads environmentFiles, so this step cannot keep the clone source's login on the migrate container alone. Move those variables into its environment or secrets."
+              exit 1
+            fi
+            missing=$(jq -r '
+              [.containerDefinitions[] | select(.name == "migrate") | (.environment, .secrets) | .[]?
+                | select((.value // .valueFrom // "") != "") | .name] as $named
+              | ["RANGER_DB_CLONE_FROM_HOST_NAME", "RANGER_DB_CLONE_FROM_DATABASE_NAME",
+                  "RANGER_DB_CLONE_FROM_USER_NAME", "RANGER_DB_CLONE_FROM_PASSWORD"] - $named | join(", ")
+            ' "${out}")
+            if [ -n "${missing}" ]; then
+              echo "::error::The training migrate container does not set ${missing}, which its build needs. Add them to the web container's environment or secrets."
+              exit 1
+            fi
+          fi
           echo "task-definition=${out}" >> "${GITHUB_OUTPUT}"
 
       - name: Update task definition and ECS service
@@ -282,8 +320,18 @@ jobs:
               ;;
           esac
           out="${RENDERED%.json}-with-migrate.json"
+          # Only the build reads the clone source, so its login (host, user and password, in the
+          # environment or the secrets) goes to the migrate container alone. The web container keeps
+          # RANGER_DB_CLONE_FROM_DATABASE_NAME: its daily reload reads it to refuse to wipe that
+          # database. A render after the first has the login on the old migrate container only, so each
+          # variable is carried from there unless the web container names it again.
           jq --arg web "${AWS_ECS_CONTAINER_NAME}" --arg task "${task}" '
-            .containerDefinitions |= map(select(.name != "migrate"))
+            def clone_login: ["RANGER_DB_CLONE_FROM_HOST_NAME", "RANGER_DB_CLONE_FROM_USER_NAME", "RANGER_DB_CLONE_FROM_PASSWORD"];
+            def without_login: if . == null then . else map(select(.name | IN(clone_login[]) | not)) end;
+            def strip($k): if has($k) then .[$k] |= without_login else . end;
+            def names($n): [(.environment, .secrets) | .[]? | select(.name == $n)];
+            ([.containerDefinitions[] | select(.name == "migrate")][0]) as $old
+            | .containerDefinitions |= map(select(.name != "migrate"))
             | (.containerDefinitions[] | select(.name == $web)) as $web_def
             | [$web_def.dependsOn // [] | .[] | select(.containerName != "migrate")] as $others
             | .containerDefinitions += [
@@ -293,7 +341,12 @@ jobs:
                 | .essential = false
                 | .command = ["bin/rails", $task]
                 | if $others == [] then . else .dependsOn = $others end
+                | reduce ("environment", "secrets") as $k (.;
+                    [clone_login[] as $n | (if ($web_def | names($n)) == [] then $old else $web_def end)
+                      | .[$k] // [] | .[] | select(.name == $n)] as $carried
+                    | if $carried == [] then . else .[$k] = ($web_def[$k] | without_login) + $carried end)
               ]
+            | (.containerDefinitions[] | select(.name == $web)) |= (strip("environment") | strip("secrets"))
             | (.containerDefinitions[] | select(.name == $web)).dependsOn = $others + [{containerName: "migrate", condition: "SUCCESS"}]
           ' "${RENDERED}" > "${out}"
           # An entryPoint on the web container would run in the migrate container too, so it stops
@@ -307,11 +360,34 @@ jobs:
                 and [.dependsOn[]? | select(.containerName == "migrate")] == [])
               and (one("migrate") | .image) == (one($web) | .image)
               and (one($web) | .essential == true
-                and [.dependsOn[] | select(.containerName == "migrate")] == [{containerName: "migrate", condition: "SUCCESS"}])
+                and [.dependsOn[] | select(.containerName == "migrate")] == [{containerName: "migrate", condition: "SUCCESS"}]
+                and [(.environment, .secrets) | .[]? | select(.name | IN("RANGER_DB_CLONE_FROM_HOST_NAME",
+                  "RANGER_DB_CLONE_FROM_USER_NAME", "RANGER_DB_CLONE_FROM_PASSWORD"))] == [])
           ' "${out}" > /dev/null || {
             echo "::error::The migrate container did not come out as this step's assertion expects"
             exit 1
           }
+          # Training's build reads the clone source's name and login (app/lib/training_database.rb,
+          # CLONE_VARS), and a revision made by hand can lack them: the build would then fail on every
+          # run, after training is stopped. An environment file could hold them out of this step's
+          # sight, so a training web container may not read one. Only names are printed.
+          if [ "${task}" = "deploy:training_db" ]; then
+            if jq -e --arg web "${AWS_ECS_CONTAINER_NAME}" \
+              '[.containerDefinitions[] | select(.name == $web) | .environmentFiles // [] | .[]] != []' "${out}" > /dev/null; then
+              echo "::error::The training web container reads environmentFiles, so this step cannot keep the clone source's login on the migrate container alone. Move those variables into its environment or secrets."
+              exit 1
+            fi
+            missing=$(jq -r '
+              [.containerDefinitions[] | select(.name == "migrate") | (.environment, .secrets) | .[]?
+                | select((.value // .valueFrom // "") != "") | .name] as $named
+              | ["RANGER_DB_CLONE_FROM_HOST_NAME", "RANGER_DB_CLONE_FROM_DATABASE_NAME",
+                  "RANGER_DB_CLONE_FROM_USER_NAME", "RANGER_DB_CLONE_FROM_PASSWORD"] - $named | join(", ")
+            ' "${out}")
+            if [ -n "${missing}" ]; then
+              echo "::error::The training migrate container does not set ${missing}, which its build needs. Add them to the web container's environment or secrets."
+              exit 1
+            fi
+          fi
           echo "task-definition=${out}" >> "${GITHUB_OUTPUT}"
 
       # Every training task is stopped before the roll, because the build drops and reloads the

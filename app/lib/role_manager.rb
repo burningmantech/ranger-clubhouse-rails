@@ -4,6 +4,7 @@ class RoleManager
   include BasicCacheHelper
 
   CACHE_KEY_PREFIX = "person-roles-"
+  GENERATION_KEY = "person-roles-generation"
 
   # While its setting is on, a permission brings a second one with it:
   # source => [conferred, setting].
@@ -44,21 +45,42 @@ class RoleManager
 
     # The year is part of the key because this year's training, sign-in and
     # NDA decide the set. Nothing purges on January 1, so a set cached in
-    # December must not answer for the new year.
+    # December must not answer for the new year. The generation is what
+    # purge_all changes.
     def cache_key(person_id, year = Current.year)
-      "#{CACHE_KEY_PREFIX}#{year}-#{person_id}"
+      "#{CACHE_KEY_PREFIX}#{generation}-#{year}-#{person_id}"
     end
 
+    # Whether the person is granted any permission at all: directly, through a
+    # team, or through an active position, whether or not training, sign-in, a
+    # setting or an unsigned NDA keeps it dormant today. Read from the grants,
+    # not the cached set, which leaves the dormant ones out.
+    def any_role?(person)
+      person.person_role.exists? ||
+        TeamRole.where(team_id: person.person_team.select(:team_id)).exists? ||
+        PositionRole.where(position_id: person.position.active.select(:id)).exists?
+    end
+
+    # Both purges wait for the outermost transaction to commit, and a rollback
+    # skips them. Purged before the commit, a request reading the roles in
+    # between would cache the old set again, and with no expiry it would stay.
     def purge_person(person_id)
-      Rails.cache.delete(cache_key(person_id))
+      ActiveRecord.after_all_transactions_commit { Rails.cache.delete(cache_key(person_id)) }
     end
 
-    # Flush every person's cached role set. This clears the whole cache rather
-    # than matching CACHE_KEY_PREFIX: on production's Redis that is one FLUSHDB,
-    # where a pattern is a scan of every key. Same trade-off the position/team
-    # role writers already make.
+    # Orphan every person's cached role set by starting a new generation, so the
+    # settings, credit and Twilio caches beside them survive. A random token, not
+    # a counter: if the generation key is evicted, a counter could start again at
+    # a number whose sets are still stored, while a new token never matches one.
+    # The orphans stay until the cache evicts them.
     def purge_all
-      Rails.cache.clear
+      ActiveRecord.after_all_transactions_commit { Rails.cache.write(GENERATION_KEY, SecureRandom.hex(8)) }
+    end
+
+    private
+
+    def generation
+      Rails.cache.fetch(GENERATION_KEY) { SecureRandom.hex(8) }
     end
   end
 
@@ -136,7 +158,7 @@ class RoleManager
     @granted_roles = all_role_ids
     @roles = all_role_ids
 
-    roles_by_id = all_role_ids.index_with { |r| [r, true] }
+    roles_by_id = all_role_ids.index_with(true)
 
     # The settings are read past the cache: the role set is cached with no expiry, so a stale one would stick.
     # Before the gate below: Event Management comes with On Playa only while On Playa is kept.
@@ -164,6 +186,7 @@ class RoleManager
 
     @roles = roles_by_id.keys
     unless dont_cache
+      # No expiry (owner's ruling, 2026-12-31): one instance runs at a time, so a purge always reaches the one cache.
       cache_write(cache_key, [@roles, @directly_assign_roles, @granted_roles])
     end
 

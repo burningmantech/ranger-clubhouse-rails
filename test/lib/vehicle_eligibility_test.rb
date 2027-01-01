@@ -137,7 +137,8 @@ class VehicleEligibilityTest < ActiveSupport::TestCase
     # Holding mvr_eligible and pvr_eligible grants eligibility immediately with no sign-up.
     PersonPosition.add_ids_to_person(ranger.id, [mvr_pos.id, pvr_pos.id], "grant")
     assert VehicleEligibility.is_mvr_eligible?(ranger.id, Current.year)
-    assert VehicleEligibility.is_pvr_eligible?(ranger.id, Current.year)
+    assert PersonAuthorization.exists?(person_id: ranger.id, year: Current.year,
+                                       authorization_type: PersonAuthorization::PERSONAL_VEHICLE)
   end
 
   test "menu flag turns on and off with a team change and with an mvr_signup_eligible sign-up" do

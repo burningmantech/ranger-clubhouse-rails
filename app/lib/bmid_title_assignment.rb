@@ -62,19 +62,30 @@ class BmidTitleAssignment
     #   missing from the hash keep the titles the preview proposed.
     # @return [Array<Row>] the badges that changed, in preview order
     def apply(year, submitted)
-      changed = preview(year).select { |row| assign(row, submitted[row.person_id]) }
+      attempts = 0
 
-      # One run, one outcome. A badge that fails to save half way through a few
-      # hundred of them would otherwise leave the admin with no way to tell
-      # which titles were written and which were not.
-      Bmid.transaction do
-        changed.each do |row|
-          row.bmid.audit_reason = AUDIT_REASON
-          row.bmid.save!
+      begin
+        changed = preview(year).select { |row| assign(row, submitted[row.person_id]) }
+
+        # One run, one outcome. A badge that fails to save half way through a few
+        # hundred of them would otherwise leave the admin with no way to tell
+        # which titles were written and which were not.
+        Bmid.transaction do
+          changed.each do |row|
+            row.bmid.audit_reason = AUDIT_REASON
+            row.bmid.save!
+          end
         end
-      end
 
-      changed
+        changed
+      rescue ActiveRecord::RecordNotUnique
+        # Someone created one of the missing badges between the preview and the
+        # save. Nothing was written; the second pass finds their badge and
+        # titles it.
+        raise if (attempts += 1) > 1
+
+        retry
+      end
     end
 
     private

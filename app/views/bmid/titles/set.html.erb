@@ -50,7 +50,7 @@
           <% @rows.each do |row| %>
             <%= t.row do %>
               <%= t.cell do %>
-                <%= callsign_link row.person %>
+                <%= person_display_link row.person, row.person.id %>
                 <% if row.new_badge? %>
                   <%= ui_badge "New badge", :primary, size: "xs" %>
                 <% end %>

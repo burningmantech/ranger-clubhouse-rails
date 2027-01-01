@@ -3,6 +3,8 @@
 require "application_system_test_case"
 
 class Person::AgreementsTest < ApplicationSystemTestCase
+  include TimesheetAdminTestHelper
+
   setup do
     @admin = person(:auditor_ranger)
     @target = person(:active_ranger)
@@ -55,17 +57,5 @@ class Person::AgreementsTest < ApplicationSystemTestCase
     within("tbody tr", text: "Vehicle Use Protocol Agreement") do
       assert_link "Record Signature"
     end
-  end
-
-  private
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id:)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id:)
   end
 end

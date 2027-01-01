@@ -1,7 +1,11 @@
+# frozen_string_literal: true
+
 class SurveyGroup < ApplicationRecord
   include SortIndexLine
 
   self.table_name = "survey_group"
+  # Unused, dropped by a later release's migration (OPT-DEAD-14).
+  self.ignored_columns += %w[is_trainer_group]
   self.inheritance_column = nil # Disable STI
   self.audit_model = true
 

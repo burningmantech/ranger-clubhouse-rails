@@ -3,7 +3,7 @@
     the nested-layout pattern (the Rails equivalent of the Ember parent
     route's template around {{outlet}}). %>
 <% sidebar_menu :hq do %>
-  <%= sidebar_render_menu(Menus::HQ, @menu_context, theme: "hq") %>
+  <%= sidebar_render_menu(Menus::HQ, menu_context, theme: "hq") %>
 <% end %>
 
 <% content_for :main do %>

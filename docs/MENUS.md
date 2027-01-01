@@ -103,7 +103,7 @@ All conditions are combined with AND logic (all must pass).
 Filters a menu definition based on visibility rules.
 
 ```ruby
-sections = MenuBuilder.build(Menus::ME, @menu_context)
+sections = MenuBuilder.build(Menus::ME, menu_context)
 ```
 
 **Parameters:**
@@ -117,7 +117,7 @@ sections = MenuBuilder.build(Menus::ME, @menu_context)
 Checks if an item or section should be visible.
 
 ```ruby
-MenuBuilder.visible?(item_hash, @menu_context)
+MenuBuilder.visible?(item_hash, menu_context)
 ```
 
 **Returns:** Boolean
@@ -164,19 +164,14 @@ options = menu_item_options(item)
 #                     :year_scoped)
 ```
 
+#### `menu_item_confirm_data(item)`
+
+Confirm-dialog data for an item with `confirm:`. Every renderer (sidebar, navbar, mega menu) adds it.
+`confirm: true` sends DELETE (Logout); `confirm: { method: :post }` names another verb.
+
 #### `menu_item_active_prefix?(item)`
 
 Returns whether an item should stay active for matching route prefixes.
-
-#### `menu_each_section(sections, depth: 0, &block)`
-
-Iterates sections recursively, yielding section and depth.
-
-```ruby
-menu_each_section(sections) do |section, depth|
-  puts "#{' ' * depth}#{section[:title]}"
-end
-```
 
 ---
 
@@ -188,7 +183,7 @@ Renders a menu for the sidebar (vertical layout).
 
 ```erb
 <% sidebar_menu :me do %>
-  <%= sidebar_render_menu(Menus::ME, @menu_context) %>
+  <%= sidebar_render_menu(Menus::ME, menu_context) %>
 <% end %>
 ```
 
@@ -204,7 +199,7 @@ Renders a menu for the sidebar (vertical layout).
 The context hash passed to menu rendering:
 
 ```ruby
-@menu_context = {
+{
   person: current_user,      # Person model instance
   computed: {
     show_vehicles: true,     # Pre-computed conditions
@@ -213,7 +208,9 @@ The context hash passed to menu rendering:
 }
 ```
 
-Set in `ApplicationController#build_menu_items`.
+Built by `ApplicationController#menu_context`, a memoized `helper_method`: the first layout, navbar or mega
+menu that asks builds it, so a request that draws no menu (a fetch, a stream, a redirect) never does. It is
+nil when no one is signed in.
 
 ---
 
@@ -261,7 +258,7 @@ end
 ### Computed Condition
 
 ```ruby
-# In controller:
+# In ApplicationController#menu_context:
 @menu_context = {
   person: current_user,
   computed: { has_pending_tasks: Task.pending.exists? }
@@ -327,11 +324,11 @@ end
 
 ```erb
 <% sidebar_menu :your_theme do %>
-  <%= sidebar_render_menu(Menus::YOUR_MENU, @menu_context) %>
+  <%= sidebar_render_menu(Menus::YOUR_MENU, menu_context) %>
 <% end %>
 ```
 
-3. Add any new computed conditions to `ApplicationController#build_menu_items`.
+3. Add any new computed conditions to `ApplicationController#menu_context`.
 
 ---
 

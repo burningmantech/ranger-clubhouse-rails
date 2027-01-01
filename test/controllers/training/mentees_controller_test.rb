@@ -204,6 +204,15 @@ class Training::MenteesControllerTest < ActionDispatch::IntegrationTest
     assert_match %r{<tr id="mentee-row-#{@alpha.id}"}, response.body
   end
 
+  test "the revoke confirmation names the one-day restore window" do
+    grant(@alpha, @mentee)
+
+    sign_in_as(@admin)
+    get_report
+
+    assert_match "until the page is reloaded, for up to one day.", response.body
+  end
+
   test "a non-Turbo revoke still redirects to the roster" do
     grant(@alpha, @mentee)
 
@@ -251,9 +260,9 @@ class Training::MenteesControllerTest < ActionDispatch::IntegrationTest
   test "restoring re-grants the positions and streams the ordinary row back" do
     grant(@alpha, @mentee)
     grant_role(@art_trainer, Role::ART_GRADUATE_BASE | Position::GREEN_DOT_TRAINING)
-    PersonPosition.where(person_id: @alpha.id, position_id: @mentee.id).delete_all
 
     sign_in_as(@art_trainer)
+    delete training_revoke_mentee_positions_path(SLUG, @alpha.id)
     post training_restore_mentee_positions_path(SLUG, @alpha.id, position_ids: [@mentee.id]),
          headers: { "Accept" => Mime[:turbo_stream].to_s }
 
@@ -279,6 +288,25 @@ class Training::MenteesControllerTest < ActionDispatch::IntegrationTest
     assert_not_nil logs.first.left_on
     assert_equal YEAR, logs.last.joined_on.year
     assert_nil logs.last.left_on
+  end
+
+  test "restore grants only what a revoke took from that person in the last day" do
+    grant(@alpha, @mentee)
+    grant_role(@art_trainer, Role::ART_GRADUATE_BASE | Position::GREEN_DOT_TRAINING)
+    sign_in_as(@art_trainer)
+
+    # Never revoked: no grant to someone who did not train.
+    post training_restore_mentee_positions_path(SLUG, @beta.id, position_ids: [@mentee.id])
+    assert_match(/no .* mentee positions to restore/, flash[:error])
+    assert_empty PersonPosition.where(person_id: @beta.id, position_id: @mentee.id)
+
+    delete training_revoke_mentee_positions_path(SLUG, @alpha.id)
+    travel 2.days do
+      post training_restore_mentee_positions_path(SLUG, @alpha.id, position_ids: [@mentee.id])
+    end
+    assert_match(/no .* mentee positions to restore/, flash[:error])
+    assert_match "Revoked positions can be restored for one day.", flash[:error]
+    assert_empty PersonPosition.where(person_id: @alpha.id, position_id: @mentee.id)
   end
 
   test "restore cannot grant a position outside the training's mentee set" do

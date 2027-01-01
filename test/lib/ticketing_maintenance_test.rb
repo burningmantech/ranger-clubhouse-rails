@@ -46,6 +46,21 @@ class TicketingMaintenanceTest < ActiveSupport::TestCase
     end
   end
 
+  test "maintenance year and the expiry sweeps follow groundhog day, not the real clock" do
+    Current.groundhog_day_time = Time.zone.local(YEAR - 1, 7, 1, 12, 0, 0)
+    on_groundhog_day = ticket_for(@person, status: AccessDocument::BANKED, expiry_date: "#{YEAR - 1}-07-01")
+    # Past on the real clock (September YEAR), still ahead on groundhog day.
+    ticket_for(@other, status: AccessDocument::BANKED, expiry_date: "#{YEAR}-09-01")
+    due = provision_for(@person, status: Provision::BANKED, expires_on: "#{YEAR - 1}-07-01")
+    provision_for(@other, status: Provision::BANKED, expires_on: "#{YEAR}-09-01")
+
+    assert_equal YEAR - 2, TicketingMaintenance.maintenance_year
+    assert_equal [on_groundhog_day.id], TicketingMaintenance::ExpireTickets.scope.ids
+    assert_equal [due.id], TicketingMaintenance::ExpireProvisions.scope.ids
+  ensure
+    Current.groundhog_day_time = nil
+  end
+
   test "find looks a task up by slug and misses unknown slugs" do
     assert_equal TicketingMaintenance::UnbankTickets, TicketingMaintenance.find("unbank-tickets")
     assert_nil TicketingMaintenance.find("mystery")

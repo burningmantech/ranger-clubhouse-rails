@@ -328,7 +328,7 @@ class PeopleSearchReport
         if statuses.include?(TraineeStatus::STATUS_PASSED)
           TRAINING_PASSED
         elsif statuses.all?(TraineeStatus::STATUS_PENDING) &&
-              Training.time_within_grace_period?(slot.ends, Time.zone.now, slot.timezone)
+              Training.time_within_grace_period?(slot.ends, Current.time, slot.timezone)
           TRAINING_PENDING
         else
           TRAINING_FAILED

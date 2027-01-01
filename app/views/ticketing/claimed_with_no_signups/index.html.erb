@@ -65,7 +65,7 @@
       <%= t.header do %>
         <%= t.heading "Callsign" %>
         <%= t.heading "Status" %>
-        <%= t.heading "Name" %>
+        <%= t.heading "Name" if @show_pii || @show_email %>
         <%= t.heading "Tickets" %>
         <%= t.heading "Online Course" %>
         <%= t.heading "Signed Up" %>
@@ -80,17 +80,25 @@
           <%= t.row do %>
             <%= t.row_header do %>
               <%# Same treatment as the callsign link on the other ticketing pages. %>
-              <%= callsign_link person %>
+              <%= person_display_link person, person.id %>
             <% end %>
             <%= t.cell person.status %>
-            <%= t.cell do %>
-              <%= person.first_name %> <%= person.last_name %>
-              <% if person.preferred_name.present? %>
-                (<i><%= person.preferred_name %></i>)
+            <% if @show_pii || @show_email %>
+              <%= t.cell do %>
+                <% if @show_pii %>
+                  <%= person.first_name %> <%= person.last_name %>
+                  <% if person.preferred_name.present? %>
+                    (<i><%= person.preferred_name %></i>)
+                  <% end %>
+                <% elsif person.preferred_name.present? %>
+                  <i><%= person.preferred_name %></i>
+                <% end %>
+                <% if @show_email %>
+                  <div>
+                    <%= email_link_or_dash(person.email) %>
+                  </div>
+                <% end %>
               <% end %>
-              <div>
-                <%= email_link_or_dash(person.email) %>
-              </div>
             <% end %>
             <%= t.cell do %>
               <% row.documents.each do |document| %>

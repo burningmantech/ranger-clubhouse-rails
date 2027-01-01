@@ -16,7 +16,7 @@ module TicketingMaintenance
     # expiry_date is a date column; upstream's strict compare against the
     # current timestamp includes today, so on-or-before-today matches it.
     def self.scope
-      AccessDocument.where(status: AccessDocument::ACTIVE_STATUSES, expiry_date: ..Date.current)
+      AccessDocument.where(status: AccessDocument::ACTIVE_STATUSES, expiry_date: ..Current.today.to_date)
     end
 
     def execute

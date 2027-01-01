@@ -23,21 +23,20 @@ class DirectoryReport
     directory = []
     council = nil
 
+    # Every team's overseer positions held by its members, in one query, keyed
+    # by [team, person]: a member looks up only their own team's positions.
+    overseer_positions = Position.joins(:person_position)
+      .where(person_position: { person_id: teams.flat_map { |team| team.members.map(&:id) }.uniq })
+      .where(team_id: teams.map(&:id), active: true)
+      .where("position.title LIKE ? OR position.title LIKE ?", "%manager", "%supervisor")
+      .select("position.id", "position.title", "position.team_id", "person_position.person_id")
+      .order(:title)
+      .group_by { |position| [position.team_id, position.person_id] }
+
     teams.each do |team|
       next if team.members.empty?
 
-      # Find overseer positions for team members
-      member_ids = team.members.pluck(:id)
-
-      overseer_positions = Position.joins(:person_position)
-        .where(person_position: { person_id: member_ids })
-        .where(team_id: team.id, active: true)
-        .where("position.title LIKE ? OR position.title LIKE ?", "%manager", "%supervisor")
-        .select("position.id", "position.title", "person_position.person_id")
-        .order(:title)
-
-      # Group overseer positions by person_id for efficient lookup
-      overseer_positions_by_person = overseer_positions.group_by(&:person_id)
+      overseer_positions_by_person = team.members.to_h { |person| [person.id, overseer_positions[[team.id, person.id]]] }
 
       cadre = build_team_directory(team, overseer_positions_by_person)
 

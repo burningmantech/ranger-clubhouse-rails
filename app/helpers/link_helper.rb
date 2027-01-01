@@ -6,15 +6,6 @@ module LinkHelper
   # height of every report table in the app. Known exception, not an oversight.
   TABLE_LINK_CLASSES = "inline-flex min-h-5 items-center"
 
-  def nav_link_to(name, path, options = {}, is_root = false)
-    if (is_root && current_page?(path)) || (!is_root && request.fullpath.start_with?(path))
-      options[:class] = "#{options[:class]} active"
-      options["aria-current"] = "true"
-    end
-    options[:class] = "#{options[:class]} no-decoration"
-    link_to name, path, options
-  end
-
   # Person link showing their callsign, styled as a standard table link.
   # Defaults to the person page; pass a path to point somewhere else.
   def callsign_link(person, path = nil, **options)

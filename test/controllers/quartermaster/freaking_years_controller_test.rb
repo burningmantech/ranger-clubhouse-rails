@@ -190,6 +190,24 @@ class Quartermaster::FreakingYearsControllerTest < ActionDispatch::IntegrationTe
     assert_equal [@peer.callsign, @long.callsign], rows.drop(1).map { |row| row.split(",").first }
   end
 
+  # SEC-AUTHZ-2-03: Quartermaster carries no permission to see legal names.
+  test "a reader who may not see legal names gets callsigns only, on the page and in the file" do
+    get quartermaster_freaking_years_group_path(10)
+    assert_select "#freaking-years-roster th", text: "Name"
+
+    sign_in_as(@quartermaster)
+    get quartermaster_freaking_years_group_path(10)
+    assert_response :success
+    assert_select "#freaking-years-roster th", text: "Name", count: 0
+
+    get quartermaster_freaking_years_path(format: :csv)
+    rows = response.body.split("\n")
+    assert_equal "Callsign,Total Years of Service,First Year,Last Year", rows.first
+    assert_includes rows, [@peer.callsign, 10, 2005, 2022].join(",")
+    callsigns = rows.drop(1).map { |row| row.split(",").first }
+    assert_equal callsigns.sort_by(&:downcase), callsigns
+  end
+
   test "each level offers its own export" do
     get quartermaster_freaking_years_path
     assert_select "a[href=?]", quartermaster_freaking_years_path(format: :csv), text: /Export All to CSV/

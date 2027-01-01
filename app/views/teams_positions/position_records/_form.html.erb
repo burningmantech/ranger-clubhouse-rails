@@ -231,16 +231,17 @@
 
   <%# Stated above the buttons rather than behind a rejected click, so the reason
       the delete is missing is where the reader goes looking for it. %>
-  <% if @position.persisted? && @counts[:timesheet_count].positive? %>
+  <% undeletable = @position.persisted? && position_record_undeletable_message(@counts) %>
+  <% if undeletable %>
     <%= ui_callout_box :info, icon: "circle-info", icon_type: :solid do %>
-      <%= position_record_undeletable_message(@counts) %>
+      <%= undeletable %>
     <% end %>
   <% end %>
 
   <%= button_row do %>
     <%= f.submit "Save Position" %>
     <%= cancel_link @cancel_path %>
-    <% if @position.persisted? && @counts[:timesheet_count].zero? %>
+    <% if @position.persisted? && !undeletable %>
       <%= delete_button teams_positions_position_record_path(@position, **@return_params), "Delete Position",
                         confirm_modal: {
                           title: "Confirm Position Deletion",

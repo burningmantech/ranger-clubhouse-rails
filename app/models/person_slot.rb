@@ -28,6 +28,7 @@ class PersonSlot < ApplicationRecord
   belongs_to :slot
 
   # Callbacks
+  # Inside the save (owner's ruling, 2026-12-31): a years rebuild that fails undoes the sign-up or the removal.
   after_create :update_signup_years
   after_destroy :update_signup_years
   # slot.signed_up is a counter the scheduling store keeps on its own path; a
@@ -42,21 +43,6 @@ class PersonSlot < ApplicationRecord
     # @return [Boolean]
     def have_slot?(person_id, slot_id)
       exists?(person_id: person_id, slot_id: slot_id)
-    end
-
-    # Delete all slot sign-ups. Used by slot deletion.
-    #
-    # @param slot_id [Integer]
-    def delete_for_slot(slot_id)
-      rows = where(slot_id: slot_id)
-      user = Current.person
-
-      rows.each do |row|
-        ActionLog.record(user, "person-slot-remove", "slot deletion",
-                         { slot_id: slot_id }, row.person_id)
-      end
-
-      where(slot_id: slot_id).delete_all
     end
 
     # Retrieve all MVR signup-eligible shifts for a person

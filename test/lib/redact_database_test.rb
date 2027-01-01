@@ -19,9 +19,122 @@ class RedactDatabaseTest < ActiveSupport::TestCase
     "action_logs.ip" => "blanked on the sign-up rows that are kept",
     "action_logs.user_agent" => "blanked on the sign-up rows that are kept",
     "person.email" => "rewritten to <callsign>@nomail.none",
-    "position.contact_email" => "a team's shared address",
-    "team.email" => "a team's shared address"
+    "position.contact_email" => "rewritten to position-<id>@nomail.none",
+    "team.email" => "rewritten to team-<id>@nomail.none"
   }.freeze
+
+  # Rewritten or emptied by code that names them one by one, not through a list
+  # the test can read.
+  REDACTED_IN_CODE = %w[
+    access_document.comments access_document.street1 access_document.street2 access_document.city
+    access_document.postal_code action_logs.ip action_logs.user_agent person.email person.password
+    person_mentor.notes position.contact_email team.email timesheet_log.data trainee_status.notes
+  ].freeze
+
+  PERSONAL_NAME = /email|phone|password|pronoun|gender|first_name|last_name|legal|birth|street|city|zip|postal|
+                   address|emergency|note|reason|comment|message\z|card_number|user_agent|\Aip\z|ip_address|\Adata\z/x
+
+  # A column added to a table a copy keeps, with a name that looks personal,
+  # fails this until it is redacted or named in RedactDatabase::KEPT_COLUMNS.
+  test "every column whose name looks personal is redacted or kept on purpose" do
+    connection = ActiveRecord::Base.connection
+    kept = (connection.tables - RedactDatabase::EMPTIED_TABLES).grep_v(/\A(solid_|person_message)/)
+    found = kept.flat_map do |table|
+      connection.columns(table).map(&:name).grep(PERSONAL_NAME).grep_v(/\Ause_|message_id|_at\z/).map { "#{table}.#{it}" }
+    end
+    redacted = RedactDatabase::PERSON_DETAILS.keys.map { "person.#{it}" } + REDACTED_IN_CODE +
+               RedactDatabase::BLANKED_COLUMNS.flat_map { |model, values| values.keys.map { "#{model.table_name}.#{it}" } }
+
+    assert_empty found - redacted - RedactDatabase::KEPT_COLUMNS.keys
+  end
+
+  test "every column it blanks or keeps exists" do
+    connection = ActiveRecord::Base.connection
+    named = RedactDatabase::KEPT_COLUMNS.keys +
+            RedactDatabase::BLANKED_COLUMNS.flat_map { |model, values| values.keys.map { "#{model.table_name}.#{it}" } }
+
+    assert_empty(named.reject { |name| connection.column_exists?(*name.split(".")) })
+  end
+
+  test "nobody signs in to a copy with the password they had" do
+    ranger = person(:active_ranger)
+    ranger.update_column(:password, Person.new.tap { it.password = "their-own" }.password)
+
+    RedactDatabase.send(:redact_people, false)
+
+    assert_not ranger.reload.authenticate("their-own")
+    assert_not ranger.authenticate(RedactDatabase::SUPER_REDACT_PASSWORD)
+  end
+
+  test "a super-redacted copy gives everybody the one known password" do
+    RedactDatabase.send(:redact_people, true)
+
+    assert person(:active_ranger).reload.authenticate(RedactDatabase::SUPER_REDACT_PASSWORD)
+  end
+
+  # The training build redacts first, then Groundhog Day gives the practice
+  # accounts RANGER_CLUBHOUSE_HQ_TRAINING_PASSWORD.
+  test "a practice account still signs in with the training password after the redaction" do
+    practice = person(:active_ranger)
+    RedactDatabase.send(:redact_people, false)
+    practice.update_column(:email, GroundHogDay::HQ_TRAINING_ACCOUNTS.keys.first)
+
+    ENV[GroundHogDay::HQ_PASSWORD_VAR] = "practice-only"
+    GroundHogDay.send(:set_up_hq_training, Current.year)
+
+    assert practice.reload.authenticate("practice-only")
+  ensure
+    ENV.delete(GroundHogDay::HQ_PASSWORD_VAR)
+  end
+
+  test "what was written about a person is emptied" do
+    Provision.update_all(comments: "a note")
+    PersonCertification.update_all(card_number: "12345", notes: "a note")
+    Timesheet.update_all(signin_force_reason: "a reason")
+    HandleReservation.update_all(reason: "a reason")
+    TimesheetLog.insert_all!([{ person_id: person(:active_ranger).id, action: "update", message: "changed",
+                                data: '{"notes":"x"}', created_at: Time.current }])
+
+    RedactDatabase.send(:blank_written_columns)
+
+    RedactDatabase::BLANKED_COLUMNS.each do |model, values|
+      values.each_key do |column|
+        assert_not model.where.not(column => [nil, ""]).exists?, "#{model.table_name}.#{column} kept a value"
+      end
+    end
+  end
+
+  # The training build redacts, then Groundhog Day removes the forced sign-ins
+  # made after its moment by what each log's data says, and the Forced Shift
+  # Starts report finds the forcing the same way.
+  test "a timesheet log keeps only whether it was forced and past what, which Groundhog Day still goes by" do
+    moment = Time.zone.local(2026, 9, 5, 18)
+    blockers = [{ "blocker" => Timesheet::BLOCKED_NOT_TRAINED, "position" => { "id" => 1, "title" => "In-Person Training" } }]
+    forced = { forced: true, blockers:, signin_force_reason: "a private reason", position_id: 1 }
+    row = ->(data, created_at) { { person_id: person(:active_ranger).id, action: "signon", message: "m", data:, created_at: } }
+    TimesheetLog.insert_all!([row[forced, moment - 1.hour], row[forced, moment + 1.hour], row[{ notes: "x" }, moment - 1.hour]])
+    before, after, plain = TimesheetLog.order(:id).last(3)
+
+    RedactDatabase.send(:blank_written_columns)
+    RedactDatabase.send(:redact_timesheet_log_data)
+    GroundHogDay.send(:remove_what_had_not_happened_yet, moment, 2026)
+
+    assert_equal({ "forced" => true, "blockers" => blockers }, before.reload.data)
+    assert_nil before.message
+    assert_not TimesheetLog.exists?(after.id)
+    assert_nil plain.reload.data
+  end
+
+  test "team and position addresses become ones no one can reach" do
+    team = Team.create!(title: "Redaction Team", email: "team@example.com")
+    position = Position.create!(title: "Redaction Position", active: true, no_training_required: true,
+                                contact_email: "lead@example.com")
+
+    RedactDatabase.send(:redact_team_addresses)
+
+    assert_equal "team-#{team.id}@nomail.none", team.reload.email
+    assert_equal "position-#{position.id}@nomail.none", position.reload.contact_email
+  end
 
   test "every column that holds an address is rewritten, emptied or accounted for" do
     connection = ActiveRecord::Base.connection

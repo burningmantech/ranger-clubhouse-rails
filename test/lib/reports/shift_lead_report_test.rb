@@ -29,7 +29,7 @@ class ShiftLeadReportTest < ActiveSupport::TestCase
                                       type: Position::TYPE_COMMAND, on_sl_report: true)
     @ood = create_position(Position::OOD, "Operator on Duty", short_title: "OOD",
                            type: Position::TYPE_COMMAND, on_sl_report: true)
-    @intercept = create_position(Position::INTERCEPT, "Intercept", short_title: "Int")
+    @intercept = create_position(5, "Intercept", short_title: "Int")
     @gd_training = create_position(Position::GREEN_DOT_TRAINING, "Green Dot Training",
                                    type: Position::TYPE_TRAINING)
   end
@@ -328,7 +328,7 @@ class ShiftLeadReportTest < ActiveSupport::TestCase
 
   test "the positions column is in alphabetical order, whatever the case" do
     person = create_person("Wrench")
-    lower = create_position(Position::INTERCEPT_DISPATCH, "Intercept Dispatch", short_title: "intDsp", on_sl_report: true)
+    lower = create_position(6, "Intercept Dispatch", short_title: "intDsp", on_sl_report: true)
     [@troubleshooter, @ood, lower].each { |position| hold_position(person, position) }
     sign_up(person, slot_over(12.hours, 18.hours))
 

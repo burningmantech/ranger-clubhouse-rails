@@ -44,7 +44,7 @@
       <%= ui_empty_state "Congratulations! No multiple enrollments were found for #{@year}.",
                          icon: "circle-check", icon_type: :solid %>
     <% else %>
-      <% if section.emails.any? %>
+      <% if @show_email && section.emails.any? %>
         <%# Upstream printed every address on the page under a jump link. One
             button that copies them does the same job off the screen. %>
         <p class="mb-3">
@@ -59,7 +59,7 @@
           <%= t.heading "Callsign" %>
           <%= t.heading "Sign-Ups", right: true %>
           <%= t.heading "Sessions" %>
-          <%= t.heading "Email" %>
+          <%= t.heading "Email" if @show_email %>
         <% end %>
         <%= t.body do %>
           <% section.trainees.each do |trainee| %>
@@ -81,7 +81,7 @@
                   <% end %>
                 </div>
               <% end %>
-              <%= t.cell email_link_or_dash(trainee.person.email) %>
+              <%= t.cell email_link_or_dash(trainee.person.email) if @show_email %>
             <% end %>
           <% end %>
         <% end %>

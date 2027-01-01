@@ -213,9 +213,12 @@ module TeamsPositions::PositionRecordsHelper
   end
 
   # Why a position cannot be deleted, for the panel that stands in for the
-  # delete button.
+  # delete button; nil when nothing blocks the delete.
   def position_record_undeletable_message(counts)
-    "This position has #{pluralize(counts[:timesheet_count], "timesheet entry")} against it. " \
+    history = PositionManagement.service_history_phrase(counts)
+    return unless history
+
+    "This position has #{history} against it. " \
       "Deleting it would erase service history, so it can only be marked inactive."
   end
 

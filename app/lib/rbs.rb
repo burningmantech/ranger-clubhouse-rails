@@ -29,17 +29,6 @@ class Rbs
                               :clubhouse_messages, :sent_sms, :sent_email, :sent_clubhouse,
                               keyword_init: true)
 
-  # Positions which may have frequent shift muster requests
-  FREQUENT_MUSTER_POSITIONS = [
-    Position::DOUBLE_OH_7,
-    Position::DIRT_GREEN_DOT,
-    Position::GREEN_DOT_LEAD,
-    Position::GREEN_DOT_MENTOR,
-    Position::HQ_WINDOW,
-    Position::RSC_SHIFT_LEAD,
-    Position::TROUBLESHOOTER
-  ].freeze
-
   # Delivery outcomes recorded against a person
   SMS_STATUS_NO_PHONE = "no-phone"
   SMS_STATUS_NO_CONTACT = Broadcast::STATUS_NO_CONTACT
@@ -302,10 +291,6 @@ class Rbs
     # =======================================================================
     # What a broadcast form needs to offer
     # =======================================================================
-
-    def attributes_for(type)
-      ATTRIBUTES[type]
-    end
 
     # The alert types this kind of broadcast may be sent under. A short
     # broadcast always uses one particular alert and so offers no choice.
@@ -654,7 +639,7 @@ class Rbs
         break if senders.nil?
 
         send_sms_round(broadcast_id, senders, round, body)
-        recount_sms_failed(broadcast_id)
+        Broadcast.recount_failed_texts(broadcast_id)
         yield if block_given?
       end
     rescue StandardError
@@ -738,14 +723,14 @@ class Rbs
       # A config.x setting nobody set reads as an empty set of options, which
       # counts as true. Only a real true sends to Rangers, and never from
       # staging, which runs on a copy of their accounts.
-      (Rails.configuration.x.rbs_email_rangers == true && !Current.is_staging?) ? :live : :held
+      (Rails.configuration.x.rbs_email_rangers == true && !Current.held_like_staging?) ? :live : :held
     end
 
     # Whether broadcast texts and alerts are held: on staging, which runs on a
     # copy of real accounts with no test number to text instead, and under the
     # text sandbox, read past the cache like the email sandbox so a send sees
     # the latest save.
-    def sms_held? = Current.is_staging? || Setting.fresh_value(Setting::BROADCAST_SMS_SANDBOX)
+    def sms_held? = Current.held_like_staging? || Setting.fresh_value(Setting::BROADCAST_SMS_SANDBOX)
 
     #
     # The mode a queued job may send in: never less safe than the one it was
@@ -947,7 +932,7 @@ class Rbs
         not_on_duty(on_site(Person.all), year)
 
       when Broadcast::TYPE_ONSHIFT
-        Person.joins("INNER JOIN timesheet ON person.id = timesheet.person_id")
+        Person.joins(:timesheet)
               .where_year("timesheet.on_duty", year)
               .where("timesheet.off_duty IS NULL")
               .where(sms_verified: true, sms_stopped: false)
@@ -966,7 +951,7 @@ class Rbs
         position_scope(broadcast_type, params, year)
 
       when Broadcast::TYPE_SLOT
-        Person.joins("INNER JOIN person_slot ON person.id = person_slot.person_id")
+        Person.joins(:person_slot)
               .where("person_slot.slot_id = ?", params[:slot_id])
 
       else
@@ -978,7 +963,7 @@ class Rbs
       is_muster = broadcast_type == Broadcast::TYPE_RECRUIT_POSITION
       position_ids = Array(params[:position_ids])
 
-      scope = Person.joins("INNER JOIN person_position ON person.id = person_position.person_id")
+      scope = Person.joins(:person_position)
                     .where("person_position.position_id IN (?)", position_ids)
 
       scope = on_site(scope) if flag?(params[:on_site]) || is_muster
@@ -1231,13 +1216,11 @@ class Rbs
       nil # what stopped the run is the error that goes on
     end
 
-    def recount_sms_failed(broadcast_id) = Broadcast.recount_failed_texts(broadcast_id)
-
     # Recounted however a run ends. Should that fail too, whatever stopped the
     # run -- an error, or a deploy's stop the job must resume from -- is what
     # goes on, never this.
     def wind_up_sms(broadcast_id, stopped_by:)
-      recount_sms_failed(broadcast_id)
+      Broadcast.recount_failed_texts(broadcast_id)
     rescue StandardError
       raise unless stopped_by
     end

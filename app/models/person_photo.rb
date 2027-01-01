@@ -1,8 +1,12 @@
+# frozen_string_literal: true
+
 class PersonPhoto < ApplicationRecord
   include ActiveModel::Serializers::JSON
   include PhotoRejections
 
   self.table_name = "person_photo"
+  # Unused, dropped by a later release's migration (OPT-DEAD-14).
+  self.ignored_columns += %w[orig_width orig_height analysis_info analysis_status profile_width profile_height]
 
   # Shown to user, and used for BMID printing.
   PROFILE_WIDTH = 350
@@ -23,10 +27,16 @@ class PersonPhoto < ApplicationRecord
 
   attachment_key(:original, :profile, :avatar) { |blob| photo_key(blob) }
 
-  REJECTED_DELETE_AFTER = 6.months
+  # How long a photo that will never be the person's photo is kept before
+  # delete_expired! removes it, files included (owner's ruling, 2026-12-31).
+  # A rejected photo stays so the photo wranglers can tell a resubmission of the
+  # same photo, or a pattern of bad uploads. Once a newer photo of the person is
+  # approved there is little left to compare, so it goes sooner.
+  REJECTED_DELETE_AFTER = 3.months
+  REJECTED_SUPERSEDED_DELETE_AFTER = 7.days
 
-  # Don't allow images uploaded images to stick around for long that have not been submitted.
-  UPLOAD_DELETE_AFTER = 3.hour
+  # An upload that was never cropped and submitted.
+  UPLOAD_DELETE_AFTER = 3.hours
 
   # Minimum determinant value for matrix inversion (prevents singular matrices)
   MATRIX_DETERMINANT_EPSILON = 1e-10
@@ -38,14 +48,12 @@ class PersonPhoto < ApplicationRecord
 
   # photo has been approved
   APPROVED = "approved"
-  # photo was rejected, will be deleted after REJECTED_DELETE_AFTER. We want the rejected photos
-  # to stick around to allow the photo wranglers to see if duplicate photos were
-  # submitted, or to identify a bad photo upload pattern.
-
-  REJECTED = "rejected" # photo wranglers rejected the photo
+  # photo wranglers rejected the photo; deleted after REJECTED_DELETE_AFTER, or
+  # REJECTED_SUPERSEDED_DELETE_AFTER once a newer photo is approved
+  REJECTED = "rejected"
   SUBMITTED = "submitted" # photo has been cropped by the user and is awaiting review
 
-  # photo has been uploaded but has yet to be cropped. The photo will be deleted if it remains
+  # photo has been uploaded but has yet to be cropped; deleted if it remains
   # in this state for more than UPLOAD_DELETE_AFTER
   UPLOADED = "uploaded"
 
@@ -69,6 +77,10 @@ class PersonPhoto < ApplicationRecord
   end
 
   MAX_FILE_SIZE = 20.megabytes
+  # A small file can declare a huge canvas that decoding would fill: the upload
+  # reads width and height from the header and refuses anything larger. A
+  # 200-megapixel phone photo is refused too (owner's ruling, 2026-12-31).
+  MAX_PIXELS = 100_000_000
 
   validates :status, presence: true, inclusion: { in: STATUSES }
 
@@ -83,7 +95,7 @@ class PersonPhoto < ApplicationRecord
 
   def reject_history
     @reject_history ||= self.class.where(person_id:, status: REJECTED).where.not(id:)
-                            .with_attached_avatar.order(:created_at).to_a
+                            .with_attached_avatar.order(:created_at, :id).to_a
   end
 
   # Set by find_for_query for per-person listings: true when the photo is the
@@ -91,19 +103,12 @@ class PersonPhoto < ApplicationRecord
   attr_accessor :is_active
 
   # Scopes
-  scope :with_person_tables, -> {
-    includes(
-      person: Person.basic_info,
-      review_person: Person.basic_info,
-      upload_person: Person.basic_info,
-      edit_person: Person.basic_info
-    )
-  }
-
   scope :approved, -> { where(status: PersonPhoto::APPROVED) }
   scope :submitted, -> { where(status: PersonPhoto::SUBMITTED) }
   # The person's current photo is the most recent approved photo.
   scope :current_first, -> { approved.order(created_at: :desc, id: :desc) }
+  # Uploaded at or before the time; a row with no upload time by its creation.
+  scope :uploaded_by, ->(time) { where(uploaded_at: ..time).or(where(uploaded_at: nil, created_at: ..time)) }
 
   # Callbacks
   after_save :cleanup_photos
@@ -135,7 +140,7 @@ class PersonPhoto < ApplicationRecord
       query = query.where(person: { status: person_status }) if person_status
 
       query = query.order("person.callsign": :asc) if sort == "callsign" && person_id.nil?
-      query = query.order("person_photo.created_at": :desc)
+      query = query.order("person_photo.created_at": :desc, "person_photo.id": :desc)
 
       pagy, rows = pagy(:offset, query, page:, limit: page_size, request: { params: {} })
       rows = rows.to_a
@@ -153,7 +158,7 @@ class PersonPhoto < ApplicationRecord
                                .where.not(id: row_ids)
                                .where(status: REJECTED)
                                .with_attached_avatar
-                               .order(:created_at)
+                               .order(:created_at, :id)
                                .group_by(&:person_id)
 
         rows.each do |row|
@@ -165,15 +170,25 @@ class PersonPhoto < ApplicationRecord
     end
 
     def find_all_submitted
-      where(status: SUBMITTED).order(:created_at).includes(:person)
-    end
-
-    def delete_same_status(person_id, status, photo_id)
-      self.where.not(id: photo_id).where(person_id: person_id, status: status).destroy_all
+      where(status: SUBMITTED).order(:created_at, :id).includes(:person)
     end
 
     def delete_pending(person_id, photo_id)
       self.where.not(id: photo_id).where(person_id: person_id, status: [UPLOADED, SUBMITTED]).destroy_all
+    end
+
+    # Deletes every photo whose time is up, with its files and an Action Log row
+    # each (PhotoCleanupJob). The query only narrows the field: each photo is
+    # checked again under a lock (expire!), since one approved or submitted
+    # while the run is going is no longer due. Returns the photos deleted.
+    def delete_expired!
+      now = Current.time
+      rejected = where(status: REJECTED)
+      soonest = now - REJECTED_SUPERSEDED_DELETE_AFTER
+      candidates = rejected.where(reviewed_at: ..soonest)
+                           .or(rejected.where(reviewed_at: nil).uploaded_by(soonest))
+                           .or(where(status: UPLOADED).uploaded_by(now - UPLOAD_DELETE_AFTER))
+      candidates.to_a.select { |photo| photo.expire!(now) }
     end
 
     def retrieve_info(person)
@@ -220,22 +235,6 @@ class PersonPhoto < ApplicationRecord
     raise StandardError, "Failed to process cropped attachments: #{e.message}"
   end
 
-  # Generate default profile and avatar attachments using center crop
-  def generate_default_attachments!(user_id:)
-    # Purge the superseded images; their files go in an ActiveStorage::PurgeJob.
-    profile.purge_later
-    avatar.purge_later
-
-    # Process and attach images with no crop params (uses center crop)
-    process_and_generate_images(nil, user_id: user_id)
-
-    # Ensure changes are persisted and reload associations
-    save! if changed?
-    reload
-  rescue LoadError => e
-    raise StandardError, "Failed to process default attachments: #{e.message}"
-  end
-
   # Save crop transformation data to original attachment metadata
   # Stores the 2D affine transformation matrix from CropperJS with descriptive keys:
   # {scale_x, skew_x, skew_y, scale_y, translate_x, translate_y}
@@ -255,12 +254,47 @@ class PersonPhoto < ApplicationRecord
     original.blob.metadata[:crop_data] if has_cropping_data?
   end
 
-  def is_approved?
-    status == APPROVED
-  end
-
   def is_pending?
     status == UPLOADED || status == SUBMITTED
+  end
+
+  # Deletes the photo if its time is up (delete_expired!) and records it: the
+  # member did not ask for this and nobody was signed in. The row is locked and
+  # read again first, so a photo reviewed or submitted since the run began, or
+  # already gone, is left alone. Returns whether the photo was deleted.
+  def expire!(now = Current.time)
+    with_lock do
+      next false unless expired_at?(now)
+
+      ActionLog.record(nil, "person-photo-expire", "Expired #{status} photo deleted",
+                       { person_photo_id: id, status:, uploaded_at: upload_time, reviewed_at: }, person_id)
+      destroy!
+      true
+    end
+  rescue ActiveRecord::RecordNotFound
+    false
+  end
+
+  # When the photo was uploaded; an older row with no upload time by its creation.
+  def upload_time = uploaded_at || created_at
+
+  # The retention rule (owner's ruling, 2026-12-31): an upload nobody submitted
+  # goes after UPLOAD_DELETE_AFTER; a rejected photo, counted from its rejection
+  # or else its upload, after REJECTED_DELETE_AFTER, or after
+  # REJECTED_SUPERSEDED_DELETE_AFTER once a newer photo of the person is approved.
+  def expired_at?(now)
+    case status
+    when UPLOADED
+      upload_time.present? && upload_time <= now - UPLOAD_DELETE_AFTER
+    when REJECTED
+      rejected_at = reviewed_at || upload_time
+      return false unless rejected_at
+
+      rejected_at <= now - REJECTED_DELETE_AFTER ||
+        (rejected_at <= now - REJECTED_SUPERSEDED_DELETE_AFTER && newer_photo_approved?)
+    else
+      false
+    end
   end
 
   # Display dimensions (width, height) of the cropped profile image. Legacy
@@ -285,6 +319,13 @@ class PersonPhoto < ApplicationRecord
   end
 
   private
+
+  def newer_photo_approved?
+    return false unless upload_time
+
+    self.class.approved.where(person_id:).pluck(:uploaded_at, :created_at)
+        .any? { |uploaded, created| (uploaded || created)&.>(upload_time) }
+  end
 
   # Memoized bicubic interpolator for performance
   def bicubic_interpolator
@@ -436,11 +477,10 @@ class PersonPhoto < ApplicationRecord
     )
   end
 
-  # Approving a photo makes it the person's current photo: every other photo
-  # they have (prior approved photo, rejected history, pending uploads) is
-  # deleted. Rejected photos are otherwise kept so the photo wranglers can
-  # track resubmission of the same photo or spot a rejected-submission pattern;
-  # pending-photo cleanup during upload/crop is handled by delete_pending.
+  # Approving a photo makes it the person's current photo: their earlier
+  # approved photo is archived. Rejected photos and abandoned uploads leave
+  # through delete_expired!; pending-photo cleanup during upload/crop is
+  # handled by delete_pending.
   def cleanup_photos
     return unless saved_change_to_status? && status == APPROVED
 

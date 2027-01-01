@@ -85,8 +85,9 @@ module MenuHelper
     item.except(:title, :path, :visible_if, :sections, :submenu, :use_person, :active_prefix, :description, :confirm, :year_scoped)
   end
 
-  # Confirm-dialog data attributes for items flagged with confirm: true.
-  # Shared by the navbar and mega-menu renderers.
+  # Confirm-dialog data attributes for items flagged with confirm: true, which
+  # sends DELETE, or confirm: { method: :post } to name another verb.
+  # Shared by the navbar, mega-menu and sidebar renderers.
   #
   # @param item [Hash] Menu item hash
   # @return [Hash] Data attributes for confirm_modal handling
@@ -94,28 +95,8 @@ module MenuHelper
     confirm_modal(
       title: "Confirm #{item[:title]}",
       message: "#{item[:description]}?",
-      method: :delete
+      method: item[:confirm].is_a?(Hash) ? item[:confirm].fetch(:method) : :delete
     )
-  end
-
-  # Iterate sections recursively with block, yielding (section, depth)
-  #
-  # @param sections [Array<Hash>] Array of section hashes
-  # @param depth [Integer] Current nesting depth (default: 0)
-  # @yield [section, depth] Block to execute for each section
-  def menu_each_section(sections, depth: 0, &block)
-    sections.each do |section|
-      yield section, depth
-      menu_each_section(section[:sections] || [], depth: depth + 1, &block)
-    end
-  end
-
-  # Check if a section has any content (items or nested sections)
-  #
-  # @param section [Hash] Section hash
-  # @return [Boolean]
-  def menu_section_has_content?(section)
-    section[:items].present? || section[:sections].present?
   end
 
   private

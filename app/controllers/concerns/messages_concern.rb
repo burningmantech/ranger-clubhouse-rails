@@ -39,8 +39,6 @@ module MessagesConcern
 
   included do
     before_action :set_message, only: %i[show create_reply toggle_read toggle_archive mark_read mark_delivered unmark_delivered]
-    # Suggestions are JSON, fetched as the reader types: no layout, so no menu.
-    skip_before_action :build_menu_items, only: %i[suggest suggest_callsigns]
 
     helper_method :message_owner, :messages_route_prefix, :search_query, :search_with, :searching?, :search_scope,
                   :lookup_label, :lookup_role_label, :direction_params,
@@ -182,7 +180,7 @@ module MessagesConcern
   # The recipients chip field's suggestions, as autocomplete JSON: whom the
   # Find Recipient modal would list for q, each warned of if long away.
   def suggest_callsigns
-    find_form = FindRecipientForm.new(query: params[:q].is_a?(String) ? params[:q].strip : "")
+    find_form = FindRecipientForm.new(query: string_param(:q).to_s)
     people = find_form.valid? ? callsign_matches(find_form) : []
     items = people.map do |person|
       photo = rails_blob_path(person.avatar_photo, only_path: true) if person.avatar_photo
@@ -205,7 +203,7 @@ module MessagesConcern
   # holds it, each a search for that name. Each row's meta.kind tells
   # message_search_controller which it is.
   def suggest
-    query = params[:q].is_a?(String) ? params[:q].strip.first(100) : ""
+    query = string_param(:q).to_s.first(100)
     found = PersonMessage.search_suggestions_for_person(message_owner.id, query, without: search_people.compact)
     preload_avatars(found[:people].map(&:first))
 
@@ -346,6 +344,12 @@ module MessagesConcern
 
   private
 
+  # The suggestion lists are fetched as JSON: a signed-out fetch answers 401, as
+  # the other suggest endpoints do, rather than following a redirect to the sign-in page.
+  def request_authentication
+    action_name.in?(%w[suggest suggest_callsigns]) ? head(:unauthorized) : super
+  end
+
   # A Prospective or an Alpha has no mailbox in any of the three interfaces
   # (owner's rulings 2026-11-25): no mail to read and nothing to send. Each
   # controller registers this itself, after the callback that loads the owner
@@ -357,8 +361,7 @@ module MessagesConcern
   #   - a request for one frame (the list, the pane) gets the notice in that
   #     frame, where the whole page would read "Content missing";
   #   - a lookup (a GET: the suggestions, the recipient modal) is refused bare:
-  #     it answers JSON or a stream, and the suggestions skip build_menu_items,
-  #     which the layout needs.
+  #     it answers JSON or a stream, with no layout to draw the notice in.
   # Always HTML: a form's Accept puts turbo-stream first, and a page sent as
   # one is thrown away.
   def refuse_applicant
@@ -519,7 +522,7 @@ module MessagesConcern
   def search_query
     return @search_query if defined?(@search_query)
 
-    @search_query = (params[:q].strip.first(100).presence if params[:q].is_a?(String))
+    @search_query = string_param(:q)&.first(100)
   end
 
   # The search's chips (?with[]=), each the callsign it shows and the person it
@@ -767,7 +770,7 @@ module MessagesConcern
   # argument of its own (includes flattens an array) would take three.
   def find_thread(id)
     PersonMessage.includes(sender_team: {}, recipient_team: {}, members: :person,
-                           replies: %i[sender_person sender_team])
+                           replies: %i[sender_person sender_team creator_person])
                  .find_by(id:)
   end
 

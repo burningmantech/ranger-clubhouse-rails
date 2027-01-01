@@ -39,13 +39,6 @@ class BroadcastMessage < ApplicationRecord
   class << self
     include Pagy::Method
 
-    # Find all unknown phone numbers (aka spam) for a given year.
-    def find_unknown_phones_for_year(year)
-      where(status: Broadcast::STATUS_UNKNOWN_PHONE)
-        .for_year(year)
-        .order(created_at: :desc)
-    end
-
     # Retrieve all unknown phone numbers for the last 24 hours.
     def retrieve_unknown_phones_for_daily_report
       where(status: Broadcast::STATUS_UNKNOWN_PHONE)
@@ -73,7 +66,7 @@ class BroadcastMessage < ApplicationRecord
       scope = scope.where(direction: query[:direction]) if query[:direction].present?
 
       order_dir = (query[:order] == "asc") ? :asc : :desc
-      scope = scope.order(created_at: order_dir)
+      scope = scope.order(created_at: order_dir, id: order_dir)
 
       page = (query[:page] || 1).to_i
       page = 1 if page < 1

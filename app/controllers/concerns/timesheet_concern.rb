@@ -22,10 +22,17 @@ module TimesheetConcern
                   :timesheet_update_path, :timesheet_mark_verified_path,
                   :timesheet_event_summary_path, :timesheet_missing_requests_path,
                   :timesheet_new_missing_request_path,
-                  :timesheet_edit_missing_request_path, :timesheet_missing_request_path
+                  :timesheet_edit_missing_request_path, :timesheet_missing_request_path,
+                  :timesheet_credits, :missing_request_credits
   end
 
   private
+
+  # {id => credits} for the page's rows, priced in one pass: each row's own
+  # #credits reads the year's whole credit cache (TimesheetCredits).
+  def timesheet_credits = @timesheet_credits ||= TimesheetCredits.credits_by_id(@timesheets)
+
+  def missing_request_credits = @missing_request_credits ||= TimesheetCredits.credits_by_id(@missing_requests)
 
   def setup_timesheets
     @timesheets = Timesheet.find_for_query(person_id: timesheet_person.id, year: @year)

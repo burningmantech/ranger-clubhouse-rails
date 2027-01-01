@@ -4,6 +4,7 @@ require "test_helper"
 
 class Person::UnifiedFlaggingControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
   include ActiveSupport::Testing::TimeHelpers
 
   # The controller narrows PersonConcern's broad gate with its own authorize_role
@@ -267,18 +268,5 @@ class Person::UnifiedFlaggingControllerTest < ActionDispatch::IntegrationTest
     get person_unified_flagging_path(@target)
 
     assert_match "training no-show", response.body
-  end
-
-  private
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id: id)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id: role_id)
-    RoleManager.purge_person(person.id.to_s)
   end
 end

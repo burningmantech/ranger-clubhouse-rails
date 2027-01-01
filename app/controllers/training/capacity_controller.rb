@@ -37,7 +37,7 @@ class Training::CapacityController < Training::BaseController
       slot = row.slot
       scored = row.scored
       rows << [slot.description,
-               slot.begins.strftime(DateTimeHelper::CSV_TIME),
+               csv_time(slot.begins),
                slot.timezone_abbr,
                "#{row.filled}%",
                slot.max,

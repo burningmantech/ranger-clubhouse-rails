@@ -165,20 +165,19 @@ class People::StatusChangeRecommendationsController < ApplicationController
     @status_counts = @choices[:statuses]
     @year_values = @choices[:years]
 
+    bar = UiComponents::FilterBarHelper
     asked = {}
-    asked[:status] = known(params[:status], @status_counts.keys) if @status_counts.size > 1
-    asked[:vintage] = known(params[:vintage], VINTAGE_VALUES) if @group.shows_vintage?
-    asked[:last_year] = known(params[:last_year], @year_values.map(&:to_s)) if @group.shows_history?
+    asked[:status] = bar.known_filter(params[:status], @status_counts.keys) if @status_counts.size > 1
+    asked[:vintage] = bar.known_filter(params[:vintage], VINTAGE_VALUES) if @group.shows_vintage?
+    asked[:last_year] = bar.known_filter(params[:last_year], @year_values.map(&:to_s)) if @group.shows_history?
 
     # active_filters drops the ones not actually narrowing anything, so what
     # counts as "off" is decided in the one place the whole app reads it from.
-    @filters = UiComponents::FilterBarHelper.active_filters(asked)
+    @filters = bar.active_filters(asked)
     # What each status choice would actually deliver once the other filters are
     # applied, so a select's counts promise the list the choice leads to.
     @matching_statuses = filtered(@all_rows, except: :status).map(&:status).tally
   end
-
-  def known(value, allowed) = UiComponents::FilterBarHelper.known_filter(value, allowed)
 
   # Filtering runs in Ruby over rows the page already holds: the largest group
   # is a few hundred people, and a second trip to the database would have to

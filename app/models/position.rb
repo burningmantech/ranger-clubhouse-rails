@@ -2,6 +2,8 @@
 
 class Position < ApplicationRecord
   self.table_name = "position"
+  # Unused, dropped by a later release's migration (OPT-DEAD-14).
+  self.ignored_columns += %w[alert_when_empty]
   self.inheritance_column = "none"
 
   # Position Type Constants
@@ -51,35 +53,29 @@ class Position < ApplicationRecord
 
   DIRT_GREEN_DOT = 4
   GREEN_DOT_LEAD = 14
-  GREEN_DOT_LEAD_INTERN = 126
   GREEN_DOT_LONG = 28
   GREEN_DOT_MENTOR = 40
   GREEN_DOT_MENTEE = 50
   GREEN_DOT_TRAINING = 101
   GREEN_DOT_TRAINER = 100
-  SANCTUARY = 54
-  SANCTUARY_HOST = 68
   SANCTUARY_MENTEE = 123
 
   HQ_FULL_TRAINING = 31
   HQ_LEAD = 32
   HQ_LEADS_SHORTS_TRAINER = 233
   HQ_LEADS_SHORTS_TRAINING = 198
-  HQ_LEAD_POST_EVENT = 227
   HQ_LEAD_PRE_EVENT = 118
   HQ_REFRESHER_TRAINING = 49
   HQ_RUNNER = 18
   HQ_SHORT = 33
-  HQ_SUPERVISOR = 51
-  HQ_TOD = 103
   HQ_TRAINER = 34
   HQ_WINDOW = 3
-  HQ_WINDOW_POST_EVENT = 228
   HQ_WINDOW_PRE_EVENT = 117
-  HQ_WINDOW_SANDMAN = 104
+
+  # The positions someone on duty at HQ is signed in to.
+  HQ_POSITIONS = [HQ_WINDOW, HQ_SHORT, HQ_LEAD].freeze
 
   DOUBLE_OH_7 = 21
-  DOUBLE_OH_7_STANDBY = 110
 
   DPW_RANGER = 105
   NVO_RANGER = 168
@@ -90,33 +86,21 @@ class Position < ApplicationRecord
   OOD = 10
   DEPUTY_OOD = 87
 
-  ART_SAFETY = 16
   ART_CAR_WRANGLER = 125
 
   BURN_COMMAND_TEAM = 99
   BURN_PERIMETER = 19
   BURN_QUAD_LEAD = 114
-  BURN_JUMP_TEAM = 144
   BURN_QUAD_TROUBLESHOOTER = 200
-  FIRE_LANE = 143
 
   SANDMAN = 61
   SANDMAN_TRAINER = 108
   SANDMAN_TRAINING = 80
   SPECIAL_BURN = 27
 
-  SITE_SETUP = 59
-  SITE_SETUP_LEAD = 96
-  SITE_TEARDOWN = 60
-  SITE_TEARDOWN_LEAD = 97
-
   RSC_SHIFT_LEAD = 12
   RSC_SHIFT_LEAD_PRE_EVENT = 83
   ROC_STAR = 239
-
-  OPERATIONS_MANAGER = 37
-
-  DEPARTMENT_MANAGER = 106
 
   TROUBLESHOOTER = 91
   TROUBLESHOOTER_MENTEE = 127
@@ -137,9 +121,6 @@ class Position < ApplicationRecord
   TOW_TRUCK_TRAINING = 102
   TOW_TRUCK_TRAINER = 121
 
-  TECH_ON_CALL = 113
-  TECH_OPS = 24
-
   GERLACH_PATROL = 75
   GERLACH_PATROL_LEAD = 76
   GERLACH_PATROL_GREEN_DOT = 122
@@ -147,57 +128,20 @@ class Position < ApplicationRecord
 
   HOT_SPRINGS_PATROL_DRIVER = 39
 
-  ECHELON_FIELD = 17
-  ECHELON_FIELD_LEAD = 81
-  ECHELON_FIELD_LEAD_TRAINING = 111
-
-  LNT_OUTREACH = 73
-
   RSCI = 25
-  RSCI_MENTOR = 92
-  RSCI_MENTEE = 93
-  RSC_DISPATCH = 71
-  RSC_RESIDENT = 77
-  RSC_SHIFT_COORD = 78
-  RSC_WESL = 109
-  RSCI_FB_CONSELOR = 64
 
   RNR = 11
-  RNR_RIDE_ALONG = 115
 
   PERSONNEL_MANAGER = 63
-  PERSONNEL_INVESTIGATOR = 82
-
-  INTERCEPT = 5
-  INTERCEPT_DISPATCH = 6
-  INTERCEPT_OPERATOR = 66
 
   OPERATOR = 56
   OPERATOR_SMOOTH = 142
 
   LEAL = 7
-  LEAL_MENTEE = 8
-  LEAL_MENTOR = 85
-  LEAL_PARTNER = 116
-  LEAL_PRE_EVENT = 119
 
   QUARTERMASTER = 84
-  QUARTERMASTER_LEAD = 146
-
-  VEHICLE_MAINTENANCE_LEAD = 124
-  VEHICLE_MAINTENANCE = 74
 
   VOLUNTEER_COORDINATOR = 112
-
-  IMS_ADMIN = 89
-  IMS_AUDIT = 90
-  IMS_TRAINING = 62
-
-  LOGISTICS_LEAD = 98
-  LOGISTICS = 42
-  LOGISTICS_MANAGER = 151
-
-  REGIONAL_RANGER_NETWORK = 154
 
   EXCUSE_TIME = 150
 
@@ -257,8 +201,6 @@ class Position < ApplicationRecord
     SANDMAN_TRAINING => [SANDMAN_TRAINER],
     TROUBLESHOOTER_TRAINING => [TROUBLESHOOTER_TRAINER, TROUBLESHOOTER_MENTOR, TROUBLESHOOTER_MENTEE]
   }.freeze
-
-  SANDMAN_YEAR_CUTOFF = 5
 
   ART_GRADUATE_TO_POSITIONS = {
     TOW_TRUCK_TRAINING => {
@@ -337,7 +279,6 @@ class Position < ApplicationRecord
   # Scopes
   scope :active, -> { where(active: true) }
   scope :ordered_by_title, -> { order(:title) }
-  scope :with_team, -> { includes(:team) }
   scope :by_type, ->(type) { where(type: type) }
   scope :with_paycode, -> { where.not(paycode: [nil, ""]) }
   scope :mentor_positions, -> { where("title LIKE ?", "%mentor%") }
@@ -400,11 +341,6 @@ class Position < ApplicationRecord
     end
 
     positions
-  end
-
-  # Find position by title
-  def self.find_by_title(title)
-    find_by(title: title)
   end
 
   # Retrieve title for a position ID, returns placeholder if not found

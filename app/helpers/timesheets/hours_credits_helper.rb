@@ -34,11 +34,4 @@ module Timesheets::HoursCreditsHelper
   def hours_credits_total_credits(credits)
     "%.2f" % credits.to_f
   end
-
-  # A zero is a value and prints as a number, in a period column as in a total:
-  # "—" would say nothing was recorded, which is not what a quiet part of the
-  # season means.
-  def hours_credits_hours(seconds) = hour_format(seconds.to_i)
-
-  def hours_credits_credits(credits) = hours_credits_total_credits(credits)
 end

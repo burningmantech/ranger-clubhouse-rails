@@ -106,7 +106,7 @@
               <%= t.cell right: true do %>
                 <%= hour_minute_format slot.duration %>
               <% end %>
-              <%= t.cell credit_format_short(slot.credits), right: true %>
+              <%= t.cell credit_format_short(@slot_credits[slot.id]), right: true %>
               <%= t.cell do %>
                 <%= value_list(slot_attributes(slot)) %>
                 <%= render "common/scheduling/slot_additional_info", slot: slot, collapsed: true %>

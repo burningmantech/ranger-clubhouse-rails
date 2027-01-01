@@ -72,6 +72,7 @@
       keep no history of their own, so promising a per-record entry everywhere
       would be a promise half the pages cannot keep. %>
   <%= f.text_field :reason, label: "Reason (optional)", value: params[:reason],
+                   maxlength: BulkUpload::Batch::REASON_LIMIT, size: nil,
                    help_text: "Saved with this batch in the admin log. Records that keep " \
                               "their own history get it too." %>
 

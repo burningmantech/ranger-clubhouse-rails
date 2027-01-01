@@ -33,21 +33,21 @@ class Admin::ActionLogsHelperTest < ActionView::TestCase
     assert_includes html, "Show More"
   end
 
-  test "action_log_person_label links people for readers of person pages and falls back to deleted ids" do
+  test "person_display_link, as the log tables draw a person, links for readers of person pages and falls back to deleted ids" do
     person = person(:active_ranger)
     admin = person(:auditor_ranger)
     ensure_role(Role::ADMIN, "Admin")
     grant_role(admin, Role::ADMIN)
     Current.roles_manager = RoleManager.retrieve(admin)
 
-    linked = action_log_person_label(person, person.id).to_s
+    linked = person_display_link(person, person.id).to_s
 
     assert_includes linked, person_path(person)
     assert_includes linked, person.callsign
     # The table link, with its touch floor (LinkHelper::TABLE_LINK_CLASSES).
     assert_includes linked, "min-h-5"
-    assert_equal "Deleted #123", action_log_person_label(nil, 123)
-    assert_equal "—", action_log_person_label(nil, nil)
+    assert_equal "Deleted #123", person_display_link(nil, 123)
+    assert_equal "—", person_display_link(nil, nil)
   end
 
   test "action_log_metadata_items renders browser details as a summary" do

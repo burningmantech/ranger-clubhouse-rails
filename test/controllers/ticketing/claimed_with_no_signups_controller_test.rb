@@ -479,6 +479,33 @@ class Ticketing::ClaimedWithNoSignupsControllerTest < ActionDispatch::Integratio
                  lines.second
   end
 
+  # Edit Access Documents carries no permission to see email or legal names
+  # (ruled 2026-12-31): the page and its file keep to callsigns.
+  test "a ticketing reader without email or personal info permission gets callsigns only" do
+    ticket_for(@other)
+    sign_in_as(@ticketing)
+
+    get ticketing_claimed_with_no_signups_path
+    assert_response :success
+    assert_select "a[href=?]", "mailto:#{@other.email}", count: 0
+    assert_no_match "#{@other.first_name} #{@other.last_name}", response.body
+
+    get ticketing_claimed_with_no_signups_path(format: :csv)
+    assert_equal "Callsign,Status,Tickets,OC Completed?,Has Sign-Ups?,Rangered?,Trained?," \
+                 "Training Sessions", response.body.lines.first.chomp
+    assert_no_match @other.email, response.body
+
+    ensure_role(Role::VIEW_EMAIL, "View Email")
+    grant_role(@ticketing, Role::VIEW_EMAIL)
+    get ticketing_claimed_with_no_signups_path
+    assert_select "a[href=?]", "mailto:#{@other.email}", count: 1
+
+    # The page's Name column opens to email alone, and the file's preferred name with it.
+    get ticketing_claimed_with_no_signups_path(format: :csv)
+    assert_equal "Callsign,Status,Email,Preferred Name,Tickets,OC Completed?,Has Sign-Ups?,Rangered?,Trained?," \
+                 "Training Sessions", response.body.lines.first.chomp
+  end
+
   private
 
   # A claimed special price ticket by default: the plainest reason to appear.

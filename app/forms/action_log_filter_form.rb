@@ -6,11 +6,13 @@ class ActionLogFilterForm
 
   PARAM_SCOPE = "filter"
 
+  # Far past any real page: see MailLogFilterForm.
+  MAX_PAGE = 100_000
+
   EVENT_FILTER_OPTIONS = [
     ["Agreement Signatures", "agreement-signature"],
     ["Alert Changes", "alert-create,alert-update,alert-delete"],
     ["BMID Changes", "bmid-%"],
-    ["Client Routing", "client-route"],
     ["Login Failures", "auth-failed"],
     ["Email Bounces/Complaints", "email-%"],
     ["Event Date Changes", "event-dates-%"],
@@ -26,7 +28,7 @@ class ActionLogFilterForm
     ["Schedule Updates", "person-slot-%"],
     ["Setting Changes", "setting-%"],
     ["Slot Changes", "slot-%"],
-    ["Team Updates", "team-create,team-update,team-destroy"],
+    ["Team Updates", "team-create,team-update,team-delete,team-destroy"],
     ["Team Role Updates", "team-role-%"],
     ["Team Grant/Revokes", "person-team-%"],
     ["Ticketing/Provision Changes", "access-document-%"]
@@ -45,7 +47,7 @@ class ActionLogFilterForm
   def initialize(attributes = {})
     super(attributes)
     self.event_filters = attributes&.[](:event_filters) || attributes&.[]("event_filters")
-    self.page = 1 if page.blank? || page.to_i <= 0
+    self.page = page.to_i.clamp(1, MAX_PAGE)
   end
 
   def event_filters=(values)

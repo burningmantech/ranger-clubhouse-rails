@@ -4,6 +4,7 @@ require "test_helper"
 
 class Person::CertificationsControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
   include ActiveSupport::Testing::TimeHelpers
 
   setup do
@@ -65,6 +66,18 @@ class Person::CertificationsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "body", text: /CPR-12345/
+  end
+
+  # No foreign key keeps recorder_id pointing at a person who still exists.
+  test "show names a deleted recorder by id" do
+    certification = person_certification(:active_ranger_cpr)
+    certification.update_columns(recorder_id: 999_999)
+    sign_in_as(@viewer)
+
+    get person_certification_path(@target, certification)
+
+    assert_response :success
+    assert_select "dd", text: /Deleted #999999/
   end
 
   test "manager creates a certification and is recorded as the recorder" do
@@ -161,18 +174,5 @@ class Person::CertificationsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to person_certifications_path(@target)
-  end
-
-  private
-
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id: id)
-    role.title = title
-    role.save!
-  end
-
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id: role_id)
-    RoleManager.purge_person(person.id.to_s)
   end
 end

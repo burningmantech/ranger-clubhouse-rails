@@ -6,6 +6,9 @@ class PendingApplicationsJobTest < ActiveSupport::TestCase
   include ActionMailer::TestHelper
 
   setup do
+    # The fixtures these tests read are filed under 2026: run in that year.
+    travel_to Time.zone.local(2026, 7, 1, 12)
+    Current.reset
     ActionMailer::Base.deliveries.clear
   end
 

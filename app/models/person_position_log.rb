@@ -13,23 +13,6 @@ class PersonPositionLog < ApplicationRecord
   validates :person_id, :position_id, :joined_on, presence: true
   validate :left_on_must_be_after_joined_on
 
-  # Find position log records based on the given criteria
-  # @param query [Hash] optional keys: :person_id, :position_id
-  # @return [ActiveRecord::Relation]
-  def self.find_for_query(query = {})
-    person_id = query[:person_id]
-    position_id = query[:position_id]
-
-    scope = all
-    scope = person_id.present? ?  scope.where(person_id: person_id) : scope.includes(:person)
-
-    if position_id.present?
-      scope.where(position_id: position_id).order(:joined_on)
-    else
-      scope.includes(:position).references(:position).order("positions.title", :joined_on)
-    end
-  end
-
   # Log a position grant
   # @param position_id [Integer]
   # @param person_id [Integer]
@@ -46,13 +29,6 @@ class PersonPositionLog < ApplicationRecord
   # @param person_id [Integer]
   def self.remove_person(position_id, person_id)
     where(person_id: person_id, position_id: position_id, left_on: nil).update_all(left_on: Current.time)
-  end
-
-  # Load associated person and position
-  def load_relationships
-    person
-    position
-    self
   end
 
   def left_on=(value)

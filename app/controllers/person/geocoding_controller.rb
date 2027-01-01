@@ -11,7 +11,7 @@ class Person::GeocodingController < ApplicationController
   end
 
   def update
-    if @person.update(params.expect(person: [:geocoding_status, :latitude, :longitude]))
+    if @person.update_fields(params.expect(person: [:geocoding_status, :latitude, :longitude]))
       redirect_to person_geocoding_path(@person), success: "Geocoding updated."
     else
       flash.now[:error] = "Geocoding could not be saved due to form errors."

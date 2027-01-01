@@ -111,12 +111,45 @@ class RegisterControllerTest < ActionDispatch::IntegrationTest
 
     follow_redirect!
     assert_response :success
-    assert_match person.callsign, response.body
+    assert_match "Your Account Is Ready", response.body
+    # The page reads the same for an address that already had an account, so
+    # it names no callsign.
+    assert_no_match person.callsign, response.body
     assert_select "a[href=?]", root_path
-    # The callsign travels in the flash to get here, and everything left in the
-    # flash is shown as a message in the corner of the page.
-    assert_select "[data-controller=toast]", false,
-                  "the callsign is not also announced as a message"
+    assert_select "[data-controller=toast]", false, "nothing is announced as a message"
+  end
+
+  # Owner's ruling, 2026-12-31: the page never says an address holds an
+  # account. The holder is told by email.
+  test "an address that already has an account gets the same page, and its holder an email" do
+    taken = person(:active_ranger)
+
+    assert_no_difference "Person.count" do
+      assert_enqueued_with(job: ActionMailer::MailDeliveryJob,
+                          args: ["AccountNoticeMailer", "register_attempt", "deliver_now", { args: [{ person: taken }] }]) do
+        post register_path, params: account_params(email: taken.email.upcase)
+      end
+    end
+
+    assert_response :see_other
+    assert_redirected_to register_path(step: "success")
+    follow_redirect!
+    assert_match "Your Account Is Ready", response.body
+  end
+
+  test "a locked account's address gets the same page, and no email" do
+    locked = person(:deceased_ranger)
+
+    assert_no_difference "Person.count" do
+      assert_no_enqueued_emails do
+        post register_path, params: account_params(email: locked.email)
+      end
+    end
+
+    assert_response :see_other
+    assert_redirected_to register_path(step: "success")
+    follow_redirect!
+    assert_match "Your Account Is Ready", response.body
   end
 
   test "the finished page starts the reader over once its account is forgotten" do
@@ -169,12 +202,10 @@ class RegisterControllerTest < ActionDispatch::IntegrationTest
     follow_redirect!
 
     assert_response :success
-    assert_match Person.find_by(email: "sparkplug@example.com").callsign, response.body
-    assert_select "[data-controller=toast]", false,
-                  "the callsign is not announced as a message"
+    assert_match "Your Account Is Ready", response.body
   end
 
-  test "opening the page elsewhere does not spend the callsign" do
+  test "opening the page elsewhere does not spend the finished page" do
     post register_path, params: account_params
     success_url = response.location
 
@@ -183,7 +214,7 @@ class RegisterControllerTest < ActionDispatch::IntegrationTest
 
     get success_url
     assert_response :success
-    assert_match Person.find_by(email: "sparkplug@example.com").callsign, response.body
+    assert_match "Your Account Is Ready", response.body
   end
 
   test "the answers a rejected form sends back are not kept in the request log" do

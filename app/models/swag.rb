@@ -69,7 +69,6 @@ class Swag < ApplicationRecord
   scope :active, -> { where(active: true) }
   scope :inactive, -> { where(active: false) }
   scope :by_type, ->(type) { where(type: type) }
-  scope :dept_shirts, -> { where(type: TYPE_DEPT_SHIRT) }
   scope :sorted, -> { order(:title) }
 
   # Normalize shirt_type to blank string instead of nil
@@ -160,11 +159,6 @@ class Swag < ApplicationRecord
   end
 
   private
-
-  # Callback: Delete associated PersonSwag records before destroying
-  def cleanup_person_swag_references
-    person_swags.destroy_all
-  end
 
   # Callback: Nullify person shirt references if this is a department shirt
   def cleanup_person_shirt_references

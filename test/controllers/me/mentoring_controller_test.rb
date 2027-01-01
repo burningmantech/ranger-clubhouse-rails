@@ -37,8 +37,7 @@ class Me::MentoringControllerTest < ActionDispatch::IntegrationTest
 
   test "should handle user with no mentors gracefully" do
     # bonked_ranger has no mentors in fixtures
-    person = person(:bonked_ranger)
-    sign_in_as(person)
+    sign_in_as_ranger(:bonked_ranger)
 
     get me_mentoring_path
     assert_response :success
@@ -60,18 +59,9 @@ class Me::MentoringControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", new_me_message_path(to: mentee.callsign), text: "Send Message"
   end
 
-  test "Send Message is not offered to a viewer who can't start a message" do
-    person(:active_ranger).update!(last_seen_at: 1.day.ago) # a mentor who could be messaged
-    sign_in_as(person(:prospective_ranger))
-
-    get me_mentoring_path
-    assert_select "a", text: "Send Message", count: 0
-  end
-
   test "should display multiple mentors for alpha with team mentoring" do
     # prospective_ranger has two mentors: active_ranger and echelon_ranger
-    person = person(:prospective_ranger)
-    sign_in_as(person)
+    sign_in_as_ranger(:prospective_ranger)
 
     get me_mentoring_path
     assert_response :success
@@ -172,8 +162,7 @@ class Me::MentoringControllerTest < ActionDispatch::IntegrationTest
 
   test "should display both mentors and mentees on same page" do
     # echelon_ranger was mentored by auditor_ranger and has mentees
-    person = person(:echelon_ranger)
-    sign_in_as(person)
+    sign_in_as_ranger(:echelon_ranger)
 
     get me_mentoring_path
     assert_response :success
@@ -189,8 +178,7 @@ class Me::MentoringControllerTest < ActionDispatch::IntegrationTest
 
   test "should display multiple mentors in mentee card" do
     # prospective_ranger has two mentors shown in the mentee view when viewing as echelon_ranger
-    mentor = person(:echelon_ranger)
-    sign_in_as(mentor)
+    sign_in_as_ranger(:echelon_ranger)
 
     get me_mentoring_path
     assert_response :success
@@ -208,21 +196,24 @@ class Me::MentoringControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to root_path
   end
 
-  test "prospective user can view their mentoring page" do
-    # Prospective rangers should be able to view mentoring info
-    person = person(:prospective_ranger)
-    sign_in_as(person)
+  # The menu item's rule (owner's ruling, 2026-12-31): Rangers only.
+  test "only Rangers may open the page" do
+    [:active_ranger, :inactive_ranger, :retired_ranger].each do |fixture|
+      sign_in_as(person(fixture))
+      get me_mentoring_path
+      assert_response :success, fixture.to_s
+    end
 
-    get me_mentoring_path
-    assert_response :success
-
-    assert_match /Mentoring/i, response.body
+    [:alpha_ranger, :prospective_ranger, :echelon_ranger, :auditor_ranger, :bonked_ranger].each do |fixture|
+      sign_in_as(person(fixture))
+      get me_mentoring_path
+      assert_redirected_to me_root_path, fixture.to_s
+    end
   end
 
   test "should handle user with no mentees" do
     # prospective_ranger has mentors but no mentees
-    person = person(:prospective_ranger)
-    sign_in_as(person)
+    sign_in_as_ranger(:prospective_ranger)
 
     get me_mentoring_path
     assert_response :success
@@ -246,6 +237,12 @@ class Me::MentoringControllerTest < ActionDispatch::IntegrationTest
     # prospective_ranger has status "prospective"
     # This should be visible in the response
     assert_response :success
+  end
+
+  # The fixtures that carry these mentor rows are not all Rangers, and the page is theirs alone.
+  def sign_in_as_ranger(fixture)
+    person(fixture).update_columns(status: Person::ACTIVE)
+    sign_in_as(person(fixture))
   end
 
   # ---------------------------------------------------------------- ART walks
@@ -333,17 +330,5 @@ class Me::MentoringControllerTest < ActionDispatch::IntegrationTest
     assert_select "section", text: /#{ART_YEAR} Green Dot Training Mentees \(1 mentee\)/
     assert_select "span", text: "1 bonked"
     assert_select "span", text: "1 pending"
-  end
-
-  test "an ART mentor who can't start a message gets no Send Message" do
-    art_walk
-    @mentee.update!(last_seen_at: 1.day.ago)
-    @mentor.update!(status: Person::AUDITOR)
-    sign_in_as(@mentor)
-
-    get me_mentoring_path
-    assert_select "section", text: /Green Dot Training Mentees/
-    assert_select "a", text: "Send Message", count: 0
-    assert_select "span", text: "no contact allowed", count: 0
   end
 end

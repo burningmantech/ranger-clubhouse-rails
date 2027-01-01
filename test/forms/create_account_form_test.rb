@@ -54,4 +54,12 @@ class CreateAccountFormTest < ActiveSupport::TestCase
     assert_equal "", form.person.apt
     assert_equal "", form.person.street2
   end
+
+  # Person#password= stores it stripped: spaces cannot make up the length.
+  test "spaces around the password do not count toward its length" do
+    form = build_form(password: "       x", password_confirmation: "       x")
+
+    assert_not form.valid?
+    assert form.errors[:password].any?, "a one-character password is refused"
+  end
 end

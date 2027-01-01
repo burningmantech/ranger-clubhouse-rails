@@ -4,6 +4,7 @@ require "test_helper"
 
 class Admin::ActionLogsControllerTest < ActionDispatch::IntegrationTest
   include AuthenticationTestHelper
+  include TimesheetAdminTestHelper
 
   setup do
     Rails.cache.clear
@@ -30,6 +31,8 @@ class Admin::ActionLogsControllerTest < ActionDispatch::IntegrationTest
       ends: Time.zone.local(2026, 4, 9, 11, 0, 0),
       max: 10
     )
+    # The slot's own slot-create row would add a second Slot and Position line.
+    ActionLog.where(event: "slot-create").delete_all
 
     row = ActionLog.create!(
       event: "auth-login",
@@ -176,6 +179,20 @@ class Admin::ActionLogsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "body", text: /login event/
     assert_select "body", text: /custom event/
+  end
+
+  # A team's deletion is written as team-delete; nothing writes client-route.
+  test "Team Updates finds a deleted team, and no filter offers Client Routing" do
+    ActionLog.create!(event: "team-delete", person: @actor, message: "team gone", data: {},
+                      created_at: Time.zone.local(2026, 4, 9, 8, 0, 0))
+    sign_in_as(@admin)
+
+    get admin_action_logs_path, params: {
+      filter: { event_filters: [ActionLogFilterForm::EVENT_FILTER_OPTIONS.to_h.fetch("Team Updates")] }
+    }
+
+    assert_select "body", text: /team gone/
+    assert_select "input[type=checkbox][value=client-route]", 0
   end
 
   # Time.zone.parse reads "26" as the 26th of this month. A time that names no
@@ -355,16 +372,11 @@ class Admin::ActionLogsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to me_root_path
   end
 
-  private
+  test "an absurd page number is clamped instead of overflowing the query" do
+    sign_in_as(@admin)
 
-  def ensure_role(id, title)
-    role = Role.find_or_initialize_by(id: id)
-    role.title = title
-    role.save!
-  end
+    get admin_action_logs_path, params: { filter: { page: "99999999999999999999" } }
 
-  def grant_role(person, role_id)
-    PersonRole.find_or_create_by!(person_id: person.id, role_id: role_id)
-    RoleManager.purge_person(person.id.to_s)
+    assert_response :success
   end
 end

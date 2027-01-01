@@ -101,6 +101,18 @@ class Training::Sessions::GraduationsControllerTest < ActionDispatch::Integratio
     assert log.present?, "the grant is audited"
   end
 
+  test "a refused grant shows the reason in the results dialog" do
+    Role.find_or_create_by!(id: Role::ADMIN) { |role| role.title = "Admin" }
+    PositionRole.create!(position_id: Position::SANCTUARY_MENTEE, role_id: Role::ADMIN)
+    sign_in_as(@graduate_trainer)
+
+    post art_session_path("graduation"), params: { person_ids: [@passed.id] }, as: :turbo_stream
+
+    assert_response :success
+    assert_match "Cannot grant position with Admin permission.", response.body
+    assert_empty PersonPosition.where(person_id: @passed.id)
+  end
+
   test "an empty selection re-renders the dialog with an error" do
     sign_in_as(@graduate_trainer)
 

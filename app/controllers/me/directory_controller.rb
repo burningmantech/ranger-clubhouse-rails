@@ -1,5 +1,10 @@
+# frozen_string_literal: true
+
 class Me::DirectoryController < ApplicationController
   layout "me"
+
+  # The menu's rule: rangers and Echelon.
+  authorize_status [*Person::ACTIVE_STATUSES, Person::ECHELON]
 
   def index
     @teams = DirectoryReport.execute

@@ -54,7 +54,7 @@ services:
       # ActiveRecord stores datetimes in the process-local zone (config.active_record.default_timezone = :local)
       # and Clubhouse 2 writes the same tables in America/Phoenix. Without this the container runs in UTC.
       - TZ=America/Phoenix
-      # Read by both config/puma.rb (threads) and config/database.yml (pool); their defaults differ (8 vs 5).
+      # Read by both config/puma.rb (threads) and config/database.yml (pool: this plus 4 for Action Cable).
       - RAILS_MAX_THREADS=8
       # Rails.cache (config/environments/production.rb): the redis service below.
       - REDIS_URL=redis://redis:6379/0
@@ -79,6 +79,9 @@ services:
       # - RANGER_CLUBHOUSE_MAIL_TEST_ADDRESS=<an inbox the maintainer reads>
     volumes:
       - storage:/app/storage   # Active Storage uploads: person photos, BMID exports
+    networks:
+      - default   # ranger: db, nginx, mailpit
+      - cache     # redis
     depends_on:
       db:
         condition: service_healthy
@@ -101,19 +104,25 @@ services:
       - ./data/certs:/etc/nginx/certs:ro
       - ./beta:/etc/nginx/conf.d:ro
 
+  # Until SES mail is live, every password reset and welcome invite lands here, and Mailpit's UI has no
+  # sign-in: both ports are published on the host's loopback only. web reaches mailpit:1025 over the
+  # network. Read the UI through an SSH tunnel: ssh -L 8025:127.0.0.1:8025 <the host>, then localhost:8025.
   mailpit:
     image: axllent/mailpit:latest
     restart: unless-stopped
     ports:
-      - "10025:1025"
-      - "8025:8025"   # web UI for reading caught mail
+      - "127.0.0.1:10025:1025"
+      - "127.0.0.1:8025:8025"   # web UI for reading caught mail
 
-  # Rails.cache: 128 MB, least-recently-used eviction of any key, nothing on disk. No published
-  # port, but anything on the ranger network can reach it; it holds nothing but cache rows.
+  # Rails.cache: 128 MB, least-recently-used eviction of any key, nothing on disk. It holds role sets,
+  # settings and rate-limit counters, and Puma loads what it reads with Marshal, so it sits alone on the
+  # cache network with web, not on the shared ranger network other stacks join.
   redis:
     image: redis:8.10-alpine
     command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
     restart: unless-stopped
+    networks:
+      - cache
 
   # Database Service for the Clubhouse and IMS
   db:
@@ -141,3 +150,6 @@ networks:
   default:
     name: ranger
     external: true
+  # Created by compose for this stack only; internal, so nothing on it reaches outside either.
+  cache:
+    internal: true

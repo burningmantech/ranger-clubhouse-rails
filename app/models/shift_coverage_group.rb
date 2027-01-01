@@ -27,6 +27,19 @@ class ShiftCoverageGroup < ApplicationRecord
   validates :title, presence: true, uniqueness: true, length: { maximum: TITLE_LIMIT }
   validate :base_positions_are_positions
 
+  # Two admins saving the same slug or title at once both pass the checks
+  # above, and the unique index refuses the second. The row that won is there
+  # by now, so validating again names the field it took. Inside an update's
+  # open transaction the winner may not be visible yet, so a page never comes
+  # back with no reason at all.
+  def save(**)
+    super
+  rescue ActiveRecord::RecordNotUnique
+    validate
+    errors.add(:base, "Another shift type already uses this slug or title.") if errors.empty?
+    false
+  end
+
   # The shift types whose period positions include the position. Read in Ruby:
   # the list is a JSON column, and there are a dozen rows.
   def self.listing_position(position_id) = all.select { |group| group.base_position_ids.include?(position_id) }

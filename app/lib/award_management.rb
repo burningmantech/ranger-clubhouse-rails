@@ -7,11 +7,12 @@
 #
 # Ported from Laravel's App\Lib\AwardManagement.
 #
-# NOTE: The two entry points (.rebuild_all and .rebuild_for_person_id) are deliberate
-# no-ops -- their bodies are commented out upstream and are kept commented out here so
-# this matches production Laravel. Automated grants are not switched on yet. The
-# reconstruction machinery below is live and complete; enabling automated grants is a
-# matter of uncommenting the entry-point bodies.
+# NOTE: Award automation is turned off by the owner's ruling (2026-12-31, TR-LIB-2-05; see the
+# Person › Awards trap in docs/FEATURES.md). The two entry points (.rebuild_all and
+# .rebuild_for_person_id) are deliberate no-ops with their bodies commented out, and the
+# reconstruction machinery below is dormant: only those commented bodies call it. Do not
+# enable or delete it without a product decision. Enabling it means uncommenting the bodies,
+# switching create_if_missing to create!, and having Person::AwardsController#rebuild call in again.
 module AwardManagement
   # The year the team logs came online.
   TEAM_LOG_START = 2022

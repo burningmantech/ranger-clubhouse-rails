@@ -66,9 +66,6 @@ module UiComponents
     end
 
     def progress_count_of(completed, total, label)
-      # Assuming SUBTITLE_EMPHASIS is needed, but we don't have access to UiProgressBoxHelper constants directly here easily
-      # without mixing concerns or moving constants.
-      # Let's just use the classes directly since we are trying to be DRY and consistent.
       emphasis_class = "font-medium text-stone-emphasis"
 
       safe_join([

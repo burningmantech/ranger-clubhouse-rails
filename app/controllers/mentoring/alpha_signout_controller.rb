@@ -22,10 +22,12 @@
 class Mentoring::AlphaSignoutController < ApplicationController
   layout "mentoring"
 
+  # Pinned, not read from params -- see the class comment.
+  self.current_year_only = true
   before_action :setup_year
 
   # Upstream Gate isMentor.
-  authorize_role [Role::ADMIN, Role::MENTOR_INTERFACE, Role::MENTOR_INTERFACE_EVENT],
+  authorize_role Role::MENTORING_ROLES,
                  message: "Admin or Mentor role required to open Alpha Sign-Out."
 
   # Backs both the POST guard and the can?(:sign_out_alphas) affordance the view
@@ -62,11 +64,6 @@ class Mentoring::AlphaSignoutController < ApplicationController
   end
 
   private
-
-  # Pinned, not read from params -- see the class comment.
-  def setup_year
-    @year = Current.year
-  end
 
   # Which shift (or which mode) the reader is on rides in the query string on a
   # GET and in the form on the POST, so both arrive here the same way.

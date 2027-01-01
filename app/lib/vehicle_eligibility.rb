@@ -48,19 +48,6 @@ module VehicleEligibility
     )
   end
 
-  # Is the person Personal Vehicle eligible?
-  #
-  # @param person_id [Integer]
-  # @param year [Integer]
-  # @return [Boolean]
-  def self.is_pvr_eligible?(person_id, year)
-    PersonAuthorization.exists?(
-      person_id:,
-      year:,
-      authorization_type: PersonAuthorization::PERSONAL_VEHICLE
-    )
-  end
-
   # Return the MVR submission deadline, and has it past?
   #
   # MVRDeadline is an admin-entered MM-DD string with no default, so it can be

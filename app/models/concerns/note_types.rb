@@ -14,9 +14,6 @@ module NoteTypes
 
   included do
     validates :type, inclusion: { in: NOTE_TYPES }
-
-    scope :non_admin, -> { where.not(type: TYPE_ADMIN) }
-    scope :admin_only, -> { where(type: TYPE_ADMIN) }
   end
 
   def from_label(person_id)

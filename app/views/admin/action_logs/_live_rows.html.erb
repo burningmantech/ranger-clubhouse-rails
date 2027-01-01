@@ -16,8 +16,8 @@
       <%= t.cell class: "whitespace-nowrap" do %>
         <%= t.detail_row_toggle timestamp, id: detail_dom_id, describing: "Action Log entry" %>
       <% end %>
-      <%= t.cell action_log_person_label(row.person_summary, row.person_id) %>
-      <%= t.cell action_log_person_label(row.target_person_summary, row.target_person_id) %>
+      <%= t.cell person_display_link(row.person_summary, row.person_id) %>
+      <%= t.cell person_display_link(row.target_person_summary, row.target_person_id) %>
       <%= t.cell log_truncated(row.event), class: Admin::ActionLogsHelper::ACTION_LOG_EVENT_MAX_WIDTH %>
       <%= t.cell action_log_message_cell(row) %>
     <% end %>

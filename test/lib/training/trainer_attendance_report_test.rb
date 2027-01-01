@@ -126,7 +126,7 @@ class Training::TrainerAttendanceReportTest < ActiveSupport::TestCase
   end
 
   test "a training with no trainer positions reports nothing" do
-    other = Position.create!(id: Position::IMS_TRAINING, title: "IMS Training",
+    other = Position.create!(id: 62, title: "IMS Training",
                              type: Position::TYPE_TRAINING, active: true)
     slot = create_slot(other, begins: Time.zone.local(YEAR, 6, 1, 9, 0, 0))
     sign_up(person(:active_ranger), slot)

@@ -7,7 +7,7 @@ class AssetManagement::RecordsController < ApplicationController
   layout "asset_management"
 
   authorize_ability :read_assets,
-                    roles: [Role::EDIT_ASSETS, Role::EVENT_MANAGEMENT],
+                    roles: Role::ASSET_READ_ROLES,
                     only: %i[index type show],
                     deny_to: :me_root_path,
                     message: "You are not authorized to view assets."
@@ -22,10 +22,9 @@ class AssetManagement::RecordsController < ApplicationController
 
   UNTYPED = AssetManagement::RecordsHelper::UNTYPED
 
-  # What the asset form posts. expires_on and perm_assign are the names a page
-  # loaded before 20261108000001 and 20261115000002 still sends (renamed_fields).
-  ASSET_FIELDS = %i[type barcode description entity_assignment shift_only perm_assign asset_group_id
-                    expires_at expires_on order_number notes].freeze
+  # What the asset form posts.
+  ASSET_FIELDS = %i[type barcode description entity_assignment shift_only asset_group_id
+                    expires_at order_number notes].freeze
 
   def index
     load_years
@@ -212,27 +211,11 @@ class AssetManagement::RecordsController < ApplicationController
   end
 
   def create_asset_params
-    renamed_fields(params.expect(asset: [*ASSET_FIELDS, :copies]))
+    params.expect(asset: [*ASSET_FIELDS, :copies])
   end
 
   def update_asset_params
-    renamed_fields(params.expect(asset: ASSET_FIELDS))
-  end
-
-  # A New or Edit Asset page loaded before a column was renamed still posts the
-  # old name: expires_on for expires_at, and perm_assign for shift_only, which
-  # also means the opposite. Read each as the new one, or the save would drop
-  # the value and still say it saved. Remove a release after the deploy.
-  def renamed_fields(asset_params)
-    old_expiry = asset_params.delete(:expires_on)
-    asset_params[:expires_at] = old_expiry if old_expiry && !asset_params.key?(:expires_at)
-
-    old_duration = asset_params.delete(:perm_assign)
-    unless old_duration.nil? || asset_params.key?(:shift_only)
-      asset_params[:shift_only] = !ActiveModel::Type::Boolean.new.cast(old_duration)
-    end
-
-    asset_params
+    params.expect(asset: ASSET_FIELDS)
   end
 
   def create_success_message(form)
@@ -276,7 +259,7 @@ class AssetManagement::RecordsController < ApplicationController
         asset.group_title,
         asset.entity_assignment,
         asset.year,
-        asset.expires_at&.strftime(DateTimeHelper::CSV_TIME),
+        csv_time(asset.expires_at),
         asset.has_expired? ? "Yes" : "No",
         asset.created_at&.iso8601,
         asset.notes

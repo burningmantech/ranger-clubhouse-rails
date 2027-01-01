@@ -8,11 +8,25 @@
 # something a person typed cannot bring markup with it; text already prepared as
 # HTML is left alone, so nothing is escaped twice. A plain text part is never
 # escaped, because there the escapes would show.
+#
+# A template is typed by a VC, so a runaway loop must not hold a request or a
+# mail job: rendering stops with Liquid::MemoryError past a megabyte of output
+# or a million render steps, far beyond any real email (SEC-INJECT-10). The
+# same megabyte bounds what `assign` and `capture` may build up along the way,
+# which never reaches the output and so escapes the length limit.
 module MailTemplateRenderer
+  RENDER_LENGTH_LIMIT = 1_000_000
+  RENDER_SCORE_LIMIT = 1_000_000
+  ASSIGN_SCORE_LIMIT = 1_000_000
+
   module_function
 
   def render(source, values, escape_html: true)
-    Liquid::Template.parse(source).render!(prepare(values, escape_html))
+    template = Liquid::Template.parse(source)
+    template.resource_limits.render_length_limit = RENDER_LENGTH_LIMIT
+    template.resource_limits.render_score_limit = RENDER_SCORE_LIMIT
+    template.resource_limits.assign_score_limit = ASSIGN_SCORE_LIMIT
+    template.render!(prepare(values, escape_html))
   end
 
   def prepare(value, escape_html)

@@ -113,11 +113,6 @@ class Timesheets::TimesheetByPositionController < ApplicationController
     )
   end
 
-  def string_param(key)
-    value = params[key]
-    value.is_a?(String) ? value.strip.presence : nil
-  end
-
   # Keyed by the words the labels need to read: a status is shown exactly as it
   # is spelled here, by the select and by the chip alike.
   def count_by_active(positions)
