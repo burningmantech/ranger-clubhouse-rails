@@ -40,6 +40,14 @@ module Clubhouse3
     # constant is autoloaded and cannot be named while the app boots.
     config.exceptions_app = ->(env) { ErrorPages.call(env) }
 
+    # The paths answered whatever Host the request names, wherever the Host is
+    # checked (config.hosts: production with RANGER_CLUBHOUSE_HOST, and
+    # development). The load balancer's health check sends the task's own IP,
+    # and the radio server calls Puma by its container name (web:3000).
+    config.host_authorization = {
+      exclude: ->(request) { request.path == "/up" || request.path.start_with?("/infrastructure/query/") }
+    }
+
     # Appended, so both run next to the application. RequestLogger can still read
     # the signed-in person off Current. NotFoundPage, inside it, draws Page Not
     # Found below the session, flash and cookie middleware, and the request log

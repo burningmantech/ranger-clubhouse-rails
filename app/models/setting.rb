@@ -42,6 +42,7 @@ class Setting < ApplicationRecord
   GOOGLE_MAPS_BROWSER_KEY = "GoogleMapsBrowserKey"
   GOOGLE_MAPS_MAP_ID = "GoogleMapsMapId"
   HQ_WINDOW_INTERFACE_ENABLED = "HQWindowInterfaceEnabled"
+  INFRASTRUCTURE_QUERY_TOKEN = "InfrastructureQueryToken"
   JOINING_RANGER_SPECIAL_TEAMS_URL = "JoiningRangerSpecialTeamsUrl"
   MEAL_HALF_POG_ENABLED = "MealHalfPogEnabled"
   MEAL_INFO_AVAILABLE = "MealInfoAvailable"
@@ -260,6 +261,12 @@ class Setting < ApplicationRecord
       type: TYPE_BOOL,
       group: :event_season,
       default: true
+    },
+    INFRASTRUCTURE_QUERY_TOKEN => {
+      description: "The key the radio server sends to ask who holds a radio (/infrastructure/query). It is shared: the radio server must be given the same value. While this is blank, every request is refused.",
+      type: TYPE_STRING,
+      group: :vehicles_radios,
+      is_credential: true
     },
     JOINING_RANGER_SPECIAL_TEAMS_URL => {
       description: "How To Join Ranger Special Teams Document URL",

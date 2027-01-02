@@ -327,6 +327,12 @@ Rails.application.routes.draw do
     # Where SES reports what became of the mail the Clubhouse sent, by way of
     # an SNS topic. Open to the internet; SnsMessage checks the signature.
     post "aws-sns", to: "aws_sns#notification"
+
+    # What the radio server asks, from the Docker network, with a bearer key and
+    # no session: who holds the radio that is transmitting, and which radios
+    # are out (its traffic simulator).
+    get "query/radio-holder", to: "query#radio_holder"
+    get "query/checked-out-radios", to: "query#checked_out_radios"
   end
 
   # The announcements shown on everyone's Clubhouse home page. The reading side

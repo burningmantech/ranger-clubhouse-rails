@@ -112,9 +112,8 @@ Rails.application.configure do
   # when it is present; the nginx in front of Puma (docker/nginx/, and the beta's) overwrites
   # a client's, and this is the backstop behind it.
   if (host = ENV["RANGER_CLUBHOUSE_HOST"].presence)
+    # The paths answered under any name are in config/application.rb.
     config.hosts << host
-    # The load balancer's health check sends the task's own IP as Host.
-    config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
   end
 
   # request.remote_ip (sessions, the request log, rate_limit) is the visitor because the nginx in
