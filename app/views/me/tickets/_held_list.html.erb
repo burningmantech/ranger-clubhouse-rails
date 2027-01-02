@@ -1,0 +1,18 @@
+<%# locals: (items:) %>
+<%# One line per item a member holds, on the off-season and announce pages. A badge sits beside its item. %>
+<ul class="divide-y divide-line">
+  <% items.each do |item| %>
+    <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
+      <span>
+        <%= fa_icon item[:icon], :solid, class: "text-stone-icon", end: 2 %><span class="font-semibold text-heading"><%= item[:name] %></span>
+        <span class="text-stone-muted"><%= item[:detail] %></span>
+      </span>
+      <% if item[:kind] == :earned %>
+        <%= ui_badge "New", :success, icon: "circle-check", icon_type: :solid, size: "sm" %>
+      <% end %>
+      <% if item[:last_year] %>
+        <%= ui_badge "Last Year to Use It", :warning, icon: "triangle-exclamation", icon_type: :solid, size: "sm" %>
+      <% end %>
+    </li>
+  <% end %>
+</ul>

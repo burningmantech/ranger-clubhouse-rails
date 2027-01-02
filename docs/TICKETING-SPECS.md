@@ -34,13 +34,13 @@ The ticketing system operates in four distinct periods throughout the year:
 
 ### PERIOD_OFF_SEASON
 - **When:** Post-event through late January
-- **User Actions:** View banked tickets from previous years
+- **User Actions:** View the tickets and earned provisions held for a later event
 - **System Behavior:** No claiming available; display informational content only
-- **UI Display:** Show banked tickets with expiration dates
+- **UI Display:** Show the held tickets and earned provisions with expiration dates; an item that expired before the coming event is not listed
 
 ### PERIOD_ANNOUNCE
 - **When:** Late January through early summer
-- **User Actions:** View available tickets that were previous banked and have not expired, new uploaded tickets earn from the previous event. Provisions are not listed here.
+- **User Actions:** View available tickets that were previous banked and have not expired, new uploaded tickets earn from the previous event. Earned provisions that carry over are listed too.
 - **System Behavior:** Display what user qualifies for; no claiming yet
 - **UI Display:** Show available items with expiration dates and instructions to wait for ticketing window
 
@@ -369,11 +369,11 @@ The following items are strictly non-transferable and non-sellable:
 ### Viewing Banked Tickets
 
 **Off-Season Period:**
-- Shows all banked tickets with expiration dates
-- Format: "Ticket Type - earned YEAR, expires September YEAR"
+- Shows the tickets and earned provisions held for a later event; an item that expired before the coming event is left out
+- Format: "Ticket Type", then "Earned YEAR · Expires September YEAR" (a provision shows its expiry only)
 
 **Announce Period:**
-- Shows available tickets (including banked)
+- Shows available tickets (including banked), the gift ticket and LSD items, and earned provisions
 - Prompts user to return when window opens
 
 ---

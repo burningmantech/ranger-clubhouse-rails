@@ -16,6 +16,16 @@ class TicketAndProvisionsPackageTest < ActiveSupport::TestCase
     assert_not listed.call(AccessDocument::SUBMITTED)
   end
 
+  test "year_earned is the last event's year, which turns over in September" do
+    ranger = person(:active_ranger)
+    year = Current.year
+
+    travel_to Time.zone.local(year, 8, 31, 12)
+    assert_equal year - 1, TicketAndProvisionsPackage.new(ranger.id).year_earned
+    travel_to Time.zone.local(year, 9, 1, 12)
+    assert_equal year, TicketAndProvisionsPackage.new(ranger.id).year_earned
+  end
+
   test "lsd_finished_at reads ticketing_lsd_finished_at from person_event" do
     ranger = person(:active_ranger)
     finished_at = Time.zone.local(Current.year, 7, 1, 14, 30, 0)
@@ -78,6 +88,30 @@ class TicketAndProvisionsPackageTest < ActiveSupport::TestCase
     assert_not package.provisions.have_meals
     assert package.provisions_bankable
     assert_not package.provisions_banked
+  end
+
+  test "held_provisions lists the earned provisions that carry over, soonest to expire first, and no allocated one" do
+    ranger = person(:active_ranger)
+    provision(:ar_meals).update_columns(status: Provision::BANKED, expires_on: Date.new(Current.year + 2, 9, 15))
+    provision(:ar_radio).update_columns(status: Provision::BANKED, expires_on: Date.new(Current.year + 1, 9, 15))
+    provision(:ar_shower).update_column(:is_allocated, true)
+
+    package = TicketAndProvisionsPackage.new(ranger.id)
+    assert_equal [provision(:ar_radio).id, provision(:ar_meals).id], package.held_provisions.map(&:id)
+    # provisions is the badge's set, which the allocated row widens to all three.
+    assert_equal 3, package.provision_records.size
+  end
+
+  test "held_provisions leaves out a claimed provision and an event radio that is not banked" do
+    ranger = person(:active_ranger)
+    provision(:ar_meals).update_column(:status, Provision::CLAIMED)
+
+    assert_equal Provision::AVAILABLE, provision(:ar_radio).status
+    package = TicketAndProvisionsPackage.new(ranger.id)
+    assert_equal [provision(:ar_shower).id], package.held_provisions.map(&:id)
+    # The announce page follows Clean and Bank Provisions, so an available radio is held there.
+    assert_equal [provision(:ar_radio).id, provision(:ar_shower).id].sort,
+                 package.held_provisions(unbanked_radios: true).map(&:id).sort
   end
 
   test "an allocated provision with a banked earned one lists both, not bankable and not banked" do

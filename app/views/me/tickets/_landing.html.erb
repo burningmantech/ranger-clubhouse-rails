@@ -10,6 +10,10 @@
                        "Your early-entry Setup Access Pass eligibility and details."
                      elsif period == TicketingInfo::PERIOD_CLOSED
                        "See what you claimed, what it costs, and what to do next."
+                     elsif period == TicketingInfo::PERIOD_OFF_SEASON
+                       "See what you have banked and when Ranger ticketing opens."
+                     elsif period == TicketingInfo::PERIOD_ANNOUNCE
+                       "See what you earned at the last event and when you can claim it."
                      else
                        "Claim, bank, and set up your event ticket, passes, and provisions."
                      end
