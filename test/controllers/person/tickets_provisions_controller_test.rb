@@ -151,6 +151,32 @@ class Person::TicketsProvisionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "main a[href^='/me/tickets']", count: 0
   end
 
+  test "dashboard renders the off-season overview" do
+    setting(:ticketing_period).update!(value: TicketingInfo::PERIOD_OFF_SEASON)
+    sign_in_as(@ticketing_admin)
+
+    get person_tickets_provisions_dashboard_path(@target)
+
+    assert_response :success
+    assert_match "Nothing to Do Right Now", response.body
+    assert_select "main li", text: /Staff Credential/
+    assert_select "main form", count: 0
+  end
+
+  test "dashboard renders the announce overview" do
+    setting(:ticketing_period).update!(value: TicketingInfo::PERIOD_ANNOUNCE)
+    sign_in_as(@ticketing_admin)
+
+    get person_tickets_provisions_dashboard_path(@target)
+
+    assert_response :success
+    # Both fixture tickets carry the current year as their source year, as one added by hand does.
+    assert_select "h2", text: "You Earned 2 Tickets"
+    assert_select "[role='heading']", text: /What You Have/
+    assert_select "main li", text: /Staff Credential/
+    assert_select "main form", count: 0
+  end
+
   test "dashboard renders the closed-period overview" do
     setting(:ticketing_period).update!(value: TicketingInfo::PERIOD_CLOSED)
     sign_in_as(@ticketing_admin)

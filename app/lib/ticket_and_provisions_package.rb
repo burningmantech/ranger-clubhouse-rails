@@ -25,7 +25,9 @@ class TicketAndProvisionsPackage
   # @param person_event [PersonEvent, nil] the person's row for Current.year, when the caller has it loaded
   def initialize(person_id, person_event: nil)
     @person_id = person_id
-    @year_earned = Current.year - 1
+    # The event the credits and a new ticket come from. From September the year's own event is
+    # over: the rule event_year and the bulk upload's default source year follow.
+    @year_earned = (Current.time.month >= BulkUpload::Handler::SEASON_ROLLOVER_MONTH) ? Current.year : Current.year - 1
     person_event ||= PersonEvent.first_or_new_for_person_year(person_id, Current.year)
 
     @access_documents = []
@@ -66,6 +68,20 @@ class TicketAndProvisionsPackage
   def shift_radios = radio_grant_package.shift_radios
 
   def radio_groups = radio_grant_package.radio_groups
+
+  # The earned provisions that carry over to a later event (the off-season list), soonest to
+  # expire first. Read on demand. provisions is what this event's badge gets, so it takes in
+  # an allocated provision and leaves out a banked one that sits beside a usable one.
+  # The statuses follow Clean Provisions and Bank Provisions: a claimed row was used at the
+  # last event, and an available event radio is marked used or expired, never carried over.
+  # The announce page follows those tasks, so an available event radio there is one Unbank
+  # Provisions made available again or one granted for the coming event: unbanked_radios: true.
+  def held_provisions(unbanked_radios: false)
+    earned = Provision.bankable.where(person_id: @person_id)
+    available = earned.where(status: Provision::AVAILABLE)
+    available = available.where.not(type: Provision::EVENT_RADIO) unless unbanked_radios
+    earned.where(status: Provision::BANKED).or(available).order(:expires_on, :id).to_a
+  end
 
   # This year's In-Person Training: an applicant's SAP comes with a sign-up.
   # Read on demand, since only an applicant's closed-period page shows it.

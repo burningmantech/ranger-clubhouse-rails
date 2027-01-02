@@ -1293,13 +1293,160 @@ class Me::TicketsControllerTest < ActionDispatch::IntegrationTest
 
   # --- Other periods -------------------------------------------------------
 
-  test "the hub shows the announcement before ticketing opens" do
+  test "the announce hub names the ticket earned and lists it with what is banked" do
+    travel_to Time.zone.local(Current.year, 2, 15, 12)
+    year = Current.year
     setting(:ticketing_period).update!(value: TicketingInfo::PERIOD_ANNOUNCE)
+    access_document(:ar_spt).update_columns(source_year: year - 1, expiry_date: Date.new(year + 2, 9, 15))
+    access_document(:ar_staff_credential).update_columns(status: AccessDocument::BANKED, source_year: year - 3,
+                                                         expiry_date: Date.new(year, 9, 15))
+    provision(:ar_meals).update_columns(status: Provision::BANKED, expires_on: Date.new(year + 1, 9, 15))
+    # Available again, as Unbank Provisions leaves a banked radio, and one grant of two radios.
+    provision(:ar_radio).update_columns(item_count: 2, expires_on: Date.new(year, 9, 15))
+    provision(:ar_shower).update_column(:is_allocated, true)
 
     get me_tickets_url
 
     assert_response :success
-    assert_select "dl.instruction-list"
+    assert_includes response.body, "See what you earned at the last event and when you can claim it."
+    assert_no_match(/Claim, bank, and set up/, response.body)
+    assert_select "h2", text: "You Earned a Special Price Ticket"
+    # The Setup Access Pass and the Vehicle Passes on file are not tickets.
+    assert_equal ["Special Price Ticket Earned #{year - 1} · Expires September #{year + 2} New",
+                  "Gift Ticket This event only",
+                  "Staff Credential Earned #{year - 3} · Expires September #{year} Last Year to Use It",
+                  "2 Event Radios Expires September #{year} Last Year to Use It",
+                  "Event Week Eat Pass Expires September #{year + 1}"],
+                 css_select("main ul.divide-y li").map { |item| item.text.squish }
+    assert_select "[role='heading']", text: /What Happens Next/
+    assert_includes response.body, "Free with a Staff Credential you claim, paid with a Special Price Ticket."
+    assert_select "main form", count: 0
+    assert_unique_dom_ids
+    assert_neutral_wording
+  end
+
+  test "the announce hub gives the credits when no ticket was earned, and an older qualified ticket is not new" do
+    travel_to Time.zone.local(Current.year, 2, 15, 12)
+    setting(:ticketing_period).update!(value: TicketingInfo::PERIOD_ANNOUNCE)
+    Setting.find_or_create_by(name: Setting::SP_TICKET_THRESHOLD).update!(value: "19")
+    # Claimed in the last window and never exported: still the member's, and older.
+    access_document(:ar_spt).update_columns(status: AccessDocument::CLAIMED, source_year: Current.year - 2)
+    # Qualified, as Unbank Tickets leaves every banked ticket, but earned two events ago.
+    access_document(:ar_staff_credential).update_column(:source_year, Current.year - 2)
+    # Left from the event that is over.
+    access_document(:ar_gift).update_column(:expiry_date, Date.new(Current.year - 1, 9, 15))
+
+    get me_tickets_url
+
+    assert_response :success
+    assert_select "h2", text: "No Ticket Earned at the #{Current.year - 1} Event"
+    assert_includes response.body, "A Special Price Ticket needs 19.00 credits and a Staff Credential needs zero credits."
+    assert_includes response.body, "What you already have is still yours to claim in June or July."
+    assert_select "main ul.divide-y li", text: /Staff Credential/
+    assert_select "main ul.divide-y li", text: /Special Price Ticket/
+    assert_select "main ul.divide-y li", text: /Gift Ticket/, count: 0
+    assert_select "main ul.divide-y li", text: /New/, count: 0
+  end
+
+  test "the announce hub tells a member who holds only event items that they are theirs to claim" do
+    travel_to Time.zone.local(Current.year, 2, 15, 12)
+    setting(:ticketing_period).update!(value: TicketingInfo::PERIOD_ANNOUNCE)
+    AccessDocument.where(person: person(:active_ranger)).update_all(status: AccessDocument::USED)
+    Provision.where(person: person(:active_ranger)).update_all(status: Provision::USED)
+    access_document(:ar_gift).update_column(:status, AccessDocument::QUALIFIED)
+    access_document(:ar_vp_gift).update_columns(type: AccessDocument::VEHICLE_PASS_LSD, status: AccessDocument::QUALIFIED)
+
+    get me_tickets_url
+
+    assert_response :success
+    assert_select "h2", text: "No Ticket Earned at the #{Current.year - 1} Event"
+    assert_includes response.body, "What you already have is still yours to claim in June or July."
+    assert_equal ["Gift Ticket This event only", "Vehicle Pass (LSD) This event only"],
+                 css_select("main ul.divide-y li").map { |item| item.text.squish }
+    assert_includes response.body, "Yours is listed above. Claim it in June or July."
+    assert_no_match(/Not available through Rangers/, response.body)
+  end
+
+  test "the announce hub shows an empty state and no Vehicle Pass when nothing is held" do
+    travel_to Time.zone.local(Current.year, 2, 15, 12)
+    setting(:ticketing_period).update!(value: TicketingInfo::PERIOD_ANNOUNCE)
+    AccessDocument.where(person: person(:active_ranger)).update_all(status: AccessDocument::USED)
+    Provision.where(person: person(:active_ranger)).update_all(status: Provision::USED)
+
+    get me_tickets_url
+
+    assert_response :success
+    assert_select "h2", text: "No Ticket Earned at the #{Current.year - 1} Event"
+    assert_no_match(/still yours to claim/, response.body)
+    assert_includes response.body, "Nothing earned at the last event and nothing banked."
+    assert_select "main ul.divide-y", count: 0
+    assert_includes response.body, "Not available through Rangers without a ticket."
+  end
+
+  test "an applicant's announce hub is the Setup Access Pass notice alone" do
+    setting(:ticketing_period).update!(value: TicketingInfo::PERIOD_ANNOUNCE)
+    sign_out
+    sign_in_as(person(:prospective_ranger))
+
+    get me_tickets_url
+
+    assert_response :success
+    assert_select "h2", text: "Setup Access Passes — Check Back in July"
+    assert_no_match(/What You Have/, response.body)
+  end
+
+  test "the off-season hub says there is nothing to do and lists what is held, flagging its last year" do
+    travel_to Time.zone.local(Current.year, 6, 15, 12)
+    year = Current.year
+    setting(:ticketing_period).update!(value: TicketingInfo::PERIOD_OFF_SEASON)
+    access_document(:ar_spt).update_columns(source_year: year - 1, expiry_date: Date.new(year + 1, 9, 15))
+    access_document(:ar_staff_credential).update_columns(status: AccessDocument::BANKED, source_year: year - 2,
+                                                         expiry_date: Date.new(year, 9, 15))
+    # A banked provision beside a usable one, one that lapsed last year, and one allocated for one event.
+    provision(:ar_meals).update_columns(status: Provision::BANKED, expires_on: Date.new(year + 2, 9, 15))
+    provision(:ar_radio).update_columns(status: Provision::BANKED, expires_on: Date.new(year - 1, 9, 15))
+    provision(:ar_shower).update_column(:is_allocated, true)
+
+    get me_tickets_url
+
+    assert_response :success
+    assert_includes response.body, "See what you have banked and when Ranger ticketing opens."
+    assert_no_match(/Claim, bank, and set up/, response.body)
+    assert_select "h2", text: "Nothing to Do Right Now"
+    assert_includes response.body, "Ranger ticketing for the #{year} event has not opened."
+    assert_equal ["Special Price Ticket Earned #{year - 1} · Expires September #{year + 1}",
+                  "Staff Credential Earned #{year - 2} · Expires September #{year} Last Year to Use It",
+                  "Event Week Eat Pass Expires September #{year + 2}"],
+                 css_select("main ul.divide-y li").map { |item| item.text.squish }
+    assert_select "[role='heading']", text: /What Happens Next/
+    assert_select "main form", count: 0
+    assert_unique_dom_ids
+    assert_neutral_wording
+  end
+
+  test "the off-season hub shows an empty state when nothing is held" do
+    setting(:ticketing_period).update!(value: TicketingInfo::PERIOD_OFF_SEASON)
+    AccessDocument.where(person: person(:active_ranger)).update_all(status: AccessDocument::USED)
+    Provision.where(person: person(:active_ranger)).update_all(status: Provision::USED)
+
+    get me_tickets_url
+
+    assert_response :success
+    assert_includes response.body, "Nothing banked from previous volunteer efforts."
+    assert_select "main ul.divide-y", count: 0
+    assert_select "[role='heading']", text: /What Happens Next/
+  end
+
+  test "an applicant's off-season hub is the Setup Access Pass notice alone" do
+    setting(:ticketing_period).update!(value: TicketingInfo::PERIOD_OFF_SEASON)
+    sign_out
+    sign_in_as(person(:prospective_ranger))
+
+    get me_tickets_url
+
+    assert_response :success
+    assert_select "h2", text: "Setup Access Passes Are Closed for Now"
+    assert_no_match(/What You Have Banked/, response.body)
   end
 
   test "closed period shows claimed items even when unconfirmed, without Change links or Change anything until" do

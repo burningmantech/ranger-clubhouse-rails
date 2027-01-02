@@ -50,6 +50,18 @@ module TicketsProvisionsHelper
   # controller will accept.
   PROVISION_ALLOCATED_OPTIONS = [["Allocated", "1"], ["Not allocated", "0"]].freeze
 
+  PROVISION_ICONS = {
+    Provision::MEALS => "utensils",
+    Provision::WET_SPOT => "shower",
+    Provision::EVENT_RADIO => "walkie-talkie"
+  }.freeze
+
+  # The gift ticket and LSD items on the announce list; any other one draws the ticket icon.
+  EVENT_ITEM_ICONS = {
+    AccessDocument::GIFT => "gift",
+    AccessDocument::VEHICLE_PASS_LSD => "car-side"
+  }.freeze
+
   def access_document_year_options
     year_span(9)
   end
@@ -168,6 +180,34 @@ module TicketsProvisionsHelper
     end
   end
 
+  # What a member holds for a later event, for the off-season page: tickets, then earned
+  # provisions. An item that lapsed before the coming event is left out, and one the coming
+  # event is the last chance to use is flagged.
+  def off_season_held_items(package)
+    (package.tickets.map { |ticket| ticket_held_item(ticket) } + provision_held_items(package.held_provisions)).compact
+  end
+
+  # The announce page's list: the tickets earned at the last event (kind: :earned), the gift
+  # ticket and LSD items, then what the off-season page lists (an older ticket is kind: :held).
+  # The source year tells a new ticket from an older one, never the status: Unbank Tickets
+  # makes every banked ticket qualified before the window opens. A ticket added by hand takes
+  # the current year, hence >=. A ticket claimed in the last window and never exported is still
+  # the member's, and so is an event radio that Unbank Provisions made available again.
+  # Setup Access Passes and the Special Price and Gift Vehicle Passes are left to the window itself.
+  def announce_held_items(package)
+    claimed = package.access_documents.select { |ad| ad.regular_ticket? && ad.status == AccessDocument::CLAIMED }
+    earned, older = (package.tickets + claimed).partition { |ticket| ticket.source_year.to_i >= package.year_earned }
+    # A gift ticket or LSD item left from the event that is over has lapsed like any other row.
+    event_items = (package.gift_items + package.lsd_items).map do |item|
+      held_item(EVENT_ITEM_ICONS.fetch(item.type, "ticket"), item.type_label, item.expiry_date)
+        &.merge(detail: "This event only", last_year: false, vehicle_pass: item.type == AccessDocument::VEHICLE_PASS_LSD)
+    end
+
+    (earned.map { |ticket| ticket_held_item(ticket, kind: :earned) } + event_items +
+      older.map { |ticket| ticket_held_item(ticket, kind: :held) } +
+      provision_held_items(package.held_provisions(unbanked_radios: true))).compact
+  end
+
   def unclaimed_summary_items(presenter)
     package = presenter.package
     items = []
@@ -225,6 +265,27 @@ module TicketsProvisionsHelper
   end
 
   private
+
+  def ticket_held_item(ticket, kind: nil)
+    held_item("ticket", ticket.type_label, ticket.expiry_date, earned: ticket.source_year)&.merge(kind:)
+  end
+
+  def provision_held_items(provisions)
+    provisions.map do |provision|
+      count = provision.item_count.to_i
+      # One grant can be several event radios: named as the open page names it.
+      name = (provision.type == Provision::EVENT_RADIO && count > 1) ? pluralize(count, provision.type_label) : provision.type_label
+      held_item(PROVISION_ICONS.fetch(provision.type, "box-archive"), name, provision.expires_on)
+    end
+  end
+
+  def held_item(icon, name, expires_on, earned: nil)
+    year = expires_on&.year
+    return if year && year < event_year
+
+    detail = [("Earned #{earned}" if earned), ("Expires September #{year}" if year)].compact.join(" · ")
+    { icon:, name:, detail:, last_year: year == event_year }
+  end
 
   def year_span(years_ahead)
     ((Current.year - 5)..(Current.year + years_ahead)).to_a
