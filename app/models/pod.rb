@@ -168,21 +168,40 @@ class Pod < ApplicationRecord
     # set. The hook was already in place waiting for this model to exist, so
     # defining Pod is what switches it on. Only person_count is refreshed --
     # left_at does not reduce the current membership, so a pod never disbands
-    # itself just because everyone signed out.
+    # itself just because everyone signed out. Every membership riding on the
+    # entry is stamped: one open entry can carry two, a pod on each of two
+    # shifts worked back to back.
     def shift_ended(person_id, timesheet_id)
-      membership = PersonPod.current.find_by(person_id:, timesheet_id:, left_at: nil)
-      return unless membership
+      PersonPod.current.where(person_id:, timesheet_id:, left_at: nil).find_each do |membership|
+        # The pod is looked up rather than walked to through the association,
+        # and a missing one is skipped. This runs inside the sign-out's own
+        # transaction, and person_pod has no foreign key -- a membership
+        # orphaned by the Laravel side would otherwise fail `belongs_to :pod`'s
+        # presence check and take an unrelated Ranger's sign-out down with it.
+        pod = find_by(id: membership.pod_id)
+        next unless pod
 
-      # The pod is looked up rather than walked to through the association,
-      # and a missing one bails. This runs inside the sign-out's own
-      # transaction, and person_pod has no foreign key -- a membership orphaned
-      # by the Laravel side would otherwise fail `belongs_to :pod`'s presence
-      # check and take an unrelated Ranger's sign-out down with it.
-      pod = find_by(id: membership.pod_id)
-      return unless pod
+        membership.update!(left_at: Current.time)
+        pod.refresh_person_count!
+      end
+    end
 
-      membership.update!(left_at: Current.time)
-      pod.refresh_person_count!
+    # Take that stamp back when the entry is reopened (Resume): they are on the
+    # shift they joined on again. Called by Timesheet#handle_shift_end.
+    def shift_resumed(person_id, timesheet_id)
+      PersonPod.current.where(person_id:, timesheet_id:).where.not(left_at: nil).find_each do |membership|
+        membership.update!(left_at: nil) if exists?(id: membership.pod_id)
+      end
+    end
+
+    # A split shift carries on in another position at the same instant, so the
+    # memberships ride on the entry that follows. ShiftManage.split calls this
+    # before it ends the first entry, which leaves shift_ended nothing of
+    # theirs to stamp.
+    def shift_continued(person_id, from_timesheet_id, to_timesheet_id)
+      PersonPod.current.where(person_id:, timesheet_id: from_timesheet_id, left_at: nil).find_each do |membership|
+        membership.update!(timesheet_id: to_timesheet_id) if exists?(id: membership.pod_id)
+      end
     end
 
     # Close the gaps in one slot-and-type line's numbering after a pod is

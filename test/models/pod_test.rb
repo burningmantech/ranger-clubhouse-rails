@@ -214,6 +214,19 @@ class PodTest < ActiveSupport::TestCase
     assert_nil pod.disbanded_at
   end
 
+  test "a shift ending stamps every pod the member joined on it" do
+    timesheet = Timesheet.create!(person_id: @alpha.id, position_id: @position.id,
+                                  on_duty: Current.time - 1.hour,
+                                  additional_notes: "signed in for the walk")
+    [Pod.create_alpha_set!(@slot).sub_pods.find(&:alpha?), Pod.create_shift_pod!(@slot)].each do |pod|
+      pod.add_person!(@alpha)
+    end
+
+    timesheet.update!(off_duty: Current.time)
+
+    assert_equal [true, true], PersonPod.where(person_id: @alpha.id).map { |membership| membership.left_at.present? }
+  end
+
   # --- auditing ---
 
   test "membership changes are audited but reordering is not" do

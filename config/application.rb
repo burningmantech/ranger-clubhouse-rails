@@ -43,9 +43,13 @@ module Clubhouse3
     # The paths answered whatever Host the request names, wherever the Host is
     # checked (config.hosts: production with RANGER_CLUBHOUSE_HOST, and
     # development). The load balancer's health check sends the task's own IP,
-    # and the radio server calls Puma by its container name (web:3000).
+    # and the radio server calls Puma by its container name (web:3000). Whole
+    # paths, slashes squeezed as the router squeezes them, so that nothing else
+    # under a prefix (/infrastructure/query/..) is let past the check.
     config.host_authorization = {
-      exclude: ->(request) { request.path == "/up" || request.path.start_with?("/infrastructure/query/") }
+      exclude: ->(request) {
+        request.path.squeeze("/").in?(%w[/up /infrastructure/query/radio-holder /infrastructure/query/checked-out-radios])
+      }
     }
 
     # Appended, so both run next to the application. RequestLogger can still read

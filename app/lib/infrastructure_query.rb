@@ -21,7 +21,7 @@ module InfrastructureQuery
     {
       person: { id:, callsign: },
       shift: shift && { position_id: shift.position_id, position_title: shift.position.title, on_duty: shift.on_duty },
-      pod: shift && pod(id, shift)
+      pod: shift && pod(id, shift, year)
     }
   end
 
@@ -38,16 +38,28 @@ module InfrastructureQuery
                .where_year("person_asset.checked_out", year)
   end
 
-  # The pod the person joined on this shift and is still in, with everyone else
-  # still in it, in two queries however many they are. Mentors share a pod but
-  # walk apart, so a Mentor shift has none.
-  def pod(person_id, shift)
-    return if shift.position_id == Position::MENTOR
-
-    id = PersonPod.current.where(person_id:, timesheet_id: shift.id, left_at: nil).order(id: :desc).pick(:pod_id)
+  # The pod the person walks in on this shift, with everyone else in it who is
+  # on duty, in two queries however many they are.
+  #
+  # Theirs is the newest pod they joined on this shift and are still in. A
+  # membership written before they signed in names no shift (Pod#add_person!
+  # found none to name), so one from the day the shift began counts too.
+  # Never a mentor pod: mentors share one but walk apart, whatever position
+  # each is signed in to.
+  #
+  # A partner is still there while their own shift runs. left_at says when it
+  # ended, but a membership that names no shift is never stamped, so a partner
+  # must also be on duty.
+  def pod(person_id, shift, year)
+    mine = PersonPod.current.joins(:pod).where(person_id:, left_at: nil).where.not(pod: { type: Pod::TYPE_MENTOR })
+    # shortcut: "the day the shift began" misses someone put in a pod before
+    # midnight who signs in after it; name the shift at sign-in if that comes up.
+    id = mine.where(timesheet_id: shift.id).or(mine.where(timesheet_id: nil, joined_at: shift.on_duty.all_day))
+             .order(id: :desc).pick(:pod_id)
     return unless id
 
-    others = PersonPod.current.where(pod_id: id, left_at: nil).where.not(person_id:)
+    on_duty = Timesheet.on_duty_now.for_year(year).select(:person_id)
+    others = PersonPod.current.where(pod_id: id, left_at: nil, person_id: on_duty).where.not(person_id:)
     partners = Person.where(id: others.select(:person_id)).order(:callsign).pluck(:id, :callsign)
     { id:, partners: partners.map { |partner_id, callsign| { id: partner_id, callsign: } } }
   end

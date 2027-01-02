@@ -36,7 +36,7 @@ class Infrastructure::QueryControllerTest < ActionDispatch::IntegrationTest
   end
 
   def ask_radios(year = YEAR)
-    ask infrastructure_query_checked_out_radios_path, year: year
+    ask(infrastructure_query_checked_out_radios_path, year:)
     assert_response :success
     JSON.parse(response.body)
   end
@@ -72,6 +72,10 @@ class Infrastructure::QueryControllerTest < ActionDispatch::IntegrationTest
       ask path, token: "not-the-key", barcode: "1417", year: YEAR
       refused
 
+      # As long as the key, so the bytes are compared and not just the length.
+      ask path, token: TOKEN.tr("k", "x"), barcode: "1417", year: YEAR
+      refused
+
       get path, params: { barcode: "1417", year: YEAR }, headers: { "Authorization" => "Basic #{TOKEN}" }
       refused
 
@@ -92,6 +96,12 @@ class Infrastructure::QueryControllerTest < ActionDispatch::IntegrationTest
     refused
   end
 
+  test "a key saved with a space around it still matches" do
+    Setting.find(Setting::INFRASTRUCTURE_QUERY_TOKEN).update!(value: " #{TOKEN} ")
+
+    assert_equal({ "barcodes" => [] }, ask_radios)
+  end
+
   test "the key is checked before the parameters" do
     get infrastructure_query_radio_holder_path
     refused
@@ -107,7 +117,7 @@ class Infrastructure::QueryControllerTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
 
     ["abc", "2027abc", "2027.5", ""].each do |year|
-      ask infrastructure_query_radio_holder_path, barcode: "1417", year: year
+      ask(infrastructure_query_radio_holder_path, barcode: "1417", year:)
       assert_response :bad_request, "year=#{year.inspect}"
     end
 
@@ -125,6 +135,15 @@ class Infrastructure::QueryControllerTest < ActionDispatch::IntegrationTest
       assert_equal NOBODY, ask_holder(year:), "year=#{year}"
       assert_equal({ "barcodes" => [] }, ask_radios(year), "year=#{year}")
     end
+  end
+
+  test "a barcode that is not text is a bad request, not a crash" do
+    file = Rack::Test::UploadedFile.new(StringIO.new("1417"), "text/plain", original_filename: "barcode.txt")
+
+    post infrastructure_query_radio_holder_path(year: YEAR), params: { barcode: file },
+         headers: { "Authorization" => "Bearer #{TOKEN}", "X-Http-Method-Override" => "GET" }
+
+    assert_response :bad_request
   end
 
   # ---------------------------------------------------------- radio-holder
@@ -161,9 +180,10 @@ class Infrastructure::QueryControllerTest < ActionDispatch::IntegrationTest
     join(pod, @holder, sign_in)
     %w[Bucket Zephyr Anvil].each { |callsign| create_person(callsign).then { |person| join(pod, person, sign_in(person)) } }
 
-    # The setting (the test cache is a null store), then checkout with holder,
-    # shift, position, pod and partners.
-    assert_queries_count(6) { ask_holder }
+    # The key, read fresh on every call, then checkout with holder, shift,
+    # position, pod and partners. The seventh is the Request Log's own switch,
+    # a setting production keeps in its cache and the test's null store cannot.
+    assert_queries_count(7) { ask_holder }
     assert_equal %w[Anvil Bucket Zephyr], JSON.parse(response.body).dig("pod", "partners").pluck("callsign")
   end
 
@@ -194,19 +214,55 @@ class Infrastructure::QueryControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "id" => pod.id, "partners" => [] }, ask_holder["pod"])
   end
 
-  test "a Mentor shift has no pod though the holder is in one" do
+  test "a mentor pod is nobody's walking pod, whatever position its members are on" do
     mentor = Position.create!(id: Position::MENTOR, title: "Mentor", type: Position::TYPE_FRONTLINE, active: true)
+    lead = Position.create!(id: Position::MENTOR_LEAD, title: "Mentor Lead", type: Position::TYPE_FRONTLINE, active: true)
+    bucket = create_person("Bucket")
     check_out(@radio)
-    shift = sign_in(@holder, mentor)
-    pod = new_pod
+    check_out(Asset.create!(barcode: "1418", type: Asset::TYPE_RADIO, year: YEAR), bucket)
+    shift = sign_in(@holder, lead)
+    pod = Pod.create!(type: Pod::TYPE_MENTOR)
     join(pod, @holder, shift)
-    create_person("Bucket").then { |partner| join(pod, partner, sign_in(partner, mentor)) }
+    join(pod, bucket, sign_in(bucket, mentor))
 
     body = ask_holder
 
-    assert_equal({ "position_id" => Position::MENTOR, "position_title" => "Mentor",
+    assert_equal({ "position_id" => Position::MENTOR_LEAD, "position_title" => "Mentor Lead",
                    "on_duty" => shift.reload.on_duty.iso8601(3) }, body["shift"])
     assert_nil body["pod"]
+    assert_nil ask_holder("1418")["pod"]
+
+    # The pod's kind decides, not the position: the same shift in a pod of
+    # another kind walks with it.
+    walking = new_pod
+    join(walking, @holder, shift)
+    assert_equal walking.id, ask_holder["pod"]["id"]
+  end
+
+  test "a pod joined before signing in counts from the day the shift began, and no earlier" do
+    check_out(@radio)
+    sign_in
+    PersonPod.create!(pod: new_pod, person: @holder, joined_at: Time.zone.local(YEAR, 8, 29, 13, 50, 0))
+
+    assert_nil ask_holder["pod"]
+
+    pod = new_pod
+    PersonPod.create!(pod:, person: @holder, joined_at: Time.zone.local(YEAR, 8, 30, 13, 50, 0))
+    assert_equal pod.id, ask_holder["pod"]["id"]
+  end
+
+  test "a partner who is not on duty is not listed, though nothing stamped them as gone" do
+    check_out(@radio)
+    pod = new_pod
+    join(pod, @holder, sign_in)
+    PersonPod.create!(pod:, person: create_person("Waiting"))
+    gone = create_person("Gone")
+    join(pod, gone, sign_in(gone, @dirt, off_duty: Current.time - 5.minutes))
+    bucket = create_person("Bucket")
+    PersonPod.create!(pod:, person: bucket)
+    sign_in(bucket)
+
+    assert_equal [{ "id" => bucket.id, "callsign" => "Bucket" }], ask_holder["pod"]["partners"]
   end
 
   test "a partner who was removed from the pod or whose shift ended is not listed" do
@@ -239,8 +295,10 @@ class Infrastructure::QueryControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "of two open checkouts of one radio the newest names the holder" do
-    check_out(@radio, create_person("Earlier"), at: Current.time - 3.hours)
+    # The later checkout is written first, so its row is the older one: the
+    # time decides, not the order the rows arrived in.
     check_out(@radio)
+    check_out(@radio, create_person("Earlier"), at: Current.time - 3.hours)
 
     assert_equal "Hubcap", ask_holder["person"]["callsign"]
   end
@@ -293,17 +351,20 @@ class Infrastructure::QueryControllerTest < ActionDispatch::IntegrationTest
 
   # ------------------------------------------------------------ the server
 
-  test "nothing is written for a request, answered or refused" do
+  test "a call, answered or refused, writes its Request Log row and nothing else" do
     # The fixtures turn the Request Log off; production has it on.
     Setting.find(Setting::REQUEST_LOG_ENABLED).update!(value: "true")
     check_out(@radio)
 
-    assert_no_difference ["RequestLog.count", "ActionLog.count", "ErrorLog.count"] do
-      ask_holder
-      ask_radios
-      ask infrastructure_query_radio_holder_path, token: "not-the-key", barcode: "1417", year: YEAR
-      refused
+    assert_no_difference ["ActionLog.count", "ErrorLog.count"] do
+      assert_difference "RequestLog.count", 3 do
+        ask_holder
+        ask_radios
+        ask infrastructure_query_radio_holder_path, token: "not-the-key", barcode: "1417", year: YEAR
+        refused
+      end
     end
+    assert_equal [200, 200, 401], RequestLog.order(:id).last(3).map(&:status)
   end
 
   # Production checks the Host (config.hosts, from RANGER_CLUBHOUSE_HOST) and
@@ -325,5 +386,11 @@ class Infrastructure::QueryControllerTest < ActionDispatch::IntegrationTest
     assert_equal 200, guarded.get("/up", "HTTP_HOST" => "10.0.0.7").status
     assert_equal 403, guarded.get("/infrastructure/sms/inbound", "HTTP_HOST" => "web:3000").status
     assert_equal 403, guarded.get("/", "HTTP_HOST" => "web:3000").status
+
+    # The router squeezes a doubled slash, so the exemption does too; nothing
+    # else under the prefix is let past.
+    assert_equal 401, guarded.get("/", "PATH_INFO" => "//infrastructure/query/radio-holder", "HTTP_HOST" => "web:3000").status
+    assert_equal 403, guarded.get("/infrastructure/query/..", "HTTP_HOST" => "web:3000").status
+    assert_equal 403, guarded.get("/infrastructure/query/nope", "HTTP_HOST" => "web:3000").status
   end
 end

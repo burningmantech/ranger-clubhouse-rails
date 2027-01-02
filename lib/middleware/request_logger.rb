@@ -160,8 +160,11 @@ class RequestLogger
     # Rails' own paths, autocomplete lookups, and Action Log Live detail frames
     # are not pages anybody visited: an Active Storage redirect is a page's
     # images arriving, and expanding a Live Action Log row must not feed a new
-    # page-visit back into the Live stream.
-    visit = !(path.start_with?("rails/", "me/messages/suggest_callsigns", "autocomplete/search") ||
+    # page-visit back into the Live stream. The radio server asks
+    # infrastructure/query at the start of every radio call, with nobody signed
+    # in: the Request Log keeps each call, and the Action Log none.
+    visit = !(path.start_with?("rails/", "me/messages/suggest_callsigns", "autocomplete/search",
+                               "infrastructure/query/") ||
               path.match?(ACTION_LOG_DETAIL_PATH))
 
     # The controller notes where a request came from only once the request gets
@@ -193,12 +196,10 @@ class RequestLogger
   end
 
   # An Active Storage path is a page's images or files arriving, and its signed
-  # blob id is a permanent link to the file: neither log keeps it. The radio
-  # server asks /infrastructure/query at the start of every radio call, which
-  # would bury both logs; the server's own log keeps each of those requests.
+  # blob id is a permanent link to the file: neither log keeps it.
   def record?(request)
     request.request_method != "OPTIONS" && SKIP_PATHS.exclude?(request.path) &&
-      !request.path.start_with?("/rails/active_storage/", "/infrastructure/query/")
+      !request.path.start_with?("/rails/active_storage/")
   end
 
   # The path alone, with secret /volunteer/... segments masked. A query string
