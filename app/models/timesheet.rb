@@ -184,7 +184,8 @@ class Timesheet < ApplicationRecord
     #
     # Year-scoped, and the year is an argument only so a caller working on a
     # past event -- forming a pod on an old shift -- can ask about that year
-    # instead. Everything asking about now leaves it alone.
+    # instead, and so the radio server's lookup (InfrastructureQuery) can name
+    # the year it asks about. Every page asking about now leaves it alone.
     # Newest first. Someone holding two open entries is a data fault -- the one
     # the Mass Sign-Out page exists to clear -- but an unordered `first` answers
     # it with whatever the database returns, which for a year-wide scope is

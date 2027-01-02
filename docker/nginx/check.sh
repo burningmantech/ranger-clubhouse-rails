@@ -92,6 +92,11 @@ NOCF=1 expect 200 -A "curl/8.7.1" "$B/up"
 expect 200 -A "TwilioProxy/1.1" -X POST "$B/infrastructure/sms/inbound"
 expect 200 -A "TwilioProxy/1.1" -X POST "$B/infrastructure/sms/status?text=42"
 expect 200 -A "Amazon Simple Notification Service Agent" -X POST "$B/infrastructure/aws-sns"
+# the radio server's queries are for the Docker network (web:3000): from here nginx answers 404, key or no key
+for p in "/infrastructure/query/radio-holder?barcode=1417&year=2027" "/infrastructure/query/checked-out-radios?year=2027" /infrastructure/query; do
+  expect 404 "$B$p"
+  expect 404 -H "Authorization: Bearer some-key" "$B$p"
+done
 # credential-hunting words are refused only as the first path segment
 expect 200 "$B/admin/config"
 expect 404 "$B/favicon.ico"

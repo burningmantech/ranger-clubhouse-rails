@@ -65,6 +65,12 @@ expect 200 -A "Go-http-client/2.0" "$B/.well-known/openid-configuration"
 expect 200 -A "" "$B/.well-known/openid-configuration"
 expect 400 -A "sqlmap/1.8" "$B/.well-known/openid-configuration"
 expect 400 -A "Go-http-client/2.0" "$B/me"
+# the radio server's queries are for the Docker network (web:3000): from here nginx answers 404, key or no key
+for p in "/infrastructure/query/radio-holder?barcode=1417&year=2027" "/infrastructure/query/checked-out-radios?year=2027" /infrastructure/query; do
+  expect 404 "$B$p"
+  expect 404 -H "Authorization: Bearer some-key" "$B$p"
+done
+expect 200 -X POST "$B/infrastructure/sms/inbound"
 # credential-hunting words are refused only as the first path segment
 expect 200 "$B/admin/config"
 
