@@ -487,8 +487,6 @@ class Timesheet < ApplicationRecord
     return unless saved_change_to_off_duty?
 
     old_off_duty, new_off_duty = saved_changes["off_duty"]
-    # Reopened (Resume): the pod memberships that rode on it are running again.
-    return Pod.shift_resumed(person_id, id) if old_off_duty.present? && new_off_duty.nil?
     return unless old_off_duty.nil? && new_off_duty.present?
 
     # Shift ended - notify pod system

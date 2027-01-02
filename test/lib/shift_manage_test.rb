@@ -289,24 +289,6 @@ class ShiftManageTest < ActiveSupport::TestCase
     assert_equal entry.id, signon_log.data["previous_timesheet_id"]
   end
 
-  test "a pod follows its member across a split, and a resumed shift is no longer stamped as ended" do
-    entry = start_shift!
-    tech_ops = create_position!("Tech Ops")
-    grant_position(tech_ops)
-    membership = PersonPod.create!(pod: Pod.create!(type: Pod::TYPE_SHIFT), person: @person, timesheet_id: entry.id)
-
-    new_entry = ShiftManage.split(entry, position_id: tech_ops.id, user: @operator).entry
-
-    assert_equal new_entry.id, membership.reload.timesheet_id
-    assert_nil membership.left_at
-
-    ShiftManage.sign_off(new_entry, user: @operator)
-    assert_not_nil membership.reload.left_at
-
-    assert_equal :success, ShiftManage.resignin(new_entry.reload).status
-    assert_nil membership.reload.left_at
-  end
-
   test "split chaining back to the first position leaves three linked entries with the first ended" do
     first = start_shift!
     tech_ops = create_position!("Tech Ops")

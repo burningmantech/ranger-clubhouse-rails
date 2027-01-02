@@ -117,7 +117,6 @@ module ShiftManage
           previous_timesheet_id: entry.id,
           log_data: { via: TimesheetLog::VIA_SPLIT_SHIFT, previous_timesheet_id: entry.id }
         )
-        Pod.shift_continued(entry.person_id, entry.id, started.id)
         end_entry(
           entry, off_duty: at, audit_reason: "split shift",
           next_timesheet_id: started.id,

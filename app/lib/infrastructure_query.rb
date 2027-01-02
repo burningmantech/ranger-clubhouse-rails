@@ -41,25 +41,33 @@ module InfrastructureQuery
   # The pod the person walks in on this shift, with everyone else in it who is
   # on duty, in two queries however many they are.
   #
-  # Theirs is the newest pod they joined on this shift and are still in. A
-  # membership written before they signed in names no shift (Pod#add_person!
-  # found none to name), so one from the day the shift began counts too.
+  # By the rule the pod boards use (CruiseDirectionBoard, AlphaPodBoard): only
+  # removed_at ends a membership, and a pod belongs to the shift of its slot.
+  # left_at and timesheet_id are not read. A Resume, a split, a second pod on
+  # one entry and a pod joined before signing in all leave them wrong, and so
+  # does a row the Laravel side wrote.
+  #
+  # Almost nobody is ever removed from a pod, so the slot is what tells this
+  # walk from last week's. Theirs is a pod whose slot the shift overlaps: it
+  # ends after they signed in, and has begun or begins within the hour. Of
+  # several, the one whose slot begins latest, then the newest membership.
   # Never a mentor pod: mentors share one but walk apart, whatever position
   # each is signed in to.
   #
-  # A partner is still there while their own shift runs. left_at says when it
-  # ended, but a membership that names no shift is never stamped, so a partner
-  # must also be on duty.
+  # A partner is anyone else in the pod with an open entry that began before
+  # its slot ended. The slot's clock is read as CruiseDirectionBoard.covering
+  # and Slot#has_started read it, as stored.
   def pod(person_id, shift, year)
-    mine = PersonPod.current.joins(:pod).where(person_id:, left_at: nil).where.not(pod: { type: Pod::TYPE_MENTOR })
-    # shortcut: "the day the shift began" misses someone put in a pod before
-    # midnight who signs in after it; name the shift at sign-in if that comes up.
-    id = mine.where(timesheet_id: shift.id).or(mine.where(timesheet_id: nil, joined_at: shift.on_duty.all_day))
-             .order(id: :desc).pick(:pod_id)
+    slot = Slot.arel_table
+    id, ends = PersonPod.current.joins(pod: :slot).where(person_id:)
+                        .where.not(pod: { type: Pod::TYPE_MENTOR })
+                        .where(slot: { begins: ..(Current.time + CruiseDirectionBoard::PRIOR_SHIFT_CUTOFF) })
+                        .where(slot[:ends].gt(shift.on_duty))
+                        .order(slot[:begins].desc, id: :desc).pick(:pod_id, slot[:ends])
     return unless id
 
-    on_duty = Timesheet.on_duty_now.for_year(year).select(:person_id)
-    others = PersonPod.current.where(pod_id: id, left_at: nil, person_id: on_duty).where.not(person_id:)
+    on_duty = Timesheet.on_duty_now.for_year(year).where(on_duty: ...ends).select(:person_id)
+    others = PersonPod.current.where(pod_id: id, person_id: on_duty).where.not(person_id:)
     partners = Person.where(id: others.select(:person_id)).order(:callsign).pluck(:id, :callsign)
     { id:, partners: partners.map { |partner_id, callsign| { id: partner_id, callsign: } } }
   end
